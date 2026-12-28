@@ -1,0 +1,14 @@
+# FolioSteward
+
+FolioSteward is a sovereign estate-operations MCP and frontend for Tollbooth DPYC.
+
+It helps the principal (the asset owner) and the steward or seneschal who manages the estate keep track of physical assets such as houses, yachts, planes, autos, golf courses, and falconries. Estate-management guidance comes from one canonical server-side playbook catalog, so any AI harness (Grok Bot, ChatGPT, Claude, and others) can deliver the same guidance instead of a vendor-locked in-app assistant.
+
+Identity is Nostr-based, with no KYC. CommissionMarket (hiring vetted professionals) and Purser (paying household and team members) are optional Lightning and escrow services for stewards who want discretion.
+
+## Layout
+
+- `frontend/` — the web app, deployed to Cloudflare Pages at [foliosteward.tollbooth-dpyc.com](https://foliosteward.tollbooth-dpyc.com). `frontend/public/images/` holds the Cotswold editorial asset photos.
+- The MCP server will live alongside the frontend in this monorepo.
+
+This commit is the initial bootstrap. The frontend itself arrives in a later pull request.
