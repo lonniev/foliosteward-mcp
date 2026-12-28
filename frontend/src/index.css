@@ -568,10 +568,21 @@ table.data th.num {
 .header-end {
   grid-area: end;
   display: flex;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
   gap: 0.4rem;
+}
+
+.office-select {
+  display: grid;
+  gap: 0.15rem;
+  min-width: 12rem;
+  max-width: 18rem;
+}
+
+.office-select .field {
+  min-height: 2.25rem;
 }
 
 .theme-toggle {
@@ -630,6 +641,11 @@ table.data th.num {
 @media (max-width: 39.99rem) {
   .tollbooth-chip {
     display: none;
+  }
+
+  .office-select {
+    min-width: 0;
+    max-width: 11.5rem;
   }
 }
 

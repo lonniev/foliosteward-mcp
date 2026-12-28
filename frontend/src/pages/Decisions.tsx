@@ -5,15 +5,18 @@ import {
   type Decision,
   type DecisionStatus,
   type DeliveryPath,
+  type OfficeId,
   type RolodexEntry,
 } from "../data/sample.ts";
+import { OfficeBadge, useOffice } from "../office.tsx";
 
 const STATUSES: Array<DecisionStatus | "All"> = ["All", "Pending", "Approved", "Declined", "Deferred", "Withdrawn"];
 const DELIVERIES: DeliveryPath[] = ["Secure Courier", "Pricing Studio Watch"];
 
-function emptyDraft(rolodex: RolodexEntry[]): Decision {
+function emptyDraft(rolodex: RolodexEntry[], officeId: OfficeId): Decision {
   return {
     id: newId("d"),
+    officeId,
     title: "",
     matter: "",
     question: "",
@@ -29,6 +32,7 @@ function emptyDraft(rolodex: RolodexEntry[]): Decision {
 }
 
 export default function Decisions() {
+  const { matches, scope, crossOffice } = useOffice();
   const [rolodex] = useState<RolodexEntry[]>(() => loadRolodex());
   const [rows, setRows] = useState<Decision[]>(() => loadDecisions());
   const [status, setStatus] = useState<(typeof STATUSES)[number]>("All");
@@ -41,12 +45,13 @@ export default function Decisions() {
   const requesters = useMemo(() => [...new Set(rows.map((r) => r.requesterNpub))], [rows]);
   const visible = useMemo(() => {
     return rows.filter((row) => {
+      if (!matches(row.officeId)) return false;
       if (status !== "All" && row.status !== status) return false;
       if (deciderId !== "All" && row.deciderId !== deciderId) return false;
       if (requester !== "All" && row.requesterNpub !== requester) return false;
       return true;
     });
-  }, [rows, status, deciderId, requester]);
+  }, [rows, status, deciderId, requester, matches]);
   const inspect = rows.find((r) => r.id === inspectId) ?? null;
 
   function persist(next: Decision[]) {
@@ -123,13 +128,13 @@ export default function Decisions() {
         <div>
           <div className="kicker">Decisions</div>
           <h1 className="display" style={{ fontSize: "1.85rem", margin: "0.15rem 0 0.25rem" }}>
-            Consents
+            {crossOffice ? "Cross-Families View" : "Consents"}
           </h1>
           <p className="muted" style={{ margin: 0 }}>
             Steward requests and signed npub responses. Sample workflow.
           </p>
         </div>
-        <button type="button" className="chip chip-accent" onClick={() => setDraft(emptyDraft(rolodex))}>
+        <button type="button" className="chip chip-accent" onClick={() => setDraft(emptyDraft(rolodex.filter((e) => matches(e.officeId)), scope === "all" ? "ashcombe" : scope))}>
           New
         </button>
       </div>
@@ -163,7 +168,7 @@ export default function Decisions() {
             <label>
               Decider
               <select className="field" value={draft.deciderId} onChange={(e) => setDraft({ ...draft, deciderId: e.target.value })}>
-                {rolodex.map((entry) => (
+                {rolodex.filter((entry) => matches(entry.officeId)).map((entry) => (
                   <option key={entry.id} value={entry.id}>
                     {entry.name} · {entry.role}
                   </option>
@@ -252,7 +257,7 @@ export default function Decisions() {
             Decider
             <select className="field" value={deciderId} onChange={(e) => setDeciderId(e.target.value)}>
               <option value="All">All</option>
-              {rolodex.map((entry) => (
+              {rolodex.filter((entry) => matches(entry.officeId)).map((entry) => (
                 <option key={entry.id} value={entry.id}>
                   {entry.name}
                 </option>
@@ -275,6 +280,7 @@ export default function Decisions() {
           <table className="data data-compact">
             <thead>
               <tr>
+                {crossOffice ? <th>Office</th> : null}
                 <th>Title</th>
                 <th>Status</th>
                 <th>Decider</th>
@@ -285,6 +291,11 @@ export default function Decisions() {
             <tbody>
               {visible.map((row) => (
                 <tr key={row.id}>
+                  {crossOffice ? (
+                    <td>
+                      <OfficeBadge officeId={row.officeId} />
+                    </td>
+                  ) : null}
                   <td>
                     <button type="button" className="linkish" onClick={() => setInspectId(row.id)}>
                       {row.title}

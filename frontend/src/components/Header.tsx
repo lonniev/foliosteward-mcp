@@ -3,6 +3,7 @@ import { Coins, Moon, Sun } from "lucide-react";
 import { formatSats } from "@tollbooth-dpyc/web";
 import { ThemeToggle, useAppShell, useBalance } from "@tollbooth-dpyc/web/react";
 import { SAMPLE_BALANCE_SATS } from "../data/sample.ts";
+import { OfficeSelector } from "../office.tsx";
 
 const LINKS = [
   { to: "/", label: "Principal" },
@@ -38,6 +39,7 @@ export default function Header() {
           ))}
         </nav>
         <div className="header-end">
+          <OfficeSelector />
           <NavLink to="/tollbooth" className="chip tollbooth-chip" aria-label="Tollbooth status">
             <Coins size={14} aria-hidden />
             <span className="num">

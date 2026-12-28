@@ -29,16 +29,16 @@ describe("navigation", () => {
     const user = userEvent.setup();
     render(<App />);
     const nav = screen.getByRole("navigation", { name: "Main" });
-    expect(screen.getByRole("heading", { name: "Visual Gallery" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Cross-Families View" })).toBeInTheDocument();
 
     await user.click(within(nav).getByRole("link", { name: "Steward" }));
-    expect(screen.getByRole("heading", { name: "Seneschal Workbench" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Cross-Families View" })).toBeInTheDocument();
 
     await user.click(within(nav).getByRole("link", { name: "Rolodex" }));
-    expect(screen.getByRole("heading", { name: "Family Governance" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Cross-Families View" })).toBeInTheDocument();
 
     await user.click(within(nav).getByRole("link", { name: "Decisions" }));
-    expect(screen.getByRole("heading", { name: "Consents" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Cross-Families View" })).toBeInTheDocument();
 
     await user.click(within(nav).getByRole("link", { name: "Harness" }));
     expect(screen.getByRole("heading", { name: "Bring-Your-Own-AI" })).toBeInTheDocument();
@@ -47,7 +47,7 @@ describe("navigation", () => {
     expect(screen.getByRole("heading", { name: "Patron Account" })).toBeInTheDocument();
 
     await user.click(within(nav).getByRole("link", { name: "Principal" }));
-    expect(screen.getByRole("heading", { name: "Visual Gallery" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Cross-Families View" })).toBeInTheDocument();
   });
 });
 
@@ -219,6 +219,85 @@ describe("public site copy", () => {
       expect(document.body.textContent).not.toMatch(COMPETITOR_LEAK);
       unmount();
     }
+  });
+});
+
+describe("family office scope", () => {
+  it("shows every office in Cross-Families view and filters to one Principal", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    expect(screen.getByRole("button", { name: /Bibury Stone Manor/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Rancho San Mateo/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Villa Aurelia/i })).toBeInTheDocument();
+    expect(screen.getAllByText("Ashcombe").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("San Mateo").length).toBeGreaterThan(0);
+
+    await user.selectOptions(screen.getByLabelText("Principal / Family Office"), "ashcombe");
+    expect(screen.getByRole("heading", { name: "Visual Gallery" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Bibury Stone Manor/i })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Rancho San Mateo/i })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("link", { name: "Steward" }));
+    expect(screen.getByRole("heading", { name: "Seneschal Workbench" })).toBeInTheDocument();
+    expect(screen.getByText("Slate ridge inspection")).toBeInTheDocument();
+    expect(screen.queryByText("Return cattle to the barn")).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("link", { name: "Decisions" }));
+    expect(screen.getByRole("button", { name: "Slate roof restoration escrow" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Cattle helicopter run" })).not.toBeInTheDocument();
+
+    await user.selectOptions(screen.getByLabelText("Principal / Family Office"), "all");
+    expect(screen.getByRole("heading", { name: "Cross-Families View" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Cattle helicopter run" })).toBeInTheDocument();
+  });
+});
+
+describe("staff allocation", () => {
+  it("shows the sample helicopter dispatch and supports staff and dispatch CRUD", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(screen.getByRole("link", { name: "Steward" }));
+    await user.click(screen.getByRole("tab", { name: "Staff" }));
+    expect(screen.getAllByText("Carlo").length).toBeGreaterThan(0);
+    expect(screen.getByText("Chief Pilot / Ranch & Air Ops")).toBeInTheDocument();
+    expect(screen.getAllByText("Martha").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Henrik").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Elena").length).toBeGreaterThan(0);
+    expect(screen.getByText(/Take the helicopter out to Señor Sam's place and get those cows back in the barn/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Add staff" }));
+    const staffForm = screen.getByLabelText("Add staff");
+    await user.type(within(staffForm).getByLabelText("Name"), "Pia");
+    await user.type(within(staffForm).getByLabelText("Role"), "Ranch hand");
+    await user.type(within(staffForm).getByLabelText("npub"), "npub1piasample00000000000000000000000000000000pia");
+    await user.click(within(staffForm).getByRole("button", { name: "Save" }));
+    expect(screen.getByText("Pia")).toBeInTheDocument();
+
+    const pia = screen.getByText("Pia").closest("article")!;
+    await user.click(within(pia).getByRole("button", { name: "Edit" }));
+    const editStaff = screen.getByLabelText("Edit staff");
+    await user.clear(within(editStaff).getByLabelText("Role"));
+    await user.type(within(editStaff).getByLabelText("Role"), "Head wrangler");
+    await user.click(within(editStaff).getByRole("button", { name: "Save" }));
+    expect(screen.getByText("Head wrangler")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "New dispatch" }));
+    const dispatchForm = screen.getByLabelText("New dispatch");
+    await user.type(within(dispatchForm).getByLabelText("Task"), "Walk the north paddock");
+    await user.type(within(dispatchForm).getByLabelText("Estate"), "Rancho San Mateo");
+    await user.selectOptions(within(dispatchForm).getByLabelText("Staff"), "carlo");
+    await user.click(within(dispatchForm).getByRole("button", { name: "Save" }));
+    expect(screen.getByText("Walk the north paddock")).toBeInTheDocument();
+
+    await user.selectOptions(screen.getByLabelText("Status Walk the north paddock"), "In Progress");
+    expect(screen.getByLabelText("Status Walk the north paddock")).toHaveValue("In Progress");
+
+    const row = screen.getByText("Walk the north paddock").closest("tr")!;
+    await user.click(within(row).getByRole("button", { name: "Edit" }));
+    const editDispatch = screen.getByLabelText("Edit dispatch");
+    await user.selectOptions(within(editDispatch).getByLabelText("Staff"), "martha");
+    await user.click(within(editDispatch).getByRole("button", { name: "Save" }));
+    expect(within(screen.getByText("Walk the north paddock").closest("tr")!).getByText("Martha")).toBeInTheDocument();
   });
 });
 

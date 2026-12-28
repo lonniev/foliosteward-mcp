@@ -1,5 +1,6 @@
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { AppShell } from "@tollbooth-dpyc/web/react";
+import { OfficeProvider } from "./office.tsx";
 import Header from "./components/Header.tsx";
 import Principal from "./pages/Principal.tsx";
 import Steward from "./pages/Steward.tsx";
@@ -10,6 +11,7 @@ import Tollbooth from "./pages/Tollbooth.tsx";
 
 function Site() {
   return (
+    <OfficeProvider>
     <BrowserRouter>
       <Header />
       <div className="sample-banner" style={{ padding: "0.35rem 1rem", textAlign: "center" }}>
@@ -31,6 +33,7 @@ function Site() {
         FolioSteward v{__APP_VERSION__} · {__BUILD_COMMIT__}
       </footer>
     </BrowserRouter>
+    </OfficeProvider>
   );
 }
 

@@ -1,11 +1,13 @@
 import { useMemo, useState } from "react";
 import { loadRolodex, newId, saveRolodex } from "../data/store.ts";
-import { FAMILY, type CustomField, type RolodexCategory, type RolodexEntry } from "../data/sample.ts";
+import { FAMILY, type CustomField, type OfficeId, type RolodexCategory, type RolodexEntry } from "../data/sample.ts";
+import { OfficeBadge, useOffice } from "../office.tsx";
 
 const CATS: Array<RolodexCategory | "All"> = ["All", "Accountants", "Legal", "Banks", "Clergy", "Family"];
 
 const EMPTY: RolodexEntry = {
   id: "",
+  officeId: "ashcombe",
   category: "Accountants",
   name: "",
   role: "",
@@ -20,14 +22,16 @@ function cloneEntry(entry: RolodexEntry): RolodexEntry {
 }
 
 export default function Rolodex() {
+  const { matches, scope, crossOffice } = useOffice();
   const [entries, setEntries] = useState<RolodexEntry[]>(() => loadRolodex());
   const [category, setCategory] = useState<(typeof CATS)[number]>("All");
   const [draft, setDraft] = useState<RolodexEntry | null>(null);
 
   const visible = useMemo(
-    () => (category === "All" ? entries : entries.filter((e) => e.category === category)),
-    [category, entries],
+    () => entries.filter((e) => matches(e.officeId) && (category === "All" || e.category === category)),
+    [category, entries, matches],
   );
+  const family = FAMILY.filter((m) => matches(m.officeId));
 
   function persist(next: RolodexEntry[]) {
     setEntries(next);
@@ -35,7 +39,7 @@ export default function Rolodex() {
   }
 
   function startAdd() {
-    setDraft({ ...EMPTY, id: newId("r"), customFields: [] });
+    setDraft({ ...EMPTY, id: newId("r"), officeId: (scope === "all" ? "ashcombe" : scope) as OfficeId, customFields: [] });
   }
 
   function startEdit(entry: RolodexEntry) {
@@ -82,7 +86,7 @@ export default function Rolodex() {
         <div>
           <div className="kicker">Rolodex</div>
           <h1 className="display" style={{ fontSize: "1.85rem", margin: "0.15rem 0 0.25rem" }}>
-            Family Governance
+            {crossOffice ? "Cross-Families View" : "Family Governance"}
           </h1>
           <p className="muted" style={{ margin: 0 }}>
             Nostr directory. Sample data until Neon is wired.
@@ -198,6 +202,7 @@ export default function Rolodex() {
             <article key={entry.id} className="advisor" style={{ padding: "0.75rem 0.85rem" }}>
               <div className="meta-row">
                 <div className="kicker">{entry.category}</div>
+                <OfficeBadge officeId={entry.officeId} />
                 <div className="nav-row">
                   <button type="button" className="chip" onClick={() => startEdit(entry)}>
                     Edit
@@ -240,7 +245,7 @@ export default function Rolodex() {
               </tr>
             </thead>
             <tbody>
-              {FAMILY.map((m) => (
+              {family.map((m) => (
                 <tr key={m.id}>
                   <td>{m.name}</td>
                   <td>{m.seat}</td>

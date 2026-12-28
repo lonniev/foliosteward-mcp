@@ -1,7 +1,18 @@
-import { DECISIONS_SEED, ROLODEX_SEED, type Decision, type RolodexEntry } from "./sample.ts";
+import {
+  DECISIONS_SEED,
+  DISPATCH_SEED,
+  ROLODEX_SEED,
+  STAFF_SEED,
+  type Decision,
+  type Dispatch,
+  type RolodexEntry,
+  type StaffMember,
+} from "./sample.ts";
 
 const ROLODEX_KEY = "foliosteward:rolodex";
 const DECISIONS_KEY = "foliosteward:decisions";
+const STAFF_KEY = "foliosteward:staff";
+const DISPATCH_KEY = "foliosteward:dispatch";
 
 function readJson<T>(key: string, fallback: T): T {
   try {
@@ -33,6 +44,24 @@ export function loadDecisions(): Decision[] {
 
 export function saveDecisions(rows: Decision[]): void {
   writeJson(DECISIONS_KEY, rows);
+}
+
+export function loadStaff(): StaffMember[] {
+  const rows = readJson<StaffMember[] | null>(STAFF_KEY, null);
+  return rows && Array.isArray(rows) ? rows : structuredClone(STAFF_SEED);
+}
+
+export function saveStaff(rows: StaffMember[]): void {
+  writeJson(STAFF_KEY, rows);
+}
+
+export function loadDispatches(): Dispatch[] {
+  const rows = readJson<Dispatch[] | null>(DISPATCH_KEY, null);
+  return rows && Array.isArray(rows) ? rows : structuredClone(DISPATCH_SEED);
+}
+
+export function saveDispatches(rows: Dispatch[]): void {
+  writeJson(DISPATCH_KEY, rows);
 }
 
 export function newId(prefix: string): string {

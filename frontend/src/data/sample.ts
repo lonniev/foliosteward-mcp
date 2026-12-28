@@ -1,7 +1,24 @@
-export type AssetId = "houses" | "yachts" | "planes" | "autos" | "golf" | "falconry";
+export type OfficeId = "ashcombe" | "sanmateo" | "aurelia";
+
+export interface FamilyOffice {
+  id: OfficeId;
+  name: string;
+  short: string;
+  principal: string;
+  place: string;
+}
+
+export const FAMILY_OFFICES: FamilyOffice[] = [
+  { id: "ashcombe", name: "Ashcombe Estate (Cotswolds)", short: "Ashcombe", principal: "Principal", place: "Cotswolds" },
+  { id: "sanmateo", name: "Rancho San Mateo (Señor Sam)", short: "San Mateo", principal: "Señor Sam", place: "San Mateo" },
+  { id: "aurelia", name: "Villa Aurelia Trust", short: "Aurelia", principal: "Aurelia Trust", place: "Lake Como" },
+];
+
+export type AssetId = string;
 
 export interface Asset {
   id: AssetId;
+  officeId: OfficeId;
   category: string;
   name: string;
   photo: string;
@@ -19,6 +36,7 @@ export interface Asset {
 
 export interface QueueItem {
   id: string;
+  officeId: OfficeId;
   asset: string;
   task: string;
   priority: "High" | "Medium" | "Low";
@@ -29,6 +47,7 @@ export interface QueueItem {
 
 export interface Renewal {
   id: string;
+  officeId: OfficeId;
   cover: string;
   asset: string;
   renews: string;
@@ -38,6 +57,7 @@ export interface Renewal {
 
 export interface Specialist {
   id: string;
+  officeId: OfficeId;
   name: string;
   craft: string;
   milestone: string;
@@ -47,6 +67,7 @@ export interface Specialist {
 
 export interface PayrollRow {
   id: string;
+  officeId: OfficeId;
   role: string;
   cadence: string;
   lastSettled: string;
@@ -62,6 +83,7 @@ export interface CustomField {
 
 export interface RolodexEntry {
   id: string;
+  officeId: OfficeId;
   category: RolodexCategory;
   name: string;
   role: string;
@@ -73,6 +95,7 @@ export interface RolodexEntry {
 
 export interface FamilyMember {
   id: string;
+  officeId: OfficeId;
   name: string;
   seat: string;
   poa: string;
@@ -85,6 +108,7 @@ export type DeliveryPath = "Secure Courier" | "Pricing Studio Watch";
 
 export interface Decision {
   id: string;
+  officeId: OfficeId;
   title: string;
   matter: string;
   question: string;
@@ -104,6 +128,30 @@ export interface Decision {
   signedByNpub?: string;
 }
 
+export type StaffStatus = "Available" | "Dispatched" | "Off-duty";
+export type DispatchStatus = "Queued" | "Dispatched" | "In Progress" | "Done";
+
+export interface StaffMember {
+  id: string;
+  officeId: OfficeId;
+  name: string;
+  role: string;
+  npub: string;
+  status: StaffStatus;
+  notes?: string;
+  customFields: CustomField[];
+}
+
+export interface Dispatch {
+  id: string;
+  officeId: OfficeId;
+  title: string;
+  estate: string;
+  staffId: string;
+  status: DispatchStatus;
+  due: string;
+}
+
 export interface Playbook {
   id: string;
   title: string;
@@ -120,6 +168,7 @@ export const SAMPLE_HEIR_NPUB = "npub1heirsample00000000000000000000000000000000
 export const ASSETS: Asset[] = [
   {
     id: "houses",
+    officeId: "ashcombe",
     category: "Houses & Estates",
     name: "Bibury Stone Manor",
     photo: "/images/houses.jpg",
@@ -147,6 +196,7 @@ export const ASSETS: Asset[] = [
   },
   {
     id: "yachts",
+    officeId: "ashcombe",
     category: "Yachts",
     name: "SY Halcyon",
     photo: "/images/yachts.jpg",
@@ -174,6 +224,7 @@ export const ASSETS: Asset[] = [
   },
   {
     id: "planes",
+    officeId: "ashcombe",
     category: "Planes",
     name: "G-COTW Light Jet",
     photo: "/images/planes.jpg",
@@ -193,6 +244,7 @@ export const ASSETS: Asset[] = [
   },
   {
     id: "autos",
+    officeId: "ashcombe",
     category: "Autos",
     name: "Coach House Collection",
     photo: "/images/autos.jpg",
@@ -212,6 +264,7 @@ export const ASSETS: Asset[] = [
   },
   {
     id: "golf",
+    officeId: "ashcombe",
     category: "Golf Courses",
     name: "Windrush Park Links",
     photo: "/images/golf.jpg",
@@ -231,6 +284,7 @@ export const ASSETS: Asset[] = [
   },
   {
     id: "falconry",
+    officeId: "ashcombe",
     category: "Falconries",
     name: "Ridge Mews Falconry",
     photo: "/images/falconry.jpg",
@@ -248,50 +302,132 @@ export const ASSETS: Asset[] = [
     ],
     consents: [],
   },
+  {
+    id: "sanmateo-ranch",
+    officeId: "sanmateo",
+    category: "Houses & Estates",
+    name: "Rancho San Mateo",
+    photo: "/images/houses.jpg",
+    readiness: "Stock loose",
+    readinessTone: "warn",
+    valuationGbp: 4_200_000,
+    ytdCareGbp: 96_400,
+    ytdBudgetGbp: 110_000,
+    nextRenewal: "2027-02-14",
+    stewardNote: "Cattle drifted after the north gate latch failed. Helicopter run requested.",
+    decisionMakerId: "sam",
+    milestones: [
+      { label: "Fence walk", when: "2026-12-18", state: "Done" },
+      { label: "Barn round-up", when: "2026-12-29", state: "Open" },
+    ],
+    consents: [],
+  },
+  {
+    id: "sanmateo-air",
+    officeId: "sanmateo",
+    category: "Planes",
+    name: "San Mateo Helicopter",
+    photo: "/images/planes.jpg",
+    readiness: "Ready",
+    readinessTone: "ok",
+    valuationGbp: 1_850_000,
+    ytdCareGbp: 62_000,
+    ytdBudgetGbp: 70_000,
+    nextRenewal: "2027-03-01",
+    stewardNote: "Carlo keeps the ship on the ranch pad.",
+    decisionMakerId: "sam",
+    milestones: [{ label: "100-hour inspection", when: "2027-01-20", state: "Open" }],
+    consents: [],
+  },
+  {
+    id: "aurelia-villa",
+    officeId: "aurelia",
+    category: "Houses & Estates",
+    name: "Villa Aurelia",
+    photo: "/images/houses.jpg",
+    readiness: "Ready",
+    readinessTone: "ok",
+    valuationGbp: 9_100_000,
+    ytdCareGbp: 154_000,
+    ytdBudgetGbp: 160_000,
+    nextRenewal: "2027-04-08",
+    stewardNote: "Lake terrace stone holds. Trust counsel reviews the winter works.",
+    decisionMakerId: "aurelia-principal",
+    milestones: [{ label: "Winter close", when: "2026-11-12", state: "Done" }],
+    consents: [],
+  },
+  {
+    id: "aurelia-yacht",
+    officeId: "aurelia",
+    category: "Yachts",
+    name: "MY Aurelia",
+    photo: "/images/yachts.jpg",
+    readiness: "Harbour",
+    readinessTone: "ok",
+    valuationGbp: 5_400_000,
+    ytdCareGbp: 121_000,
+    ytdBudgetGbp: 130_000,
+    nextRenewal: "2027-01-30",
+    stewardNote: "Henrik holds the Como berth through January.",
+    decisionMakerId: "aurelia-principal",
+    milestones: [{ label: "Harbour dues", when: "2027-01-30", state: "Open" }],
+    consents: [],
+  },
 ];
 
 export const QUEUE: QueueItem[] = [
-  { id: "q1", asset: "Bibury Stone Manor", task: "Slate ridge inspection", priority: "High", assignee: "Mason Holt", due: "2027-01-08", status: "Open" },
-  { id: "q2", asset: "SY Halcyon", task: "Standing rig survey", priority: "High", assignee: "Yard master", due: "2027-01-14", status: "Booked" },
-  { id: "q3", asset: "G-COTW Light Jet", task: "Hangar humidity log", priority: "Medium", assignee: "CAMO clerk", due: "2027-01-04", status: "Open" },
-  { id: "q4", asset: "Coach House Collection", task: "E-Type battery tender", priority: "Low", assignee: "Coachman", due: "2027-01-20", status: "Open" },
-  { id: "q5", asset: "Windrush Park Links", task: "Winter greens walk", priority: "Medium", assignee: "Head greenkeeper", due: "2027-01-11", status: "Open" },
-  { id: "q6", asset: "Ridge Mews Falconry", task: "Mews licence pack", priority: "High", assignee: "Austringer", due: "2027-01-06", status: "Waiting" },
-  { id: "q7", asset: "Bibury Stone Manor", task: "Boiler service", priority: "Medium", assignee: "Estate engineer", due: "2027-02-02", status: "Booked" },
+  { id: "q1", officeId: "ashcombe", asset: "Bibury Stone Manor", task: "Slate ridge inspection", priority: "High", assignee: "Mason Holt", due: "2027-01-08", status: "Open" },
+  { id: "q2", officeId: "ashcombe", asset: "SY Halcyon", task: "Standing rig survey", priority: "High", assignee: "Yard master", due: "2027-01-14", status: "Booked" },
+  { id: "q3", officeId: "ashcombe", asset: "G-COTW Light Jet", task: "Hangar humidity log", priority: "Medium", assignee: "CAMO clerk", due: "2027-01-04", status: "Open" },
+  { id: "q4", officeId: "ashcombe", asset: "Coach House Collection", task: "E-Type battery tender", priority: "Low", assignee: "Coachman", due: "2027-01-20", status: "Open" },
+  { id: "q5", officeId: "ashcombe", asset: "Windrush Park Links", task: "Winter greens walk", priority: "Medium", assignee: "Head greenkeeper", due: "2027-01-11", status: "Open" },
+  { id: "q6", officeId: "ashcombe", asset: "Ridge Mews Falconry", task: "Mews licence pack", priority: "High", assignee: "Austringer", due: "2027-01-06", status: "Waiting" },
+  { id: "q7", officeId: "ashcombe", asset: "Bibury Stone Manor", task: "Boiler service", priority: "Medium", assignee: "Estate engineer", due: "2027-02-02", status: "Booked" },
+  { id: "q8", officeId: "sanmateo", asset: "Rancho San Mateo", task: "Return cattle to the barn", priority: "High", assignee: "Carlo", due: "2026-12-29", status: "Open" },
+  { id: "q9", officeId: "aurelia", asset: "Villa Aurelia", task: "Lake terrace inspection", priority: "Medium", assignee: "Elena", due: "2027-01-09", status: "Open" },
 ];
 
 export const RENEWALS: Renewal[] = [
-  { id: "r1", cover: "Estate buildings", asset: "Bibury Stone Manor", renews: "2027-03-18", days: 80, amountGbp: 42_800 },
-  { id: "r2", cover: "Hull & machinery", asset: "SY Halcyon", renews: "2027-01-22", days: 25, amountGbp: 61_400 },
-  { id: "r3", cover: "Hangar & hull", asset: "G-COTW Light Jet", renews: "2027-02-09", days: 43, amountGbp: 88_200 },
-  { id: "r4", cover: "Classic motor", asset: "Coach House Collection", renews: "2027-04-02", days: 95, amountGbp: 9_650 },
-  { id: "r5", cover: "Course liability", asset: "Windrush Park Links", renews: "2027-05-01", days: 124, amountGbp: 37_000 },
-  { id: "r6", cover: "Mews licence", asset: "Ridge Mews Falconry", renews: "2027-01-15", days: 18, amountGbp: 1_240 },
+  { id: "r1", officeId: "ashcombe", cover: "Estate buildings", asset: "Bibury Stone Manor", renews: "2027-03-18", days: 80, amountGbp: 42_800 },
+  { id: "r2", officeId: "ashcombe", cover: "Hull & machinery", asset: "SY Halcyon", renews: "2027-01-22", days: 25, amountGbp: 61_400 },
+  { id: "r3", officeId: "ashcombe", cover: "Hangar & hull", asset: "G-COTW Light Jet", renews: "2027-02-09", days: 43, amountGbp: 88_200 },
+  { id: "r4", officeId: "ashcombe", cover: "Classic motor", asset: "Coach House Collection", renews: "2027-04-02", days: 95, amountGbp: 9_650 },
+  { id: "r5", officeId: "ashcombe", cover: "Course liability", asset: "Windrush Park Links", renews: "2027-05-01", days: 124, amountGbp: 37_000 },
+  { id: "r6", officeId: "ashcombe", cover: "Mews licence", asset: "Ridge Mews Falconry", renews: "2027-01-15", days: 18, amountGbp: 1_240 },
+  { id: "r7", officeId: "sanmateo", cover: "Ranch liability", asset: "Rancho San Mateo", renews: "2027-02-14", days: 48, amountGbp: 18_600 },
+  { id: "r8", officeId: "aurelia", cover: "Villa fabric", asset: "Villa Aurelia", renews: "2027-04-08", days: 101, amountGbp: 27_400 },
 ];
 
 export const SPECIALISTS: Specialist[] = [
-  { id: "s1", name: "Holt & Sons", craft: "Cotswold stonemason", milestone: "Roof escrow stage 1", escrowGbp: 14_500, status: "Invite only" },
-  { id: "s2", name: "Alder Rigging", craft: "Yacht rigger", milestone: "Refit deposit", escrowGbp: 38_000, status: "Held" },
-  { id: "s3", name: "Kemble CAMO", craft: "Aviation continuing airworthiness", milestone: "Annual pack", escrowGbp: 6_800, status: "Settled" },
+  { id: "s1", officeId: "ashcombe", name: "Holt & Sons", craft: "Cotswold stonemason", milestone: "Roof escrow stage 1", escrowGbp: 14_500, status: "Invite only" },
+  { id: "s2", officeId: "ashcombe", name: "Alder Rigging", craft: "Yacht rigger", milestone: "Refit deposit", escrowGbp: 38_000, status: "Held" },
+  { id: "s3", officeId: "ashcombe", name: "Kemble CAMO", craft: "Aviation continuing airworthiness", milestone: "Annual pack", escrowGbp: 6_800, status: "Settled" },
+  { id: "s4", officeId: "sanmateo", name: "Mesa Rotor", craft: "Helicopter maintenance", milestone: "100-hour pack", escrowGbp: 9_200, status: "Held" },
+  { id: "s5", officeId: "aurelia", name: "Como Yard", craft: "Lake yachtwright", milestone: "Winter berth", escrowGbp: 11_400, status: "Invite only" },
 ];
 
 export const PAYROLL: PayrollRow[] = [
-  { id: "p1", role: "Head housekeeper", cadence: "Monthly retainer", lastSettled: "2026-12-01", amountSats: 420_000 },
-  { id: "p2", role: "Head gardener", cadence: "Monthly retainer", lastSettled: "2026-12-01", amountSats: 380_000 },
-  { id: "p3", role: "Austringer", cadence: "Monthly retainer", lastSettled: "2026-12-01", amountSats: 260_000 },
-  { id: "p4", role: "Night watch", cadence: "Weekly payroll", lastSettled: "2026-12-22", amountSats: 48_000 },
+  { id: "p1", officeId: "ashcombe", role: "Head housekeeper", cadence: "Monthly retainer", lastSettled: "2026-12-01", amountSats: 420_000 },
+  { id: "p2", officeId: "ashcombe", role: "Head gardener", cadence: "Monthly retainer", lastSettled: "2026-12-01", amountSats: 380_000 },
+  { id: "p3", officeId: "ashcombe", role: "Austringer", cadence: "Monthly retainer", lastSettled: "2026-12-01", amountSats: 260_000 },
+  { id: "p4", officeId: "ashcombe", role: "Night watch", cadence: "Weekly payroll", lastSettled: "2026-12-22", amountSats: 48_000 },
+  { id: "p5", officeId: "sanmateo", role: "Ranch hand", cadence: "Weekly payroll", lastSettled: "2026-12-22", amountSats: 36_000 },
+  { id: "p6", officeId: "aurelia", role: "Villa keeper", cadence: "Monthly retainer", lastSettled: "2026-12-01", amountSats: 310_000 },
 ];
 
 export const FAMILY: FamilyMember[] = [
-  { id: "principal", name: "Principal", seat: "Asset owner", poa: "General · Property · Financial", poaStatus: "Current", authority: "All classes · spend above £25,000 · Aviation & Yacht" },
-  { id: "spouse", name: "Spouse / Master Gardener", seat: "Manor grounds", poa: "Property", poaStatus: "Current", authority: "Manor Grounds & Cottage up to £15,000" },
-  { id: "seneschal", name: "Seneschal", seat: "Steward", poa: "Financial (limited)", poaStatus: "Current", authority: "Routine care below £2,500" },
-  { id: "heir", name: "Heir", seat: "Family", poa: "Healthcare", poaStatus: "Lodged", authority: "No asset spend authority" },
+  { id: "principal", officeId: "ashcombe", name: "Principal", seat: "Asset owner", poa: "General · Property · Financial", poaStatus: "Current", authority: "All classes · spend above £25,000 · Aviation & Yacht" },
+  { id: "spouse", officeId: "ashcombe", name: "Spouse / Master Gardener", seat: "Manor grounds", poa: "Property", poaStatus: "Current", authority: "Manor Grounds & Cottage up to £15,000" },
+  { id: "seneschal", officeId: "ashcombe", name: "Seneschal", seat: "Steward", poa: "Financial (limited)", poaStatus: "Current", authority: "Routine care below £2,500" },
+  { id: "heir", officeId: "ashcombe", name: "Heir", seat: "Family", poa: "Healthcare", poaStatus: "Lodged", authority: "No asset spend authority" },
+  { id: "sam", officeId: "sanmateo", name: "Señor Sam", seat: "Principal", poa: "General · Property", poaStatus: "Current", authority: "Ranch and air operations" },
+  { id: "aurelia-principal", officeId: "aurelia", name: "Aurelia Trust", seat: "Trustee", poa: "Trust deed", poaStatus: "Current", authority: "Villa and yacht spend" },
 ];
 
 export const ROLODEX_SEED: RolodexEntry[] = [
   {
     id: "a1",
+    officeId: "ashcombe",
     category: "Accountants",
     name: "Windrush Tax",
     role: "Family-office CPA",
@@ -302,6 +438,7 @@ export const ROLODEX_SEED: RolodexEntry[] = [
   },
   {
     id: "a2",
+    officeId: "ashcombe",
     category: "Accountants",
     name: "Bibury Fiduciary",
     role: "Trust tax",
@@ -311,6 +448,7 @@ export const ROLODEX_SEED: RolodexEntry[] = [
   },
   {
     id: "a3",
+    officeId: "ashcombe",
     category: "Legal",
     name: "Inn Chambers",
     role: "Trust & estate",
@@ -320,6 +458,7 @@ export const ROLODEX_SEED: RolodexEntry[] = [
   },
   {
     id: "a4",
+    officeId: "ashcombe",
     category: "Legal",
     name: "Harbour Note",
     role: "Maritime counsel",
@@ -329,6 +468,7 @@ export const ROLODEX_SEED: RolodexEntry[] = [
   },
   {
     id: "a5",
+    officeId: "ashcombe",
     category: "Legal",
     name: "Kemble Brief",
     role: "Aviation counsel",
@@ -337,6 +477,7 @@ export const ROLODEX_SEED: RolodexEntry[] = [
   },
   {
     id: "a6",
+    officeId: "ashcombe",
     category: "Banks",
     name: "Cotswold Private",
     role: "Private banking",
@@ -345,6 +486,7 @@ export const ROLODEX_SEED: RolodexEntry[] = [
   },
   {
     id: "a7",
+    officeId: "ashcombe",
     category: "Banks",
     name: "Manor Title",
     role: "Title & escrow",
@@ -353,6 +495,7 @@ export const ROLODEX_SEED: RolodexEntry[] = [
   },
   {
     id: "c1",
+    officeId: "ashcombe",
     category: "Clergy",
     name: "Fr. Edmund Hale",
     role: "Family chaplain",
@@ -363,6 +506,7 @@ export const ROLODEX_SEED: RolodexEntry[] = [
   },
   {
     id: "c2",
+    officeId: "ashcombe",
     category: "Clergy",
     name: "Rev. Clara Ashcombe",
     role: "Parish priest",
@@ -373,6 +517,7 @@ export const ROLODEX_SEED: RolodexEntry[] = [
   },
   {
     id: "principal",
+    officeId: "ashcombe",
     category: "Family",
     name: "Principal",
     role: "Asset owner",
@@ -382,6 +527,7 @@ export const ROLODEX_SEED: RolodexEntry[] = [
   },
   {
     id: "spouse",
+    officeId: "ashcombe",
     category: "Family",
     name: "Spouse / Master Gardener",
     role: "Manor grounds",
@@ -391,6 +537,7 @@ export const ROLODEX_SEED: RolodexEntry[] = [
   },
   {
     id: "seneschal",
+    officeId: "ashcombe",
     category: "Family",
     name: "Seneschal",
     role: "Steward",
@@ -400,6 +547,7 @@ export const ROLODEX_SEED: RolodexEntry[] = [
   },
   {
     id: "heir",
+    officeId: "ashcombe",
     category: "Family",
     name: "Heir",
     role: "Family",
@@ -407,11 +555,41 @@ export const ROLODEX_SEED: RolodexEntry[] = [
     notes: "Healthcare POA lodged. No asset spend authority.",
     customFields: [],
   },
+  {
+    id: "sam",
+    officeId: "sanmateo",
+    category: "Family",
+    name: "Señor Sam",
+    role: "Principal",
+    npub: "npub1senorsamsample000000000000000000000000000000sam",
+    notes: "Ranch principal. Cattle and air ops.",
+    customFields: [{ key: "Ranch", value: "San Mateo" }],
+  },
+  {
+    id: "aurelia-principal",
+    officeId: "aurelia",
+    category: "Family",
+    name: "Aurelia Trust",
+    role: "Trustee",
+    npub: "npub1aureliasample00000000000000000000000000000trust",
+    notes: "Villa Aurelia Trust.",
+    customFields: [{ key: "Seat", value: "Lake Como" }],
+  },
+  {
+    id: "sam-counsel",
+    officeId: "sanmateo",
+    category: "Legal",
+    name: "Mesa Brief",
+    role: "Ranch counsel",
+    npub: "npub1mesacounselsample000000000000000000000000mesa",
+    customFields: [{ key: "Retainer", value: "On call" }],
+  },
 ];
 
 export const DECISIONS_SEED: Decision[] = [
   {
     id: "d1",
+    officeId: "ashcombe",
     title: "Slate roof restoration escrow",
     matter: "Bibury Stone Manor",
     question: "Authorise £14,500 escrow for Cotswold slate roof restoration?",
@@ -427,6 +605,7 @@ export const DECISIONS_SEED: Decision[] = [
   },
   {
     id: "d2",
+    officeId: "ashcombe",
     title: "Holt & Sons retainer",
     matter: "Bibury Stone Manor",
     question: "Renew the Cotswold stonemason retainer for the spring season?",
@@ -446,6 +625,7 @@ export const DECISIONS_SEED: Decision[] = [
   },
   {
     id: "d3",
+    officeId: "ashcombe",
     title: "Chapel roof alms",
     matter: "Bibury Chapel",
     question: "Release the Christmas chapel disbursement to the parish fabric fund?",
@@ -461,6 +641,7 @@ export const DECISIONS_SEED: Decision[] = [
   },
   {
     id: "d4",
+    officeId: "ashcombe",
     title: "Yacht refit deposit",
     matter: "SY Halcyon",
     question: "Hold the £38,000 refit deposit with maritime counsel on the matrix?",
@@ -480,6 +661,7 @@ export const DECISIONS_SEED: Decision[] = [
   },
   {
     id: "d5",
+    officeId: "ashcombe",
     title: "Night watch overtime",
     matter: "Household payroll",
     question: "Approve December night-watch overtime?",
@@ -499,6 +681,7 @@ export const DECISIONS_SEED: Decision[] = [
   },
   {
     id: "d6",
+    officeId: "ashcombe",
     title: "Heir travel consent",
     matter: "Family",
     question: "Authorise heir travel spend for the January visit?",
@@ -512,6 +695,108 @@ export const DECISIONS_SEED: Decision[] = [
     requestedAt: "2026-12-15T12:00:00Z",
     respondedAt: "2026-12-16T09:00:00Z",
     responseNote: "Withdrawn; visit postponed.",
+  },
+  {
+    id: "d7",
+    officeId: "sanmateo",
+    title: "Cattle helicopter run",
+    matter: "Rancho San Mateo",
+    question: "Authorise Carlo to fly the ranch helicopter and return the cattle?",
+    options: ["Approve", "Decline", "Defer"],
+    deciderId: "sam",
+    requesterNpub: SAMPLE_SENESCHAL_NPUB,
+    urgency: "High",
+    due: "2026-12-29",
+    delivery: "Pricing Studio Watch",
+    status: "Pending",
+    requestedAt: "2026-12-28T07:40:00Z",
+  },
+  {
+    id: "d8",
+    officeId: "aurelia",
+    title: "Como berth renewal",
+    matter: "MY Aurelia",
+    question: "Renew the January Como berth for MY Aurelia?",
+    options: ["Approve", "Decline", "Defer"],
+    deciderId: "aurelia-principal",
+    requesterNpub: SAMPLE_SENESCHAL_NPUB,
+    urgency: "Medium",
+    due: "2027-01-12",
+    budgetGbp: 6_200,
+    delivery: "Secure Courier",
+    status: "Pending",
+    requestedAt: "2026-12-27T15:10:00Z",
+  },
+];
+
+export const STAFF_SEED: StaffMember[] = [
+  {
+    id: "carlo",
+    officeId: "sanmateo",
+    name: "Carlo",
+    role: "Chief Pilot / Ranch & Air Ops",
+    npub: "npub1carlosample000000000000000000000000000000carlo",
+    status: "Dispatched",
+    notes: "Flies the ranch helicopter.",
+    customFields: [{ key: "Base", value: "San Mateo pad" }],
+  },
+  {
+    id: "martha",
+    officeId: "ashcombe",
+    name: "Martha",
+    role: "Head Housekeeper",
+    npub: "npub1marthasample0000000000000000000000000000martha",
+    status: "Available",
+    notes: "Manor household.",
+    customFields: [],
+  },
+  {
+    id: "henrik",
+    officeId: "aurelia",
+    name: "Henrik",
+    role: "Marine Captain",
+    npub: "npub1henriksample0000000000000000000000000000henrik",
+    status: "Available",
+    customFields: [{ key: "Vessel", value: "MY Aurelia" }],
+  },
+  {
+    id: "elena",
+    officeId: "ashcombe",
+    name: "Elena",
+    role: "Estate Mechanic",
+    npub: "npub1elenasample00000000000000000000000000000elena",
+    status: "Available",
+    customFields: [{ key: "Shop", value: "Coach house" }],
+  },
+];
+
+export const DISPATCH_SEED: Dispatch[] = [
+  {
+    id: "disp1",
+    officeId: "sanmateo",
+    title: "Take the helicopter out to Señor Sam's place and get those cows back in the barn",
+    estate: "Rancho San Mateo",
+    staffId: "carlo",
+    status: "Dispatched",
+    due: "2026-12-29",
+  },
+  {
+    id: "disp2",
+    officeId: "ashcombe",
+    title: "Reset the manor guest wing after the New Year shoot",
+    estate: "Bibury Stone Manor",
+    staffId: "martha",
+    status: "Queued",
+    due: "2027-01-03",
+  },
+  {
+    id: "disp3",
+    officeId: "aurelia",
+    title: "Stand by for the Como harbour dues run",
+    estate: "MY Aurelia",
+    staffId: "henrik",
+    status: "Queued",
+    due: "2027-01-28",
   },
 ];
 
