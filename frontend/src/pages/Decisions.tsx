@@ -1,5 +1,7 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { useAppShell } from "@tollbooth-dpyc/web/react";
 import { formatStamp, loadDecisions, loadRolodex, newId, nowIso, saveDecisions } from "../data/store.ts";
+import { humanError, listDecisions as listLiveDecisions } from "../lib/mcp.ts";
 import {
   SAMPLE_SENESCHAL_NPUB,
   type Decision,
@@ -31,10 +33,61 @@ function emptyDraft(rolodex: RolodexEntry[], officeId: OfficeId): Decision {
   };
 }
 
+const LIVE_STATUS: Record<string, DecisionStatus> = {
+  pending: "Pending",
+  approved: "Approved",
+  declined: "Declined",
+  deferred: "Deferred",
+  withdrawn: "Withdrawn",
+};
+
 export default function Decisions() {
   const { matches, scope, crossOffice } = useOffice();
+  const { session } = useAppShell();
   const [rolodex] = useState<RolodexEntry[]>(() => loadRolodex());
   const [rows, setRows] = useState<Decision[]>(() => loadDecisions());
+  const [liveError, setLiveError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!session.signedIn) {
+      setRows(loadDecisions());
+      setLiveError(null);
+      return;
+    }
+    let cancelled = false;
+    listLiveDecisions(scope === "all" ? "all" : scope)
+      .then((page) => {
+        if (cancelled) return;
+        setRows(
+          page.rows.map((row) => ({
+            id: row.id,
+            officeId: (row.office_id as OfficeId) || "ashcombe",
+            title: row.title,
+            matter: row.matter || "",
+            question: row.question,
+            options: row.options ?? ["Approve", "Decline", "Defer"],
+            deciderId: row.decider_id || row.decider_npub,
+            requesterNpub: row.requested_by,
+            urgency: ((row.urgency || "medium").replace(/^./, (c) => c.toUpperCase()) as Decision["urgency"]),
+            due: row.due || "",
+            delivery: row.delivery === "Pricing Studio Watch" ? "Pricing Studio Watch" : "Secure Courier",
+            status: LIVE_STATUS[row.status] ?? "Pending",
+            requestedAt: row.requested_at || "",
+            respondedAt: row.responded_at,
+            responseChoice: row.response_choice,
+            responseNote: row.response_note,
+            signedByNpub: row.decider_npub,
+          })),
+        );
+        setLiveError(null);
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) setLiveError(humanError(err));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [session.signedIn, scope]);
   const [status, setStatus] = useState<(typeof STATUSES)[number]>("All");
   const [deciderId, setDeciderId] = useState("All");
   const [requester, setRequester] = useState("All");
@@ -131,8 +184,15 @@ export default function Decisions() {
             {crossOffice ? "Cross-Families View" : "Consents"}
           </h1>
           <p className="muted" style={{ margin: 0 }}>
-            Steward requests and signed npub responses. Sample workflow.
+            {session.signedIn
+              ? "Steward requests and signed npub responses."
+              : "Steward requests and signed npub responses. Sample workflow."}
           </p>
+          {liveError ? (
+            <p className="muted" role="alert">
+              {liveError}
+            </p>
+          ) : null}
         </div>
         <button type="button" className="chip chip-accent" onClick={() => setDraft(emptyDraft(rolodex.filter((e) => matches(e.officeId)), scope === "all" ? "ashcombe" : scope))}>
           New

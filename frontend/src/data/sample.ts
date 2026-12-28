@@ -1,4 +1,4 @@
-export type OfficeId = "ashcombe" | "sanmateo" | "aurelia";
+export type OfficeId = string;
 
 export interface FamilyOffice {
   id: OfficeId;

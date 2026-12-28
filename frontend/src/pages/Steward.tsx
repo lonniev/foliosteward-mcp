@@ -1,6 +1,8 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { useAppShell } from "@tollbooth-dpyc/web/react";
 import { PAYROLL, QUEUE, RENEWALS, SPECIALISTS, gbp, sats, type CustomField, type Dispatch, type DispatchStatus, type OfficeId, type StaffMember, type StaffStatus } from "../data/sample.ts";
 import { loadDispatches, loadStaff, newId, saveDispatches, saveStaff } from "../data/store.ts";
+import { humanError, listDispatches, listStaff as listLiveStaff, listWorkOrders } from "../lib/mcp.ts";
 import { OfficeBadge, useOffice } from "../office.tsx";
 
 const PRIORITIES = ["All", "High", "Medium", "Low"] as const;
@@ -11,7 +13,10 @@ const TABS = ["Queue", "Staff"] as const;
 
 export default function Steward() {
   const { matches, scope, crossOffice } = useOffice();
+  const { session } = useAppShell();
   const [tab, setTab] = useState<(typeof TABS)[number]>("Queue");
+  const [liveError, setLiveError] = useState<string | null>(null);
+  const [liveQueue, setLiveQueue] = useState<typeof QUEUE | null>(null);
   const [priority, setPriority] = useState<(typeof PRIORITIES)[number]>("All");
   const [status, setStatus] = useState<(typeof STATUSES)[number]>("All");
   const [query, setQuery] = useState("");
@@ -20,16 +25,79 @@ export default function Steward() {
   const [staffDraft, setStaffDraft] = useState<StaffMember | null>(null);
   const [dispatchDraft, setDispatchDraft] = useState<Dispatch | null>(null);
 
+  useEffect(() => {
+    if (!session.signedIn) {
+      setLiveQueue(null);
+      setLiveError(null);
+      return;
+    }
+    let cancelled = false;
+    const officeId = scope === "all" ? "all" : scope;
+    Promise.all([listWorkOrders(officeId), listLiveStaff(officeId), listDispatches(officeId)])
+      .then(([orders, staffPage, dispatchPage]) => {
+        if (cancelled) return;
+        setLiveQueue(
+          orders.rows.map((row) => ({
+            id: row.id,
+            officeId: (row.office_id as OfficeId) || "ashcombe",
+            asset: row.asset || "",
+            task: row.task,
+            priority: ((row.priority || "medium").replace(/^./, (c) => c.toUpperCase()) as "High" | "Medium" | "Low"),
+            assignee: row.assignee || "",
+            due: row.due || "",
+            status: row.status === "booked" ? "Booked" : row.status === "waiting" ? "Waiting" : "Open",
+          })),
+        );
+        setStaff(
+          staffPage.rows.map((row) => ({
+            id: row.id,
+            officeId: (row.office_id as OfficeId) || "ashcombe",
+            name: row.name,
+            role: row.role || "",
+            npub: row.npub,
+            status: row.status === "dispatched" ? "Dispatched" : row.status === "off_duty" ? "Off-duty" : "Available",
+            notes: row.notes,
+            customFields: row.custom_fields ?? [],
+          })),
+        );
+        setDispatches(
+          dispatchPage.rows.map((row) => ({
+            id: row.id,
+            officeId: (row.office_id as OfficeId) || "ashcombe",
+            title: row.title,
+            estate: row.estate || "",
+            staffId: row.staff_id,
+            status:
+              row.status === "in_progress"
+                ? "In Progress"
+                : row.status === "dispatched"
+                  ? "Dispatched"
+                  : row.status === "done"
+                    ? "Done"
+                    : "Queued",
+            due: row.due || "",
+          })),
+        );
+        setLiveError(null);
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) setLiveError(humanError(err));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [session.signedIn, scope]);
+
   const rows = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return QUEUE.filter((item) => {
+    return (liveQueue ?? QUEUE).filter((item) => {
       if (!matches(item.officeId)) return false;
       if (priority !== "All" && item.priority !== priority) return false;
       if (status !== "All" && item.status !== status) return false;
       if (!q) return true;
       return `${item.asset} ${item.task} ${item.assignee}`.toLowerCase().includes(q);
     });
-  }, [priority, status, query, matches]);
+  }, [priority, status, query, matches, liveQueue]);
 
   const renewals = RENEWALS.filter((row) => matches(row.officeId));
   const specialists = SPECIALISTS.filter((row) => matches(row.officeId));
@@ -118,8 +186,13 @@ export default function Steward() {
           {crossOffice ? "Cross-Families View" : "Seneschal Workbench"}
         </h1>
         <p className="muted" style={{ margin: 0 }}>
-          Sample operations queue. Live Neon wiring comes next.
+          {session.signedIn ? "Live operations queue." : "Sample operations queue. Sign in for the live Neon record."}
         </p>
+        {liveError ? (
+          <p className="muted" role="alert">
+            {liveError}
+          </p>
+        ) : null}
       </div>
 
       <div className="nav-row" role="tablist" aria-label="Steward sections">

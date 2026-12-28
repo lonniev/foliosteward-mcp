@@ -1,0 +1,370 @@
+"""FolioSteward domain operations. Tools stay thin wrappers around these."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from foliosteward_mcp.courier import (
+    REQUEST_KIND,
+    status_for_choice,
+    verify_signed_reply,
+)
+from foliosteward_mcp.devices import alerts_for
+from foliosteward_mcp.errors import FolioError
+from foliosteward_mcp.guardrails import refuse_secret_fields
+from foliosteward_mcp.store import FolioStore, new_id, now_iso
+from foliosteward_mcp.validate import (
+    ASSET_CATEGORIES,
+    DECISION_STATUSES,
+    DISPATCH_STATUSES,
+    PRIORITIES,
+    ROLODEX_CATEGORIES,
+    STAFF_STATUSES,
+    WORK_STATUSES,
+    clip,
+    custom_fields,
+    one_of,
+    optional_id,
+    optional_nip05,
+    optional_npub,
+    options_list,
+    require_id,
+    require_npub,
+)
+
+
+async def _office(store: FolioStore, steward: str, office_id: str) -> dict[str, Any]:
+    office_id = require_id(office_id, field="office_id")
+    return await store.get_row("offices", steward, office_id)
+
+
+async def list_collection(
+    store: FolioStore,
+    kind: str,
+    steward: str,
+    *,
+    office_id: str = "",
+    limit: int = 20,
+    offset: int = 0,
+    filters: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    steward = require_npub(steward)
+    if office_id and office_id != "all" and kind != "offices":
+        await _office(store, steward, office_id)
+    return await store.list_rows(
+        kind, steward, office_id=office_id, limit=limit, offset=offset, filters=filters,
+    )
+
+
+async def save_office(store: FolioStore, steward: str, **fields: Any) -> dict[str, Any]:
+    steward = require_npub(steward)
+    row = {
+        "id": optional_id(fields.get("office_id") or fields.get("id"), field="office_id") or new_id("off"),
+        "name": clip(fields.get("name"), field="name", required=True),
+        "short": clip(fields.get("short") or fields.get("name"), field="short", required=True, limit=40),
+        "principal": clip(fields.get("principal") or "Principal", field="principal", required=True),
+        "place": clip(fields.get("place") or "", field="place"),
+    }
+    return {"success": True, "office": await store.upsert("offices", steward, row)}
+
+
+async def save_estate(store: FolioStore, steward: str, **fields: Any) -> dict[str, Any]:
+    office = await _office(store, steward, str(fields.get("office_id") or ""))
+    row = {
+        "id": optional_id(fields.get("estate_id") or fields.get("id"), field="estate_id") or new_id("est"),
+        "office_id": office["id"],
+        "name": clip(fields.get("name"), field="name", required=True),
+    }
+    return {"success": True, "estate": await store.upsert("estates", steward, row)}
+
+
+async def save_property(store: FolioStore, steward: str, **fields: Any) -> dict[str, Any]:
+    office = await _office(store, steward, str(fields.get("office_id") or ""))
+    estate_id = optional_id(fields.get("estate_id"), field="estate_id")
+    if estate_id:
+        await store.get_row("estates", steward, estate_id)
+    row = {
+        "id": optional_id(fields.get("property_id") or fields.get("id"), field="property_id") or new_id("prp"),
+        "office_id": office["id"],
+        "estate_id": estate_id,
+        "name": clip(fields.get("name"), field="name", required=True),
+        "image_ref": clip(fields.get("image_ref") or "", field="image_ref", limit=300),
+        "fielddata_station_id": clip(fields.get("fielddata_station_id") or "", field="fielddata_station_id", limit=80),
+        "fielddata_station_name": clip(fields.get("fielddata_station_name") or "", field="fielddata_station_name"),
+    }
+    return {"success": True, "property": await store.upsert("properties", steward, row)}
+
+
+async def save_zone(store: FolioStore, steward: str, **fields: Any) -> dict[str, Any]:
+    office = await _office(store, steward, str(fields.get("office_id") or ""))
+    property_id = require_id(str(fields.get("property_id") or ""), field="property_id")
+    await store.get_row("properties", steward, property_id)
+    row = {
+        "id": optional_id(fields.get("zone_id") or fields.get("id"), field="zone_id") or new_id("zon"),
+        "office_id": office["id"],
+        "property_id": property_id,
+        "name": clip(fields.get("name"), field="name", required=True),
+    }
+    return {"success": True, "zone": await store.upsert("zones", steward, row)}
+
+
+async def save_asset(store: FolioStore, steward: str, **fields: Any) -> dict[str, Any]:
+    office = await _office(store, steward, str(fields.get("office_id") or ""))
+    property_id = optional_id(fields.get("property_id"), field="property_id")
+    if property_id:
+        await store.get_row("properties", steward, property_id)
+    payload = fields.get("payload") if isinstance(fields.get("payload"), dict) else {}
+    row = {
+        "id": optional_id(fields.get("asset_id") or fields.get("id"), field="asset_id") or new_id("ast"),
+        "office_id": office["id"],
+        "property_id": property_id,
+        "category": one_of(str(fields.get("category") or ""), ASSET_CATEGORIES, field="category"),
+        "name": clip(fields.get("name"), field="name", required=True),
+        "image_ref": clip(fields.get("image_ref") or "", field="image_ref", limit=300),
+        "payload": payload,
+    }
+    return {"success": True, "asset": await store.upsert("assets", steward, row)}
+
+
+async def save_rolodex(store: FolioStore, steward: str, **fields: Any) -> dict[str, Any]:
+    office = await _office(store, steward, str(fields.get("office_id") or ""))
+    extras = custom_fields(fields.get("custom_fields"))
+    refuse_secret_fields(extras)
+    row = {
+        "id": optional_id(fields.get("entry_id") or fields.get("id"), field="entry_id") or new_id("rol"),
+        "office_id": office["id"],
+        "category": one_of(str(fields.get("category") or ""), ROLODEX_CATEGORIES, field="category"),
+        "name": clip(fields.get("name"), field="name", required=True),
+        "role": clip(fields.get("role") or "", field="role"),
+        "npub": require_npub(str(fields.get("entry_npub") or fields.get("contact_npub") or ""), field="contact npub"),
+        "nip05": optional_nip05(fields.get("nip05")),
+        "notes": clip(fields.get("notes") or "", field="notes", limit=2000),
+        "custom_fields": extras,
+    }
+    return {"success": True, "entry": await store.upsert("rolodex", steward, row)}
+
+
+async def save_governance(store: FolioStore, steward: str, **fields: Any) -> dict[str, Any]:
+    office = await _office(store, steward, str(fields.get("office_id") or ""))
+    row = {
+        "id": optional_id(fields.get("seat_id") or fields.get("id"), field="seat_id") or new_id("gov"),
+        "office_id": office["id"],
+        "name": clip(fields.get("name"), field="name", required=True),
+        "seat": clip(fields.get("seat") or "", field="seat"),
+        "npub": optional_npub(fields.get("member_npub") or fields.get("npub_member"), field="member npub"),
+        "poa": clip(fields.get("poa") or "", field="poa"),
+        "poa_status": clip(fields.get("poa_status") or "", field="poa_status"),
+        "authority": clip(fields.get("authority") or "", field="authority", limit=300),
+        "decision_maker": bool(fields.get("decision_maker")),
+    }
+    return {"success": True, "seat": await store.upsert("governance", steward, row)}
+
+
+async def save_decision(store: FolioStore, steward: str, **fields: Any) -> dict[str, Any]:
+    office = await _office(store, steward, str(fields.get("office_id") or ""))
+    status = one_of(str(fields.get("status") or "pending"), DECISION_STATUSES, field="status")
+    row = {
+        "id": optional_id(fields.get("decision_id") or fields.get("id"), field="decision_id") or new_id("dec"),
+        "office_id": office["id"],
+        "title": clip(fields.get("title"), field="title", required=True),
+        "matter": clip(fields.get("matter") or "", field="matter"),
+        "question": clip(fields.get("question"), field="question", required=True, limit=1000),
+        "options": options_list(fields.get("options")),
+        "requested_by": require_npub(str(fields.get("requested_by") or steward), field="requested_by"),
+        "decider_npub": require_npub(str(fields.get("decider_npub") or ""), field="decider_npub"),
+        "decider_id": optional_id(fields.get("decider_id"), field="decider_id"),
+        "status": status,
+        "urgency": one_of(str(fields.get("urgency") or "medium"), PRIORITIES, field="urgency"),
+        "due": clip(fields.get("due") or "", field="due", limit=40),
+        "delivery": clip(fields.get("delivery") or "Secure Courier", field="delivery"),
+        "requested_at": fields.get("requested_at") or now_iso(),
+        "responded_at": fields.get("responded_at") or "",
+        "response_choice": clip(fields.get("response_choice") or "", field="response_choice"),
+        "response_note": clip(fields.get("response_note") or "", field="response_note", limit=2000),
+        "signed_event_id": clip(fields.get("signed_event_id") or "", field="signed_event_id", limit=80),
+    }
+    return {"success": True, "decision": await store.upsert("decisions", steward, row)}
+
+
+async def request_decision(store: FolioStore, courier: Any, steward: str, decision_id: str) -> dict[str, Any]:
+    decision = await store.get_row("decisions", steward, require_id(decision_id, field="decision_id"))
+    if decision.get("status") != "pending":
+        raise FolioError("only a pending decision can be sent")
+    payload = {
+        "kind": REQUEST_KIND,
+        "request_id": decision["id"],
+        "title": decision["title"],
+        "question": decision["question"],
+        "options": decision.get("options") or [],
+        "office_id": decision["office_id"],
+        "requested_by": decision["requested_by"],
+        "requested_at": decision.get("requested_at"),
+    }
+    delivered = await courier.dispatch(decision["decider_npub"], payload)
+    return {"success": True, "decision": decision, **delivered}
+
+
+async def collect_decision(store: FolioStore, courier: Any, steward: str, decision_id: str) -> dict[str, Any]:
+    decision = await store.get_row("decisions", steward, require_id(decision_id, field="decision_id"))
+    if decision.get("status") != "pending":
+        return {"success": True, "decision": decision, "status": decision.get("status")}
+    reply = await courier.collect(decision["decider_npub"], decision["id"])
+    if reply is None:
+        return {"success": True, "decision": decision, "status": "pending"}
+    verified = verify_signed_reply(reply, decision["decider_npub"])
+    status = status_for_choice(verified["choice"])
+    decision.update({
+        "status": status,
+        "responded_at": now_iso(),
+        "response_choice": verified["choice"],
+        "response_note": verified["note"],
+        "signed_event_id": verified["event_id"],
+    })
+    saved = await store.upsert("decisions", steward, decision)
+    return {"success": True, "decision": saved, "status": status}
+
+
+async def withdraw_decision(store: FolioStore, steward: str, decision_id: str, note: str = "") -> dict[str, Any]:
+    decision = await store.get_row("decisions", steward, require_id(decision_id, field="decision_id"))
+    if decision.get("status") != "pending":
+        raise FolioError("only a pending decision can be withdrawn")
+    decision.update({
+        "status": "withdrawn",
+        "responded_at": now_iso(),
+        "response_note": clip(note or "Withdrawn.", field="note", limit=2000),
+    })
+    return {"success": True, "decision": await store.upsert("decisions", steward, decision)}
+
+
+async def save_staff(store: FolioStore, steward: str, **fields: Any) -> dict[str, Any]:
+    office = await _office(store, steward, str(fields.get("office_id") or ""))
+    extras = custom_fields(fields.get("custom_fields"))
+    refuse_secret_fields(extras)
+    row = {
+        "id": optional_id(fields.get("staff_id") or fields.get("id"), field="staff_id") or new_id("stf"),
+        "office_id": office["id"],
+        "name": clip(fields.get("name"), field="name", required=True),
+        "role": clip(fields.get("role") or "", field="role"),
+        "npub": require_npub(str(fields.get("staff_npub") or ""), field="staff npub"),
+        "status": one_of(str(fields.get("status") or "available"), STAFF_STATUSES, field="status"),
+        "notes": clip(fields.get("notes") or "", field="notes", limit=2000),
+        "custom_fields": extras,
+    }
+    return {"success": True, "staff": await store.upsert("staff", steward, row)}
+
+
+async def save_dispatch(store: FolioStore, steward: str, **fields: Any) -> dict[str, Any]:
+    office = await _office(store, steward, str(fields.get("office_id") or ""))
+    staff_id = require_id(str(fields.get("staff_id") or ""), field="staff_id")
+    await store.get_row("staff", steward, staff_id)
+    row = {
+        "id": optional_id(fields.get("dispatch_id") or fields.get("id"), field="dispatch_id") or new_id("dsp"),
+        "office_id": office["id"],
+        "title": clip(fields.get("title"), field="title", required=True, limit=300),
+        "estate": clip(fields.get("estate") or "", field="estate"),
+        "staff_id": staff_id,
+        "status": one_of(str(fields.get("status") or "queued"), DISPATCH_STATUSES, field="status"),
+        "due": clip(fields.get("due") or "", field="due", limit=40),
+    }
+    saved = await store.upsert("dispatches", steward, row)
+    if saved["status"] != "done":
+        staff = await store.get_row("staff", steward, staff_id)
+        staff["status"] = "dispatched"
+        await store.upsert("staff", steward, staff)
+    return {"success": True, "dispatch": saved}
+
+
+async def set_dispatch_status(store: FolioStore, steward: str, dispatch_id: str, status: str) -> dict[str, Any]:
+    row = await store.get_row("dispatches", steward, require_id(dispatch_id, field="dispatch_id"))
+    row["status"] = one_of(status, DISPATCH_STATUSES, field="status")
+    return {"success": True, "dispatch": await store.upsert("dispatches", steward, row)}
+
+
+async def save_work_order(store: FolioStore, steward: str, **fields: Any) -> dict[str, Any]:
+    office = await _office(store, steward, str(fields.get("office_id") or ""))
+    row = {
+        "id": optional_id(fields.get("work_order_id") or fields.get("id"), field="work_order_id") or new_id("wrk"),
+        "office_id": office["id"],
+        "asset": clip(fields.get("asset") or "", field="asset"),
+        "task": clip(fields.get("task"), field="task", required=True, limit=300),
+        "priority": one_of(str(fields.get("priority") or "medium"), PRIORITIES, field="priority"),
+        "assignee": clip(fields.get("assignee") or "", field="assignee"),
+        "due": clip(fields.get("due") or "", field="due", limit=40),
+        "status": one_of(str(fields.get("status") or "open"), WORK_STATUSES, field="status"),
+        "vendor_id": optional_id(fields.get("vendor_id"), field="vendor_id"),
+    }
+    return {"success": True, "work_order": await store.upsert("work_orders", steward, row)}
+
+
+async def save_vendor(store: FolioStore, steward: str, **fields: Any) -> dict[str, Any]:
+    office = await _office(store, steward, str(fields.get("office_id") or ""))
+    extras = custom_fields(fields.get("custom_fields"))
+    refuse_secret_fields(extras)
+    row = {
+        "id": optional_id(fields.get("vendor_id") or fields.get("id"), field="vendor_id") or new_id("vnd"),
+        "office_id": office["id"],
+        "name": clip(fields.get("name"), field="name", required=True),
+        "craft": clip(fields.get("craft") or "", field="craft"),
+        "npub": optional_npub(fields.get("vendor_npub"), field="vendor npub"),
+        "notes": clip(fields.get("notes") or "", field="notes", limit=2000),
+        "custom_fields": extras,
+    }
+    return {"success": True, "vendor": await store.upsert("vendors", steward, row)}
+
+
+async def authorize_bridge(store: FolioStore, steward: str, office_id: str, bridge_npub: str) -> dict[str, Any]:
+    office = await _office(store, steward, office_id)
+    row = {
+        "id": new_id("brg"),
+        "office_id": office["id"],
+        "bridge_npub": require_npub(bridge_npub, field="bridge_npub"),
+    }
+    return {"success": True, "bridge": await store.upsert("bridges", steward, row)}
+
+
+async def link_station(
+    store: FolioStore, steward: str, property_id: str, station_id: str, station_name: str = "",
+) -> dict[str, Any]:
+    prop = await store.get_row("properties", steward, require_id(property_id, field="property_id"))
+    prop["fielddata_station_id"] = clip(station_id, field="station_id", limit=80)
+    prop["fielddata_station_name"] = clip(station_name or station_id, field="station_name")
+    return {"success": True, "property": await store.upsert("properties", steward, prop)}
+
+
+async def property_weather(store: FolioStore, fielddata: Any, steward: str, property_id: str) -> dict[str, Any]:
+    prop = await store.get_row("properties", steward, require_id(property_id, field="property_id"))
+    station_id = prop.get("fielddata_station_id") or ""
+    if not station_id:
+        raise FolioError("This property has no FieldData station. Link one with link_property_station.")
+    answer = await fielddata.call(steward, "current", {"station": station_id})
+    readings = answer.get("readings") or []
+    return {
+        "success": True,
+        "property_id": prop["id"],
+        "station": {
+            "station_id": station_id,
+            "name": prop.get("fielddata_station_name") or station_id,
+        },
+        "readings": readings,
+        "observed_at": max((str(r.get("observed_at") or "") for r in readings), default=""),
+        "source": "FieldData",
+    }
+
+
+async def list_alerts(
+    store: FolioStore, steward: str, *, office_id: str = "", property_id: str = "", limit: int = 20, offset: int = 0,
+) -> dict[str, Any]:
+    listed = await store.list_rows(
+        "devices", steward, office_id=office_id, limit=100, offset=0,
+        filters={"property_id": property_id} if property_id else None,
+    )
+    alerts = alerts_for(listed["rows"])
+    size = max(1, min(int(limit), 100))
+    skip = max(0, int(offset))
+    page = alerts[skip : skip + size]
+    return {"success": True, "total": len(alerts), "limit": size, "offset": skip, "rows": page}
+
+
+async def get_or_404(store: FolioStore, kind: str, steward: str, row_id: str) -> dict[str, Any]:
+    row = await store.get_row(kind, steward, require_id(row_id))
+    return {"success": True, "row": row}

@@ -1,0 +1,25 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "com.tollbooth-dpyc/foliosteward-mcp",
+  "title": "FolioSteward",
+  "description": "Sovereign estate operations for a principal and seneschal: assets, rolodex, decisions, staff, onsite weather, and home devices — Tollbooth DPYC™",
+  "websiteUrl": "https://foliosteward.tollbooth-dpyc.com",
+  "icons": [
+    {
+      "src": "https://foliosteward.tollbooth-dpyc.com/favicon.svg",
+      "mimeType": "image/svg+xml",
+      "sizes": ["any"]
+    }
+  ],
+  "version": "0.1.0",
+  "repository": {
+    "url": "https://github.com/lonniev/foliosteward-mcp",
+    "source": "github"
+  },
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://foliosteward-mcp.fastmcp.app/mcp"
+    }
+  ]
+}

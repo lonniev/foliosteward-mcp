@@ -45,7 +45,7 @@ export default function Tollbooth() {
           Patron Account
         </h1>
         <p className="muted" style={{ margin: 0 }}>
-          Sats balance, credit tranches, and Lightning wallets. Sample preview until Horizon is wired.
+          Sats balance, credit tranches, and Lightning wallets. Sample preview until you sign in.
         </p>
       </div>
 

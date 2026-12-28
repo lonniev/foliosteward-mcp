@@ -1,0 +1,159 @@
+"""Boundary checks. Every tool argument is treated as adversarial."""
+
+from __future__ import annotations
+
+import json
+import re
+from typing import Any
+
+from foliosteward_mcp.errors import FolioError
+
+NPUB = re.compile(r"^npub1[0-9a-z]{20,}$")
+NIP05 = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+ID = re.compile(r"^[A-Za-z0-9._:-]{1,80}$")
+
+MAX_PAGE = 100
+DEFAULT_PAGE = 20
+MAX_TEXT = 500
+MAX_NOTE = 2000
+MAX_FIELDS = 40
+
+ROLODEX_CATEGORIES = (
+    "accountant",
+    "lawyer",
+    "bank",
+    "family_poa",
+    "decision_maker",
+    "clergy",
+    "vendor",
+)
+ASSET_CATEGORIES = (
+    "house",
+    "yacht",
+    "plane",
+    "auto",
+    "golf",
+    "falconry",
+)
+DECISION_STATUSES = ("pending", "approved", "declined", "deferred", "withdrawn")
+STAFF_STATUSES = ("available", "dispatched", "off_duty")
+DISPATCH_STATUSES = ("queued", "dispatched", "in_progress", "done")
+WORK_STATUSES = ("open", "booked", "waiting", "done")
+PRIORITIES = ("high", "medium", "low")
+
+
+def require_npub(value: str, *, field: str = "npub") -> str:
+    text = (value or "").strip()
+    if not NPUB.match(text):
+        raise FolioError(f"{field} must be a Nostr npub")
+    return text
+
+
+def optional_npub(value: str | None, *, field: str = "npub") -> str:
+    text = (value or "").strip()
+    if not text:
+        return ""
+    return require_npub(text, field=field)
+
+
+def optional_nip05(value: str | None) -> str:
+    text = (value or "").strip()
+    if not text:
+        return ""
+    if not NIP05.match(text) or len(text) > 200:
+        raise FolioError("nip05 must look like name@domain")
+    return text
+
+
+def require_id(value: str, *, field: str = "id") -> str:
+    text = (value or "").strip()
+    if not ID.match(text):
+        raise FolioError(f"{field} is missing or malformed")
+    return text
+
+
+def optional_id(value: str | None, *, field: str = "id") -> str:
+    text = (value or "").strip()
+    if not text:
+        return ""
+    return require_id(text, field=field)
+
+
+def clip(value: str | None, *, field: str, limit: int = MAX_TEXT, required: bool = False) -> str:
+    if value is None:
+        text = ""
+    elif not isinstance(value, str):
+        raise FolioError(f"{field} must be a string")
+    else:
+        text = value.strip()
+    if required and not text:
+        raise FolioError(f"{field} is required")
+    if len(text) > limit:
+        raise FolioError(f"{field} must be at most {limit} characters")
+    return text
+
+
+def page_bounds(limit: int, offset: int) -> tuple[int, int]:
+    try:
+        size = int(limit)
+        skip = int(offset)
+    except (TypeError, ValueError) as exc:
+        raise FolioError("limit and offset must be integers") from exc
+    if size < 1 or size > MAX_PAGE:
+        raise FolioError(f"limit must be between 1 and {MAX_PAGE}")
+    if skip < 0:
+        raise FolioError("offset must be 0 or greater")
+    return size, skip
+
+
+def one_of(value: str, allowed: tuple[str, ...], *, field: str) -> str:
+    text = (value or "").strip().lower().replace("-", "_").replace(" ", "_")
+    if text not in allowed:
+        raise FolioError(f"{field} must be one of {', '.join(allowed)}")
+    return text
+
+
+def custom_fields(raw: Any) -> list[dict[str, str]]:
+    if raw in (None, "", []):
+        return []
+    if isinstance(raw, str):
+        try:
+            raw = json.loads(raw)
+        except json.JSONDecodeError as exc:
+            raise FolioError("custom_fields must be a JSON object or list") from exc
+    pairs: list[dict[str, str]] = []
+    if isinstance(raw, dict):
+        items = raw.items()
+    elif isinstance(raw, list):
+        items = []
+        for entry in raw:
+            if not isinstance(entry, dict):
+                raise FolioError("custom_fields entries must be objects")
+            items.append((entry.get("key"), entry.get("value")))
+    else:
+        raise FolioError("custom_fields must be a JSON object or list")
+    for key, value in items:
+        k = clip(str(key or ""), field="custom field key", limit=80)
+        v = clip(str(value or ""), field="custom field value", limit=200)
+        if k or v:
+            pairs.append({"key": k, "value": v})
+    if len(pairs) > MAX_FIELDS:
+        raise FolioError(f"custom_fields may hold at most {MAX_FIELDS} pairs")
+    return pairs
+
+
+def options_list(raw: Any) -> list[str]:
+    if raw in (None, ""):
+        return ["Approve", "Decline", "Defer"]
+    if isinstance(raw, str):
+        try:
+            parsed = json.loads(raw)
+        except json.JSONDecodeError:
+            parsed = [part.strip() for part in raw.split(",") if part.strip()]
+        raw = parsed
+    if not isinstance(raw, list) or not raw:
+        raise FolioError("options must be a non-empty list")
+    out = [clip(str(item), field="option", limit=80, required=True) for item in raw]
+    if len(out) > 12:
+        raise FolioError("options may hold at most 12 choices")
+    return out

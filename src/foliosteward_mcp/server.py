@@ -1,0 +1,780 @@
+"""FolioSteward — sovereign estate operations MCP server.
+
+Standard DPYC tools (check_balance, purchase_credits, Secure Courier,
+Oracle, pricing, constraints) come from ``register_standard_tools``.
+Only domain tools are defined here.
+
+Run locally:
+    python -m foliosteward_mcp.server
+"""
+
+from __future__ import annotations
+
+import logging
+from typing import Any
+
+from fastmcp import FastMCP
+from fastmcp.skills.provider import SkillCatalogProvider
+from mcp.types import Icon
+from tollbooth.credential_templates import CredentialTemplate, FieldSpec
+from tollbooth.credential_validators import validate_btcpay_creds
+from tollbooth.params import PatronNpub
+from tollbooth.runtime import OperatorRuntime, register_standard_tools
+from tollbooth.tool_identity import (
+    DELETES,
+    READS,
+    READS_REMOTE,
+    STANDARD_IDENTITIES,
+    WRITES,
+    WRITES_REMOTE,
+    ToolIdentity,
+)
+
+from foliosteward_mcp import __version__, catalog, domain
+from foliosteward_mcp.courier import get_courier
+from foliosteward_mcp.devices import ingest_snapshot
+from foliosteward_mcp.errors import FolioError
+from foliosteward_mcp.fielddata import FieldData
+from foliosteward_mcp.store import get_store
+
+logger = logging.getLogger(__name__)
+
+mcp = FastMCP(
+    "foliosteward-mcp",
+    version=__version__,
+    website_url="https://foliosteward.tollbooth-dpyc.com",
+    icons=[Icon(src="https://foliosteward.tollbooth-dpyc.com/favicon.svg", mimeType="image/svg+xml")],
+    instructions=(
+        "FolioSteward — sovereign estate operations for a principal and the steward "
+        "who keeps the folio. Monetized via Tollbooth DPYC Bitcoin Lightning micropayments.\n\n"
+        "## Scope\n"
+        "A steward npub may manage several family offices. Every collection tool takes "
+        "office_id; pass office_id=all for the cross-families view. Collection tools "
+        "honor limit and offset.\n\n"
+        "## Guardrails\n"
+        "Never return alarm codes, gate PINs, camera feeds, or resident schedules. "
+        "Every call is logged against the calling npub.\n\n"
+        "## Playbooks\n"
+        "Canonical SKILL.md playbooks are served as skill:// resources, @mcp.prompt "
+        "templates, and foliosteward_list_playbooks / foliosteward_get_playbook.\n\n"
+        "## Onboarding\n"
+        "Call foliosteward_get_operator_onboarding_status to check configuration readiness.\n"
+        "1. Register with an Authority (provides a Neon database automatically)\n"
+        "2. Deliver operator secrets via Secure Courier:\n"
+        "   - btcpay_host, btcpay_api_key, btcpay_store_id\n"
+        "   Call foliosteward_request_credential_channel to start.\n"
+        "3. Prove the patron npub, then keep the folio.\n\n"
+        "## Pricing\n"
+        "Tool prices are set dynamically by the operator's pricing model. "
+        "Use `foliosteward_check_price` to preview costs and `foliosteward_check_balance` "
+        "to see your balance."
+    ),
+)
+
+LIST_FAMILY_OFFICES_UUID = "1bf5073e-d636-4757-a4e1-307fa118fd2a"
+SAVE_FAMILY_OFFICE_UUID = "7d545343-e76e-4b98-a107-b3602fc5672b"
+GET_FAMILY_OFFICE_UUID = "9842930a-b0fe-439d-a390-722ba5b1b641"
+LIST_ESTATES_UUID = "ecd908f9-5dce-4ec8-94d9-57cc2aec234f"
+SAVE_ESTATE_UUID = "bef98bad-782c-46ec-bb99-13c4c3f496f8"
+LIST_PROPERTIES_UUID = "435487b7-5baa-4520-b385-1110abfa9b60"
+SAVE_PROPERTY_UUID = "b7eef29f-6353-4636-a043-6d16245cdbc3"
+GET_PROPERTY_UUID = "a16a6da4-2fac-4f54-9992-4891ad25f4ed"
+LIST_ZONES_UUID = "dffbcd7d-1670-49a7-bd48-5ccd8d53de36"
+SAVE_ZONE_UUID = "8fb451b9-a763-4e9f-bd28-42358910f9f5"
+LIST_ASSETS_UUID = "a58890ea-bd35-4c17-bc4c-6985ecb445ea"
+SAVE_ASSET_UUID = "f9384501-d864-4c72-882c-75d3ace55149"
+GET_ASSET_UUID = "dcd3aeb4-e378-4817-b451-1e917a424999"
+LIST_ROLODEX_UUID = "79e1b2d7-506b-4f6b-885c-28dcd791be0e"
+SAVE_ROLODEX_UUID = "abbe9db3-5400-4fe7-8244-fc85d76e3c6f"
+DELETE_ROLODEX_UUID = "82c78d7e-222c-48ba-9701-c2c2b60435ba"
+LIST_GOVERNANCE_UUID = "a0b30ef7-647b-411d-a94b-4ecd7712b2da"
+SAVE_GOVERNANCE_UUID = "98720ea1-941b-465b-9ed4-914fbca35e87"
+LIST_DECISIONS_UUID = "594533b5-6a27-4098-9725-2906bd82090b"
+SAVE_DECISION_UUID = "7326c0a1-4efb-4222-97c2-da80c5de50fd"
+GET_DECISION_UUID = "09976c73-4725-4ac8-98df-c6e90ae1f91f"
+REQUEST_DECISION_UUID = "61306719-e6a6-414b-8072-56cd73fb22f1"
+COLLECT_DECISION_UUID = "cdf6637d-62de-465a-893f-9d5e5a0020de"
+WITHDRAW_DECISION_UUID = "9ddce5d7-b0fe-45b5-a2dd-a2e5b0877af7"
+LIST_STAFF_UUID = "7223e285-107a-4431-944f-481787088336"
+SAVE_STAFF_UUID = "19059d64-81f4-4ae9-b055-3134d0a0a71d"
+DELETE_STAFF_UUID = "c3a8e5b7-e2e0-4c55-adcd-f4f5382263c4"
+LIST_DISPATCHES_UUID = "8e820152-ed1e-461d-959c-aae4dcd46d62"
+SAVE_DISPATCH_UUID = "8bae26c8-21c7-40ff-b6b6-743b56d164ab"
+SET_DISPATCH_STATUS_UUID = "852943b7-c265-4c58-b7d1-97f86f900b9a"
+LIST_WORK_ORDERS_UUID = "5adc2f68-225e-4840-ba45-e9e2a061c636"
+SAVE_WORK_ORDER_UUID = "97a5fcba-c026-4b23-936e-6521c7a5bfd6"
+LIST_VENDORS_UUID = "54e6bb26-3278-4eae-88bc-c70ec3f15e77"
+SAVE_VENDOR_UUID = "dce99e04-4dc2-4652-ae3b-4f304e0b4614"
+LIST_PLAYBOOKS_UUID = "6fe49ceb-f6b5-4e22-9f10-4b3062828341"
+GET_PLAYBOOK_UUID = "21185772-de68-4719-a738-dc2f68f5a29e"
+FIELDDATA_CONNECT_UUID = "b802aee3-2cec-4c96-b5e0-9d310d2e849f"
+FIELDDATA_CONNECT_FINISH_UUID = "215f13b2-1c6e-495b-b273-ae59d33aa3b2"
+FIELDDATA_STATIONS_UUID = "d5b70eb6-d0b4-43e2-a84b-1f8695f4bb60"
+LINK_PROPERTY_STATION_UUID = "448a2377-9931-4723-9263-7bad9bb5099f"
+PROPERTY_WEATHER_UUID = "4cfc9999-85bc-46a0-8e5f-1f0012e1d5c8"
+AUTHORIZE_HOME_BRIDGE_UUID = "b217d30d-b0c0-40f5-938e-3a86ff4a8588"
+INGEST_DEVICE_SNAPSHOT_UUID = "232ff1c9-c374-4460-b8da-553ca9efb789"
+LIST_DEVICES_UUID = "036db53c-b73a-4b26-ae16-0186c979de2e"
+LIST_DEVICE_ALERTS_UUID = "da7fe477-7a8f-4620-acf3-1ac33f4782e6"
+LIST_CALL_LOG_UUID = "441a271a-80c9-4cd6-9f61-8ac0119b4711"
+
+
+def _identity(tool_id: str, capability: str, category: str, title: str, behavior: Any, intent: str) -> ToolIdentity:
+    return ToolIdentity(
+        tool_id=tool_id, capability=capability, category=category,
+        title=title, behavior=behavior, intent=intent,
+    )
+
+
+_DOMAIN_TOOLS = [
+    _identity(LIST_FAMILY_OFFICES_UUID, "list_family_offices", "read", "List family offices", READS, "Paginated family offices for this steward"),
+    _identity(SAVE_FAMILY_OFFICE_UUID, "save_family_office", "write", "Save family office", WRITES, "Create or update a family office"),
+    _identity(GET_FAMILY_OFFICE_UUID, "get_family_office", "read", "Get family office", READS, "Read one family office"),
+    _identity(LIST_ESTATES_UUID, "list_estates", "read", "List estates", READS, "Paginated estates"),
+    _identity(SAVE_ESTATE_UUID, "save_estate", "write", "Save estate", WRITES, "Create or update an estate"),
+    _identity(LIST_PROPERTIES_UUID, "list_properties", "read", "List properties", READS, "Paginated properties"),
+    _identity(SAVE_PROPERTY_UUID, "save_property", "write", "Save property", WRITES, "Create or update a property"),
+    _identity(GET_PROPERTY_UUID, "get_property", "read", "Get property", READS, "Read one property"),
+    _identity(LIST_ZONES_UUID, "list_zones", "read", "List zones", READS, "Paginated zones"),
+    _identity(SAVE_ZONE_UUID, "save_zone", "write", "Save zone", WRITES, "Create or update a zone"),
+    _identity(LIST_ASSETS_UUID, "list_assets", "read", "List assets", READS, "Paginated assets"),
+    _identity(SAVE_ASSET_UUID, "save_asset", "write", "Save asset", WRITES, "Create or update an asset"),
+    _identity(GET_ASSET_UUID, "get_asset", "read", "Get asset", READS, "Read one asset"),
+    _identity(LIST_ROLODEX_UUID, "list_rolodex", "read", "List rolodex", READS, "Paginated Nostr rolodex"),
+    _identity(SAVE_ROLODEX_UUID, "save_rolodex", "write", "Save rolodex entry", WRITES, "Create or update a rolodex entry"),
+    _identity(DELETE_ROLODEX_UUID, "delete_rolodex", "write", "Delete rolodex entry", DELETES, "Delete a rolodex entry"),
+    _identity(LIST_GOVERNANCE_UUID, "list_governance", "read", "List governance", READS, "Paginated POA and decision-maker seats"),
+    _identity(SAVE_GOVERNANCE_UUID, "save_governance", "write", "Save governance seat", WRITES, "Create or update a governance seat"),
+    _identity(LIST_DECISIONS_UUID, "list_decisions", "read", "List decisions", READS, "Paginated decision requests"),
+    _identity(SAVE_DECISION_UUID, "save_decision", "write", "Save decision", WRITES, "Create or update a decision request"),
+    _identity(GET_DECISION_UUID, "get_decision", "read", "Get decision", READS, "Read one decision"),
+    _identity(REQUEST_DECISION_UUID, "request_decision", "write", "Request decision", WRITES_REMOTE, "Deliver a decision request over Secure Courier"),
+    _identity(COLLECT_DECISION_UUID, "collect_decision", "read", "Collect decision", READS_REMOTE, "Collect a signed decision response"),
+    _identity(WITHDRAW_DECISION_UUID, "withdraw_decision", "write", "Withdraw decision", WRITES, "Withdraw a pending decision"),
+    _identity(LIST_STAFF_UUID, "list_staff", "read", "List staff", READS, "Paginated staff roster"),
+    _identity(SAVE_STAFF_UUID, "save_staff", "write", "Save staff", WRITES, "Create or update a staff member"),
+    _identity(DELETE_STAFF_UUID, "delete_staff", "write", "Delete staff", DELETES, "Delete a staff member"),
+    _identity(LIST_DISPATCHES_UUID, "list_dispatches", "read", "List dispatches", READS, "Paginated task dispatches"),
+    _identity(SAVE_DISPATCH_UUID, "save_dispatch", "write", "Save dispatch", WRITES, "Create or update a dispatch"),
+    _identity(SET_DISPATCH_STATUS_UUID, "set_dispatch_status", "write", "Set dispatch status", WRITES, "Move a dispatch through queued, dispatched, in_progress, done"),
+    _identity(LIST_WORK_ORDERS_UUID, "list_work_orders", "read", "List work orders", READS, "Paginated maintenance work orders"),
+    _identity(SAVE_WORK_ORDER_UUID, "save_work_order", "write", "Save work order", WRITES, "Create or update a work order"),
+    _identity(LIST_VENDORS_UUID, "list_vendors", "read", "List vendors", READS, "Paginated vendors"),
+    _identity(SAVE_VENDOR_UUID, "save_vendor", "write", "Save vendor", WRITES, "Create or update a vendor"),
+    _identity(LIST_PLAYBOOKS_UUID, "list_playbooks", "free", "List playbooks", READS, "Paginated canonical playbook catalog"),
+    _identity(GET_PLAYBOOK_UUID, "get_playbook", "free", "Get playbook", READS, "Read one canonical playbook"),
+    _identity(FIELDDATA_CONNECT_UUID, "fielddata_connect", "write", "Connect FieldData", WRITES_REMOTE, "Start the FieldData npub proof"),
+    _identity(FIELDDATA_CONNECT_FINISH_UUID, "fielddata_connect_finish", "write", "Finish FieldData connect", WRITES_REMOTE, "Collect the FieldData npub proof reply"),
+    _identity(FIELDDATA_STATIONS_UUID, "fielddata_stations", "read", "FieldData stations", READS_REMOTE, "List FieldData stations for this patron"),
+    _identity(LINK_PROPERTY_STATION_UUID, "link_property_station", "write", "Link property station", WRITES, "Link a property to a FieldData station"),
+    _identity(PROPERTY_WEATHER_UUID, "property_weather", "read", "Property weather", READS_REMOTE, "Current onsite weather for a property"),
+    _identity(AUTHORIZE_HOME_BRIDGE_UUID, "authorize_home_bridge", "write", "Authorize Home bridge", WRITES, "Authorize an npub to post HomeKit snapshots"),
+    _identity(INGEST_DEVICE_SNAPSHOT_UUID, "ingest_device_snapshot", "write", "Ingest device snapshot", WRITES, "Accept a signed HomeKit device-status snapshot"),
+    _identity(LIST_DEVICES_UUID, "list_devices", "read", "List devices", READS, "Paginated device status"),
+    _identity(LIST_DEVICE_ALERTS_UUID, "list_device_alerts", "read", "List device alerts", READS, "Paginated offline, battery, open, and leak alerts"),
+    _identity(LIST_CALL_LOG_UUID, "list_call_log", "read", "List call log", READS, "Paginated call log for the calling npub"),
+]
+
+TOOL_REGISTRY: dict[str, ToolIdentity] = {ti.tool_id: ti for ti in _DOMAIN_TOOLS}
+
+runtime = OperatorRuntime(
+    tool_registry={**STANDARD_IDENTITIES, **TOOL_REGISTRY},
+    operator_credential_template=CredentialTemplate(
+        service="foliosteward-mcp-operator",
+        version=2,
+        description="Operator credentials for BTCPay Lightning payments",
+        fields={
+            "btcpay_host": FieldSpec(
+                required=True, sensitive=True,
+                description="The URL of your BTCPay Server instance (e.g. https://btcpay.example.com).",
+            ),
+            "btcpay_api_key": FieldSpec(
+                required=True, sensitive=True,
+                description="Your BTCPay Server API key. Generate one in BTCPay under Account > Manage Account > API Keys.",
+            ),
+            "btcpay_store_id": FieldSpec(
+                required=True, sensitive=True,
+                description="Your BTCPay Store ID. Find it in BTCPay under Stores > Settings > General.",
+            ),
+        },
+    ),
+    operator_credential_greeting=(
+        "Hi — I'm FolioSteward, estate operations for a principal and seneschal. "
+        "You (or your AI agent) requested a credential channel."
+    ),
+    service_name="FolioSteward",
+    credential_validator=validate_btcpay_creds,
+    holder_auth_url="https://foliosteward-mcp.fastmcp.app",
+)
+
+tool = register_standard_tools(
+    mcp,
+    "foliosteward",
+    runtime,
+    service_name="foliosteward-mcp",
+    service_version=__version__,
+)
+
+try:
+    mcp.add_provider(SkillCatalogProvider(catalog.skill_objects()))
+except Exception as exc:  # noqa: BLE001
+    logger.warning("playbook catalog was not registered: %s", exc)
+
+
+_FIELDDATA_SERVICE = "fielddata-connection"
+_fielddata_override: Any = None
+
+
+def configure_fielddata(client: Any) -> None:
+    global _fielddata_override
+    _fielddata_override = client
+
+
+async def _load_fielddata_connection(npub: str) -> dict[str, str] | None:
+    creds, situation = await runtime.load_patron_session(npub, service=_FIELDDATA_SERVICE)
+    if situation:
+        raise FolioError("Your FieldData connection could not be read just now. Try again shortly.")
+    return creds
+
+
+async def _store_fielddata_connection(npub: str, tokens: dict[str, str]) -> bool:
+    return await runtime.store_patron_session(npub, tokens, service=_FIELDDATA_SERVICE)
+
+
+def _fielddata() -> Any:
+    if _fielddata_override is not None:
+        return _fielddata_override
+    return FieldData(_load_fielddata_connection, _store_fielddata_connection)
+
+
+async def _ready(npub: str, tool_name: str, office_id: str = "") -> Any:
+    store = await get_store(runtime)
+    if npub:
+        await store.log_call(npub, tool_name, office_id)
+    return store
+
+
+@mcp.prompt(name="onboard_estate", title="Onboard a New Estate", description="Capture the folio, seats, and first care calendar.")
+def onboard_estate_prompt() -> str:
+    return catalog.get_playbook("onboard-estate")["body"]
+
+
+@mcp.prompt(name="renewal_audit", title="90-Day Renewal Audit", description="Surface every cover that expires inside ninety days.")
+def renewal_audit_prompt() -> str:
+    return catalog.get_playbook("renewal-audit")["body"]
+
+
+@mcp.prompt(name="grounds_walkthrough", title="Seasonal Grounds Walkthrough", description="Walk manor, links, and mews against the season card.")
+def grounds_walkthrough_prompt() -> str:
+    return catalog.get_playbook("grounds-walkthrough")["body"]
+
+
+@mcp.prompt(name="dispatch_artisan", title="Dispatch Vetted Artisan", description="Invite a known specialist and hold Lightning escrow.")
+def dispatch_artisan_prompt() -> str:
+    return catalog.get_playbook("dispatch-artisan")["body"]
+
+
+@tool
+@runtime.paid_tool(LIST_FAMILY_OFFICES_UUID)
+async def list_family_offices(office_id: str = "all", limit: int = 20, offset: int = 0, npub: PatronNpub = "") -> dict[str, Any]:
+    """List family offices this steward manages. office_id=all is the cross-families view."""
+    try:
+        store = await _ready(npub, "list_family_offices", office_id)
+        return await domain.list_collection(store, "offices", npub, office_id=office_id, limit=limit, offset=offset)
+    except FolioError as exc:
+        raise FolioError(str(exc)) from exc
+
+
+@tool
+@runtime.paid_tool(SAVE_FAMILY_OFFICE_UUID)
+async def save_family_office(
+    name: str, short: str = "", principal: str = "Principal", place: str = "",
+    office_id: str = "", npub: PatronNpub = "",
+) -> dict[str, Any]:
+    """Create or update a family office."""
+    store = await _ready(npub, "save_family_office", office_id)
+    return await domain.save_office(store, npub, name=name, short=short, principal=principal, place=place, office_id=office_id)
+
+
+@tool
+@runtime.paid_tool(GET_FAMILY_OFFICE_UUID)
+async def get_family_office(office_id: str, npub: PatronNpub = "") -> dict[str, Any]:
+    """Read one family office."""
+    store = await _ready(npub, "get_family_office", office_id)
+    return await domain.get_or_404(store, "offices", npub, office_id)
+
+
+@tool
+@runtime.paid_tool(LIST_ESTATES_UUID)
+async def list_estates(office_id: str = "all", limit: int = 20, offset: int = 0, npub: PatronNpub = "") -> dict[str, Any]:
+    """Paginated estates. office_id=all is the cross-families view."""
+    store = await _ready(npub, "list_estates", office_id)
+    return await domain.list_collection(store, "estates", npub, office_id=office_id, limit=limit, offset=offset)
+
+
+@tool
+@runtime.paid_tool(SAVE_ESTATE_UUID)
+async def save_estate(office_id: str, name: str, estate_id: str = "", npub: PatronNpub = "") -> dict[str, Any]:
+    """Create or update an estate."""
+    store = await _ready(npub, "save_estate", office_id)
+    return await domain.save_estate(store, npub, office_id=office_id, name=name, estate_id=estate_id)
+
+
+@tool
+@runtime.paid_tool(LIST_PROPERTIES_UUID)
+async def list_properties(office_id: str = "all", limit: int = 20, offset: int = 0, npub: PatronNpub = "") -> dict[str, Any]:
+    """Paginated properties."""
+    store = await _ready(npub, "list_properties", office_id)
+    return await domain.list_collection(store, "properties", npub, office_id=office_id, limit=limit, offset=offset)
+
+
+@tool
+@runtime.paid_tool(SAVE_PROPERTY_UUID)
+async def save_property(
+    office_id: str, name: str, estate_id: str = "", image_ref: str = "",
+    property_id: str = "", npub: PatronNpub = "",
+) -> dict[str, Any]:
+    """Create or update a property. image_ref is a photo path or URL, never a camera feed."""
+    store = await _ready(npub, "save_property", office_id)
+    return await domain.save_property(
+        store, npub, office_id=office_id, name=name, estate_id=estate_id,
+        image_ref=image_ref, property_id=property_id,
+    )
+
+
+@tool
+@runtime.paid_tool(GET_PROPERTY_UUID)
+async def get_property(property_id: str, npub: PatronNpub = "") -> dict[str, Any]:
+    """Read one property."""
+    store = await _ready(npub, "get_property")
+    return await domain.get_or_404(store, "properties", npub, property_id)
+
+
+@tool
+@runtime.paid_tool(LIST_ZONES_UUID)
+async def list_zones(office_id: str = "all", property_id: str = "", limit: int = 20, offset: int = 0, npub: PatronNpub = "") -> dict[str, Any]:
+    """Paginated zones."""
+    store = await _ready(npub, "list_zones", office_id)
+    filters = {"property_id": property_id} if property_id else None
+    return await domain.list_collection(store, "zones", npub, office_id=office_id, limit=limit, offset=offset, filters=filters)
+
+
+@tool
+@runtime.paid_tool(SAVE_ZONE_UUID)
+async def save_zone(office_id: str, property_id: str, name: str, zone_id: str = "", npub: PatronNpub = "") -> dict[str, Any]:
+    """Create or update a zone."""
+    store = await _ready(npub, "save_zone", office_id)
+    return await domain.save_zone(store, npub, office_id=office_id, property_id=property_id, name=name, zone_id=zone_id)
+
+
+@tool
+@runtime.paid_tool(LIST_ASSETS_UUID)
+async def list_assets(
+    office_id: str = "all", category: str = "", limit: int = 20, offset: int = 0, npub: PatronNpub = "",
+) -> dict[str, Any]:
+    """Paginated assets: house, yacht, plane, auto, golf, falconry."""
+    store = await _ready(npub, "list_assets", office_id)
+    filters = {"category": category} if category else None
+    return await domain.list_collection(store, "assets", npub, office_id=office_id, limit=limit, offset=offset, filters=filters)
+
+
+@tool
+@runtime.paid_tool(SAVE_ASSET_UUID)
+async def save_asset(
+    office_id: str, category: str, name: str, property_id: str = "", image_ref: str = "",
+    asset_id: str = "", npub: PatronNpub = "",
+) -> dict[str, Any]:
+    """Create or update an asset. image_ref is a still photo reference."""
+    store = await _ready(npub, "save_asset", office_id)
+    return await domain.save_asset(
+        store, npub, office_id=office_id, category=category, name=name,
+        property_id=property_id, image_ref=image_ref, asset_id=asset_id,
+    )
+
+
+@tool
+@runtime.paid_tool(GET_ASSET_UUID)
+async def get_asset(asset_id: str, npub: PatronNpub = "") -> dict[str, Any]:
+    """Read one asset."""
+    store = await _ready(npub, "get_asset")
+    return await domain.get_or_404(store, "assets", npub, asset_id)
+
+
+@tool
+@runtime.paid_tool(LIST_ROLODEX_UUID)
+async def list_rolodex(
+    office_id: str = "all", category: str = "", limit: int = 20, offset: int = 0, npub: PatronNpub = "",
+) -> dict[str, Any]:
+    """Paginated Nostr rolodex. Categories include accountant, lawyer, bank, family_poa, decision_maker, clergy, vendor."""
+    store = await _ready(npub, "list_rolodex", office_id)
+    filters = {"category": category} if category else None
+    return await domain.list_collection(store, "rolodex", npub, office_id=office_id, limit=limit, offset=offset, filters=filters)
+
+
+@tool
+@runtime.paid_tool(SAVE_ROLODEX_UUID)
+async def save_rolodex(
+    office_id: str, category: str, name: str, contact_npub: str, role: str = "",
+    nip05: str = "", notes: str = "", custom_fields: str = "", entry_id: str = "",
+    npub: PatronNpub = "",
+) -> dict[str, Any]:
+    """Create or update a rolodex entry. Email and phone are optional custom fields, never required."""
+    store = await _ready(npub, "save_rolodex", office_id)
+    return await domain.save_rolodex(
+        store, npub, office_id=office_id, category=category, name=name, contact_npub=contact_npub,
+        role=role, nip05=nip05, notes=notes, custom_fields=custom_fields, entry_id=entry_id,
+    )
+
+
+@tool
+@runtime.paid_tool(DELETE_ROLODEX_UUID)
+async def delete_rolodex(entry_id: str, npub: PatronNpub = "") -> dict[str, Any]:
+    """Delete a rolodex entry."""
+    store = await _ready(npub, "delete_rolodex")
+    deleted = await store.delete("rolodex", npub, entry_id)
+    return {"success": deleted, "entry_id": entry_id}
+
+
+@tool
+@runtime.paid_tool(LIST_GOVERNANCE_UUID)
+async def list_governance(office_id: str = "all", limit: int = 20, offset: int = 0, npub: PatronNpub = "") -> dict[str, Any]:
+    """Paginated POA holders and decision-makers."""
+    store = await _ready(npub, "list_governance", office_id)
+    return await domain.list_collection(store, "governance", npub, office_id=office_id, limit=limit, offset=offset)
+
+
+@tool
+@runtime.paid_tool(SAVE_GOVERNANCE_UUID)
+async def save_governance(
+    office_id: str, name: str, seat: str = "", member_npub: str = "", poa: str = "",
+    poa_status: str = "", authority: str = "", decision_maker: bool = False,
+    seat_id: str = "", npub: PatronNpub = "",
+) -> dict[str, Any]:
+    """Record who holds POA and who has decision-making responsibility."""
+    store = await _ready(npub, "save_governance", office_id)
+    return await domain.save_governance(
+        store, npub, office_id=office_id, name=name, seat=seat, member_npub=member_npub,
+        poa=poa, poa_status=poa_status, authority=authority, decision_maker=decision_maker, seat_id=seat_id,
+    )
+
+
+@tool
+@runtime.paid_tool(LIST_DECISIONS_UUID)
+async def list_decisions(
+    office_id: str = "all", status: str = "", limit: int = 20, offset: int = 0, npub: PatronNpub = "",
+) -> dict[str, Any]:
+    """Paginated decision requests."""
+    store = await _ready(npub, "list_decisions", office_id)
+    filters = {"status": status} if status else None
+    return await domain.list_collection(store, "decisions", npub, office_id=office_id, limit=limit, offset=offset, filters=filters)
+
+
+@tool
+@runtime.paid_tool(SAVE_DECISION_UUID)
+async def save_decision(
+    office_id: str, title: str, question: str, decider_npub: str, matter: str = "",
+    options: str = "", requested_by: str = "", decider_id: str = "", urgency: str = "medium",
+    due: str = "", delivery: str = "Secure Courier", decision_id: str = "", npub: PatronNpub = "",
+) -> dict[str, Any]:
+    """Create or update a decision request."""
+    store = await _ready(npub, "save_decision", office_id)
+    return await domain.save_decision(
+        store, npub, office_id=office_id, title=title, question=question, decider_npub=decider_npub,
+        matter=matter, options=options, requested_by=requested_by or npub, decider_id=decider_id,
+        urgency=urgency, due=due, delivery=delivery, decision_id=decision_id,
+    )
+
+
+@tool
+@runtime.paid_tool(GET_DECISION_UUID)
+async def get_decision(decision_id: str, npub: PatronNpub = "") -> dict[str, Any]:
+    """Read one decision, including signed response event id when present."""
+    store = await _ready(npub, "get_decision")
+    return await domain.get_or_404(store, "decisions", npub, decision_id)
+
+
+@tool
+@runtime.paid_tool(REQUEST_DECISION_UUID)
+async def request_decision(decision_id: str, npub: PatronNpub = "") -> dict[str, Any]:
+    """Deliver a pending decision to the decider over Secure Courier. Pricing Studio Watch sees the approval tag."""
+    store = await _ready(npub, "request_decision")
+    courier = await get_courier(runtime)
+    return await domain.request_decision(store, courier, npub, decision_id)
+
+
+@tool
+@runtime.paid_tool(COLLECT_DECISION_UUID)
+async def collect_decision(decision_id: str, npub: PatronNpub = "") -> dict[str, Any]:
+    """Collect the signed decision response. Do not ask the decider to reply in chat."""
+    store = await _ready(npub, "collect_decision")
+    courier = await get_courier(runtime)
+    return await domain.collect_decision(store, courier, npub, decision_id)
+
+
+@tool
+@runtime.paid_tool(WITHDRAW_DECISION_UUID)
+async def withdraw_decision(decision_id: str, note: str = "", npub: PatronNpub = "") -> dict[str, Any]:
+    """Withdraw a pending decision."""
+    store = await _ready(npub, "withdraw_decision")
+    return await domain.withdraw_decision(store, npub, decision_id, note)
+
+
+@tool
+@runtime.paid_tool(LIST_STAFF_UUID)
+async def list_staff(office_id: str = "all", limit: int = 20, offset: int = 0, npub: PatronNpub = "") -> dict[str, Any]:
+    """Paginated staff roster."""
+    store = await _ready(npub, "list_staff", office_id)
+    return await domain.list_collection(store, "staff", npub, office_id=office_id, limit=limit, offset=offset)
+
+
+@tool
+@runtime.paid_tool(SAVE_STAFF_UUID)
+async def save_staff(
+    office_id: str, name: str, staff_npub: str, role: str = "", status: str = "available",
+    notes: str = "", custom_fields: str = "", staff_id: str = "", npub: PatronNpub = "",
+) -> dict[str, Any]:
+    """Create or update a staff member."""
+    store = await _ready(npub, "save_staff", office_id)
+    return await domain.save_staff(
+        store, npub, office_id=office_id, name=name, staff_npub=staff_npub, role=role,
+        status=status, notes=notes, custom_fields=custom_fields, staff_id=staff_id,
+    )
+
+
+@tool
+@runtime.paid_tool(DELETE_STAFF_UUID)
+async def delete_staff(staff_id: str, npub: PatronNpub = "") -> dict[str, Any]:
+    """Delete a staff member."""
+    store = await _ready(npub, "delete_staff")
+    deleted = await store.delete("staff", npub, staff_id)
+    return {"success": deleted, "staff_id": staff_id}
+
+
+@tool
+@runtime.paid_tool(LIST_DISPATCHES_UUID)
+async def list_dispatches(
+    office_id: str = "all", status: str = "", limit: int = 20, offset: int = 0, npub: PatronNpub = "",
+) -> dict[str, Any]:
+    """Paginated task dispatches across estates."""
+    store = await _ready(npub, "list_dispatches", office_id)
+    filters = {"status": status} if status else None
+    return await domain.list_collection(store, "dispatches", npub, office_id=office_id, limit=limit, offset=offset, filters=filters)
+
+
+@tool
+@runtime.paid_tool(SAVE_DISPATCH_UUID)
+async def save_dispatch(
+    office_id: str, title: str, staff_id: str, estate: str = "", status: str = "queued",
+    due: str = "", dispatch_id: str = "", npub: PatronNpub = "",
+) -> dict[str, Any]:
+    """Create or update a dispatch."""
+    store = await _ready(npub, "save_dispatch", office_id)
+    return await domain.save_dispatch(
+        store, npub, office_id=office_id, title=title, staff_id=staff_id,
+        estate=estate, status=status, due=due, dispatch_id=dispatch_id,
+    )
+
+
+@tool
+@runtime.paid_tool(SET_DISPATCH_STATUS_UUID)
+async def set_dispatch_status(dispatch_id: str, status: str, npub: PatronNpub = "") -> dict[str, Any]:
+    """Set dispatch status: queued, dispatched, in_progress, or done."""
+    store = await _ready(npub, "set_dispatch_status")
+    return await domain.set_dispatch_status(store, npub, dispatch_id, status)
+
+
+@tool
+@runtime.paid_tool(LIST_WORK_ORDERS_UUID)
+async def list_work_orders(
+    office_id: str = "all", status: str = "", limit: int = 20, offset: int = 0, npub: PatronNpub = "",
+) -> dict[str, Any]:
+    """Paginated maintenance work orders."""
+    store = await _ready(npub, "list_work_orders", office_id)
+    filters = {"status": status} if status else None
+    return await domain.list_collection(store, "work_orders", npub, office_id=office_id, limit=limit, offset=offset, filters=filters)
+
+
+@tool
+@runtime.paid_tool(SAVE_WORK_ORDER_UUID)
+async def save_work_order(
+    office_id: str, task: str, asset: str = "", priority: str = "medium", assignee: str = "",
+    due: str = "", status: str = "open", vendor_id: str = "", work_order_id: str = "",
+    npub: PatronNpub = "",
+) -> dict[str, Any]:
+    """Create or update a maintenance work order."""
+    store = await _ready(npub, "save_work_order", office_id)
+    return await domain.save_work_order(
+        store, npub, office_id=office_id, task=task, asset=asset, priority=priority,
+        assignee=assignee, due=due, status=status, vendor_id=vendor_id, work_order_id=work_order_id,
+    )
+
+
+@tool
+@runtime.paid_tool(LIST_VENDORS_UUID)
+async def list_vendors(office_id: str = "all", limit: int = 20, offset: int = 0, npub: PatronNpub = "") -> dict[str, Any]:
+    """Paginated vendors."""
+    store = await _ready(npub, "list_vendors", office_id)
+    return await domain.list_collection(store, "vendors", npub, office_id=office_id, limit=limit, offset=offset)
+
+
+@tool
+@runtime.paid_tool(SAVE_VENDOR_UUID)
+async def save_vendor(
+    office_id: str, name: str, craft: str = "", vendor_npub: str = "", notes: str = "",
+    custom_fields: str = "", vendor_id: str = "", npub: PatronNpub = "",
+) -> dict[str, Any]:
+    """Create or update a vendor."""
+    store = await _ready(npub, "save_vendor", office_id)
+    return await domain.save_vendor(
+        store, npub, office_id=office_id, name=name, craft=craft, vendor_npub=vendor_npub,
+        notes=notes, custom_fields=custom_fields, vendor_id=vendor_id,
+    )
+
+
+@tool
+@runtime.paid_tool(LIST_PLAYBOOKS_UUID)
+async def list_playbooks(limit: int = 20, offset: int = 0, npub: PatronNpub = "") -> dict[str, Any]:
+    """Paginated canonical playbook catalog."""
+    if npub:
+        store = await get_store(runtime)
+        await store.log_call(npub, "list_playbooks")
+    return catalog.list_playbooks(limit=limit, offset=offset)
+
+
+@tool
+@runtime.paid_tool(GET_PLAYBOOK_UUID)
+async def get_playbook(playbook_id: str, npub: PatronNpub = "") -> dict[str, Any]:
+    """Read one canonical playbook."""
+    if npub:
+        store = await get_store(runtime)
+        await store.log_call(npub, "get_playbook")
+    return catalog.get_playbook(playbook_id)
+
+
+@tool
+@runtime.paid_tool(FIELDDATA_CONNECT_UUID)
+async def fielddata_connect(npub: PatronNpub = "") -> dict[str, Any]:
+    """Send the Nostr message that lets FolioSteward read your FieldData stations."""
+    await _ready(npub, "fielddata_connect")
+    return {"success": True, **await _fielddata().connect(npub)}
+
+
+@tool
+@runtime.paid_tool(FIELDDATA_CONNECT_FINISH_UUID)
+async def fielddata_connect_finish(phrase: str, npub: PatronNpub = "") -> dict[str, Any]:
+    """Collect your reply to the FieldData message. Call it once, after you have replied."""
+    await _ready(npub, "fielddata_connect_finish")
+    await _fielddata().finish_connect(npub, phrase)
+    return {"success": True}
+
+
+@tool
+@runtime.paid_tool(FIELDDATA_STATIONS_UUID)
+async def fielddata_stations(limit: int = 20, offset: int = 0, npub: PatronNpub = "") -> dict[str, Any]:
+    """Paginated FieldData stations this patron tracks."""
+    await _ready(npub, "fielddata_stations")
+    answer = await _fielddata().call(npub, "list_stations")
+    stations = answer.get("stations") or []
+    size = max(1, min(int(limit), 100))
+    skip = max(0, int(offset))
+    page = stations[skip : skip + size]
+    return {"success": True, "total": len(stations), "limit": size, "offset": skip, "rows": page}
+
+
+@tool
+@runtime.paid_tool(LINK_PROPERTY_STATION_UUID)
+async def link_property_station(
+    property_id: str, station_id: str, station_name: str = "", npub: PatronNpub = "",
+) -> dict[str, Any]:
+    """Link a property to a FieldData station."""
+    store = await _ready(npub, "link_property_station")
+    return await domain.link_station(store, npub, property_id, station_id, station_name)
+
+
+@tool
+@runtime.paid_tool(PROPERTY_WEATHER_UUID)
+async def property_weather(property_id: str, npub: PatronNpub = "") -> dict[str, Any]:
+    """Current onsite weather for a property from its linked FieldData station."""
+    store = await _ready(npub, "property_weather")
+    try:
+        return await domain.property_weather(store, _fielddata(), npub, property_id)
+    except FolioError as exc:
+        return {"success": False, "error": str(exc), "error_code": "fielddata_unavailable"}
+
+
+@tool
+@runtime.paid_tool(AUTHORIZE_HOME_BRIDGE_UUID)
+async def authorize_home_bridge(office_id: str, bridge_npub: str, npub: PatronNpub = "") -> dict[str, Any]:
+    """Authorize an npub to post signed HomeKit device-status snapshots."""
+    store = await _ready(npub, "authorize_home_bridge", office_id)
+    return await domain.authorize_bridge(store, npub, office_id, bridge_npub)
+
+
+@tool
+@runtime.paid_tool(INGEST_DEVICE_SNAPSHOT_UUID)
+async def ingest_device_snapshot(
+    office_id: str, bridge_npub: str, snapshot: str, event: str, npub: PatronNpub = "",
+) -> dict[str, Any]:
+    """Accept a device-status snapshot signed by an authorized Home bridge npub.
+
+    snapshot is JSON: property_id, captured_at, devices[{accessory, room, type, reachable, state, last_seen}].
+    event is the signed Nostr event JSON. Lock codes and camera feeds are dropped.
+    """
+    import json
+
+    store = await _ready(npub, "ingest_device_snapshot", office_id)
+    try:
+        event_obj = json.loads(event) if isinstance(event, str) else event
+    except json.JSONDecodeError as exc:
+        raise FolioError("event must be JSON") from exc
+    return await ingest_snapshot(
+        store, steward=npub, office_id=office_id, bridge_npub=bridge_npub,
+        snapshot=snapshot, event=event_obj,
+    )
+
+
+@tool
+@runtime.paid_tool(LIST_DEVICES_UUID)
+async def list_devices(
+    office_id: str = "all", property_id: str = "", limit: int = 20, offset: int = 0, npub: PatronNpub = "",
+) -> dict[str, Any]:
+    """Paginated device status. Never includes lock codes or camera feeds."""
+    store = await _ready(npub, "list_devices", office_id)
+    filters = {"property_id": property_id} if property_id else None
+    return await domain.list_collection(store, "devices", npub, office_id=office_id, limit=limit, offset=offset, filters=filters)
+
+
+@tool
+@runtime.paid_tool(LIST_DEVICE_ALERTS_UUID)
+async def list_device_alerts(
+    office_id: str = "all", property_id: str = "", limit: int = 20, offset: int = 0, npub: PatronNpub = "",
+) -> dict[str, Any]:
+    """Paginated alerts: offline, low battery, open doors, leaks."""
+    store = await _ready(npub, "list_device_alerts", office_id)
+    return await domain.list_alerts(
+        store, npub, office_id=office_id, property_id=property_id, limit=limit, offset=offset,
+    )
+
+
+@tool
+@runtime.paid_tool(LIST_CALL_LOG_UUID)
+async def list_call_log(limit: int = 20, offset: int = 0, npub: PatronNpub = "") -> dict[str, Any]:
+    """Paginated call log for the calling npub."""
+    store = await _ready(npub, "list_call_log")
+    return await store.list_rows("call_log", npub, limit=limit, offset=offset)
+
+
+def main() -> None:
+    """Main entry point for the server."""
+    from tollbooth import validate_operator_tools
+
+    missing = validate_operator_tools(mcp, "foliosteward")
+    if missing:
+        import sys
+
+        print(f"⚠ Missing base-catalog tools: {', '.join(missing)}", file=sys.stderr)
+    mcp.run()
+
+
+if __name__ == "__main__":
+    main()
