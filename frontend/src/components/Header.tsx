@@ -1,13 +1,17 @@
 import { NavLink } from "react-router-dom";
 import { Coins, Moon, Sun } from "lucide-react";
+import { formatSats } from "@tollbooth-dpyc/web";
 import { ThemeToggle, useAppShell, useBalance } from "@tollbooth-dpyc/web/react";
+import { SAMPLE_BALANCE_SATS } from "../data/sample.ts";
+import { OfficeSelector } from "../office.tsx";
 
 const LINKS = [
   { to: "/", label: "Principal" },
   { to: "/steward", label: "Steward" },
   { to: "/rolodex", label: "Rolodex" },
+  { to: "/decisions", label: "Decisions" },
   { to: "/harness", label: "Harness" },
-  { to: "/overview", label: "Overview" },
+  { to: "/tollbooth", label: "Tollbooth" },
 ];
 
 export default function Header() {
@@ -35,9 +39,12 @@ export default function Header() {
           ))}
         </nav>
         <div className="header-end">
-          <NavLink to="/overview" className="chip tollbooth-chip" aria-label="Tollbooth status">
+          <OfficeSelector />
+          <NavLink to="/tollbooth" className="chip tollbooth-chip" aria-label="Tollbooth status">
             <Coins size={14} aria-hidden />
-            <span className="num">{session.signedIn && sats != null ? `${sats} sats` : preview ? "Preview" : "Tollbooth"}</span>
+            <span className="num">
+              {session.signedIn && sats != null ? `${formatSats(sats)} sats` : preview ? `${formatSats(SAMPLE_BALANCE_SATS)} sats` : "Tollbooth"}
+            </span>
           </NavLink>
           <ThemeToggle
             themes={["light", "dark"]}

@@ -1,14 +1,17 @@
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { AppShell } from "@tollbooth-dpyc/web/react";
+import { OfficeProvider } from "./office.tsx";
 import Header from "./components/Header.tsx";
 import Principal from "./pages/Principal.tsx";
 import Steward from "./pages/Steward.tsx";
 import Rolodex from "./pages/Rolodex.tsx";
 import Harness from "./pages/Harness.tsx";
-import Overview from "./pages/Overview.tsx";
+import Decisions from "./pages/Decisions.tsx";
+import Tollbooth from "./pages/Tollbooth.tsx";
 
 function Site() {
   return (
+    <OfficeProvider>
     <BrowserRouter>
       <Header />
       <div className="sample-banner" style={{ padding: "0.35rem 1rem", textAlign: "center" }}>
@@ -19,8 +22,10 @@ function Site() {
           <Route index element={<Principal />} />
           <Route path="steward" element={<Steward />} />
           <Route path="rolodex" element={<Rolodex />} />
+          <Route path="decisions" element={<Decisions />} />
           <Route path="harness" element={<Harness />} />
-          <Route path="overview" element={<Overview />} />
+          <Route path="tollbooth" element={<Tollbooth />} />
+          <Route path="overview" element={<Navigate to="/tollbooth" replace />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </main>
@@ -28,6 +33,7 @@ function Site() {
         FolioSteward v{__APP_VERSION__} · {__BUILD_COMMIT__}
       </footer>
     </BrowserRouter>
+    </OfficeProvider>
   );
 }
 

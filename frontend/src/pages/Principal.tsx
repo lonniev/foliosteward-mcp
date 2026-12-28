@@ -1,21 +1,24 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { ASSETS, gbp, memberById, type Asset } from "../data/sample.ts";
+import { OfficeBadge, useOffice } from "../office.tsx";
 
-function CareBars() {
+function CareBars({ assets }: { assets: Asset[] }) {
   return (
     <section className="card panel" style={{ padding: "0.9rem 1rem" }}>
       <h2 className="display" style={{ fontSize: "1.15rem", margin: "0 0 0.7rem" }}>
         YTD Care vs Budget
       </h2>
       <div className="stack">
-        {ASSETS.map((asset) => {
+        {assets.map((asset) => {
           const pct = Math.min(100, Math.round((asset.ytdCareGbp / asset.ytdBudgetGbp) * 100));
           const over = asset.ytdCareGbp > asset.ytdBudgetGbp;
           return (
             <div key={asset.id}>
               <div className="meta-row">
-                <span>{asset.name}</span>
+                <span>
+                  {asset.name} <OfficeBadge officeId={asset.officeId} />
+                </span>
                 <span className="num">
                   {gbp(asset.ytdCareGbp)} / {gbp(asset.ytdBudgetGbp)}
                 </span>
@@ -93,15 +96,20 @@ function Spotlight({ asset, onClose }: { asset: Asset; onClose: () => void }) {
 }
 
 export default function Principal() {
+  const { matches, crossOffice } = useOffice();
   const [selected, setSelected] = useState<Asset | null>(null);
-  const cards = useMemo(() => ASSETS, []);
+  const cards = useMemo(() => ASSETS.filter((asset) => matches(asset.officeId)), [matches]);
+
+  useEffect(() => {
+    if (selected && !cards.some((asset) => asset.id === selected.id)) setSelected(null);
+  }, [cards, selected]);
 
   return (
     <div className="page stack">
       <div>
         <div className="kicker">Principal</div>
         <h1 className="display" style={{ fontSize: "1.85rem", margin: "0.15rem 0 0.25rem" }}>
-          Visual Gallery
+          {crossOffice ? "Cross-Families View" : "Visual Gallery"}
         </h1>
         <p className="muted" style={{ margin: 0 }}>
           Sample folio. Live Neon wiring comes next.
@@ -118,7 +126,10 @@ export default function Principal() {
           >
             <img className="asset-photo" src={asset.photo} alt="" width={1152} height={864} />
             <div className="asset-body">
-              <div className="kicker">{asset.category}</div>
+              <div className="meta-row">
+                <div className="kicker">{asset.category}</div>
+                <OfficeBadge officeId={asset.officeId} />
+              </div>
               <div className="asset-name">{asset.name}</div>
               <div className="meta-row">
                 <span className={asset.readinessTone === "ok" ? "badge badge-ok" : "badge badge-warn"}>{asset.readiness}</span>
@@ -133,7 +144,7 @@ export default function Principal() {
         ))}
       </div>
       {selected ? <Spotlight asset={selected} onClose={() => setSelected(null)} /> : null}
-      <CareBars />
+      <CareBars assets={cards} />
     </div>
   );
 }

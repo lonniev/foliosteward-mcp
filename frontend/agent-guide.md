@@ -4,9 +4,10 @@ FolioSteward is estate operations for a principal (the asset owner) and the stew
 
 What a person gets:
 
-- **Principal gallery.** Photo cards for each asset, with readiness, valuation, and year-to-date care spend.
-- **Steward workbench.** Maintenance queue, renewals, CommissionMarket artisan escrow, and Purser retainers.
-- **Rolodex.** Trusted advisors, family members, powers of attorney, and who may decide at each spend threshold.
+- **Principal gallery.** Photo cards for each asset, with readiness, valuation, and year-to-date care spend. A Family Office selector scopes one Principal or opens the Cross-Families View.
+- **Steward workbench.** Maintenance queue, renewals, CommissionMarket artisan escrow, Purser retainers, and Staff dispatch.
+- **Rolodex.** Nostr directory of accountants, legal, banks, clergy, and family, with optional notes and custom fields.
+- **Decisions.** Steward requests and signed npub responses over Secure Courier or Pricing Studio Watch.
 - **Bring-your-own AI.** One canonical playbook catalog any harness can follow.
 - **No-KYC identity.** Patron npub, Lightning pay-as-you-go credits, optional CommissionMarket and Purser rails.
 
@@ -18,4 +19,4 @@ A good one-line pitch: *"Your estate. Your AI. Your keys."*
 
 ## Pages
 
-`/` `/steward` `/rolodex` `/harness` `/overview`
+`/` `/steward` `/rolodex` `/decisions` `/harness` `/tollbooth`

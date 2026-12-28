@@ -1,10 +1,10 @@
 import { useState } from "react";
 import { PLAYBOOKS } from "../data/sample.ts";
 
-const HARNESSES = ["Grok Bot", "Claude", "ChatGPT web", "Local Model"] as const;
+const HARNESSES = ["Claude", "Cursor", "ChatGPT", "Custom agent"] as const;
 
 export default function Harness() {
-  const [harness, setHarness] = useState<(typeof HARNESSES)[number]>("Grok Bot");
+  const [harness, setHarness] = useState<(typeof HARNESSES)[number]>("Claude");
   const [playbookId, setPlaybookId] = useState(PLAYBOOKS[0].id);
   const playbook = PLAYBOOKS.find((p) => p.id === playbookId) ?? PLAYBOOKS[0];
 
@@ -16,7 +16,7 @@ export default function Harness() {
           Bring-Your-Own-AI
         </h1>
         <p className="muted" style={{ margin: 0 }}>
-          FolioSteward keeps one canonical playbook catalog. EstateSpace keeps Lily in-app.
+          One canonical playbook catalog. Claude, Cursor, ChatGPT, and custom agents read the same three FastMCP layers.
         </p>
       </div>
 
@@ -45,7 +45,7 @@ export default function Harness() {
             list_playbooks / get_playbook
           </h2>
           <p className="muted" style={{ margin: 0 }}>
-            Thin read-only tools for tool-only harnesses such as ChatGPT web.
+            Thin read-only tools for Claude, Cursor, ChatGPT, and custom agents.
           </p>
         </article>
       </section>
