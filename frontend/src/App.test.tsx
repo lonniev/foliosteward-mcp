@@ -25,7 +25,7 @@ describe("theme", () => {
 });
 
 describe("navigation", () => {
-  it("opens all five surfaces from the header", async () => {
+  it("opens all six surfaces from the header", async () => {
     const user = userEvent.setup();
     render(<App />);
     const nav = screen.getByRole("navigation", { name: "Main" });
@@ -37,11 +37,14 @@ describe("navigation", () => {
     await user.click(within(nav).getByRole("link", { name: "Rolodex" }));
     expect(screen.getByRole("heading", { name: "Family Governance" })).toBeInTheDocument();
 
+    await user.click(within(nav).getByRole("link", { name: "Decisions" }));
+    expect(screen.getByRole("heading", { name: "Consents" })).toBeInTheDocument();
+
     await user.click(within(nav).getByRole("link", { name: "Harness" }));
     expect(screen.getByRole("heading", { name: "Bring-Your-Own-AI" })).toBeInTheDocument();
 
-    await user.click(within(nav).getByRole("link", { name: "Overview" }));
-    expect(screen.getByRole("heading", { name: "FolioSteward" })).toBeInTheDocument();
+    await user.click(within(nav).getByRole("link", { name: "Tollbooth" }));
+    expect(screen.getByRole("heading", { name: "Patron Account" })).toBeInTheDocument();
 
     await user.click(within(nav).getByRole("link", { name: "Principal" }));
     expect(screen.getByRole("heading", { name: "Visual Gallery" })).toBeInTheDocument();
@@ -73,6 +76,112 @@ describe("rolodex", () => {
     expect(screen.getByText("Private banking")).toBeInTheDocument();
     expect(screen.queryByText("Maritime counsel")).not.toBeInTheDocument();
   });
+
+  it("shows Clergy as Nostr entries with optional notes and custom fields", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(screen.getByRole("link", { name: "Rolodex" }));
+    await user.click(screen.getByRole("button", { name: "Clergy" }));
+    expect(screen.getByText("Family chaplain")).toBeInTheDocument();
+    expect(screen.getByText("Parish priest")).toBeInTheDocument();
+    expect(screen.getByText("Fr. Edmund Hale")).toBeInTheDocument();
+    expect(screen.getByText(/chaplain@bibury.example/)).toBeInTheDocument();
+    expect(screen.getByText("Household chapel offices and pastoral counsel.")).toBeInTheDocument();
+    expect(screen.getByText("Chapel: Bibury Stone Manor")).toBeInTheDocument();
+    expect(screen.queryByLabelText(/email/i)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/phone/i)).not.toBeInTheDocument();
+  });
+
+  it("adds, edits, and deletes a Rolodex entry with notes and key-value pairs", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(screen.getByRole("link", { name: "Rolodex" }));
+    await user.click(screen.getByRole("button", { name: "Add" }));
+    const form = screen.getByRole("region", { name: "Add entry" });
+    await user.type(within(form).getByLabelText("Name"), "Canon Test");
+    await user.type(within(form).getByLabelText("Role"), "Guest chaplain");
+    await user.selectOptions(within(form).getByLabelText("Category"), "Clergy");
+    await user.type(within(form).getByLabelText("npub"), "npub1guestchaplainsample00000000000000000000000000");
+    await user.type(within(form).getByLabelText("Notes"), "Visiting for Epiphany.");
+    await user.click(within(form).getByRole("button", { name: "Add field" }));
+    await user.type(within(form).getByLabelText("Field key 1"), "Email");
+    await user.type(within(form).getByLabelText("Field value 1"), "optional@example.test");
+    await user.click(within(form).getByRole("button", { name: "Save" }));
+    expect(screen.getByText("Guest chaplain")).toBeInTheDocument();
+    expect(screen.getByText("Visiting for Epiphany.")).toBeInTheDocument();
+    expect(screen.getByText("Email: optional@example.test")).toBeInTheDocument();
+
+    const card = screen.getByText("Guest chaplain").closest("article")!;
+    await user.click(within(card).getByRole("button", { name: "Edit" }));
+    const edit = screen.getByRole("region", { name: "Edit entry" });
+    await user.clear(within(edit).getByLabelText("Notes"));
+    await user.type(within(edit).getByLabelText("Notes"), "Updated pastoral note.");
+    await user.click(within(edit).getByRole("button", { name: "Remove" }));
+    await user.click(within(edit).getByRole("button", { name: "Save" }));
+    expect(screen.getByText("Updated pastoral note.")).toBeInTheDocument();
+    expect(screen.queryByText("Email: optional@example.test")).not.toBeInTheDocument();
+
+    const updated = screen.getByText("Guest chaplain").closest("article")!;
+    await user.click(within(updated).getByRole("button", { name: "Delete" }));
+    expect(screen.queryByText("Guest chaplain")).not.toBeInTheDocument();
+  });
+});
+
+describe("decisions", () => {
+  it("lists sample decisions and filters by status", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(screen.getByRole("link", { name: "Decisions" }));
+    expect(screen.getByRole("button", { name: "Slate roof restoration escrow" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Holt & Sons retainer" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Chapel roof alms" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Approved" }));
+    expect(screen.getByRole("button", { name: "Holt & Sons retainer" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Slate roof restoration escrow" })).not.toBeInTheDocument();
+  });
+
+  it("creates, inspects, responds, edits, withdraws, and deletes decisions", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(screen.getByRole("link", { name: "Decisions" }));
+
+    await user.click(screen.getByRole("button", { name: "Slate roof restoration escrow" }));
+    const detail = screen.getByRole("region", { name: "Decision detail" });
+    expect(within(detail).getByText("Who asked")).toBeInTheDocument();
+    expect(within(detail).getByText("Who was asked")).toBeInTheDocument();
+    expect(within(detail).getByText("2026-12-26 09:14:00Z")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "New" }));
+    const form = screen.getByRole("region", { name: "New decision" });
+    await user.type(within(form).getByLabelText("Title"), "Mews licence spend");
+    await user.type(within(form).getByLabelText("Matter"), "Ridge Mews Falconry");
+    await user.type(within(form).getByLabelText("Question"), "Renew the mews licence this month?");
+    await user.selectOptions(within(form).getByLabelText("Decider"), "c1");
+    await user.click(within(form).getByRole("button", { name: "Save" }));
+    expect(screen.getByRole("button", { name: "Mews licence spend" })).toBeInTheDocument();
+
+    const created = screen.getByRole("region", { name: "Decision detail" });
+    expect(within(created).getByText(/Fr\. Edmund Hale/)).toBeInTheDocument();
+    await user.type(within(created).getByLabelText("Response note"), "Parish supports the renewal.");
+    await user.click(within(created).getByRole("button", { name: "Approve" }));
+    expect(within(screen.getByRole("region", { name: "Decision detail" })).getByText("Approved")).toBeInTheDocument();
+    expect(screen.getByText("Parish supports the renewal.")).toBeInTheDocument();
+    expect(screen.getByText("Approve")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Chapel roof alms" }));
+    await user.click(screen.getByRole("button", { name: "Edit" }));
+    const edit = screen.getByRole("region", { name: "Edit decision" });
+    await user.clear(within(edit).getByLabelText("Title"));
+    await user.type(within(edit).getByLabelText("Title"), "Chapel fabric grant");
+    await user.click(within(edit).getByRole("button", { name: "Save" }));
+    expect(screen.getByRole("button", { name: "Chapel fabric grant" })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Withdraw" }));
+    expect(within(screen.getByRole("region", { name: "Decision detail" })).getByText("Withdrawn")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Delete" }));
+    expect(screen.queryByRole("button", { name: "Chapel fabric grant" })).not.toBeInTheDocument();
+  });
 });
 
 describe("harness", () => {
@@ -85,5 +194,49 @@ describe("harness", () => {
     expect(screen.getByText("List renewals by days remaining")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Dispatch Vetted Artisan via CommissionMarket" }));
     expect(screen.getByText("Hold escrow")).toBeInTheDocument();
+  });
+
+  it("shows the three FastMCP playbook layers without competitor copy", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(screen.getByRole("link", { name: "Harness" }));
+    expect(screen.getByRole("heading", { name: "SkillCatalogProvider" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "@mcp.prompt" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "list_playbooks / get_playbook" })).toBeInTheDocument();
+    expect(screen.getAllByText(/Claude, Cursor, ChatGPT, and custom agents/i).length).toBeGreaterThan(0);
+    expect(document.body.textContent).not.toMatch(/estatespace|estate space|lily|competitor|competitive/i);
+  });
+});
+
+const PUBLIC_ROUTES = ["/", "/steward", "/rolodex", "/decisions", "/harness", "/tollbooth"] as const;
+const COMPETITOR_LEAK = /estatespace|estate space|\blily\b|competitor|competitive analysis|compared with/i;
+
+describe("public site copy", () => {
+  it("does not leak competitor names on any public surface", () => {
+    for (const path of PUBLIC_ROUTES) {
+      window.history.pushState({}, "", path);
+      const { unmount } = render(<App />);
+      expect(document.body.textContent).not.toMatch(COMPETITOR_LEAK);
+      unmount();
+    }
+  });
+});
+
+describe("tollbooth patron view", () => {
+  it("renders sats balance, tranches, wallets, and NpubGate", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(screen.getByRole("link", { name: "Tollbooth" }));
+    expect(screen.getByRole("heading", { name: "Patron Account" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Sats Balance" })).toBeInTheDocument();
+    expect(screen.getAllByText("12,480").length).toBeGreaterThan(0);
+    expect(screen.getByRole("heading", { name: "Tranches" })).toBeInTheDocument();
+    expect(screen.getByText("Manor")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Wallets" })).toBeInTheDocument();
+    expect(screen.getByText("Alby Hub")).toBeInTheDocument();
+    expect(screen.getByText("NWC · NIP-47")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Recent Sats Activity" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Patron Sign-in" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Create invoice" })).toBeInTheDocument();
   });
 });

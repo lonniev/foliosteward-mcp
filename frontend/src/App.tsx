@@ -5,7 +5,8 @@ import Principal from "./pages/Principal.tsx";
 import Steward from "./pages/Steward.tsx";
 import Rolodex from "./pages/Rolodex.tsx";
 import Harness from "./pages/Harness.tsx";
-import Overview from "./pages/Overview.tsx";
+import Decisions from "./pages/Decisions.tsx";
+import Tollbooth from "./pages/Tollbooth.tsx";
 
 function Site() {
   return (
@@ -19,8 +20,10 @@ function Site() {
           <Route index element={<Principal />} />
           <Route path="steward" element={<Steward />} />
           <Route path="rolodex" element={<Rolodex />} />
+          <Route path="decisions" element={<Decisions />} />
           <Route path="harness" element={<Harness />} />
-          <Route path="overview" element={<Overview />} />
+          <Route path="tollbooth" element={<Tollbooth />} />
+          <Route path="overview" element={<Navigate to="/tollbooth" replace />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </main>

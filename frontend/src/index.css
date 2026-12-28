@@ -51,8 +51,9 @@
   --font-mono: "JetBrains Mono", ui-monospace, monospace;
 }
 
-/* Manor Study (dark). Same type, spacing, and brand hues as light. */
-[data-theme="dark"] {
+/* Manor Study (dark). Same type, spacing, and brand hues as light.
+   :root raises specificity above the package theme.css dark tokens. */
+:root[data-theme="dark"] {
   color-scheme: dark;
   --page: #111417;
   --page-2: #181d22;
@@ -408,8 +409,10 @@ table,
   align-items: baseline;
 }
 
-.meta-row .num {
+.meta-row .num,
+.meta-row .mono {
   text-align: right;
+  overflow-wrap: anywhere;
 }
 
 .badge {
@@ -465,6 +468,10 @@ table.data {
   border-collapse: collapse;
   background-color: var(--card);
   color: var(--ink);
+}
+
+table.data-compact {
+  min-width: 28rem;
 }
 
 table.data th,
@@ -646,10 +653,132 @@ table.data th.num {
   background-color: var(--card-2);
 }
 
-.drawer {
-  padding: 1rem;
+.sats-hero {
+  margin: 0 0 0.75rem;
+  font-size: 2rem;
+  line-height: 1.1;
+}
+
+.sats-hero .num {
+  font-weight: 600;
+}
+
+.stat-grid {
+  display: grid;
+  gap: 0.65rem;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+@media (min-width: 48rem) {
+  .stat-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.tb-wallet {
+  --tb-wallet-display-font: var(--font-display);
+  --tb-wallet-figure-font: var(--font-mono);
+  --tb-wallet-font: var(--font-sans);
+}
+
+.tb-wallet-section,
+.tb-wallet-heading,
+.tb-cash-door,
+.tb-wc-sheet,
+.tb-wc-door,
+.tb-ps-fact,
+.tb-wc-door-mark {
   background-color: var(--card);
-  border: 1px solid var(--line);
-  border-radius: 0.875rem;
+  backdrop-filter: none;
+}
+
+.tb-wc-door,
+.tb-ps-fact {
+  max-width: 100%;
+  white-space: normal;
+}
+
+.tb-wc-scrim {
+  background-color: var(--page);
+}
+
+.form-card {
+  padding: 0.9rem;
+}
+
+.form-grid {
+  display: grid;
+  gap: 0.65rem;
+  grid-template-columns: 1fr;
+}
+
+.form-grid label,
+.form-card label,
+.stack label {
+  display: grid;
+  gap: 0.25rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.form-span {
+  grid-column: 1 / -1;
+}
+
+@media (min-width: 48rem) {
+  .form-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.kv-row {
+  display: grid;
+  gap: 0.4rem;
+  grid-template-columns: 1fr;
+}
+
+@media (min-width: 40rem) {
+  .kv-row {
+    grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr) auto;
+    align-items: center;
+  }
+}
+
+textarea.field {
+  min-height: 4.2rem;
+  resize: vertical;
+}
+
+.linkish {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--sage);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+
+[data-theme="dark"] .linkish {
+  color: var(--bronze);
+}
+
+.audit {
+  display: grid;
+  gap: 0.55rem;
+}
+
+.audit .mono {
+  overflow-wrap: anywhere;
+  font-size: 0.75rem;
+}
+
+@media (min-width: 48rem) {
+  .audit {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
