@@ -11,4 +11,4 @@ Identity is Nostr-based, with no KYC. CommissionMarket (hiring vetted profession
 - `frontend/` — the web app, deployed to Cloudflare Pages at [foliosteward.tollbooth-dpyc.com](https://foliosteward.tollbooth-dpyc.com). `frontend/public/images/` holds the Cotswold editorial asset photos.
 - The MCP server will live alongside the frontend in this monorepo.
 
-This commit is the initial bootstrap. The frontend itself arrives in a later pull request.
+The `frontend/` app is a Vite + React preview of the five FolioSteward surfaces, using illustrative sample data until the live Neon / Horizon MCP is wired.

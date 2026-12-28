@@ -1,0 +1,139 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Link } from "react-router-dom";
+import { ASSETS, gbp, memberById, type Asset } from "../data/sample.ts";
+
+function CareBars() {
+  return (
+    <section className="card panel" style={{ padding: "0.9rem 1rem" }}>
+      <h2 className="display" style={{ fontSize: "1.15rem", margin: "0 0 0.7rem" }}>
+        YTD Care vs Budget
+      </h2>
+      <div className="stack">
+        {ASSETS.map((asset) => {
+          const pct = Math.min(100, Math.round((asset.ytdCareGbp / asset.ytdBudgetGbp) * 100));
+          const over = asset.ytdCareGbp > asset.ytdBudgetGbp;
+          return (
+            <div key={asset.id}>
+              <div className="meta-row">
+                <span>{asset.name}</span>
+                <span className="num">
+                  {gbp(asset.ytdCareGbp)} / {gbp(asset.ytdBudgetGbp)}
+                </span>
+              </div>
+              <div className="bar-track" aria-hidden>
+                <div className={over ? "bar-fill bar-fill-over" : "bar-fill"} style={{ width: `${pct}%` }} />
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+function Spotlight({ asset, onClose }: { asset: Asset; onClose: () => void }) {
+  const maker = memberById(asset.decisionMakerId);
+  const ref = useRef<HTMLElement>(null);
+  useEffect(() => {
+    ref.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [asset.id]);
+  return (
+    <section ref={ref} className="spotlight card" style={{ padding: "0.9rem" }} aria-label="Asset Spotlight">
+      <div className="meta-row" style={{ marginBottom: "0.7rem" }}>
+        <div>
+          <div className="kicker">Asset Spotlight</div>
+          <h2 className="display" style={{ fontSize: "1.45rem", margin: 0 }}>
+            {asset.name}
+          </h2>
+        </div>
+        <button type="button" className="chip" onClick={onClose}>
+          Close
+        </button>
+      </div>
+      <div className="spotlight-grid">
+        <img className="asset-photo" src={asset.photo} alt={asset.name} width={1152} height={864} />
+        <div className="stack">
+          <p className="muted" style={{ margin: 0 }}>
+            {asset.stewardNote}
+          </p>
+          <div className="meta-row">
+            <span className="muted">Next renewal</span>
+            <time className="num" dateTime={asset.nextRenewal}>
+              {asset.nextRenewal}
+            </time>
+          </div>
+          <div className="meta-row">
+            <span className="muted">Decision-maker</span>
+            <Link to="/rolodex">{maker?.name ?? "Rolodex"}</Link>
+          </div>
+          <div>
+            <div className="kicker">Care milestones</div>
+            <ul style={{ margin: "0.35rem 0 0", paddingLeft: "1.1rem" }}>
+              {asset.milestones.map((m) => (
+                <li key={m.label}>
+                  {m.label} · <time className="num">{m.when}</time> · {m.state}
+                </li>
+              ))}
+            </ul>
+          </div>
+          {asset.consents.map((c) => (
+            <article key={c.title} className="consent">
+              <div className="kicker">{c.rail} signed consent</div>
+              <strong>{c.title}</strong>
+              <div className="meta-row">
+                <span className="muted">{c.status}</span>
+                <span className="num">{gbp(c.amountGbp)}</span>
+              </div>
+            </article>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+export default function Principal() {
+  const [selected, setSelected] = useState<Asset | null>(null);
+  const cards = useMemo(() => ASSETS, []);
+
+  return (
+    <div className="page stack">
+      <div>
+        <div className="kicker">Principal</div>
+        <h1 className="display" style={{ fontSize: "1.85rem", margin: "0.15rem 0 0.25rem" }}>
+          Visual Gallery
+        </h1>
+        <p className="muted" style={{ margin: 0 }}>
+          Sample folio. Live Neon wiring comes next.
+        </p>
+      </div>
+      <div className="gallery">
+        {cards.map((asset) => (
+          <button
+            key={asset.id}
+            type="button"
+            className="asset-card"
+            onClick={() => setSelected(asset)}
+            aria-pressed={selected?.id === asset.id}
+          >
+            <img className="asset-photo" src={asset.photo} alt="" width={1152} height={864} />
+            <div className="asset-body">
+              <div className="kicker">{asset.category}</div>
+              <div className="asset-name">{asset.name}</div>
+              <div className="meta-row">
+                <span className={asset.readinessTone === "ok" ? "badge badge-ok" : "badge badge-warn"}>{asset.readiness}</span>
+                <span className="num">{gbp(asset.valuationGbp)}</span>
+              </div>
+              <div className="meta-row">
+                <span className="muted">YTD care</span>
+                <span className="num">{gbp(asset.ytdCareGbp)}</span>
+              </div>
+            </div>
+          </button>
+        ))}
+      </div>
+      {selected ? <Spotlight asset={selected} onClose={() => setSelected(null)} /> : null}
+      <CareBars />
+    </div>
+  );
+}
