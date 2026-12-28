@@ -20,8 +20,8 @@
 *.md
 
 # This Operator holds no wallet and no local Tollbooth ledger — the credit
-# money paths live in the SDK. Its sensitive surface is payment approval:
-# server-side BOLT11 decoding, sha256(preimage) == payment_hash, signer
-# verification against patron_npub, and (patron_npub, payment_hash)
-# idempotency. A change that trusts an agent-supplied amount, skips the
-# preimage check, or stores an NWC URI would spend or leak a patron's sats.
+# money paths live in the SDK. Its sensitive surface is estate operations:
+# family-office scoping, signed decision replies over Secure Courier, FieldData
+# holder tokens, and Apple Home snapshots. A change that returns alarm codes,
+# gate PINs, camera feeds, or resident schedules, or that accepts an unsigned
+# device snapshot, would leak a household.

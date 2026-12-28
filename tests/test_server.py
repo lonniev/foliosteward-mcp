@@ -1,0 +1,43 @@
+"""Server wiring: slug prefix, pagination arguments, and playbooks."""
+
+from __future__ import annotations
+
+from foliosteward_mcp import catalog, server
+
+
+async def test_domain_tools_carry_the_foliosteward_prefix():
+    tools = await server.mcp.list_tools()
+    names = {t.name for t in tools}
+    assert "foliosteward_list_family_offices" in names
+    assert "foliosteward_property_weather" in names
+    assert "foliosteward_ingest_device_snapshot" in names
+    assert "foliosteward_check_balance" in names
+    assert "foliosteward_request_npub_proof" in names
+
+
+async def test_collection_tools_accept_limit_and_offset():
+    tools = await server.mcp.list_tools()
+    for name in (
+        "foliosteward_list_family_offices",
+        "foliosteward_list_assets",
+        "foliosteward_list_rolodex",
+        "foliosteward_list_decisions",
+        "foliosteward_list_staff",
+        "foliosteward_list_dispatches",
+        "foliosteward_list_devices",
+        "foliosteward_list_playbooks",
+        "foliosteward_list_call_log",
+    ):
+        tool = next(t for t in tools if t.name == name)
+        schema = tool.parameters if hasattr(tool, "parameters") else tool.inputSchema
+        properties = schema.get("properties", schema)
+        assert "limit" in properties
+        assert "offset" in properties
+
+
+def test_playbooks_are_listed_and_readable():
+    listed = catalog.list_playbooks(limit=2, offset=0)
+    assert listed["total"] >= 4
+    assert len(listed["rows"]) == 2
+    one = catalog.get_playbook("onboard-estate")
+    assert "principal" in one["body"].lower()

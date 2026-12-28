@@ -1,5 +1,5 @@
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
-import { AppShell } from "@tollbooth-dpyc/web/react";
+import { AppShell, useAppShell } from "@tollbooth-dpyc/web/react";
 import { OfficeProvider } from "./office.tsx";
 import Header from "./components/Header.tsx";
 import Principal from "./pages/Principal.tsx";
@@ -9,14 +9,23 @@ import Harness from "./pages/Harness.tsx";
 import Decisions from "./pages/Decisions.tsx";
 import Tollbooth from "./pages/Tollbooth.tsx";
 
+function Banner() {
+  const { session } = useAppShell();
+  return (
+    <div className="sample-banner" style={{ padding: "0.35rem 1rem", textAlign: "center" }}>
+      {session.signedIn
+        ? "Live FolioSteward MCP · Neon folio for this npub"
+        : "Illustrative sample data · sign in with NpubGate for the live folio"}
+    </div>
+  );
+}
+
 function Site() {
   return (
     <OfficeProvider>
     <BrowserRouter>
       <Header />
-      <div className="sample-banner" style={{ padding: "0.35rem 1rem", textAlign: "center" }}>
-        Illustrative sample data · ready for live Neon / Horizon wiring
-      </div>
+      <Banner />
       <main style={{ flex: 1, backgroundColor: "var(--page)", color: "var(--ink)" }}>
         <Routes>
           <Route index element={<Principal />} />

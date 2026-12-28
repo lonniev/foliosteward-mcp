@@ -1,0 +1,426 @@
+"""Family-office records in the operator's Neon, through the SDK vault.
+
+Production uses ``runtime.vault()`` (NeonVault provisioned by the Authority).
+Tests use MemoryStore. Every query is scoped to the calling steward npub.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import uuid
+from collections import defaultdict
+from datetime import UTC, datetime
+from typing import Any, Protocol
+
+from foliosteward_mcp.errors import FolioError, NotFound
+from foliosteward_mcp.guardrails import redact_mapping
+from foliosteward_mcp.validate import page_bounds, require_npub
+
+logger = logging.getLogger(__name__)
+
+TABLES = {
+    "offices": "foliosteward_offices",
+    "estates": "foliosteward_estates",
+    "properties": "foliosteward_properties",
+    "zones": "foliosteward_zones",
+    "assets": "foliosteward_assets",
+    "rolodex": "foliosteward_rolodex",
+    "governance": "foliosteward_governance",
+    "decisions": "foliosteward_decisions",
+    "staff": "foliosteward_staff",
+    "dispatches": "foliosteward_dispatches",
+    "work_orders": "foliosteward_work_orders",
+    "vendors": "foliosteward_vendors",
+    "devices": "foliosteward_devices",
+    "bridges": "foliosteward_bridges",
+    "call_log": "foliosteward_call_log",
+}
+
+_DDL = [
+    """CREATE TABLE IF NOT EXISTS foliosteward_offices (
+        id TEXT NOT NULL, steward_npub TEXT NOT NULL, name TEXT NOT NULL,
+        short TEXT NOT NULL, principal TEXT NOT NULL, place TEXT NOT NULL,
+        created_at TIMESTAMPTZ DEFAULT NOW(), updated_at TIMESTAMPTZ DEFAULT NOW(),
+        PRIMARY KEY (steward_npub, id))""",
+    """CREATE TABLE IF NOT EXISTS foliosteward_estates (
+        id TEXT NOT NULL, steward_npub TEXT NOT NULL, office_id TEXT NOT NULL,
+        name TEXT NOT NULL, created_at TIMESTAMPTZ DEFAULT NOW(),
+        updated_at TIMESTAMPTZ DEFAULT NOW(),
+        PRIMARY KEY (steward_npub, id))""",
+    """CREATE TABLE IF NOT EXISTS foliosteward_properties (
+        id TEXT NOT NULL, steward_npub TEXT NOT NULL, office_id TEXT NOT NULL,
+        estate_id TEXT, name TEXT NOT NULL, image_ref TEXT,
+        fielddata_station_id TEXT, fielddata_station_name TEXT,
+        created_at TIMESTAMPTZ DEFAULT NOW(), updated_at TIMESTAMPTZ DEFAULT NOW(),
+        PRIMARY KEY (steward_npub, id))""",
+    """CREATE TABLE IF NOT EXISTS foliosteward_zones (
+        id TEXT NOT NULL, steward_npub TEXT NOT NULL, office_id TEXT NOT NULL,
+        property_id TEXT NOT NULL, name TEXT NOT NULL,
+        created_at TIMESTAMPTZ DEFAULT NOW(), updated_at TIMESTAMPTZ DEFAULT NOW(),
+        PRIMARY KEY (steward_npub, id))""",
+    """CREATE TABLE IF NOT EXISTS foliosteward_assets (
+        id TEXT NOT NULL, steward_npub TEXT NOT NULL, office_id TEXT NOT NULL,
+        property_id TEXT, category TEXT NOT NULL, name TEXT NOT NULL,
+        image_ref TEXT, payload JSONB, created_at TIMESTAMPTZ DEFAULT NOW(),
+        updated_at TIMESTAMPTZ DEFAULT NOW(),
+        PRIMARY KEY (steward_npub, id))""",
+    """CREATE TABLE IF NOT EXISTS foliosteward_rolodex (
+        id TEXT NOT NULL, steward_npub TEXT NOT NULL, office_id TEXT NOT NULL,
+        category TEXT NOT NULL, name TEXT NOT NULL, role TEXT,
+        npub TEXT NOT NULL, nip05 TEXT, notes TEXT, custom_fields JSONB,
+        created_at TIMESTAMPTZ DEFAULT NOW(), updated_at TIMESTAMPTZ DEFAULT NOW(),
+        PRIMARY KEY (steward_npub, id))""",
+    """CREATE TABLE IF NOT EXISTS foliosteward_governance (
+        id TEXT NOT NULL, steward_npub TEXT NOT NULL, office_id TEXT NOT NULL,
+        name TEXT NOT NULL, seat TEXT, npub TEXT, poa TEXT, poa_status TEXT,
+        authority TEXT, decision_maker BOOLEAN DEFAULT FALSE,
+        created_at TIMESTAMPTZ DEFAULT NOW(), updated_at TIMESTAMPTZ DEFAULT NOW(),
+        PRIMARY KEY (steward_npub, id))""",
+    """CREATE TABLE IF NOT EXISTS foliosteward_decisions (
+        id TEXT NOT NULL, steward_npub TEXT NOT NULL, office_id TEXT NOT NULL,
+        title TEXT NOT NULL, matter TEXT, question TEXT NOT NULL, options JSONB,
+        requested_by TEXT NOT NULL, decider_npub TEXT NOT NULL, decider_id TEXT,
+        status TEXT NOT NULL, urgency TEXT, due TEXT, delivery TEXT,
+        requested_at TIMESTAMPTZ, responded_at TIMESTAMPTZ,
+        response_choice TEXT, response_note TEXT, signed_event_id TEXT,
+        created_at TIMESTAMPTZ DEFAULT NOW(), updated_at TIMESTAMPTZ DEFAULT NOW(),
+        PRIMARY KEY (steward_npub, id))""",
+    """CREATE TABLE IF NOT EXISTS foliosteward_staff (
+        id TEXT NOT NULL, steward_npub TEXT NOT NULL, office_id TEXT NOT NULL,
+        name TEXT NOT NULL, role TEXT, npub TEXT NOT NULL, status TEXT NOT NULL,
+        notes TEXT, custom_fields JSONB, created_at TIMESTAMPTZ DEFAULT NOW(),
+        updated_at TIMESTAMPTZ DEFAULT NOW(),
+        PRIMARY KEY (steward_npub, id))""",
+    """CREATE TABLE IF NOT EXISTS foliosteward_dispatches (
+        id TEXT NOT NULL, steward_npub TEXT NOT NULL, office_id TEXT NOT NULL,
+        title TEXT NOT NULL, estate TEXT, staff_id TEXT NOT NULL, status TEXT NOT NULL,
+        due TEXT, created_at TIMESTAMPTZ DEFAULT NOW(), updated_at TIMESTAMPTZ DEFAULT NOW(),
+        PRIMARY KEY (steward_npub, id))""",
+    """CREATE TABLE IF NOT EXISTS foliosteward_work_orders (
+        id TEXT NOT NULL, steward_npub TEXT NOT NULL, office_id TEXT NOT NULL,
+        asset TEXT, task TEXT NOT NULL, priority TEXT, assignee TEXT, due TEXT,
+        status TEXT NOT NULL, vendor_id TEXT, created_at TIMESTAMPTZ DEFAULT NOW(),
+        updated_at TIMESTAMPTZ DEFAULT NOW(),
+        PRIMARY KEY (steward_npub, id))""",
+    """CREATE TABLE IF NOT EXISTS foliosteward_vendors (
+        id TEXT NOT NULL, steward_npub TEXT NOT NULL, office_id TEXT NOT NULL,
+        name TEXT NOT NULL, craft TEXT, npub TEXT, notes TEXT, custom_fields JSONB,
+        created_at TIMESTAMPTZ DEFAULT NOW(), updated_at TIMESTAMPTZ DEFAULT NOW(),
+        PRIMARY KEY (steward_npub, id))""",
+    """CREATE TABLE IF NOT EXISTS foliosteward_devices (
+        id TEXT NOT NULL, steward_npub TEXT NOT NULL, office_id TEXT NOT NULL,
+        property_id TEXT NOT NULL, accessory TEXT NOT NULL, room TEXT,
+        device_type TEXT NOT NULL, reachable BOOLEAN, state JSONB, last_seen TIMESTAMPTZ,
+        created_at TIMESTAMPTZ DEFAULT NOW(), updated_at TIMESTAMPTZ DEFAULT NOW(),
+        PRIMARY KEY (steward_npub, id))""",
+    """CREATE TABLE IF NOT EXISTS foliosteward_bridges (
+        id TEXT NOT NULL, steward_npub TEXT NOT NULL, office_id TEXT NOT NULL,
+        bridge_npub TEXT NOT NULL, created_at TIMESTAMPTZ DEFAULT NOW(),
+        PRIMARY KEY (steward_npub, id))""",
+    """CREATE TABLE IF NOT EXISTS foliosteward_call_log (
+        id TEXT NOT NULL, steward_npub TEXT NOT NULL, tool TEXT NOT NULL,
+        office_id TEXT, created_at TIMESTAMPTZ DEFAULT NOW(),
+        PRIMARY KEY (id))""",
+]
+
+_INDEXES = [
+    "CREATE INDEX IF NOT EXISTS fs_estates_office_idx ON foliosteward_estates (steward_npub, office_id)",
+    "CREATE INDEX IF NOT EXISTS fs_properties_office_idx ON foliosteward_properties (steward_npub, office_id)",
+    "CREATE INDEX IF NOT EXISTS fs_assets_office_idx ON foliosteward_assets (steward_npub, office_id)",
+    "CREATE INDEX IF NOT EXISTS fs_rolodex_office_idx ON foliosteward_rolodex (steward_npub, office_id, category)",
+    "CREATE INDEX IF NOT EXISTS fs_decisions_office_idx ON foliosteward_decisions (steward_npub, office_id, status)",
+    "CREATE INDEX IF NOT EXISTS fs_staff_office_idx ON foliosteward_staff (steward_npub, office_id)",
+    "CREATE INDEX IF NOT EXISTS fs_devices_property_idx ON foliosteward_devices (steward_npub, property_id)",
+    "CREATE INDEX IF NOT EXISTS fs_call_log_npub_idx ON foliosteward_call_log (steward_npub, created_at)",
+]
+
+
+def now_iso() -> str:
+    return datetime.now(UTC).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+
+
+def new_id(prefix: str) -> str:
+    return f"{prefix}-{uuid.uuid4().hex[:16]}"
+
+
+def _json(value: Any) -> Any:
+    if isinstance(value, str):
+        try:
+            return json.loads(value)
+        except json.JSONDecodeError:
+            return value
+    return value
+
+
+def public_row(row: dict[str, Any]) -> dict[str, Any]:
+    out = dict(row)
+    for key in ("payload", "custom_fields", "options", "state"):
+        if key in out:
+            out[key] = _json(out[key])
+    return redact_mapping(out)
+
+
+class FolioStore(Protocol):
+    async def ensure_schema(self) -> None: ...
+    async def list_rows(
+        self, kind: str, steward: str, *, office_id: str = "", limit: int = 20, offset: int = 0,
+        filters: dict[str, Any] | None = None,
+    ) -> dict[str, Any]: ...
+    async def get_row(self, kind: str, steward: str, row_id: str) -> dict[str, Any]: ...
+    async def upsert(self, kind: str, steward: str, row: dict[str, Any]) -> dict[str, Any]: ...
+    async def delete(self, kind: str, steward: str, row_id: str) -> bool: ...
+    async def log_call(self, steward: str, tool: str, office_id: str = "") -> None: ...
+    async def bridge_allowed(self, steward: str, office_id: str, bridge_npub: str) -> bool: ...
+
+
+class MemoryStore:
+    """In-process store for tests. Same scoping and pagination as Neon."""
+
+    def __init__(self) -> None:
+        self.tables: dict[str, list[dict[str, Any]]] = defaultdict(list)
+
+    async def ensure_schema(self) -> None:
+        return None
+
+    def _match(self, row: dict[str, Any], steward: str, office_id: str, filters: dict[str, Any] | None) -> bool:
+        if row.get("steward_npub") != steward:
+            return False
+        if office_id and office_id != "all" and "office_id" in row and row.get("office_id") != office_id:
+            return False
+        if filters:
+            for key, value in filters.items():
+                if value in (None, "", "all"):
+                    continue
+                if str(row.get(key) or "") != str(value):
+                    return False
+        return True
+
+    async def list_rows(
+        self, kind: str, steward: str, *, office_id: str = "", limit: int = 20, offset: int = 0,
+        filters: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        size, skip = page_bounds(limit, offset)
+        steward = require_npub(steward)
+        rows = [public_row(row) for row in self.tables[kind] if self._match(row, steward, office_id, filters)]
+        if kind == "offices" and office_id and office_id != "all":
+            rows = [row for row in rows if row.get("id") == office_id]
+        page = rows[skip : skip + size]
+        return {"success": True, "total": len(rows), "limit": size, "offset": skip, "rows": page}
+
+    async def get_row(self, kind: str, steward: str, row_id: str) -> dict[str, Any]:
+        steward = require_npub(steward)
+        for row in self.tables[kind]:
+            if row.get("steward_npub") == steward and row.get("id") == row_id:
+                return public_row(row)
+        raise NotFound(f"No {kind} row answers to {row_id}")
+
+    async def upsert(self, kind: str, steward: str, row: dict[str, Any]) -> dict[str, Any]:
+        steward = require_npub(steward)
+        stored = dict(row)
+        stored["steward_npub"] = steward
+        stored.setdefault("id", new_id(kind[:3]))
+        stored["updated_at"] = now_iso()
+        stored.setdefault("created_at", stored["updated_at"])
+        rows = self.tables[kind]
+        for index, existing in enumerate(rows):
+            if existing.get("steward_npub") == steward and existing.get("id") == stored["id"]:
+                stored["created_at"] = existing.get("created_at", stored["created_at"])
+                rows[index] = stored
+                return public_row(stored)
+        rows.append(stored)
+        return public_row(stored)
+
+    async def delete(self, kind: str, steward: str, row_id: str) -> bool:
+        steward = require_npub(steward)
+        before = len(self.tables[kind])
+        self.tables[kind] = [
+            row for row in self.tables[kind]
+            if not (row.get("steward_npub") == steward and row.get("id") == row_id)
+        ]
+        return len(self.tables[kind]) < before
+
+    async def log_call(self, steward: str, tool: str, office_id: str = "") -> None:
+        self.tables["call_log"].append({
+            "id": new_id("log"),
+            "steward_npub": require_npub(steward),
+            "tool": tool,
+            "office_id": office_id,
+            "created_at": now_iso(),
+        })
+
+    async def bridge_allowed(self, steward: str, office_id: str, bridge_npub: str) -> bool:
+        for row in self.tables["bridges"]:
+            if (
+                row.get("steward_npub") == steward
+                and row.get("office_id") == office_id
+                and row.get("bridge_npub") == bridge_npub
+            ):
+                return True
+        return False
+
+
+class NeonStore:
+    """Neon Postgres through the SDK vault's SQL-over-HTTP client."""
+
+    def __init__(self, vault: Any) -> None:
+        self._vault = vault
+        self._schema_done = False
+
+    def _t(self, table: str) -> str:
+        qualify = getattr(self._vault, "_t", None)
+        return qualify(table) if callable(qualify) else table
+
+    async def _execute(self, sql: str, params: list[Any] | None = None) -> list[dict[str, Any]]:
+        result = await self._vault._execute(sql, params or [])
+        return list(result.get("rows") or [])
+
+    async def ensure_schema(self) -> None:
+        if self._schema_done:
+            return
+        ok = True
+        for stmt in (*_DDL, *_INDEXES):
+            qualified = stmt
+            for table in TABLES.values():
+                qualified = qualified.replace(table, self._t(table))
+            try:
+                await self._execute(qualified)
+            except Exception as exc:  # noqa: BLE001
+                ok = False
+                logger.error("folio schema statement failed: %s — %s", stmt[:70], exc)
+        self._schema_done = ok
+        if not ok:
+            raise FolioError("FolioSteward storage is not ready. Try again shortly.")
+
+    def _table(self, kind: str) -> str:
+        if kind not in TABLES:
+            raise FolioError(f"unknown collection {kind}")
+        return self._t(TABLES[kind])
+
+    async def list_rows(
+        self, kind: str, steward: str, *, office_id: str = "", limit: int = 20, offset: int = 0,
+        filters: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        size, skip = page_bounds(limit, offset)
+        steward = require_npub(steward)
+        table = self._table(kind)
+        where = ["steward_npub = $1"]
+        args: list[Any] = [steward]
+        if kind == "offices" and office_id and office_id != "all":
+            args.append(office_id)
+            where.append(f"id = ${len(args)}")
+        elif office_id and office_id != "all" and kind != "call_log":
+            args.append(office_id)
+            where.append(f"office_id = ${len(args)}")
+        if filters:
+            for key, value in filters.items():
+                if value in (None, "", "all"):
+                    continue
+                if key not in {
+                    "category", "status", "property_id", "estate_id", "staff_id", "priority",
+                }:
+                    raise FolioError(f"cannot filter by {key}")
+                args.append(value)
+                where.append(f"{key} = ${len(args)}")
+        clause = " AND ".join(where)
+        total_rows = await self._execute(f"SELECT COUNT(*) AS n FROM {table} WHERE {clause}", args)
+        total = int((total_rows[0] if total_rows else {}).get("n") or 0)
+        args.extend([size, skip])
+        rows = await self._execute(
+            f"SELECT * FROM {table} WHERE {clause} ORDER BY updated_at DESC NULLS LAST, id ASC "
+            f"LIMIT ${len(args) - 1} OFFSET ${len(args)}",
+            args,
+        )
+        return {
+            "success": True,
+            "total": total,
+            "limit": size,
+            "offset": skip,
+            "rows": [public_row(row) for row in rows],
+        }
+
+    async def get_row(self, kind: str, steward: str, row_id: str) -> dict[str, Any]:
+        steward = require_npub(steward)
+        rows = await self._execute(
+            f"SELECT * FROM {self._table(kind)} WHERE steward_npub = $1 AND id = $2",
+            [steward, row_id],
+        )
+        if not rows:
+            raise NotFound(f"No {kind} row answers to {row_id}")
+        return public_row(rows[0])
+
+    async def upsert(self, kind: str, steward: str, row: dict[str, Any]) -> dict[str, Any]:
+        steward = require_npub(steward)
+        stored = dict(row)
+        stored["steward_npub"] = steward
+        stored.setdefault("id", new_id(kind[:3]))
+        columns = [key for key in stored if key not in {"created_at", "updated_at"}]
+        values = []
+        for key in columns:
+            value = stored[key]
+            if isinstance(value, (dict, list)):
+                value = json.dumps(value)
+            values.append(value)
+        placeholders = ", ".join(f"${i + 1}" for i in range(len(columns)))
+        assignments = ", ".join(
+            f"{key} = EXCLUDED.{key}" for key in columns if key not in {"id", "steward_npub"}
+        )
+        table = self._table(kind)
+        await self._execute(
+            f"INSERT INTO {table} ({', '.join(columns)}) VALUES ({placeholders}) "
+            f"ON CONFLICT (steward_npub, id) DO UPDATE SET {assignments}, updated_at = NOW() "
+            f"WHERE {table}.steward_npub = EXCLUDED.steward_npub",
+            values,
+        )
+        return await self.get_row(kind, steward, stored["id"])
+
+    async def delete(self, kind: str, steward: str, row_id: str) -> bool:
+        steward = require_npub(steward)
+        result = await self._vault._execute(
+            f"DELETE FROM {self._table(kind)} WHERE steward_npub = $1 AND id = $2",
+            [steward, row_id],
+        )
+        return bool(result.get("rowCount") or result.get("rowcount") or 0)
+
+    async def log_call(self, steward: str, tool: str, office_id: str = "") -> None:
+        await self._execute(
+            f"INSERT INTO {self._table('call_log')} (id, steward_npub, tool, office_id) "
+            "VALUES ($1, $2, $3, $4)",
+            [new_id("log"), require_npub(steward), tool, office_id],
+        )
+
+    async def bridge_allowed(self, steward: str, office_id: str, bridge_npub: str) -> bool:
+        rows = await self._execute(
+            f"SELECT id FROM {self._table('bridges')} "
+            "WHERE steward_npub = $1 AND office_id = $2 AND bridge_npub = $3",
+            [steward, office_id, bridge_npub],
+        )
+        return bool(rows)
+
+
+_store: FolioStore | None = None
+
+
+def configure_store(store: FolioStore) -> None:
+    global _store
+    _store = store
+
+
+def reset_store() -> None:
+    global _store
+    _store = None
+
+
+async def get_store(runtime: Any | None = None) -> FolioStore:
+    """Return the process store. Production tables live on the Authority vault."""
+    global _store
+    if _store is not None:
+        await _store.ensure_schema()
+        return _store
+    if runtime is None:
+        _store = MemoryStore()
+    else:
+        vault = await runtime.vault()
+        _store = NeonStore(vault)
+    await _store.ensure_schema()
+    return _store

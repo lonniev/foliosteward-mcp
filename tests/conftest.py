@@ -1,0 +1,43 @@
+"""Shared fixtures for foliosteward-mcp."""
+
+from __future__ import annotations
+
+import pytest
+from pynostr.key import PrivateKey
+
+from foliosteward_mcp.courier import MemoryCourier, configure_courier, reset_courier
+from foliosteward_mcp.fielddata import MemoryFieldData
+from foliosteward_mcp.server import configure_fielddata
+from foliosteward_mcp.store import MemoryStore, configure_store, reset_store
+
+
+@pytest.fixture
+def steward() -> tuple[PrivateKey, str]:
+    key = PrivateKey()
+    return key, key.public_key.bech32()
+
+
+@pytest.fixture
+def store() -> MemoryStore:
+    reset_store()
+    memory = MemoryStore()
+    configure_store(memory)
+    yield memory
+    reset_store()
+
+
+@pytest.fixture
+def courier() -> MemoryCourier:
+    reset_courier()
+    memory = MemoryCourier()
+    configure_courier(memory)
+    yield memory
+    reset_courier()
+
+
+@pytest.fixture
+def fielddata() -> MemoryFieldData:
+    memory = MemoryFieldData()
+    configure_fielddata(memory)
+    yield memory
+    configure_fielddata(None)

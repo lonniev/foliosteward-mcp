@@ -61,6 +61,19 @@ describe("principal gallery", () => {
     expect(within(spotlight).getByText(/Cotswold slate roof restoration escrow/i)).toBeInTheDocument();
     expect(within(spotlight).getByRole("link", { name: "Principal" })).toHaveAttribute("href", "/rolodex");
   });
+
+  it("shows Weather and Devices panels on a property", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(screen.getByRole("button", { name: /Bibury Stone Manor/i }));
+    const spotlight = screen.getByRole("region", { name: "Asset Spotlight" });
+    expect(within(spotlight).getByRole("heading", { name: "Weather" })).toBeInTheDocument();
+    expect(within(spotlight).getByRole("heading", { name: "Devices" })).toBeInTheDocument();
+    expect(within(spotlight).getByText("air temperature")).toBeInTheDocument();
+    expect(within(spotlight).getByText("Hall contact")).toBeInTheDocument();
+    expect(within(spotlight).getByText("low_battery")).toBeInTheDocument();
+    expect(within(spotlight).queryByText(/9999|rtsp:\/\//i)).not.toBeInTheDocument();
+  });
 });
 
 describe("rolodex", () => {

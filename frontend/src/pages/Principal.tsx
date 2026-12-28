@@ -1,7 +1,39 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
+import { useAppShell } from "@tollbooth-dpyc/web/react";
+import { PropertyPanels } from "../components/PropertyPanels.tsx";
 import { ASSETS, gbp, memberById, type Asset } from "../data/sample.ts";
+import { humanError, listAssets, type LiveAsset } from "../lib/mcp.ts";
 import { OfficeBadge, useOffice } from "../office.tsx";
+
+const CATEGORY_LABEL: Record<string, string> = {
+  house: "Houses & Estates",
+  yacht: "Yachts",
+  plane: "Planes",
+  auto: "Autos",
+  golf: "Golf Courses",
+  falconry: "Falconries",
+};
+
+function liveToAsset(row: LiveAsset): Asset {
+  return {
+    id: row.id,
+    officeId: (row.office_id as Asset["officeId"]) || "ashcombe",
+    category: CATEGORY_LABEL[row.category] ?? row.category,
+    name: row.name,
+    photo: row.image_ref || "/images/houses.jpg",
+    readiness: "Live",
+    readinessTone: "ok",
+    valuationGbp: 0,
+    ytdCareGbp: 0,
+    ytdBudgetGbp: 1,
+    nextRenewal: "",
+    stewardNote: "Live folio record.",
+    decisionMakerId: "principal",
+    milestones: [],
+    consents: [],
+  };
+}
 
 function CareBars({ assets }: { assets: Asset[] }) {
   return (
@@ -91,14 +123,42 @@ function Spotlight({ asset, onClose }: { asset: Asset; onClose: () => void }) {
           ))}
         </div>
       </div>
+      <PropertyPanels propertyId={asset.id} propertyName={asset.name} />
     </section>
   );
 }
 
 export default function Principal() {
-  const { matches, crossOffice } = useOffice();
+  const { matches, crossOffice, scope } = useOffice();
+  const { session } = useAppShell();
   const [selected, setSelected] = useState<Asset | null>(null);
-  const cards = useMemo(() => ASSETS.filter((asset) => matches(asset.officeId)), [matches]);
+  const [liveAssets, setLiveAssets] = useState<Asset[] | null>(null);
+  const [liveError, setLiveError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!session.signedIn) {
+      setLiveAssets(null);
+      setLiveError(null);
+      return;
+    }
+    let cancelled = false;
+    listAssets(scope === "all" ? "all" : scope)
+      .then((page) => {
+        if (!cancelled) {
+          setLiveAssets(page.rows.map(liveToAsset));
+          setLiveError(null);
+        }
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) setLiveError(humanError(err));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [session.signedIn, scope]);
+
+  const source = liveAssets ?? ASSETS;
+  const cards = useMemo(() => source.filter((asset) => matches(asset.officeId)), [matches, source]);
 
   useEffect(() => {
     if (selected && !cards.some((asset) => asset.id === selected.id)) setSelected(null);
@@ -112,8 +172,13 @@ export default function Principal() {
           {crossOffice ? "Cross-Families View" : "Visual Gallery"}
         </h1>
         <p className="muted" style={{ margin: 0 }}>
-          Sample folio. Live Neon wiring comes next.
+          {session.signedIn ? "Live folio from the FolioSteward MCP." : "Sample folio. Sign in with NpubGate for the live Neon record."}
         </p>
+        {liveError ? (
+          <p className="muted" role="alert">
+            {liveError}
+          </p>
+        ) : null}
       </div>
       <div className="gallery">
         {cards.map((asset) => (
