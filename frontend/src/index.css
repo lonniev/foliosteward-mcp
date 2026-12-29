@@ -854,44 +854,14 @@ table.data th.num {
   font-size: 1.15rem;
 }
 
-/* The shared AccountPage packs its panels into masonry columns with inline
-   absolute placement, which moves panels between columns as they load.
-   A plain grid keeps every panel in document order, so nothing jumps. */
-.account .account-stable[data-masonry] {
-  display: grid !important;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr));
-  align-items: start;
-  gap: 0.875rem;
-  height: auto !important;
-  position: static !important;
-}
-
-.account .account-stable[data-masonry] > [data-masonry-item] {
-  position: static !important;
-  width: auto !important;
-  min-width: 0;
-  top: auto !important;
-  left: auto !important;
-}
-
-.account-actions {
-  margin-top: 0.75rem;
+/* AccountPage owns the layout (its masonry columns); FolioSteward only pads its cards. */
+.account-card {
+  padding: 1.25rem;
 }
 
 .tab-with-tip {
   display: inline-flex;
   align-items: center;
-}
-
-.account-grid {
-  display: grid;
-  gap: 0.875rem;
-}
-
-@media (min-width: 64rem) {
-  .account-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
 }
 
 @media (max-width: 47.99rem) {
@@ -1383,3 +1353,85 @@ textarea.field {
   }
 }
 
+
+/* A located property: a still aerial map with its pin. */
+.property-place {
+  display: grid;
+  gap: 0.5rem;
+  align-content: start;
+}
+
+.location-map {
+  height: 11rem;
+  border-radius: 0.6rem;
+  overflow: hidden;
+  border: 1px solid var(--tb-line, rgba(0, 0, 0, 0.12));
+}
+
+.peer-connect {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+
+/* The HomeData badge and the Services lights share one small lamp. */
+.home-light {
+  display: inline-block;
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 50%;
+  margin-right: 0.4rem;
+  background: currentColor;
+  vertical-align: middle;
+}
+
+.home-badge {
+  margin-top: 0.75rem;
+  padding-top: 0.65rem;
+  border-top: 1px solid var(--tb-line, rgba(0, 0, 0, 0.12));
+}
+
+.home-live .home-light,
+.service-ok .home-light {
+  background: #3f9b58;
+  box-shadow: 0 0 0.45rem #3f9b58;
+}
+
+.home-quiet .home-light,
+.service-warn .home-light {
+  background: #c9952b;
+}
+
+.home-silent .home-light,
+.service-off .home-light {
+  background: #9a9a9a;
+}
+
+.service-bad .home-light {
+  background: #b5452b;
+}
+
+.home-counts {
+  margin: 0.45rem 0 0.35rem;
+}
+
+.home-sensors {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.service-detail {
+  margin: 0.35rem 0 0;
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+}
+
+.service-detail > span + span::before {
+  content: " · ";
+}

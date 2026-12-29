@@ -13,6 +13,7 @@ import {
   savedPropertyFromLive,
 } from "../lib/mcp.ts";
 import { useOffice } from "../office.tsx";
+import { PeerConnect } from "./PeerConnect.tsx";
 
 type Step = "describe" | "pick" | "review" | "saved" | "map";
 
@@ -63,7 +64,7 @@ export function PublicRecordsFlow({
     setRows([]);
     setLocated(null);
     try {
-      const answer = await lookupParcel(description);
+      const answer = await lookupParcel(description, officeId());
       setRows(
         (answer.rows ?? []).map((row) => ({
           ...row,
@@ -165,7 +166,11 @@ export function PublicRecordsFlow({
       </p>
       {message ? <p className="muted" role="status">{message}</p> : null}
       {fault === "funding" ? <p role="alert">Needs funding.</p> : null}
-      {fault === "connect" ? <p role="alert">Connect GoodEarth.</p> : null}
+      {fault === "connect" ? (
+        <div role="alert">
+          <PeerConnect peer="goodearth" officeId={officeId()} onConnected={() => void lookup()} />
+        </div>
+      ) : null}
       {fault === "unavailable" ? <p role="alert">Parcel service not available. Try later.</p> : null}
       {fault === "other" ? <p role="alert">Parcel service not available. Try later.</p> : null}
       {located ? <p className="muted">Address: {located}</p> : null}

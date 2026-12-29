@@ -37,7 +37,6 @@ READ_ROLES: dict[str, tuple[str, ...]] = {
     "dispatches": ("principal", "steward", "staff"),
     "work_orders": ("principal", "steward", "staff"),
     "vendors": ("principal", "steward", "staff"),
-    "devices": ("principal", "steward", "staff"),
     "rolodex": ("principal", "steward", "advisor"),
     "governance": ("principal", "steward", "advisor"),
     "decisions": ("principal", "steward", "advisor"),

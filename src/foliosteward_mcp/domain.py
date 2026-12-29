@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import math
 from typing import Any
 
@@ -10,11 +11,18 @@ from foliosteward_mcp.courier import (
     status_for_choice,
     verify_signed_reply,
 )
-from foliosteward_mcp.devices import alerts_for
 from foliosteward_mcp.errors import FolioError, NotFound
-from foliosteward_mcp.geometry import require_boundary, require_polygon
+from foliosteward_mcp.geometry import as_polygon, centre_of, require_boundary, require_polygon
 from foliosteward_mcp.goodearth import GoodEarthError, GoodEarthNotConnected
 from foliosteward_mcp.guardrails import refuse_secret_fields
+from foliosteward_mcp.homedata import (
+    WITHIN_HOURS,
+    HomeDataError,
+    HomeDataNotConnected,
+    agent_presence,
+    summarize_snapshot,
+)
+from foliosteward_mcp.services import goodearth_endpoint, resolve_npub
 from foliosteward_mcp.store import FolioStore, new_id, now_iso
 from foliosteward_mcp.validate import (
     ASSET_CATEGORIES,
@@ -112,6 +120,7 @@ def _blank_record() -> dict[str, Any]:
         "source_id": "",
         "record_id": "",
         "goodearth_plot_id": "",
+        "location": None,
     }
 
 
@@ -258,6 +267,8 @@ async def save_property_from_parcel(
             }
     prop["field_sources"] = field_sources
     prop["geometry"] = values["geometry"]
+    if centre := centre_of(values["geometry"]):
+        prop["location"] = _location(*centre, source=GOODEARTH, matched=candidate.get("address") or "")
     prop["provenance"] = values["provenance"]
     prop["source_id"] = values["source_id"]
     prop["record_id"] = values["record_id"]
@@ -422,9 +433,9 @@ async def save_user_drawn_boundary(
     )
     prop = saved["property"]
     prop["geometry"] = boundary
+    prop["location"] = _location(*centre_of(boundary), source="Drawn on map")
     prop["source_id"] = "user-drawn"
     prop["record_id"] = "user-drawn"
-    prop["boundary_label"] = "user-drawn"
     if address:
         prop["address"] = clip(address, field="address")
     prop["provenance"] = [{
@@ -442,6 +453,130 @@ async def save_user_drawn_boundary(
             "message": "Create a GoodEarth plot from this user-drawn boundary?",
         }
     return {"success": True, "property": stored, "goodearth_offer": offer}
+
+
+GOODEARTH = "GoodEarth"
+
+
+def _location(lat: float, lon: float, *, source: str, matched: str = "") -> dict[str, Any]:
+    return {
+        "lat": round(float(lat), 6),
+        "lon": round(float(lon), 6),
+        "source": source,
+        "matched_address": matched,
+        "located_at": now_iso(),
+    }
+
+
+def _locate_query(prop: dict[str, Any]) -> dict[str, Any]:
+    """What GoodEarth is asked: the street address, else the parcel id and town."""
+    town, state = str(prop.get("town") or ""), str(prop.get("state") or "")
+    if prop.get("address"):
+        return {"address": ", ".join(p for p in (str(prop["address"]), town, state) if p), "town": town, "state": state}
+    if prop.get("parcel_id") and town:
+        return {"parcel_id": str(prop["parcel_id"]), "town": town, "state": state}
+    raise FolioError("Add a street address, or a parcel id and town, to locate this property.")
+
+
+def place_from_outline_answer(answer: dict[str, Any]) -> dict[str, Any] | None:
+    """lat/lon from GoodEarth's parcel_outline: its geocode, else the one parcel's centre.
+
+    The outline comes back too when exactly one parcel matched.
+    """
+    rows = [r for r in answer.get("rows") or [] if isinstance(r, dict)]
+    outline = as_polygon(rows[0].get("geometry")) if answer.get("status") == "ok" and len(rows) == 1 else None
+    geocode = answer.get("geocode") if isinstance(answer.get("geocode"), dict) else {}
+    try:
+        lat, lon = float(geocode["lat"]), float(geocode["lon"])
+        matched = str(geocode.get("matched_address") or "")
+    except (KeyError, TypeError, ValueError):
+        centre = centre_of(outline)
+        if centre is None:
+            return None
+        (lat, lon), matched = centre, str(rows[0].get("address") or "")
+    return {"lat": lat, "lon": lon, "matched_address": matched, "outline": outline}
+
+
+async def locate_property(
+    store: FolioStore, goodearth: Any, steward: str, property_id: str, payer: str,
+) -> dict[str, Any]:
+    """Ask GoodEarth where this property is; keep the point, and the outline when none is held."""
+    prop = await store.get_row("properties", steward, require_id(property_id, field="property_id"))
+    answer = await goodearth.call(payer, "parcel_outline", {**_locate_query(prop), "page": 0, "page_size": 5})
+    place = place_from_outline_answer(answer)
+    if place is None:
+        return {
+            "success": True, "status": "not_found", "property": prop,
+            "message": str(answer.get("message") or "GoodEarth could not place this property."),
+        }
+    prop["location"] = _location(place["lat"], place["lon"], source=GOODEARTH, matched=place["matched_address"])
+    if place["outline"] and not prop.get("geometry"):
+        prop["geometry"] = place["outline"]
+    return {"success": True, "status": "located", "property": await store.upsert("properties", steward, prop)}
+
+
+async def _goodearth_status(link: str, caller: str, goodearth_for: Any) -> dict[str, Any]:
+    out: dict[str, Any] = {"linked": bool(link), "link": link, "npub": "", "endpoint": ""}
+    try:
+        if link:
+            out["npub"] = await resolve_npub(link, field="goodearth_service")
+        out["endpoint"] = await goodearth_endpoint(link)
+        client = goodearth_for(out["endpoint"])
+        answer = await client.free("service_status")
+        return {**out, "ok": True, "version": str(answer.get("version") or ""),
+                "connected": await client.is_connected(caller)}
+    except FolioError as exc:
+        return {**out, "ok": False, "error": str(exc)}
+
+
+async def _homedata_status(link: str, homedata: Any, caller: str) -> dict[str, Any]:
+    out: dict[str, Any] = {"linked": bool(link), "link": link, "npub": ""}
+    if not link:
+        return {**out, "ok": False, "error": ""}
+    try:
+        out["npub"] = await resolve_npub(link, field="homedata_agent")
+        presence = agent_presence(await homedata.free("agent_status", {"agent_npub": out["npub"]}))
+        return {**out, "ok": True, "presence": presence, "connected": await homedata.is_connected(caller)}
+    except FolioError as exc:
+        return {**out, "ok": False, "error": str(exc)}
+
+
+async def office_services_status(
+    store: FolioStore, steward: str, office_id: str, *, caller: str, goodearth_for: Any, homedata: Any,
+) -> dict[str, Any]:
+    """Resolve each link and make one free call to it: green when it answers."""
+    links = (await get_office_services(store, steward, office_id))["services"]
+    goodearth, home = await asyncio.gather(
+        _goodearth_status(links["goodearth_service"], caller, goodearth_for),
+        _homedata_status(links["homedata_agent"], homedata, caller),
+    )
+    return {"success": True, "office_id": links["office_id"], "goodearth": goodearth, "homedata": home}
+
+
+async def property_home(store: FolioStore, homedata: Any, steward: str, property_id: str, caller: str) -> dict[str, Any]:
+    """The office's HomeData agent as this property's badge: presence (free), then counts (the caller's read)."""
+    prop = await store.get_row("properties", steward, require_id(property_id, field="property_id"))
+    links = (await get_office_services(store, steward, prop["office_id"]))["services"]
+    shown_on = links["homedata_property_id"]
+    if not links["homedata_agent"] or (shown_on and shown_on != prop["id"]):
+        return {"success": True, "property_id": prop["id"], "linked": False}
+    agent_npub = await resolve_npub(links["homedata_agent"], field="homedata_agent")
+    presence = agent_presence(await homedata.free("agent_status", {"agent_npub": agent_npub}))
+    out: dict[str, Any] = {
+        "success": True, "property_id": prop["id"], "linked": True,
+        "agent": links["homedata_agent"], "agent_npub": agent_npub, "presence": presence,
+        "summary": None, "summary_error": "", "summary_message": "",
+    }
+    if presence["state"] == "silent":
+        return out
+    try:
+        snapshot = await homedata.call(caller, "latest_snapshot", {"agent_npub": agent_npub, "within_hours": WITHIN_HOURS})
+        out["summary"] = summarize_snapshot(snapshot)
+    except HomeDataNotConnected as exc:
+        out |= {"summary_error": "homedata_connect", "summary_message": str(exc)}
+    except HomeDataError as exc:
+        out |= {"summary_error": exc.code, "summary_message": str(exc)}
+    return out
 
 
 async def save_zone(store: FolioStore, steward: str, **fields: Any) -> dict[str, Any]:
@@ -661,16 +796,6 @@ async def save_vendor(store: FolioStore, steward: str, **fields: Any) -> dict[st
     return {"success": True, "vendor": await store.upsert("vendors", steward, row)}
 
 
-async def authorize_bridge(store: FolioStore, steward: str, office_id: str, bridge_npub: str) -> dict[str, Any]:
-    office = await _office(store, steward, office_id)
-    row = {
-        "id": new_id("brg"),
-        "office_id": office["id"],
-        "bridge_npub": require_npub(bridge_npub, field="bridge_npub"),
-    }
-    return {"success": True, "bridge": await store.upsert("bridges", steward, row)}
-
-
 async def link_station(
     store: FolioStore, steward: str, property_id: str, station_id: str, station_name: str = "",
 ) -> dict[str, Any]:
@@ -700,23 +825,19 @@ async def property_weather(store: FolioStore, fielddata: Any, steward: str, prop
     }
 
 
-async def list_alerts(
-    store: FolioStore, steward: str, *, office_id: str = "", property_id: str = "", limit: int = 20, offset: int = 0,
-) -> dict[str, Any]:
-    listed = await store.list_rows(
-        "devices", steward, office_id=office_id, limit=100, offset=0,
-        filters={"property_id": property_id} if property_id else None,
-    )
-    alerts = alerts_for(listed["rows"])
-    size = max(1, min(int(limit), 100))
-    skip = max(0, int(offset))
-    page = alerts[skip : skip + size]
-    return {"success": True, "total": len(alerts), "limit": size, "offset": skip, "rows": page}
-
-
 async def get_or_404(store: FolioStore, kind: str, steward: str, row_id: str) -> dict[str, Any]:
     row = await store.get_row(kind, steward, require_id(row_id))
     return {"success": True, "row": row}
+
+
+async def _office_property(store: FolioStore, steward: str, office_id: str, property_id: str) -> str:
+    """A property of this office, or blank."""
+    if not property_id.strip():
+        return ""
+    prop = await store.get_row("properties", steward, require_id(property_id, field="homedata_property_id"))
+    if prop.get("office_id") != office_id:
+        raise NotFound("That property is not in this family office.")
+    return prop["id"]
 
 
 def service_identity(value: str | None, *, field: str) -> str:
@@ -738,6 +859,7 @@ def _services_view(office_id: str, row: dict[str, Any] | None) -> dict[str, Any]
         "office_id": office_id,
         "goodearth_service": row.get("goodearth_service") or "",
         "homedata_agent": row.get("homedata_agent") or "",
+        "homedata_property_id": row.get("homedata_property_id") or "",
         "updated_at": row.get("updated_at") or "",
     }
 
@@ -758,8 +880,12 @@ async def save_office_services(
     *,
     goodearth_service: str | None = None,
     homedata_agent: str | None = None,
+    homedata_property_id: str | None = None,
 ) -> dict[str, Any]:
-    """Link the office to its GoodEarth service and HomeData agent. None leaves a link as it is."""
+    """Link the office to its GoodEarth service and HomeData agent. None leaves a link as it is.
+
+    homedata_property_id picks the property the HomeData agent's home is; blank shows it on every property.
+    """
     office = await _office(store, steward, office_id)
     try:
         existing = await store.get_row("office_services", steward, office["id"])
@@ -770,10 +896,13 @@ async def save_office_services(
         "office_id": office["id"],
         "goodearth_service": existing.get("goodearth_service") or "",
         "homedata_agent": existing.get("homedata_agent") or "",
+        "homedata_property_id": existing.get("homedata_property_id") or "",
     }
     if goodearth_service is not None:
         row["goodearth_service"] = service_identity(goodearth_service, field="goodearth_service")
     if homedata_agent is not None:
         row["homedata_agent"] = service_identity(homedata_agent, field="homedata_agent")
+    if homedata_property_id is not None:
+        row["homedata_property_id"] = await _office_property(store, steward, office["id"], homedata_property_id)
     saved = await store.upsert("office_services", steward, row)
     return {"success": True, "services": _services_view(office["id"], saved)}

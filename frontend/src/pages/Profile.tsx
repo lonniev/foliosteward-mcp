@@ -15,7 +15,7 @@ export default function Profile() {
         timezone={{ classNames: { select: "field" } }}
         usage={{
           classNames: {
-            root: "card",
+            root: "card account-card",
             header: "meta-row",
             heading: "display",
             chip: "chip",
@@ -36,7 +36,7 @@ export default function Profile() {
             source: "https://github.com/lonniev/foliosteward-mcp",
           },
           classNames: {
-            root: "card",
+            root: "card account-card",
             heading: "display",
             intro: "muted",
             row: "meta-row",
@@ -51,12 +51,11 @@ export default function Profile() {
           root: "account",
           group: "account-group",
           groupSummary: "account-group-title display",
-          groupBody: "account-grid account-stable",
-          section: "card",
+          section: "card account-card",
           sectionHeading: "display",
           sectionIntro: "muted",
           sectionNote: "muted",
-          actions: "nav-row account-actions",
+          actions: "card account-card nav-row",
           signOut: "chip",
         }}
       />

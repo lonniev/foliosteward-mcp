@@ -137,7 +137,7 @@ async def test_staff_can_read_work_orders_and_cannot_write(store, groups):
         await access.list_collection(server.runtime, store, "rolodex", staff, office_id=office_id)
 
 
-async def test_advisor_reads_rolodex_and_not_devices(store, groups):
+async def test_advisor_reads_rolodex_and_not_work_orders(store, groups):
     owner = _npub()
     advisor = _npub()
     saved = await access.save_office(server.runtime, store, owner, name="Ashcombe")
@@ -150,7 +150,7 @@ async def test_advisor_reads_rolodex_and_not_devices(store, groups):
     assert page["total"] == 1
     assert page["your_roles"] == ["advisor"]
     with pytest.raises(FolioError, match="principal, steward, staff"):
-        await access.list_collection(server.runtime, store, "devices", advisor, office_id=office_id)
+        await access.list_collection(server.runtime, store, "work_orders", advisor, office_id=office_id)
 
 
 async def test_pending_invite_is_listed_for_the_invitee(store, groups):

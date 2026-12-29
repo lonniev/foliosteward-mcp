@@ -24,11 +24,22 @@ vi.mock("./lib/mcp.ts", async (importOriginal) => {
     getOfficeServices: vi.fn(),
     saveOfficeServices: vi.fn(),
     lookupParcel: vi.fn(),
+    checkOfficeServices: vi.fn(),
+    propertyHomeStatus: vi.fn(),
+    locateProperty: vi.fn(),
+    peerConnect: vi.fn(),
+    peerConnectFinish: vi.fn(),
   };
 });
 
 import {
+  FolioError,
+  checkOfficeServices,
   getOfficeServices,
+  locateProperty,
+  peerConnect,
+  peerConnectFinish,
+  propertyHomeStatus,
   listAssets,
   listDispatches,
   listOfficeMembers,
@@ -41,6 +52,7 @@ import {
   lookupParcel,
   saveProperty,
   savePropertyFromParcel,
+  type ServiceCheck,
 } from "./lib/mcp.ts";
 
 const emptyPage = () => ({ success: true, total: 0, limit: 20, offset: 0, rows: [] });
@@ -90,6 +102,50 @@ beforeEach(() => {
     services: { office_id: "of1", goodearth_service: "", homedata_agent: "", updated_at: "" },
   });
   vi.mocked(saveOfficeServices).mockReset();
+  vi.mocked(checkOfficeServices).mockReset();
+  vi.mocked(checkOfficeServices).mockResolvedValue({ success: true, office_id: "of1", goodearth: unlinked(), homedata: unlinked() });
+  vi.mocked(propertyHomeStatus).mockReset();
+  vi.mocked(propertyHomeStatus).mockResolvedValue({ success: true, property_id: "prp-1", linked: false });
+  vi.mocked(locateProperty).mockReset();
+  vi.mocked(peerConnect).mockReset();
+  vi.mocked(peerConnectFinish).mockReset();
+});
+
+function unlinked(): ServiceCheck {
+  return { linked: false, link: "", npub: "", ok: false, error: "" };
+}
+
+const HOME_NPUB = "npub14fpd4djdjxfuwaf7quv3nu4vsq9q8ap5aldmfdtr8wsrxla4kt2swvy2jv";
+
+const located = { lat: 44.003333, lon: -73.123456, source: "GoodEarth", matched_address: "12 TOWN HILL RD" };
+
+const liveHome = (extra: Record<string, unknown> = {}) => ({
+  success: true,
+  property_id: "prp-1",
+  linked: true,
+  agent: "home-data-agent@tollbooth-dpyc.org",
+  agent_npub: HOME_NPUB,
+  presence: {
+    state: "live" as const,
+    last_seen: "2026-12-29T14:05:00Z",
+    snapshots: 40,
+    typical_gap_seconds: 900,
+    relays: ["wss://relay.example"],
+    note: "",
+  },
+  summary: {
+    home: "Farmhouse",
+    taken_at: "2026-12-29T14:05:00Z",
+    devices: 6,
+    reachable: 5,
+    unreachable: 1,
+    low_battery: 1,
+    sensors: [
+      { kind: "temperature", label: "Temperature", count: 2, min: 18, max: 21.5, unit: "°C" },
+      { kind: "contact", label: "Contact", count: 4, active: 1, active_label: "open" },
+    ],
+  },
+  ...extra,
 });
 
 describe("manual property creation", () => {
@@ -175,7 +231,9 @@ describe("connected services", () => {
     expect(saveOfficeServices).toHaveBeenCalledWith("of1", {
       goodearth_service: "goodearth@tollbooth-dpyc.org",
       homedata_agent: "home-data-agent@tollbooth-dpyc.org",
+      homedata_property_id: "",
     });
+    expect(checkOfficeServices).toHaveBeenCalledTimes(2);
     expect(await screen.findByRole("status")).toHaveTextContent("Connected services saved.");
   });
 
@@ -193,18 +251,120 @@ describe("connected services", () => {
   });
 });
 
+describe("connected service lights", () => {
+  it("lights each service from its check and connects GoodEarth by Nostr approval", async () => {
+    vi.mocked(getOfficeServices).mockResolvedValue({
+      success: true,
+      services: { office_id: "of1", goodearth_service: "", homedata_agent: "home-data-agent@tollbooth-dpyc.org", homedata_property_id: "prp-1", updated_at: "" },
+    });
+    vi.mocked(listProperties).mockResolvedValue({ ...emptyPage(), total: 1, rows: [savedProperty().property] } as never);
+    vi.mocked(checkOfficeServices).mockResolvedValue({
+      success: true,
+      office_id: "of1",
+      goodearth: { linked: false, link: "", npub: "", ok: true, endpoint: "https://goodearth-mcp.fastmcp.app/mcp", connected: false },
+      homedata: { linked: true, link: "home-data-agent@tollbooth-dpyc.org", npub: HOME_NPUB, ok: true, connected: true, presence: liveHome().presence },
+    });
+    vi.mocked(peerConnect).mockResolvedValue({ success: true, phrase: "folio-phrase", relay: "wss://relay.example" });
+    vi.mocked(peerConnectFinish).mockResolvedValue({ success: true });
+    await openServicesTab();
+    expect(await screen.findByText("Public GoodEarth · Answering · connect your npub")).toBeInTheDocument();
+    expect(screen.getByText("Live · connected")).toBeInTheDocument();
+    expect(screen.getByText(/goodearth-mcp\.fastmcp\.app/)).toBeInTheDocument();
+    expect(screen.getByText(/Last seen Dec 29, 2026/)).toBeInTheDocument();
+    expect(screen.getByLabelText("Shows on")).toHaveValue("prp-1");
+    await userEvent.click(screen.getByRole("button", { name: "Connect GoodEarth" }));
+    expect(peerConnect).toHaveBeenCalledWith("goodearth", "of1");
+    expect(await screen.findByText(/Approve it in your Nostr client/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Done" }));
+    expect(peerConnectFinish).toHaveBeenCalledWith("goodearth", "folio-phrase", "of1");
+    expect(checkOfficeServices).toHaveBeenCalledTimes(2);
+  });
+
+  it("shows why a link does not answer", async () => {
+    vi.mocked(checkOfficeServices).mockResolvedValue({
+      success: true,
+      office_id: "of1",
+      goodearth: { linked: true, link: "nobody@example.org", npub: "", ok: false, error: "goodearth_service: no NIP-05 name 'nobody'" },
+      homedata: unlinked(),
+    });
+    await openServicesTab();
+    expect(await screen.findByText("goodearth_service: no NIP-05 name 'nobody'")).toBeInTheDocument();
+    expect(screen.getByText("Not linked")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Connect/ })).toBeNull();
+  });
+});
+
+describe("property geolocation and HomeData", () => {
+  it("shows a GoodEarth location on the card and the lit HomeData home", async () => {
+    vi.mocked(listProperties).mockResolvedValue({ ...emptyPage(), total: 1, rows: [savedProperty({ location: located }).property] } as never);
+    vi.mocked(propertyHomeStatus).mockResolvedValue(liveHome());
+    await openPropertyTab();
+    expect(await screen.findByText("Located via GoodEarth")).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "North pasture barn on the map" })).toBeInTheDocument();
+    expect(screen.getByText("44.00333, -73.12346")).toBeInTheDocument();
+    expect(await screen.findByText("HomeData live")).toBeInTheDocument();
+    expect(screen.getByText(/Last seen Dec 29, 2026/)).toBeInTheDocument();
+    expect(screen.getByText(/6 devices · 5 reachable · 1 offline · 1 low battery/)).toBeInTheDocument();
+    expect(screen.getByText("Temperature 18–21.5 °C")).toBeInTheDocument();
+    expect(screen.getByText("Contact 1 of 4 open")).toBeInTheDocument();
+    expect(propertyHomeStatus).toHaveBeenCalledWith("prp-1");
+  });
+
+  it("tells a patron who is not a HomeData owner how to read the sensors", async () => {
+    vi.mocked(listProperties).mockResolvedValue({ ...emptyPage(), total: 1, rows: [savedProperty().property] } as never);
+    vi.mocked(propertyHomeStatus).mockResolvedValue(
+      liveHome({ summary: null, summary_error: "homedata_refused", summary_message: "this npub is not an owner of that home" }),
+    );
+    await openPropertyTab();
+    expect(await screen.findByText(/Add your npub to the home's owners in the HomeData app/)).toBeInTheDocument();
+  });
+
+  it("locates a property with GoodEarth, connecting first when asked", async () => {
+    vi.mocked(listProperties).mockResolvedValue({ ...emptyPage(), total: 1, rows: [savedProperty().property] } as never);
+    vi.mocked(locateProperty)
+      .mockRejectedValueOnce(new FolioError("goodearth_connect", "Connect GoodEarth."))
+      .mockResolvedValueOnce({ success: true, status: "located", property: { ...savedProperty().property, location: located } } as never);
+    vi.mocked(peerConnect).mockResolvedValue({ success: true, phrase: "folio-phrase", relay: "wss://relay.example" });
+    vi.mocked(peerConnectFinish).mockResolvedValue({ success: true });
+    await openPropertyTab();
+    expect(await screen.findByText("Not on the map yet.")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Locate" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Connect GoodEarth" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Done" }));
+    expect(peerConnectFinish).toHaveBeenCalledWith("goodearth", "folio-phrase", "of1");
+    expect(await screen.findByText("Located via GoodEarth")).toBeInTheDocument();
+    expect(locateProperty).toHaveBeenCalledTimes(2);
+  });
+
+  it("hides Locate from a member who cannot change properties", async () => {
+    vi.mocked(listOffices).mockResolvedValue(office("advisor") as never);
+    vi.mocked(listProperties).mockResolvedValue({ ...emptyPage(), total: 1, rows: [savedProperty().property] } as never);
+    await openPropertyTab();
+    expect(await screen.findByText("Not on the map yet.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Locate" })).toBeNull();
+  });
+
+  it("says when a saved property was located", async () => {
+    vi.mocked(saveProperty).mockResolvedValue({ ...savedProperty({ location: located }), locate: { success: true, status: "located" } } as never);
+    await openPropertyTab();
+    await userEvent.type(await screen.findByLabelText("Name"), "North pasture barn");
+    await userEvent.click(screen.getByRole("button", { name: "Save property" }));
+    expect(await screen.findByRole("status")).toHaveTextContent("Saved North pasture barn. Located via GoodEarth.");
+  });
+});
+
 describe("steward labels", () => {
-  it("calls the workbench Tasks, separates household staff from office members, and says assignments", async () => {
+  it("calls the workbench Tasks, separates the Steward's Crew from Family Members, and says assignments", async () => {
     signInForTest();
     window.history.pushState({}, "", "/steward");
     render(<App />);
     expect(await screen.findByRole("heading", { level: 1, name: "Tasks" })).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: "Household staff" })).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: "Office members" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "About Household staff" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "About Office members" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Steward's Crew" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Family Members" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "About Steward's Crew" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "About Family Members" })).toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/seneschal|sensechal/i);
-    await userEvent.click(screen.getByRole("tab", { name: "Household staff" }));
+    await userEvent.click(screen.getByRole("tab", { name: "Steward's Crew" }));
     expect(await screen.findByRole("heading", { name: /Assignments/ })).toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/dispatch/i);
     await userEvent.click(screen.getByRole("tab", { name: "Property" }));
@@ -214,14 +374,15 @@ describe("steward labels", () => {
     expect(await screen.findByRole("heading", { name: /Connected services/ })).toBeInTheDocument();
   });
 
-  it("keeps the Profile panels in a stable grid", async () => {
+  it("lays out Profile with the SDK AccountPage masonry and padded cards", async () => {
     signInForTest();
     window.history.pushState({}, "", "/profile");
     render(<App />);
     await screen.findByText("Session key");
     const bodies = document.querySelectorAll("[data-masonry]");
     expect(bodies.length).toBeGreaterThan(0);
-    for (const body of bodies) expect(body).toHaveClass("account-stable");
+    for (const body of bodies) expect(body.className).toBe("");
+    expect(document.querySelectorAll(".account-card").length).toBeGreaterThan(2);
     expect(within(document.body).getByRole("button", { name: "Sign out" })).toBeInTheDocument();
   });
 });

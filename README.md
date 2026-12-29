@@ -47,29 +47,13 @@ A steward can add a property from a free-text description: street address, SPAN 
 
 A property may link to a FieldData station (`https://fielddata.tollbooth-dpyc.com`). The steward proves their npub into a FieldData holder (`foliosteward_fielddata_connect` / `_finish`), lists stations, links one with `foliosteward_link_property_station`, and reads current onsite weather with `foliosteward_property_weather`. If FieldData is unreachable the tool returns a clean error, not raw JSON.
 
-## Apple Home snapshot contract
+## Connected services: GoodEarth and HomeData
 
-A server cannot reach HomeKit. An iOS HomeKit bridge (for example a later Pricing Studio screen) posts `foliosteward_ingest_device_snapshot`:
+The principal or steward links each family office to its services on the Steward Services tab (`foliosteward_save_office_services`), by NIP-05 alias or npub. FolioSteward resolves an alias with the Tollbooth NIP-05 resolver. `foliosteward_check_office_services` resolves each link, makes one free call to it, and reports whether you have connected your npub there.
 
-```json
-{
-  "kind": "home_snapshot",
-  "property_id": "prp-…",
-  "captured_at": "2026-12-28T08:00:00Z",
-  "devices": [
-    {
-      "accessory": "Hall contact",
-      "room": "Hall",
-      "type": "contact",
-      "reachable": true,
-      "state": { "open": false, "battery": 88 },
-      "last_seen": "2026-12-28T08:00:00Z"
-    }
-  ]
-}
-```
+**GoodEarth.** The link names a GoodEarth operator; blank means the public GoodEarth. FolioSteward looks that operator up in the DPYC registry and calls the MCP endpoint the registry lists. Parcel lookup, saving from a parcel, plots, and geolocation all go to that endpoint, billed to the calling member's npub through their own GoodEarth connection (`foliosteward_goodearth_connect` / `_finish`, one Nostr approval per endpoint). `foliosteward_save_property` places a property on the map when it has an address, or a parcel id and town, and no location yet; a failed locate never fails the save. `foliosteward_locate_property` does the same on demand. The property keeps `location` (lat, lon, source GoodEarth, matched address) and, when exactly one parcel matches and none is held, its outline.
 
-The call also carries `office_id`, `bridge_npub`, and `event` — a signed Nostr event whose content is that JSON, signed by an npub previously authorized with `foliosteward_authorize_home_bridge`. Accepted `state` keys are `on`, `open`, `locked`, `reachable`, `battery`, `battery_low`, `leak`, `motion`, `temperature`, `humidity`, `contact`, and `occupancy_detected`. Camera accessories, lock codes, and feeds are dropped. Read status with `foliosteward_list_devices` and alerts (offline, low battery, open, leak) with `foliosteward_list_device_alerts`.
+**HomeData.** The link names a HomeData agent (for example `home-data-agent@tollbooth-dpyc.org`), and `homedata_property_id` picks the property it lights up (blank: every property of the office). `foliosteward_property_home_status` reads the agent's presence from HomeData's free `agent_status` (live, quiet, or silent, with the last snapshot time), then, while the agent is not silent, the caller's own `latest_snapshot`: counts only (devices, reachable, low battery, and per-sensor ranges or open/active counts), never names, rooms, or cameras. That read is billed to the caller, who must have connected their npub to HomeData (`foliosteward_homedata_connect` / `_finish`) and be listed as an owner of the home in the HomeData app. HomeData is the agent's reader, so FolioSteward's npub needs no place on the agent's allowlist.
 
 ## Operator onboarding
 
@@ -89,7 +73,7 @@ Horizon needs only `TOLLBOOTH_NOSTR_OPERATOR_NSEC`. Neon is provisioned by the A
         ▼                     ▼
   Pricing Studio        FolioSteward MCP  (Horizon)
                               │
-              Neon (Authority) · Secure Courier · FieldData · Home snapshots
+              Neon (Authority) · Secure Courier · FieldData · GoodEarth · HomeData
                               │
                     frontend /mcp proxy  →  foliosteward.tollbooth-dpyc.com
 ```

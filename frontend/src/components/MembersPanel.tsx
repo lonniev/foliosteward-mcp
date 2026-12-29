@@ -87,8 +87,8 @@ export function MembersPanel() {
   return (
     <section className="card members-panel" style={{ padding: "0.9rem" }}>
       <h2 className="display" style={{ fontSize: "1.15rem", margin: "0 0 0.7rem" }}>
-        Office members
-        <InfoTip label="About office members" text="The npubs that can open this family office, each with a role: principal, steward, staff, or advisor." />
+        Family Members
+        <InfoTip label="About Family Members" text="The npubs that can open this family office, each with a role: principal, steward, staff, or advisor." />
       </h2>
       {invites.failed ? <FolioNotice fault={invites.fault} onRetry={invites.retry} /> : null}
       {invites.data && invites.data.rows.length > 0 ? (

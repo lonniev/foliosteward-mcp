@@ -131,25 +131,6 @@ export interface WeatherResult {
   error?: string;
 }
 
-export interface LiveDevice {
-  id: string;
-  property_id: string;
-  accessory: string;
-  room?: string;
-  device_type: string;
-  reachable?: boolean;
-  state?: Record<string, unknown>;
-  last_seen?: string;
-}
-
-export interface LiveAlert {
-  device_id: string;
-  accessory: string;
-  room?: string;
-  reasons: string[];
-  last_seen?: string;
-}
-
 export interface LivePlaybook {
   id: string;
   title: string;
@@ -314,14 +295,6 @@ export async function propertyWeather(propertyId: string): Promise<WeatherResult
   return refuse(await callTool<WeatherResult>("property_weather", { property_id: propertyId }), "property_weather");
 }
 
-export async function listDevices(propertyId: string): Promise<Page<LiveDevice>> {
-  return page<LiveDevice>("list_devices", { property_id: propertyId });
-}
-
-export async function listDeviceAlerts(propertyId: string): Promise<Page<LiveAlert>> {
-  return page<LiveAlert>("list_device_alerts", { property_id: propertyId });
-}
-
 export interface LiveProperty {
   id: string;
   office_id: string;
@@ -343,6 +316,25 @@ export interface LiveProperty {
   provenance?: { source_name: string; source_url: string; record_id: string; retrieved_at: string }[];
   field_sources?: Record<string, { source_name: string; retrieved_at: string }>;
   goodearth_plot_id?: string;
+  location?: PropertyLocation | null;
+}
+
+/** Where a property is: from GoodEarth, or drawn on the map. */
+export interface PropertyLocation {
+  lat: number;
+  lon: number;
+  source: string;
+  matched_address?: string;
+  located_at?: string;
+}
+
+/** What a save or a Locate asked of GoodEarth. A failure never undoes the save. */
+export interface LocateOutcome {
+  success: boolean;
+  status?: string;
+  message?: string;
+  error?: string;
+  error_code?: string;
 }
 
 export interface ParcelLookup {
@@ -382,8 +374,19 @@ export async function listProperties(officeId = "all"): Promise<Page<LivePropert
   return page<LiveProperty>("list_properties", { office_id: officeId });
 }
 
-export async function lookupParcel(description: string, limit = 20, offset = 0): Promise<ParcelLookup> {
-  return refuse(await callTool<ParcelLookup>("lookup_parcel", { description, limit, offset }), "lookup_parcel");
+export async function lookupParcel(description: string, officeId = "", limit = 20, offset = 0): Promise<ParcelLookup> {
+  const office = officeId ? { office_id: officeId } : {};
+  return refuse(await callTool<ParcelLookup>("lookup_parcel", { description, limit, offset, ...office }), "lookup_parcel");
+}
+
+/** Ask GoodEarth where this property is, from its address or its parcel id and town. */
+export async function locateProperty(propertyId: string): Promise<{ success: boolean; status: string; message?: string; property: LiveProperty }> {
+  return refuse(
+    await callTool<{ success: boolean; status: string; message?: string; property: LiveProperty }>("locate_property", {
+      property_id: propertyId,
+    }),
+    "locate_property",
+  );
 }
 
 export async function locateAddress(address: string): Promise<{
@@ -450,6 +453,7 @@ export function savedPropertyFromLive(prop: LiveProperty): SavedParcelProperty {
     provenance: prop.provenance ?? [],
     field_sources: prop.field_sources ?? {},
     goodearth_plot_id: prop.goodearth_plot_id || "",
+    location: prop.location ?? null,
   };
 }
 
@@ -471,9 +475,9 @@ export interface ManualProperty {
 }
 
 /** Create a property by hand. A public record is optional and never required. */
-export async function saveProperty(args: ManualProperty): Promise<{ success: boolean; property: LiveProperty }> {
+export async function saveProperty(args: ManualProperty): Promise<{ success: boolean; property: LiveProperty; locate?: LocateOutcome }> {
   return refuse(
-    await callTool<{ success: boolean; property: LiveProperty }>("save_property", { ...args }),
+    await callTool<{ success: boolean; property: LiveProperty; locate?: LocateOutcome }>("save_property", { ...args }),
     "save_property",
   );
 }
@@ -482,6 +486,8 @@ export interface OfficeServices {
   office_id: string;
   goodearth_service: string;
   homedata_agent: string;
+  /** The property the HomeData home is; blank shows it on every property of the office. */
+  homedata_property_id?: string;
   updated_at: string;
 }
 
@@ -494,10 +500,99 @@ export async function getOfficeServices(officeId: string): Promise<{ success: bo
 
 export async function saveOfficeServices(
   officeId: string,
-  links: { goodearth_service?: string; homedata_agent?: string },
+  links: { goodearth_service?: string; homedata_agent?: string; homedata_property_id?: string },
 ): Promise<{ success: boolean; services: OfficeServices }> {
   return refuse(
     await callTool<{ success: boolean; services: OfficeServices }>("save_office_services", { office_id: officeId, ...links }),
     "save_office_services",
   );
+}
+
+export interface HomePresence {
+  state: "live" | "quiet" | "silent";
+  last_seen: string;
+  snapshots: number;
+  typical_gap_seconds: number | null;
+  relays: string[];
+  note: string;
+}
+
+export interface HomeSensor {
+  kind: string;
+  label: string;
+  count: number;
+  min?: number;
+  max?: number;
+  unit?: string;
+  active?: number;
+  active_label?: string;
+}
+
+export interface HomeSummary {
+  home: string;
+  taken_at: string;
+  devices: number;
+  reachable: number;
+  unreachable: number;
+  low_battery: number;
+  sensors: HomeSensor[];
+}
+
+export interface PropertyHome {
+  success: boolean;
+  property_id: string;
+  linked: boolean;
+  agent?: string;
+  agent_npub?: string;
+  presence?: HomePresence;
+  summary?: HomeSummary | null;
+  summary_error?: string;
+  summary_message?: string;
+}
+
+/** The office's HomeData home on this property: presence, and counts when the caller may read them. */
+export async function propertyHomeStatus(propertyId: string): Promise<PropertyHome> {
+  return refuse(await callTool<PropertyHome>("property_home_status", { property_id: propertyId }), "property_home_status");
+}
+
+export interface ServiceCheck {
+  linked: boolean;
+  link: string;
+  npub: string;
+  ok: boolean;
+  error?: string;
+  endpoint?: string;
+  version?: string;
+  connected?: boolean;
+  presence?: HomePresence;
+}
+
+export interface ServicesCheck {
+  success: boolean;
+  office_id: string;
+  goodearth: ServiceCheck;
+  homedata: ServiceCheck;
+}
+
+/** Resolve each linked alias and make one free call to it. */
+export async function checkOfficeServices(officeId: string): Promise<ServicesCheck> {
+  return refuse(await callTool<ServicesCheck>("check_office_services", { office_id: officeId }), "check_office_services");
+}
+
+export type PeerService = "goodearth" | "homedata";
+
+/** GoodEarth connects through the office's linked GoodEarth; HomeData has one reader. */
+function peerArgs(peer: PeerService, officeId: string): Record<string, string> {
+  return peer === "goodearth" && officeId ? { office_id: officeId } : {};
+}
+
+/** Ask the peer to send the one Nostr message that lets FolioSteward act as you there. */
+export async function peerConnect(peer: PeerService, officeId = ""): Promise<{ success: boolean; phrase: string; relay: string }> {
+  const tool = `${peer}_connect`;
+  return refuse(await callTool<{ success: boolean; phrase: string; relay: string }>(tool, peerArgs(peer, officeId)), tool);
+}
+
+export async function peerConnectFinish(peer: PeerService, phrase: string, officeId = ""): Promise<{ success: boolean }> {
+  const tool = `${peer}_connect_finish`;
+  return refuse(await callTool<{ success: boolean }>(tool, { phrase, ...peerArgs(peer, officeId) }), tool);
 }

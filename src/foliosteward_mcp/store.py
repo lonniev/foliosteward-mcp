@@ -32,8 +32,6 @@ TABLES = {
     "dispatches": "foliosteward_dispatches",
     "work_orders": "foliosteward_work_orders",
     "vendors": "foliosteward_vendors",
-    "devices": "foliosteward_devices",
-    "bridges": "foliosteward_bridges",
     "office_services": "foliosteward_office_services",
     "call_log": "foliosteward_call_log",
 }
@@ -59,7 +57,7 @@ _DDL = [
         assessed_total DOUBLE PRECISION, assessed_year INTEGER,
         deed_book TEXT, deed_page TEXT, owner_name TEXT,
         geometry JSONB, provenance JSONB, field_sources JSONB, steward_fields JSONB,
-        source_id TEXT, record_id TEXT, goodearth_plot_id TEXT,
+        source_id TEXT, record_id TEXT, goodearth_plot_id TEXT, location JSONB,
         created_at TIMESTAMPTZ DEFAULT NOW(), updated_at TIMESTAMPTZ DEFAULT NOW(),
         PRIMARY KEY (steward_npub, id))""",
     """CREATE TABLE IF NOT EXISTS foliosteward_zones (
@@ -116,19 +114,9 @@ _DDL = [
         name TEXT NOT NULL, craft TEXT, npub TEXT, notes TEXT, custom_fields JSONB,
         created_at TIMESTAMPTZ DEFAULT NOW(), updated_at TIMESTAMPTZ DEFAULT NOW(),
         PRIMARY KEY (steward_npub, id))""",
-    """CREATE TABLE IF NOT EXISTS foliosteward_devices (
-        id TEXT NOT NULL, steward_npub TEXT NOT NULL, office_id TEXT NOT NULL,
-        property_id TEXT NOT NULL, accessory TEXT NOT NULL, room TEXT,
-        device_type TEXT NOT NULL, reachable BOOLEAN, state JSONB, last_seen TIMESTAMPTZ,
-        created_at TIMESTAMPTZ DEFAULT NOW(), updated_at TIMESTAMPTZ DEFAULT NOW(),
-        PRIMARY KEY (steward_npub, id))""",
-    """CREATE TABLE IF NOT EXISTS foliosteward_bridges (
-        id TEXT NOT NULL, steward_npub TEXT NOT NULL, office_id TEXT NOT NULL,
-        bridge_npub TEXT NOT NULL, created_at TIMESTAMPTZ DEFAULT NOW(),
-        PRIMARY KEY (steward_npub, id))""",
     """CREATE TABLE IF NOT EXISTS foliosteward_office_services (
         id TEXT NOT NULL, steward_npub TEXT NOT NULL, office_id TEXT NOT NULL,
-        goodearth_service TEXT, homedata_agent TEXT,
+        goodearth_service TEXT, homedata_agent TEXT, homedata_property_id TEXT,
         created_at TIMESTAMPTZ DEFAULT NOW(), updated_at TIMESTAMPTZ DEFAULT NOW(),
         PRIMARY KEY (steward_npub, id))""",
     """CREATE TABLE IF NOT EXISTS foliosteward_call_log (
@@ -144,7 +132,6 @@ _INDEXES = [
     "CREATE INDEX IF NOT EXISTS fs_rolodex_office_idx ON foliosteward_rolodex (steward_npub, office_id, category)",
     "CREATE INDEX IF NOT EXISTS fs_decisions_office_idx ON foliosteward_decisions (steward_npub, office_id, status)",
     "CREATE INDEX IF NOT EXISTS fs_staff_office_idx ON foliosteward_staff (steward_npub, office_id)",
-    "CREATE INDEX IF NOT EXISTS fs_devices_property_idx ON foliosteward_devices (steward_npub, property_id)",
     "CREATE INDEX IF NOT EXISTS fs_call_log_npub_idx ON foliosteward_call_log (steward_npub, created_at)",
 ]
 
@@ -170,6 +157,7 @@ _PROPERTY_COLUMNS = [
     "ALTER TABLE foliosteward_properties ADD COLUMN IF NOT EXISTS source_id TEXT",
     "ALTER TABLE foliosteward_properties ADD COLUMN IF NOT EXISTS record_id TEXT",
     "ALTER TABLE foliosteward_properties ADD COLUMN IF NOT EXISTS goodearth_plot_id TEXT",
+    "ALTER TABLE foliosteward_properties ADD COLUMN IF NOT EXISTS location JSONB",
 ]
 
 
@@ -192,7 +180,7 @@ def _json(value: Any) -> Any:
 
 def public_row(row: dict[str, Any]) -> dict[str, Any]:
     out = dict(row)
-    for key in ("payload", "custom_fields", "options", "state", "geometry", "provenance", "field_sources", "steward_fields"):
+    for key in ("payload", "custom_fields", "options", "state", "geometry", "provenance", "field_sources", "steward_fields", "location"):
         if key in out:
             out[key] = _json(out[key])
     return redact_mapping(out)
@@ -209,7 +197,6 @@ class FolioStore(Protocol):
     async def upsert(self, kind: str, steward: str, row: dict[str, Any]) -> dict[str, Any]: ...
     async def delete(self, kind: str, steward: str, row_id: str) -> bool: ...
     async def log_call(self, steward: str, tool: str, office_id: str = "") -> None: ...
-    async def bridge_allowed(self, steward: str, office_id: str, bridge_npub: str) -> bool: ...
 
 
 class MemoryStore:
@@ -293,15 +280,6 @@ class MemoryStore:
             "created_at": now_iso(),
         })
 
-    async def bridge_allowed(self, steward: str, office_id: str, bridge_npub: str) -> bool:
-        for row in self.tables["bridges"]:
-            if (
-                row.get("steward_npub") == steward
-                and row.get("office_id") == office_id
-                and row.get("bridge_npub") == bridge_npub
-            ):
-                return True
-        return False
 
 
 class NeonStore:
@@ -442,13 +420,6 @@ class NeonStore:
             [new_id("log"), require_npub(steward), tool, office_id],
         )
 
-    async def bridge_allowed(self, steward: str, office_id: str, bridge_npub: str) -> bool:
-        rows = await self._execute(
-            f"SELECT id FROM {self._table('bridges')} "
-            "WHERE steward_npub = $1 AND office_id = $2 AND bridge_npub = $3",
-            [steward, office_id, bridge_npub],
-        )
-        return bool(rows)
 
 
 _store: FolioStore | None = None

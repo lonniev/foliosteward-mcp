@@ -62,7 +62,9 @@ async def test_office_services_start_empty_and_keep_aliases(store, steward):
     _, npub = steward
     office = await _office(store, npub)
     empty = (await domain.get_office_services(store, npub, office))["services"]
-    assert empty == {"office_id": office, "goodearth_service": "", "homedata_agent": "", "updated_at": ""}
+    assert empty == {
+        "office_id": office, "goodearth_service": "", "homedata_agent": "", "homedata_property_id": "", "updated_at": "",
+    }
 
     saved = (await domain.save_office_services(
         store, npub, office, goodearth_service=" GoodEarth@Tollbooth-DPYC.org ",
@@ -188,5 +190,104 @@ async def test_manual_property_tool_takes_details_without_a_public_record(store,
 
 async def test_connected_service_tools_are_registered():
     names = {tool.name for tool in await server.mcp.list_tools()}
-    assert "foliosteward_get_office_services" in names
-    assert "foliosteward_save_office_services" in names
+    for name in ("get_office_services", "save_office_services", "check_office_services", "locate_property",
+                 "property_home_status", "homedata_connect", "homedata_connect_finish"):
+        assert f"foliosteward_{name}" in names
+    for retired in ("authorize_home_bridge", "ingest_device_snapshot", "list_devices", "list_device_alerts"):
+        assert f"foliosteward_{retired}" not in names
+
+
+async def _body(tool_name: str, **arguments):
+    """The tool's own body, without the ledger debit the paid wrapper adds."""
+    tool = await server.mcp.get_tool(f"foliosteward_{tool_name}")
+    return await tool.fn.__wrapped__(**arguments)
+
+
+async def test_saving_a_property_with_an_address_locates_it_through_goodearth(store, groups, goodearth):
+    owner = _npub()
+    office = (await access.save_office(server.runtime, store, owner, name="Ashcombe"))["office"]["id"]
+    goodearth.connected.add(owner)
+    goodearth.geocode = {"lat": 44.0287, "lon": -73.0976, "matched_address": "4029 CASE ST, MIDDLEBURY, VT"}
+    saved = await _body("save_property", office_id=office, name="Case Street", address="4029 Case Street",
+                        town="Middlebury", state="VT", npub=owner)
+    assert saved["locate"]["status"] == "located"
+    assert saved["property"]["location"]["source"] == "GoodEarth"
+    assert goodearth.calls[-1][:2] == (owner, "parcel_outline")
+
+    # A second save of a located property does not ask GoodEarth again.
+    calls = len(goodearth.calls)
+    again = await _body("save_property", office_id=office, name="Case Street", property_id=saved["property"]["id"],
+                        npub=owner)
+    assert "locate" not in again
+    assert len(goodearth.calls) == calls
+
+
+async def test_a_property_saves_even_when_goodearth_is_not_connected(store, groups, goodearth):
+    owner = _npub()
+    office = (await access.save_office(server.runtime, store, owner, name="Ashcombe"))["office"]["id"]
+    saved = await _body("save_property", office_id=office, name="Lake cabin", address="1 Shore Rd",
+                        town="Salisbury", state="VT", npub=owner)
+    assert saved["success"] is True
+    assert saved["property"]["location"] is None
+    assert saved["locate"]["error_code"] == "goodearth_connect"
+    nameless = await _body("save_property", office_id=office, name="Back forty", npub=owner)
+    assert "locate" not in nameless
+
+
+async def test_locate_tool_needs_write_rights(store, groups, goodearth):
+    owner, staff = _npub(), _npub()
+    office = (await access.save_office(server.runtime, store, owner, name="Ashcombe"))["office"]["id"]
+    await _join(owner, staff, office, "staff")
+    prop = (await domain.save_property(store, owner, office_id=office, name="Barn", address="12 Town Hill Rd",
+                                       town="Middlebury", state="VT"))["property"]
+    with pytest.raises(FolioError, match="principal, steward"):
+        await _body("locate_property", property_id=prop["id"], npub=staff)
+    goodearth.connected.add(owner)
+    goodearth.geocode = {"lat": 44.01, "lon": -73.17, "matched_address": "12 TOWN HILL RD"}
+    located = await _body("locate_property", property_id=prop["id"], npub=owner)
+    assert located["property"]["location"]["lat"] == 44.01
+    assert located["your_roles"] == ["principal"]
+
+
+async def test_a_linked_goodearth_keeps_its_own_connection(monkeypatch):
+    services_read: list[str] = []
+
+    async def load(npub: str, service: str = ""):
+        services_read.append(service)
+        return None, None
+
+    monkeypatch.setattr(server.runtime, "load_patron_session", load)
+    server.configure_goodearth(None)
+    npub = _npub()
+    assert await server._goodearth().is_connected(npub) is False
+    assert await server._goodearth("https://goodearth-2.example/mcp").is_connected(npub) is False
+    assert services_read == ["goodearth-connection", "goodearth-connection:https://goodearth-2.example/mcp"]
+    assert server._goodearth("https://goodearth-2.example/mcp").peer.mcp_url == "https://goodearth-2.example/mcp"
+
+
+async def test_home_status_and_service_checks_through_the_tools(store, groups, goodearth, homedata):
+    owner, advisor = _npub(), _npub()
+    office = (await access.save_office(server.runtime, store, owner, name="Ashcombe"))["office"]["id"]
+    await _join(owner, advisor, office, "advisor")
+    prop = (await domain.save_property(store, owner, office_id=office, name="Farmhouse"))["property"]
+    agent = _npub()
+    await domain.save_office_services(store, owner, office, homedata_agent=agent)
+    homedata.status = {"relays": ["wss://relay.example"], "snapshots": 0, "times": []}
+    home = await _body("property_home_status", property_id=prop["id"], npub=owner)
+    assert (home["linked"], home["presence"]["state"]) == (True, "silent")
+    refused = await _body("property_home_status", property_id=prop["id"], npub=advisor)
+    assert refused["success"] is False
+
+    checked = await _body("check_office_services", office_id=office, npub=owner)
+    assert checked["goodearth"]["ok"] is True
+    assert checked["homedata"]["npub"] == agent
+    with pytest.raises(FolioError, match="principal, steward"):
+        await _body("check_office_services", office_id=office, npub=advisor)
+
+
+async def test_homedata_connect_round_trip(store, homedata):
+    npub = _npub()
+    started = await _body("homedata_connect", npub=npub)
+    assert started == {"success": True, "phrase": "folio-home-phrase", "relay": "wss://relay.example"}
+    assert await _body("homedata_connect_finish", phrase="folio-home-phrase", npub=npub) == {"success": True}
+    assert npub in homedata.connected

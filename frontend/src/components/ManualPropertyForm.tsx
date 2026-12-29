@@ -2,6 +2,7 @@ import { useState } from "react";
 import { InfoTip } from "@tollbooth-dpyc/web/react";
 import type { ParcelCandidate, SavedParcelProperty } from "../data/parcels.ts";
 import { saveProperty, savePropertyFromParcel, savedPropertyFromLive, type ManualProperty } from "../lib/mcp.ts";
+import { locateNote } from "../lib/places.ts";
 import { useOffice } from "../office.tsx";
 
 type TextKey = "name" | "address" | "town" | "county" | "state" | "owner_name" | "parcel_id" | "land_use" | "deed_book" | "deed_page";
@@ -133,11 +134,12 @@ export function ManualPropertyForm({
         const value = draft[key].trim();
         if (value) args[key] = value;
       }
-      const saved = savedPropertyFromLive((await saveProperty(args)).property);
+      const answer = await saveProperty(args);
+      const saved = savedPropertyFromLive(answer.property);
       onSaved(fromRecord ? { ...fromRecord, ...saved, geometry: fromRecord.geometry } : saved);
       setDraft(EMPTY);
       setSource(null);
-      setNote(`Saved ${saved.name}.`);
+      setNote([`Saved ${saved.name}.`, locateNote(answer.locate)].filter(Boolean).join(" "));
     } catch (err) {
       setProblem(err instanceof Error ? err.message : "The property could not be saved.");
     } finally {

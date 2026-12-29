@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useAppShell } from "@tollbooth-dpyc/web/react";
 import { EmptyState, FolioNotice, FolioSource, folioKind } from "../components/FolioNotice.tsx";
-import { PropertyPanels } from "../components/PropertyPanels.tsx";
+import { PropertyWeather } from "../components/PropertyWeather.tsx";
 import { gbp, type Asset } from "../data/folio.ts";
 import { listAssets, saveFamilyOffice, type LiveAsset } from "../lib/mcp.ts";
 import { useFolioLoad } from "../lib/useFolioLoad.ts";
@@ -98,7 +98,7 @@ function Spotlight({ asset, onClose }: { asset: Asset; onClose: () => void }) {
           ))}
         </div>
       </div>
-      <PropertyPanels propertyId={asset.id} propertyName={asset.name} />
+      <PropertyWeather propertyId={asset.id} propertyName={asset.name} />
     </section>
   );
 }

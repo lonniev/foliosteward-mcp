@@ -11,7 +11,7 @@ import {
 import { newId } from "../data/store.ts";
 import { EmptyState, FolioNotice, FolioSource, folioKind } from "../components/FolioNotice.tsx";
 import { PublicRecordsFlow } from "../components/PublicRecordsFlow.tsx";
-import { ParcelOutline } from "../components/ParcelOutline.tsx";
+import { PropertyCard } from "../components/PropertyCard.tsx";
 import type { ParcelCandidate, SavedParcelProperty } from "../data/parcels.ts";
 import { listDispatches, listProperties, listStaff as listLiveStaff, listWorkOrders, savedPropertyFromLive } from "../lib/mcp.ts";
 import { useFolioLoad } from "../lib/useFolioLoad.ts";
@@ -19,7 +19,7 @@ import { MembersPanel } from "../components/MembersPanel.tsx";
 import { ManualPropertyForm } from "../components/ManualPropertyForm.tsx";
 import { ConnectedServices } from "../components/ConnectedServices.tsx";
 import { InfoTip } from "@tollbooth-dpyc/web/react";
-import { OfficeBadge, useOffice } from "../office.tsx";
+import { OfficeBadge, canManageMembers, useOffice } from "../office.tsx";
 
 const PRIORITIES = ["All", "High", "Medium", "Low"] as const;
 const STATUSES = ["All", "Open", "Booked", "Waiting"] as const;
@@ -29,18 +29,18 @@ const statusLabel = (status: string) => STATUS_LABELS[status] ?? status;
 const DISPATCH_STATUSES: DispatchStatus[] = ["Queued", "Dispatched", "In Progress", "Done"];
 const TABS = [
   { id: "Queue", label: "Queue" },
-  { id: "Staff", label: "Household staff" },
+  { id: "Staff", label: "Steward's Crew" },
   { id: "Property", label: "Property" },
-  { id: "Members", label: "Office members" },
+  { id: "Members", label: "Family Members" },
   { id: "Services", label: "Services" },
 ] as const;
 const TAB_TIPS: Partial<Record<(typeof TABS)[number]["id"], string>> = {
-  Staff: "Household staff are the people who work on the estate, such as a housekeeper or groundskeeper. They are a work roster, not sign-in access.",
-  Members: "Office members are the npubs that can open this family office: the principal, stewards, staff, and advisors.",
+  Staff: "The Steward's Crew are the people who work on the estate, such as a housekeeper or groundskeeper. They are a work roster, not sign-in access.",
+  Members: "Family Members are the npubs that can open this family office: the principal, stewards, staff, and advisors.",
 };
 
 export default function Steward() {
-  const { matches, scope, crossOffice, offices } = useOffice();
+  const { matches, scope, crossOffice, offices, officeRole } = useOffice();
   const { session } = useAppShell();
   const [tab, setTab] = useState<(typeof TABS)[number]["id"]>("Queue");
   const [prefill, setPrefill] = useState<ParcelCandidate | null>(null);
@@ -52,6 +52,10 @@ export default function Steward() {
   const [staffDraft, setStaffDraft] = useState<StaffMember | null>(null);
   const [dispatchDraft, setDispatchDraft] = useState<Dispatch | null>(null);
   const [savedProperties, setSavedProperties] = useState<SavedParcelProperty[]>([]);
+  const rememberProperty = (row: SavedParcelProperty) =>
+    setSavedProperties((current) =>
+      current.some((item) => item.id === row.id) ? current.map((item) => (item.id === row.id ? row : item)) : [row, ...current],
+    );
   const folio = useFolioLoad(session.signedIn, scope, async () => {
     const officeId = scope === "all" ? "all" : scope;
     const [orders, staffPage, dispatchPage, propertyPage] = await Promise.all([
@@ -315,48 +319,14 @@ export default function Steward() {
         <>
           <ManualPropertyForm prefill={prefill} onSaved={(row) => {
             setPrefill(null);
-            setSavedProperties((current) => {
-              const exists = current.some((item) => item.id === row.id);
-              return exists ? current.map((item) => (item.id === row.id ? row : item)) : [row, ...current];
-            });
+            rememberProperty(row);
           }} />
-          <PublicRecordsFlow
-            onPrefill={(candidate) => setPrefill(candidate)}
-            onSaved={(row) =>
-              setSavedProperties((current) => {
-                const exists = current.some((item) => item.id === row.id);
-                return exists ? current.map((item) => (item.id === row.id ? row : item)) : [row, ...current];
-              })
-            }
-          />
+          <PublicRecordsFlow onPrefill={(candidate) => setPrefill(candidate)} onSaved={rememberProperty} />
           {savedProperties.filter((row) => matches(row.officeId)).length === 0 && folio.data ? (
             <EmptyState scene="manor" title="No saved properties yet." action={{ label: "Add a property", onClick: () => setTab("Property") }} />
           ) : null}
           {savedProperties.filter((row) => matches(row.officeId)).map((row) => (
-            <section key={row.id} className="card" style={{ padding: "0.9rem" }}>
-              <div className="meta-row">
-                <div>
-                  <div className="kicker">{row.town || "Property"}</div>
-                  <h2 className="display" style={{ fontSize: "1.15rem", margin: "0.15rem 0" }}>
-                    {row.name}
-                  </h2>
-                </div>
-                <span className="mono">{row.parcel_id || "—"}</span>
-              </div>
-              <div className="review-grid">
-                <dl className="record-dl">
-                  <div><dt>Address</dt><dd>{row.address || "—"}</dd></div>
-                  <div><dt>County</dt><dd>{row.county || "—"}</dd></div>
-                  <div><dt>Acres</dt><dd className="num">{row.acreage ?? "—"}</dd></div>
-                  <div><dt>Listed value</dt><dd className="num">{row.assessed_total ?? "—"}</dd></div>
-                  <div><dt>Grand List</dt><dd className="num">{row.assessed_year ?? "—"}</dd></div>
-                  <div><dt>Deed</dt><dd className="mono">{row.deed_book && row.deed_page ? `${row.deed_book}/${row.deed_page}` : "—"}</dd></div>
-                  <div><dt>Owner</dt><dd>{row.owner_name || "—"}</dd></div>
-                  <div><dt>Plot</dt><dd className="mono">{row.goodearth_plot_id || "—"}</dd></div>
-                </dl>
-                <ParcelOutline geometry={row.geometry} label={`${row.name} parcel outline`} />
-              </div>
-            </section>
+            <PropertyCard key={row.id} row={row} canLocate={canManageMembers(officeRole(row.officeId))} onChange={rememberProperty} />
           ))}
         </>
       ) : tab === "Members" ? (
@@ -368,7 +338,7 @@ export default function Steward() {
           <section className="card" style={{ padding: "0.9rem" }}>
             <div className="meta-row" style={{ marginBottom: "0.7rem" }}>
               <h2 className="display" style={{ fontSize: "1.15rem", margin: 0 }}>
-                Household staff
+                Steward's Crew
               </h2>
               <button type="button" className="chip chip-accent" onClick={startStaff}>
                 Add staff
@@ -465,7 +435,7 @@ export default function Steward() {
             <div className="meta-row" style={{ marginBottom: "0.7rem" }}>
               <h2 className="display" style={{ fontSize: "1.15rem", margin: 0 }}>
                 Assignments
-                <InfoTip label="About assignments" text="An assignment is a task given to one household staff member, with its estate, status, and due date." />
+                <InfoTip label="About assignments" text="An assignment is a task given to one member of the Steward's Crew, with its estate, status, and due date." />
               </h2>
               <button type="button" className="chip chip-accent" onClick={startDispatch}>
                 New assignment

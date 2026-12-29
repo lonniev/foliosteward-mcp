@@ -115,7 +115,8 @@ async def test_user_drawn_boundary_is_labeled_and_a_pin_cannot_become_a_plot(sto
         store, npub, office_id=office, name="Drawn meadow",
         geometry={"type": "Polygon", "coordinates": [[[-73.1, 44.0], [-73.09, 44.0], [-73.09, 44.01], [-73.1, 44.0]]]},
     )
-    assert drawn["property"]["boundary_label"] == "user-drawn"
+    assert drawn["property"]["location"]["source"] == "Drawn on map"
+    assert drawn["property"]["location"]["lat"] == pytest.approx(44.003333, abs=1e-6)
     assert drawn["property"]["source_id"] == "user-drawn"
     pin = await domain.save_user_drawn_boundary(
         store, npub, office_id=office, name="Gate pin",

@@ -20,8 +20,7 @@ vi.mock("./lib/mcp.ts", async (importOriginal) => {
     listProperties: vi.fn(),
     listPlaybooks: vi.fn(),
     propertyWeather: vi.fn(),
-    listDevices: vi.fn(),
-    listDeviceAlerts: vi.fn(),
+    propertyHomeStatus: vi.fn(),
     lookupParcel: vi.fn(),
     listOfficeMembers: vi.fn(),
     listPendingOfficeInvites: vi.fn(),
@@ -35,8 +34,6 @@ vi.mock("./lib/mcp.ts", async (importOriginal) => {
 import {
   listAssets,
   listDecisions,
-  listDeviceAlerts,
-  listDevices,
   listDispatches,
   listOffices,
   listPlaybooks,
@@ -46,6 +43,7 @@ import {
   listWorkOrders,
   listOfficeMembers,
   listPendingOfficeInvites,
+  propertyHomeStatus,
   propertyWeather,
 } from "./lib/mcp.ts";
 
@@ -73,8 +71,7 @@ function failAll(error: Error) {
     listProperties,
     listPlaybooks,
     propertyWeather,
-    listDevices,
-    listDeviceAlerts,
+    propertyHomeStatus,
     listOfficeMembers,
     listPendingOfficeInvites,
   ]) {
@@ -93,8 +90,7 @@ function emptyAll() {
   vi.mocked(listProperties).mockResolvedValue(emptyPage());
   vi.mocked(listPlaybooks).mockResolvedValue(emptyPage());
   vi.mocked(propertyWeather).mockResolvedValue({ success: true, readings: [] });
-  vi.mocked(listDevices).mockResolvedValue(emptyPage());
-  vi.mocked(listDeviceAlerts).mockResolvedValue(emptyPage());
+  vi.mocked(propertyHomeStatus).mockResolvedValue({ success: true, property_id: "", linked: false });
   vi.mocked(listOfficeMembers).mockResolvedValue({ success: true, members: [], total: 0, limit: 20, offset: 0, your_roles: ["principal"] });
   vi.mocked(listPendingOfficeInvites).mockResolvedValue(emptyPage());
 }

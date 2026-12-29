@@ -32,11 +32,14 @@ from tollbooth.tool_identity import (
 
 from foliosteward_mcp import __version__, access, catalog, domain
 from foliosteward_mcp.courier import get_courier
-from foliosteward_mcp.devices import ingest_snapshot
 from foliosteward_mcp.errors import FolioError
-from foliosteward_mcp.fielddata import FieldData
+from foliosteward_mcp.fielddata import FIELDDATA
 from foliosteward_mcp.geocode import locate_address as geocode_address
-from foliosteward_mcp.goodearth import GoodEarth
+from foliosteward_mcp.goodearth import MCP_URL as GOODEARTH_MCP_URL
+from foliosteward_mcp.goodearth import goodearth_peer
+from foliosteward_mcp.homedata import HOMEDATA
+from foliosteward_mcp.peer import Peer, PeerMcp
+from foliosteward_mcp.services import goodearth_endpoint
 from foliosteward_mcp.store import get_store
 
 logger = logging.getLogger(__name__)
@@ -117,10 +120,6 @@ FIELDDATA_CONNECT_FINISH_UUID = "215f13b2-1c6e-495b-b273-ae59d33aa3b2"
 FIELDDATA_STATIONS_UUID = "d5b70eb6-d0b4-43e2-a84b-1f8695f4bb60"
 LINK_PROPERTY_STATION_UUID = "448a2377-9931-4723-9263-7bad9bb5099f"
 PROPERTY_WEATHER_UUID = "4cfc9999-85bc-46a0-8e5f-1f0012e1d5c8"
-AUTHORIZE_HOME_BRIDGE_UUID = "b217d30d-b0c0-40f5-938e-3a86ff4a8588"
-INGEST_DEVICE_SNAPSHOT_UUID = "232ff1c9-c374-4460-b8da-553ca9efb789"
-LIST_DEVICES_UUID = "036db53c-b73a-4b26-ae16-0186c979de2e"
-LIST_DEVICE_ALERTS_UUID = "da7fe477-7a8f-4620-acf3-1ac33f4782e6"
 LIST_CALL_LOG_UUID = "441a271a-80c9-4cd6-9f61-8ac0119b4711"
 LIST_PARCEL_SOURCES_UUID = "2c8f0a61-9d44-4b1e-8a70-1f3c6e9b2d55"
 LOOKUP_PARCEL_UUID = "7a1d4e90-3c2b-4f18-9e55-6b0a8d2c4f71"
@@ -134,6 +133,11 @@ LOCATE_ADDRESS_UUID = "c4a81e27-6b50-4d19-9f3a-7e2c1b8d5a40"
 SAVE_USER_DRAWN_BOUNDARY_UUID = "a19d6f04-2c83-4e71-b5a8-0d7e4c9f1b26"
 GET_OFFICE_SERVICES_UUID = "be31f9c2-4054-4ce2-941e-c22962cb42cd"
 SAVE_OFFICE_SERVICES_UUID = "934c7f51-5561-4f74-8f14-a887496e7b25"
+CHECK_OFFICE_SERVICES_UUID = "11116408-9898-4d8d-8a75-ec58e25f9f31"
+LOCATE_PROPERTY_UUID = "7e9e406a-cd5a-408d-866d-b79aa92376f2"
+PROPERTY_HOME_STATUS_UUID = "1acf38d2-2bc6-4875-9b42-b2491752c3ff"
+HOMEDATA_CONNECT_UUID = "07c1d48a-7026-4e7c-b35e-5a8fd794b1e1"
+HOMEDATA_CONNECT_FINISH_UUID = "4d290a3d-fdfb-4bc6-97bc-d03ae33baf35"
 
 
 def _identity(tool_id: str, capability: str, category: str, title: str, behavior: Any, intent: str) -> ToolIdentity:
@@ -185,10 +189,6 @@ _DOMAIN_TOOLS = [
     _identity(FIELDDATA_STATIONS_UUID, "fielddata_stations", "read", "FieldData stations", READS_REMOTE, "List FieldData stations for this patron"),
     _identity(LINK_PROPERTY_STATION_UUID, "link_property_station", "write", "Link property station", WRITES, "Link a property to a FieldData station"),
     _identity(PROPERTY_WEATHER_UUID, "property_weather", "read", "Property weather", READS_REMOTE, "Current onsite weather for a property"),
-    _identity(AUTHORIZE_HOME_BRIDGE_UUID, "authorize_home_bridge", "write", "Authorize Home bridge", WRITES, "Authorize an npub to post HomeKit snapshots"),
-    _identity(INGEST_DEVICE_SNAPSHOT_UUID, "ingest_device_snapshot", "write", "Ingest device snapshot", WRITES, "Accept a signed HomeKit device-status snapshot"),
-    _identity(LIST_DEVICES_UUID, "list_devices", "read", "List devices", READS, "Paginated device status"),
-    _identity(LIST_DEVICE_ALERTS_UUID, "list_device_alerts", "read", "List device alerts", READS, "Paginated offline, battery, open, and leak alerts"),
     _identity(LIST_CALL_LOG_UUID, "list_call_log", "read", "List call log", READS, "Paginated call log for the calling npub"),
     _identity(LIST_PARCEL_SOURCES_UUID, "list_parcel_sources", "read", "List parcel sources", READS, "Paginated public parcel sources"),
     _identity(LOOKUP_PARCEL_UUID, "lookup_parcel", "read", "Lookup parcel", READS_REMOTE, "Find public parcel records from a property description"),
@@ -202,6 +202,11 @@ _DOMAIN_TOOLS = [
     _identity(SAVE_USER_DRAWN_BOUNDARY_UUID, "save_user_drawn_boundary", "write", "Save user-drawn boundary", WRITES, "Save a pin or drawn boundary labeled user-drawn"),
     _identity(GET_OFFICE_SERVICES_UUID, "get_office_services", "read", "Get connected services", READS, "Read the GoodEarth and HomeData services linked to a family office"),
     _identity(SAVE_OFFICE_SERVICES_UUID, "save_office_services", "write", "Save connected services", WRITES, "Link a family office to its GoodEarth and HomeData services"),
+    _identity(CHECK_OFFICE_SERVICES_UUID, "check_office_services", "read", "Check connected services", READS_REMOTE, "Resolve each linked service and make one free call to it"),
+    _identity(LOCATE_PROPERTY_UUID, "locate_property", "write", "Locate property", WRITES_REMOTE, "Place a property on the map with GoodEarth"),
+    _identity(PROPERTY_HOME_STATUS_UUID, "property_home_status", "read", "Property home status", READS_REMOTE, "HomeData presence and sensor summary for a property"),
+    _identity(HOMEDATA_CONNECT_UUID, "homedata_connect", "write", "Connect HomeData", WRITES_REMOTE, "Start the HomeData npub proof"),
+    _identity(HOMEDATA_CONNECT_FINISH_UUID, "homedata_connect_finish", "write", "Finish HomeData connect", WRITES_REMOTE, "Collect the HomeData npub proof reply"),
 ]
 
 TOOL_REGISTRY: dict[str, ToolIdentity] = {ti.tool_id: ti for ti in _DOMAIN_TOOLS}
@@ -251,8 +256,9 @@ except Exception as exc:  # noqa: BLE001
     logger.warning("playbook catalog was not registered: %s", exc)
 
 
-_FIELDDATA_SERVICE = "fielddata-connection"
 _fielddata_override: Any = None
+_goodearth_override: Any = None
+_homedata_override: Any = None
 
 
 def configure_fielddata(client: Any) -> None:
@@ -260,41 +266,53 @@ def configure_fielddata(client: Any) -> None:
     _fielddata_override = client
 
 
-async def _load_fielddata_connection(npub: str) -> dict[str, str] | None:
-    creds, situation = await runtime.load_patron_session(npub, service=_FIELDDATA_SERVICE)
-    if situation:
-        raise FolioError("Your FieldData connection could not be read just now. Try again shortly.")
-    return creds
-
-
-async def _store_fielddata_connection(npub: str, tokens: dict[str, str]) -> bool:
-    return await runtime.store_patron_session(npub, tokens, service=_FIELDDATA_SERVICE)
-
-
-def _fielddata() -> Any:
-    if _fielddata_override is not None:
-        return _fielddata_override
-    return FieldData(_load_fielddata_connection, _store_fielddata_connection)
-
-
-_GOODEARTH_SERVICE = "goodearth-connection"
-_goodearth_override: Any = None
-
-
 def configure_goodearth(client: Any) -> None:
     global _goodearth_override
     _goodearth_override = client
 
 
-async def _load_goodearth_connection(npub: str) -> dict[str, str] | None:
-    creds, situation = await runtime.load_patron_session(npub, service=_GOODEARTH_SERVICE)
-    if situation:
-        raise FolioError("Your GoodEarth connection could not be read just now. Try again shortly.")
-    return creds
+def configure_homedata(client: Any) -> None:
+    global _homedata_override
+    _homedata_override = client
 
 
-async def _store_goodearth_connection(npub: str, tokens: dict[str, str]) -> bool:
-    return await runtime.store_patron_session(npub, tokens, service=_GOODEARTH_SERVICE)
+def _peer_client(peer: Peer, service: str) -> PeerMcp:
+    """A peer client whose holder tokens live in the patron session vault under service."""
+
+    async def load(npub: str) -> dict[str, str] | None:
+        creds, situation = await runtime.load_patron_session(npub, service=service)
+        if situation:
+            raise FolioError(f"Your {peer.name} connection could not be read just now. Try again shortly.")
+        return creds
+
+    async def keep(npub: str, tokens: dict[str, str]) -> bool:
+        return await runtime.store_patron_session(npub, tokens, service=service)
+
+    return PeerMcp(peer, load, keep)
+
+
+def _fielddata() -> Any:
+    return _fielddata_override or _peer_client(FIELDDATA, "fielddata-connection")
+
+
+def _homedata() -> Any:
+    return _homedata_override or _peer_client(HOMEDATA, "homedata-connection")
+
+
+def _goodearth(mcp_url: str = GOODEARTH_MCP_URL) -> Any:
+    """GoodEarth at mcp_url. A linked operator elsewhere keeps its own holder tokens."""
+    if _goodearth_override is not None:
+        return _goodearth_override
+    service = "goodearth-connection" if mcp_url == GOODEARTH_MCP_URL else f"goodearth-connection:{mcp_url}"
+    return _peer_client(goodearth_peer(mcp_url), service)
+
+
+async def _office_goodearth(store: Any, owner: str, office_id: str) -> Any:
+    """The GoodEarth this office links, or the public GoodEarth when it links none."""
+    if not office_id or office_id == "all":
+        return _goodearth()
+    links = (await domain.get_office_services(store, owner, office_id))["services"]
+    return _goodearth(await goodearth_endpoint(links["goodearth_service"]))
 
 
 def _parcel_fault(exc: FolioError) -> dict[str, Any]:
@@ -308,10 +326,22 @@ def _parcel_fault(exc: FolioError) -> dict[str, Any]:
     return {"success": False, "error": str(exc), "error_code": "refused"}
 
 
-def _goodearth() -> Any:
-    if _goodearth_override is not None:
-        return _goodearth_override
-    return GoodEarth(_load_goodearth_connection, _store_goodearth_connection)
+async def _caller_goodearth(store: Any, npub: str, office_id: str) -> Any:
+    """The GoodEarth of an office the caller belongs to; the public GoodEarth without one."""
+    if not office_id or office_id == "all":
+        return _goodearth()
+    owner = await access.office_owner(runtime, store, office_id, npub)
+    await access.require_office_role(runtime, npub, office_id, *access.read_roles("properties"))
+    return await _office_goodearth(store, owner, office_id)
+
+
+async def _locate(store: Any, owner: str, office_id: str, property_id: str, payer: str) -> dict[str, Any]:
+    """locate_property through the office's GoodEarth, with its faults as named outcomes."""
+    try:
+        goodearth = await _office_goodearth(store, owner, office_id)
+        return await domain.locate_property(store, goodearth, owner, property_id, payer)
+    except FolioError as exc:
+        return _parcel_fault(exc)
 
 
 async def _ready(npub: str, tool_name: str, office_id: str = "") -> Any:
@@ -409,6 +439,10 @@ async def save_property(
 ) -> dict[str, Any]:
     """Create or update a property by hand. No public record is needed.
 
+    A property saved with an address, or a parcel id and town, and no map
+    location yet is located with GoodEarth (see locate_property); the outcome
+    is in ``locate`` and never stops the save.
+
     image_ref is a photo path or URL, never a camera feed. Steward-entered
     details (address, town, county, state, parcel_id, owner_name, acreage,
     land_use, assessed_total, assessed_year, deed_book, deed_page) are kept on
@@ -428,6 +462,11 @@ async def save_property(
         store, owner, office_id=office_id, name=name, estate_id=estate_id,
         image_ref=image_ref, property_id=property_id, **extra,
     )
+    prop = saved["property"]
+    if not prop.get("location") and (prop.get("address") or (prop.get("parcel_id") and prop.get("town"))):
+        located = await _locate(store, owner, office_id, prop["id"], npub)
+        saved["property"] = located.pop("property", prop)
+        saved["locate"] = located
     return await access.with_roles(runtime, npub, office_id, saved)
 
 
@@ -817,79 +856,6 @@ async def property_weather(property_id: str, npub: PatronNpub = "") -> dict[str,
 
 
 @tool
-@runtime.paid_tool(AUTHORIZE_HOME_BRIDGE_UUID)
-async def authorize_home_bridge(office_id: str, bridge_npub: str, npub: PatronNpub = "") -> dict[str, Any]:
-    """Authorize an npub to post signed HomeKit device-status snapshots."""
-    store = await _ready(npub, "authorize_home_bridge", office_id)
-    owner = await access.owner_for_office_write(runtime, store, npub, office_id)
-    return await access.with_roles(runtime, npub, office_id, await domain.authorize_bridge(store, owner, office_id, bridge_npub))
-
-
-@tool
-@runtime.paid_tool(INGEST_DEVICE_SNAPSHOT_UUID)
-async def ingest_device_snapshot(
-    office_id: str, bridge_npub: str, snapshot: str, event: str, npub: PatronNpub = "",
-) -> dict[str, Any]:
-    """Accept a device-status snapshot signed by an authorized Home bridge npub.
-
-    snapshot is JSON: property_id, captured_at, devices[{accessory, room, type, reachable, state, last_seen}].
-    event is the signed Nostr event JSON. Lock codes and camera feeds are dropped.
-    """
-    import json
-
-    store = await _ready(npub, "ingest_device_snapshot", office_id)
-    try:
-        event_obj = json.loads(event) if isinstance(event, str) else event
-    except json.JSONDecodeError as exc:
-        raise FolioError("event must be JSON") from exc
-    return await ingest_snapshot(
-        store, steward=npub, office_id=office_id, bridge_npub=bridge_npub,
-        snapshot=snapshot, event=event_obj,
-    )
-
-
-@tool
-@runtime.paid_tool(LIST_DEVICES_UUID)
-async def list_devices(
-    office_id: str = "all", property_id: str = "", limit: int = 20, offset: int = 0, npub: PatronNpub = "",
-) -> dict[str, Any]:
-    """Paginated device status. Never includes lock codes or camera feeds."""
-    store = await _ready(npub, "list_devices", office_id)
-    filters = {"property_id": property_id} if property_id else None
-    return await access.list_collection(runtime, store, "devices", npub, office_id=office_id, limit=limit, offset=offset, filters=filters)
-
-
-@tool
-@runtime.paid_tool(LIST_DEVICE_ALERTS_UUID)
-async def list_device_alerts(
-    office_id: str = "all", property_id: str = "", limit: int = 20, offset: int = 0, npub: PatronNpub = "",
-) -> dict[str, Any]:
-    """Paginated alerts: offline, low battery, open doors, leaks."""
-    store = await _ready(npub, "list_device_alerts", office_id)
-    if office_id and office_id != "all":
-        owner = await access.office_owner(runtime, store, office_id, npub)
-        await access.require_office_role(runtime, npub, office_id, *access.read_roles("devices"))
-        page = await domain.list_alerts(
-            store, owner, office_id=office_id, property_id=property_id, limit=limit, offset=offset,
-        )
-        return await access.with_roles(runtime, npub, office_id, page)
-    offices = await access.member_offices(runtime, store, npub)
-    rows: list[dict[str, Any]] = []
-    for office in offices:
-        roles = list(office.get("your_roles") or [])
-        if not roles or roles[0] not in access.read_roles("devices"):
-            continue
-        owner = await access.office_owner(runtime, store, office["id"], npub)
-        chunk = await domain.list_alerts(
-            store, owner, office_id=office["id"], property_id=property_id, limit=100, offset=0,
-        )
-        rows.extend({**row, "your_roles": roles} for row in chunk["rows"])
-    size = max(1, min(int(limit), 100))
-    skip = max(0, int(offset))
-    return {"success": True, "total": len(rows), "limit": size, "offset": skip, "rows": rows[skip : skip + size], "your_roles": []}
-
-
-@tool
 @runtime.paid_tool(LIST_CALL_LOG_UUID)
 async def list_call_log(limit: int = 20, offset: int = 0, npub: PatronNpub = "") -> dict[str, Any]:
     """Paginated call log for the calling npub."""
@@ -910,16 +876,23 @@ async def list_parcel_sources(limit: int = 20, offset: int = 0, npub: PatronNpub
 @tool
 @runtime.paid_tool(LOOKUP_PARCEL_UUID)
 async def lookup_parcel(
-    description: str, state: str = "", limit: int = 20, offset: int = 0, npub: PatronNpub = "",
+    description: str, state: str = "", limit: int = 20, offset: int = 0, office_id: str = "",
+    npub: PatronNpub = "",
 ) -> dict[str, Any]:
     """Find public parcel records from a street address, SPAN/APN, or owner plus town.
 
     Returns candidates with values, WGS84 geometry, and provenance. Ambiguous
-    and not-found results are named outcomes, not raw upstream JSON.
+    and not-found results are named outcomes, not raw upstream JSON. With
+    office_id, the office's linked GoodEarth answers.
     """
-    await _ready(npub, "lookup_parcel")
+    store = await _ready(npub, "lookup_parcel", office_id)
+    owner = await access.owner_for_office_write(runtime, store, npub, office_id) if office_id else npub
+    try:
+        goodearth = await _office_goodearth(store, owner, office_id)
+    except FolioError as exc:
+        return _parcel_fault(exc)
     return await domain.lookup_public_parcel(
-        _goodearth(), npub, description, limit=limit, offset=offset, state=state,
+        goodearth, npub, description, limit=limit, offset=offset, state=state,
     )
 
 
@@ -938,7 +911,7 @@ async def save_property_from_parcel(
     owner = await access.owner_for_office_write(runtime, store, npub, office_id)
     try:
         saved = await domain.save_property_from_parcel(
-            store, owner, _goodearth(), npub, office_id=office_id, source_id=source_id, record_id=record_id,
+            store, owner, await _office_goodearth(store, owner, office_id), npub, office_id=office_id, source_id=source_id, record_id=record_id,
             estate_id=estate_id, name=name, property_id=property_id,
         )
     except FolioError as exc:
@@ -953,7 +926,8 @@ async def refresh_property_record(property_id: str, npub: PatronNpub = "") -> di
     store = await _ready(npub, "refresh_property_record")
     owner, office_id = await access.owner_for_record(runtime, store, "properties", npub, property_id, write=True)
     try:
-        refreshed = await domain.refresh_property_record(store, owner, property_id, _goodearth(), npub)
+        goodearth = await _office_goodearth(store, owner, office_id)
+        refreshed = await domain.refresh_property_record(store, owner, property_id, goodearth, npub)
     except FolioError as exc:
         return _parcel_fault(exc)
     return await access.with_roles(runtime, npub, office_id, refreshed)
@@ -961,18 +935,21 @@ async def refresh_property_record(property_id: str, npub: PatronNpub = "") -> di
 
 @tool
 @runtime.paid_tool(GOODEARTH_CONNECT_UUID)
-async def goodearth_connect(npub: PatronNpub = "") -> dict[str, Any]:
-    """Send the Nostr message that lets FolioSteward save a GoodEarth plot."""
-    await _ready(npub, "goodearth_connect")
-    return {"success": True, **await _goodearth().connect(npub)}
+async def goodearth_connect(office_id: str = "", npub: PatronNpub = "") -> dict[str, Any]:
+    """Send the Nostr message that lets FolioSteward use GoodEarth as you: parcels, locating, plots.
+
+    With office_id, it connects you to the GoodEarth that office links.
+    """
+    store = await _ready(npub, "goodearth_connect", office_id)
+    return {"success": True, **await (await _caller_goodearth(store, npub, office_id)).connect(npub)}
 
 
 @tool
 @runtime.paid_tool(GOODEARTH_CONNECT_FINISH_UUID)
-async def goodearth_connect_finish(phrase: str, npub: PatronNpub = "") -> dict[str, Any]:
+async def goodearth_connect_finish(phrase: str, office_id: str = "", npub: PatronNpub = "") -> dict[str, Any]:
     """Collect your reply to the GoodEarth message. Call it once, after you have replied."""
-    await _ready(npub, "goodearth_connect_finish")
-    await _goodearth().finish_connect(npub, phrase)
+    store = await _ready(npub, "goodearth_connect_finish", office_id)
+    await (await _caller_goodearth(store, npub, office_id)).finish_connect(npub, phrase)
     return {"success": True}
 
 
@@ -983,7 +960,8 @@ async def create_goodearth_plot(property_id: str, npub: PatronNpub = "") -> dict
     store = await _ready(npub, "create_goodearth_plot")
     try:
         owner, office_id = await access.owner_for_record(runtime, store, "properties", npub, property_id, write=True)
-        return await access.with_roles(runtime, npub, office_id, await domain.create_goodearth_plot(store, _goodearth(), owner, property_id))
+        goodearth = await _office_goodearth(store, owner, office_id)
+        return await access.with_roles(runtime, npub, office_id, await domain.create_goodearth_plot(store, goodearth, owner, property_id))
     except FolioError as exc:
         return {"success": False, "error": str(exc), "error_code": "goodearth_unavailable"}
 
@@ -1029,19 +1007,94 @@ async def get_office_services(office_id: str, npub: PatronNpub = "") -> dict[str
 @runtime.paid_tool(SAVE_OFFICE_SERVICES_UUID)
 async def save_office_services(
     office_id: str, goodearth_service: str | None = None, homedata_agent: str | None = None,
-    npub: PatronNpub = "",
+    homedata_property_id: str | None = None, npub: PatronNpub = "",
 ) -> dict[str, Any]:
     """Link a family office to its GoodEarth service and HomeData agent.
 
-    Each is a NIP-05 alias (preferred) or an npub. Omit a field to leave it as
-    it is; pass an empty string to unlink it. Only the principal or steward may save.
+    goodearth_service names the GoodEarth operator (default: the public
+    GoodEarth); homedata_agent names the npub the HomeData app shows for the
+    home's install. Each is a NIP-05 alias (preferred) or an npub.
+    homedata_property_id is the property that home is; blank shows it on every
+    property. Omit a field to leave it as it is; pass an empty string to clear
+    it. Only the principal or steward may save.
     """
     store = await _ready(npub, "save_office_services", office_id)
     owner = await access.owner_for_office_write(runtime, store, npub, office_id)
     saved = await domain.save_office_services(
         store, owner, office_id, goodearth_service=goodearth_service, homedata_agent=homedata_agent,
+        homedata_property_id=homedata_property_id,
     )
     return await access.with_roles(runtime, npub, office_id, saved)
+
+
+@tool
+@runtime.paid_tool(CHECK_OFFICE_SERVICES_UUID)
+async def check_office_services(office_id: str, npub: PatronNpub = "") -> dict[str, Any]:
+    """Resolve each connected service's NIP-05 and make one free call to it.
+
+    goodearth: its npub, the MCP endpoint the DPYC registry names for it, and
+    ok when its service_status answers. homedata: the agent's npub and
+    presence (live, quiet or silent) from HomeData's free agent_status.
+    connected says whether you have connected FolioSteward to that service.
+    """
+    store = await _ready(npub, "check_office_services", office_id)
+    owner = await access.office_owner(runtime, store, office_id, npub)
+    await access.require_office_role(runtime, npub, office_id, *access.WRITE_ROLES)
+    status = await domain.office_services_status(
+        store, owner, office_id, caller=npub, goodearth_for=_goodearth, homedata=_homedata(),
+    )
+    return await access.with_roles(runtime, npub, office_id, status)
+
+
+@tool
+@runtime.paid_tool(LOCATE_PROPERTY_UUID)
+async def locate_property(property_id: str, npub: PatronNpub = "") -> dict[str, Any]:
+    """Place a property on the map with GoodEarth, from its address or its parcel id and town.
+
+    Stores location (lat, lon, source GoodEarth, matched address) and, when
+    exactly one parcel matches and none is held, its outline. GoodEarth bills
+    your npub through your GoodEarth connection.
+    """
+    store = await _ready(npub, "locate_property")
+    owner, office_id = await access.owner_for_record(runtime, store, "properties", npub, property_id, write=True)
+    located = await _locate(store, owner, office_id, property_id, npub)
+    return await access.with_roles(runtime, npub, office_id, located) if located.get("success") else located
+
+
+@tool
+@runtime.paid_tool(PROPERTY_HOME_STATUS_UUID)
+async def property_home_status(property_id: str, npub: PatronNpub = "") -> dict[str, Any]:
+    """The office's HomeData home on this property: is its agent publishing, and what it reads.
+
+    presence comes from HomeData's free agent_status. summary (device,
+    reachable, low-battery and per-sensor counts, with ranges) needs your
+    HomeData connection, your npub among the home's owners in the HomeData
+    app, and is billed by HomeData; summary_error says which is missing.
+    """
+    store = await _ready(npub, "property_home_status")
+    try:
+        owner, office_id = await access.owner_for_record(runtime, store, "properties", npub, property_id, write=False)
+        home = await domain.property_home(store, _homedata(), owner, property_id, npub)
+    except FolioError as exc:
+        return {"success": False, "error": str(exc), "error_code": getattr(exc, "code", "") or "homedata_unavailable"}
+    return await access.with_roles(runtime, npub, office_id, home)
+
+
+@tool
+@runtime.paid_tool(HOMEDATA_CONNECT_UUID)
+async def homedata_connect(npub: PatronNpub = "") -> dict[str, Any]:
+    """Send the Nostr message that lets FolioSteward read HomeData as you."""
+    await _ready(npub, "homedata_connect")
+    return {"success": True, **await _homedata().connect(npub)}
+
+
+@tool
+@runtime.paid_tool(HOMEDATA_CONNECT_FINISH_UUID)
+async def homedata_connect_finish(phrase: str, npub: PatronNpub = "") -> dict[str, Any]:
+    """Collect your reply to the HomeData message. Call it once, after you have replied."""
+    await _ready(npub, "homedata_connect_finish")
+    await _homedata().finish_connect(npub, phrase)
+    return {"success": True}
 
 
 @tool

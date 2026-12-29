@@ -10,7 +10,8 @@ async def test_domain_tools_carry_the_foliosteward_prefix():
     names = {t.name for t in tools}
     assert "foliosteward_list_family_offices" in names
     assert "foliosteward_property_weather" in names
-    assert "foliosteward_ingest_device_snapshot" in names
+    assert "foliosteward_property_home_status" in names
+    assert "foliosteward_ingest_device_snapshot" not in names
     assert "foliosteward_lookup_parcel" in names
     assert "foliosteward_save_property_from_parcel" in names
     assert "foliosteward_create_goodearth_plot" in names
@@ -27,7 +28,7 @@ async def test_collection_tools_accept_limit_and_offset():
         "foliosteward_list_decisions",
         "foliosteward_list_staff",
         "foliosteward_list_dispatches",
-        "foliosteward_list_devices",
+        "foliosteward_list_work_orders",
         "foliosteward_list_playbooks",
         "foliosteward_list_call_log",
         "foliosteward_list_parcel_sources",
