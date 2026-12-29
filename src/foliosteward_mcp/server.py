@@ -30,7 +30,7 @@ from tollbooth.tool_identity import (
     ToolIdentity,
 )
 
-from foliosteward_mcp import __version__, access, catalog, domain, reporting
+from foliosteward_mcp import __version__, access, catalog, domain, payments, reporting
 from foliosteward_mcp.courier import get_courier
 from foliosteward_mcp.errors import FolioError
 from foliosteward_mcp.fielddata import FIELDDATA
@@ -59,7 +59,11 @@ mcp = FastMCP(
         "or advisor, and may write the folio. Staff read operations. Advisors read "
         "the directory and decisions. Every collection tool takes office_id; pass "
         "office_id=all for the cross-families view. Collection tools honor limit and offset. "
-        "Office and record responses include your_roles.\n\n"
+        "Office and record responses include your_roles and a folio ref. "
+        "Resolve a ref with foliosteward_get_by_ref. "
+        "Grammar: folio://office/<office_id> or "
+        "folio://office/<office_id>/<kind>/<id> with kind estate, property, "
+        "zone, asset, staff, vendor, work_order, or dispatch.\n\n"
         "## Guardrails\n"
         "Never return alarm codes, gate PINs, camera feeds, or resident schedules. "
         "Every call is logged against the calling npub.\n\n"
@@ -154,6 +158,8 @@ LIST_OBLIGATIONS_UUID = "f037d1b9-64ce-46a8-8159-b273a5d6f4e2"
 GET_OBLIGATION_UUID = "0148e2c0-75df-47b9-926a-c384b6e705f3"
 RECORD_OBLIGATION_UUID = "1259f3d1-86e0-48ca-837b-d495c7f81604"
 UPDATE_OBLIGATION_UUID = "236a04e2-97f1-49db-948c-e5a6d8092715"
+GET_BY_REF_UUID = "347b15f3-a802-4aec-a59d-f6b7e91a3826"
+RECORD_VENDOR_PAYMENT_UUID = "458c2604-b913-4bfd-b60e-07c8f02b4937"
 
 
 def _identity(tool_id: str, capability: str, category: str, title: str, behavior: Any, intent: str) -> ToolIdentity:
@@ -234,6 +240,8 @@ _DOMAIN_TOOLS = [
     _identity(GET_OBLIGATION_UUID, "get_obligation", "free", "Get obligation", READS, "Read one obligation"),
     _identity(RECORD_OBLIGATION_UUID, "record_obligation", "write", "Record obligation", WRITES, "Record a jurisdiction obligation"),
     _identity(UPDATE_OBLIGATION_UUID, "update_obligation", "write", "Update obligation", WRITES, "Update a recorded obligation"),
+    _identity(GET_BY_REF_UUID, "get_by_ref", "read", "Get by folio ref", READS, "Resolve a folio URI with the record's own permission checks"),
+    _identity(RECORD_VENDOR_PAYMENT_UUID, "record_vendor_payment", "write", "Record vendor payment", WRITES, "Record a vendor payment receipt, idempotent on payment_hash"),
 ]
 
 TOOL_REGISTRY: dict[str, ToolIdentity] = {ti.tool_id: ti for ti in _DOMAIN_TOOLS}
@@ -418,6 +426,21 @@ def jurisdiction_obligations_prompt() -> str:
     return catalog.get_playbook("jurisdiction-obligations")["body"]
 
 
+@mcp.prompt(name="commission_for_asset", title="Commission for Asset", description="Commission TaskBooth work against a FolioSteward asset and record the payout.")
+def commission_for_asset_prompt() -> str:
+    return catalog.get_playbook("commission-for-asset")["body"]
+
+
+@mcp.prompt(name="fund_crew_member", title="Fund Crew Member", description="Save a staff member, then fund them through Purser and peer grants.")
+def fund_crew_member_prompt() -> str:
+    return catalog.get_playbook("fund-crew-member")["body"]
+
+
+@mcp.prompt(name="retain_ai_consultant", title="Retain AI Consultant", description="Retain an AI consultant through TaskBooth and record the payout on the folio.")
+def retain_ai_consultant_prompt() -> str:
+    return catalog.get_playbook("retain-ai-consultant")["body"]
+
+
 async def _report_scope(npub: str, office_id: str, tool_name: str) -> tuple[Any, str]:
     store = await _ready(npub, tool_name, office_id)
     owner = await access.office_owner(runtime, store, office_id, npub)
@@ -453,6 +476,20 @@ async def get_family_office(office_id: str, npub: PatronNpub = "") -> dict[str, 
     """Read one family office."""
     store = await _ready(npub, "get_family_office", office_id)
     return await access.get_office(runtime, store, npub, office_id)
+
+
+@tool
+@runtime.paid_tool(GET_BY_REF_UUID)
+async def get_by_ref(ref: str, npub: PatronNpub = "") -> dict[str, Any]:
+    """Resolve a folio URI.
+
+    Grammar: ``folio://office/<office_id>`` or
+    ``folio://office/<office_id>/<kind>/<id>`` where kind is estate, property,
+    zone, asset, staff, vendor, work_order, or dispatch. Permission checks
+    match the record's own get path.
+    """
+    store = await _ready(npub, "get_by_ref")
+    return await access.get_by_ref(runtime, store, npub, ref)
 
 
 @tool
@@ -824,14 +861,39 @@ async def list_vendors(office_id: str = "all", limit: int = 20, offset: int = 0,
 @runtime.paid_tool(SAVE_VENDOR_UUID)
 async def save_vendor(
     office_id: str, name: str, craft: str = "", vendor_npub: str = "", notes: str = "",
-    custom_fields: str = "", vendor_id: str = "", npub: PatronNpub = "",
+    custom_fields: str = "", vendor_id: str = "", w9_status: str = "", entity_type: str = "",
+    npub: PatronNpub = "",
 ) -> dict[str, Any]:
-    """Create or update a vendor."""
+    """Create or update a vendor. w9_status and entity_type are first-class fields."""
     store = await _ready(npub, "save_vendor", office_id)
     owner = await access.owner_for_office_write(runtime, store, npub, office_id)
     saved = await domain.save_vendor(
         store, owner, office_id=office_id, name=name, craft=craft, vendor_npub=vendor_npub,
         notes=notes, custom_fields=custom_fields, vendor_id=vendor_id,
+        w9_status=w9_status, entity_type=entity_type,
+    )
+    return await access.with_roles(runtime, npub, office_id, saved)
+
+
+@tool
+@runtime.paid_tool(RECORD_VENDOR_PAYMENT_UUID)
+async def record_vendor_payment(
+    office_id: str, vendor_id: str, receipt: dict[str, Any] | str, npub: PatronNpub = "",
+) -> dict[str, Any]:
+    """Record a vendor payment receipt.
+
+    Receipt fields: sats, payment_hash, paid_at, payer, payee, refs, source
+    (for example ``taskbooth:<task_id>``), and an optional note. A TaskBooth
+    receipt row ``{kind, sats, payment_hash, paid_at, payer, payee, refs}`` is
+    accepted; pass ``source`` as ``taskbooth:<task_id>``. Idempotent on
+    payment_hash. Writes the payment to the vendor history and to the history
+    of any assets the refs name. FolioSteward prepares inputs only; the CPA
+    decides treatment.
+    """
+    store = await _ready(npub, "record_vendor_payment", office_id)
+    owner = await access.owner_for_office_write(runtime, store, npub, office_id)
+    saved = await payments.record_vendor_payment(
+        store, owner, office_id=office_id, vendor_id=vendor_id, receipt=receipt,
     )
     return await access.with_roles(runtime, npub, office_id, saved)
 
@@ -1202,7 +1264,7 @@ async def report_tax_package(
 async def report_vendor_roster(
     office_id: str, year: int, format: str = "json", limit: int = 20, offset: int = 0, npub: PatronNpub = "",
 ) -> dict[str, Any]:
-    """Vendor roster with W-9 status and payment fields stored on each vendor.
+    """Vendor roster with first-class W-9 status, entity type, and recorded payments.
 
     FolioSteward prepares inputs and flags questions. The CPA decides whether a Form 1099 is required.
     """

@@ -1,3 +1,18 @@
+# Folio refs, vendor payments, and reporting
+
+## Reference URIs
+
+The grammar is defined in `foliosteward_mcp.refs`:
+
+- `folio://office/<office_id>`
+- `folio://office/<office_id>/<kind>/<id>` where `kind` is `estate`, `property`, `zone`, `asset`, `staff`, `vendor`, `work_order`, or `dispatch`
+
+Every covered record the tools return carries `ref`. `foliosteward_get_by_ref(ref)` parses that grammar and applies the same office-role checks as the record's get path.
+
+## Vendor payments
+
+`foliosteward_record_vendor_payment(office_id, vendor_id, receipt)` stores `sats`, `payment_hash`, `paid_at`, `payer`, `payee`, `refs`, `source`, and an optional `note`. A TaskBooth receipt row (`kind` deposit|milestone|award plus those payment fields) is accepted. The write is idempotent on `payment_hash`. The payment is kept on the vendor history and on the history of any assets named in `refs`. Vendors also carry first-class `w9_status` and `entity_type`. `report_vendor_roster` and `report_tax_package` read those fields and the recorded payments. FolioSteward prepares inputs only; the CPA decides treatment.
+
 # Reporting design (PR A)
 
 FolioSteward prepares inputs and flags questions. The CPA and counsel decide tax and legal treatment.

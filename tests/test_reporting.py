@@ -9,6 +9,7 @@ import pytest
 from foliosteward_mcp import domain, reporting
 from foliosteward_mcp.obligations import catalog
 from foliosteward_mcp.obligations.seed import seed_obligations
+from foliosteward_mcp.payments import record_vendor_payment
 
 
 def _seed() -> dict[str, dict]:
@@ -153,9 +154,21 @@ async def folio(store, steward):
         store, npub, office_id=office_id, name="Middlebury", state="VT", county="Addison",
         parcel_id="VT-1", owner_name="Hill Trust", deed_book="12", deed_page="4",
     )
-    await domain.save_vendor(
+    vendor = await domain.save_vendor(
         store, npub, office_id=office_id, name="Oak Arbor", craft="grounds",
-        custom_fields=[{"key": "w9_on_file", "value": "yes"}, {"key": "payments", "value": "2400"}],
+        w9_status="on_file", entity_type="llc",
+    )
+    await record_vendor_payment(
+        store, npub, office_id=office_id, vendor_id=vendor["vendor"]["id"],
+        receipt={
+            "sats": 2400,
+            "payment_hash": "aa" * 16,
+            "paid_at": "2026-06-01T12:00:00Z",
+            "payer": npub,
+            "payee": npub,
+            "refs": [],
+            "source": "manual",
+        },
     )
     await domain.save_staff(
         store, npub, office_id=office_id, name="Lee", role="house", staff_npub=npub,
@@ -177,8 +190,9 @@ async def test_vendor_roster_reads_stored_w9_and_payments(store, folio):
     npub, office_id, _property_id = folio
     report = await reporting.vendor_roster(store, npub, office_id=office_id, year=2026, fmt="csv")
     assert report["total"] == 1
-    assert report["rows"][0]["w9_on_file"] == "yes"
-    assert report["rows"][0]["payments"] == 2400
+    assert report["rows"][0]["w9_status"] == "on_file"
+    assert report["rows"][0]["entity_type"] == "llc"
+    assert report["rows"][0]["payments_sats"] == 2400
     assert "Oak Arbor" in report["rendered"]
     assert "CPA" in report["principle"]
 
@@ -220,6 +234,8 @@ async def test_tax_package_and_deadline_calendar_page_their_rows(store, folio):
     package = await reporting.tax_package(store, npub, office_id=office_id, year=2026, limit=1, offset=0)
     assert package["total"] == 1
     assert package["rows"][0]["parcel_id"] == "VT-1"
+    assert package["form_1099_inputs"][0]["w9_status"] == "on_file"
+    assert package["form_1099_inputs"][0]["payments_sats"] == 2400
     calendar = await reporting.deadline_calendar(
         store, npub, office_id=office_id, year=2026, property_id=property_id, limit=2, offset=0,
     )

@@ -13,6 +13,7 @@ from typing import Any
 
 from foliosteward_mcp.errors import FolioError
 from foliosteward_mcp.obligations.catalog import ADVISOR_PRINCIPLE, calendar_for
+from foliosteward_mcp.payments import all_payments, payments_for_vendor
 from foliosteward_mcp.store import FolioStore
 from foliosteward_mcp.validate import MAX_PAGE, clip, page_bounds, require_id
 
@@ -183,28 +184,35 @@ async def vendor_roster(
     fmt: str = "json", limit: int = 20, offset: int = 0,
 ) -> dict[str, Any]:
     vendors = await _all_rows(store, "vendors", steward, office_id)
+    recorded = await all_payments(store, steward, office_id)
     rows = []
     for vendor in vendors:
-        fields = _fields(vendor)
+        year_payments = [
+            item for item in payments_for_vendor(recorded, vendor["id"])
+            if str(item.get("paid_at") or "").startswith(f"{year:04d}")
+        ]
+        sats = sum(int(item.get("sats") or 0) for item in year_payments)
         rows.append({
             "vendor_id": vendor["id"],
             "name": vendor.get("name") or "",
             "craft": vendor.get("craft") or "",
-            "w9_on_file": fields.get("w9_on_file") or fields.get("w-9") or "",
-            "entity_type": fields.get("entity_type") or "",
-            "payer_entity": fields.get("payer_entity") or "",
-            "payments": _money(fields.get("payments") or fields.get("payments_ytd") or ""),
+            "w9_status": vendor.get("w9_status") or "",
+            "entity_type": vendor.get("entity_type") or "",
+            "payments_sats": sats,
+            "payment_count": len(year_payments),
             "year": year,
         })
     gaps = []
-    if any(not row["w9_on_file"] for row in rows):
+    if any(not row["w9_status"] for row in rows):
         gaps.append("One or more vendors have no W-9 status on the folio.")
-    if any(row["payments"] is None for row in rows):
-        gaps.append("Payment totals are not stored on the vendor record unless a payments field is present.")
+    if any(not row["entity_type"] for row in rows):
+        gaps.append("One or more vendors have no entity type on the folio.")
+    if any(row["payment_count"] == 0 for row in rows):
+        gaps.append("One or more vendors have no recorded payments for this year.")
     questions = ["Which vendors does the CPA treat as reportable for Form 1099-NEC?"]
     return _finish(
         report="vendor_roster", title="Vendor W-9 and payment roster", rows=rows,
-        columns=["vendor_id", "name", "craft", "w9_on_file", "entity_type", "payer_entity", "payments", "year"],
+        columns=["vendor_id", "name", "craft", "w9_status", "entity_type", "payments_sats", "payment_count", "year"],
         gaps=gaps, questions=questions, fmt=fmt, limit=limit, offset=offset,
         extra={"year": year, "office_id": office_id},
     )
@@ -330,7 +338,18 @@ async def tax_package(
     fmt: str = "json", limit: int = 20, offset: int = 0,
 ) -> dict[str, Any]:
     properties = await _all_rows(store, "properties", steward, office_id)
-    vendors = await vendor_roster(store, steward, office_id=office_id, year=year, limit=MAX_PAGE, offset=0)
+    vendor_rows: list[dict[str, Any]] = []
+    vendor_gaps: list[str] = []
+    offset_v = 0
+    vendor_total = 0
+    while True:
+        page = await vendor_roster(store, steward, office_id=office_id, year=year, limit=MAX_PAGE, offset=offset_v)
+        vendor_rows.extend(page["rows"])
+        vendor_gaps = list(page["gaps"])
+        vendor_total = int(page["total"])
+        offset_v += len(page["rows"])
+        if offset_v >= vendor_total or not page["rows"]:
+            break
     payroll = await payroll_summary(store, steward, office_id=office_id, year=year, limit=MAX_PAGE, offset=0)
     rows = []
     for prop in properties:
@@ -347,12 +366,24 @@ async def tax_package(
         })
     gaps = [
         "Charitable gifts, mileage logs, mortgage interest, and improvement invoices are not stored as folio collections.",
-        *vendors["gaps"],
+        *vendor_gaps,
         *payroll["gaps"],
     ]
     questions = [
         "Which property-tax payments and improvement costs should enter the year-end package?",
         "Which vendor payments and household wages does the CPA need for information returns?",
+    ]
+    form_1099_inputs = [
+        {
+            "vendor_id": row["vendor_id"],
+            "name": row["name"],
+            "w9_status": row["w9_status"],
+            "entity_type": row["entity_type"],
+            "payments_sats": row["payments_sats"],
+            "payment_count": row["payment_count"],
+            "year": year,
+        }
+        for row in vendor_rows
     ]
     return _finish(
         report="tax_package", title="Year-end CPA tax-package inputs", rows=rows,
@@ -361,8 +392,9 @@ async def tax_package(
         extra={
             "year": year,
             "office_id": office_id,
-            "vendor_count": vendors["total"],
+            "vendor_count": vendor_total,
             "staff_count": payroll["total"],
+            "form_1099_inputs": form_1099_inputs,
         },
     )
 
