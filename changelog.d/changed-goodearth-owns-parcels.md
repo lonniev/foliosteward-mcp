@@ -1,1 +1,0 @@
-- Parcel lookup now calls GoodEarth as the steward, and the steward's GoodEarth balance pays for that lookup. When GoodEarth is down, the address can still be located and a user-drawn boundary can be saved from the map.

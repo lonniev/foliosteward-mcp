@@ -1,1 +1,0 @@
-- Stewards can look up a property in free public parcel records, save the chosen candidate with geometry and provenance, refresh without overwriting steward edits, and optionally create a GoodEarth plot from the boundary. Vermont VCGI parcels cover Addison County, with deed book and page from VT Property Transfers.

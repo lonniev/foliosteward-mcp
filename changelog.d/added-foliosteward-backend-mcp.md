@@ -1,1 +1,0 @@
-- FolioSteward now ships the estate-operations MCP: family offices, assets, Nostr rolodex, signed decisions, staff dispatch, FieldData weather, and Apple Home device status, stored in Neon through the SDK vault.
