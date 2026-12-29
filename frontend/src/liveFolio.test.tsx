@@ -23,6 +23,12 @@ vi.mock("./lib/mcp.ts", async (importOriginal) => {
     listDevices: vi.fn(),
     listDeviceAlerts: vi.fn(),
     lookupParcel: vi.fn(),
+    listOfficeMembers: vi.fn(),
+    listPendingOfficeInvites: vi.fn(),
+    inviteOfficeMember: vi.fn(),
+    acceptOfficeInvite: vi.fn(),
+    declineOfficeInvite: vi.fn(),
+    removeOfficeMember: vi.fn(),
   };
 });
 
@@ -38,6 +44,8 @@ import {
   listRolodex,
   listStaff,
   listWorkOrders,
+  listOfficeMembers,
+  listPendingOfficeInvites,
   propertyWeather,
 } from "./lib/mcp.ts";
 
@@ -67,6 +75,8 @@ function failAll(error: Error) {
     propertyWeather,
     listDevices,
     listDeviceAlerts,
+    listOfficeMembers,
+    listPendingOfficeInvites,
   ]) {
     vi.mocked(fn).mockRejectedValue(error);
   }
@@ -85,6 +95,8 @@ function emptyAll() {
   vi.mocked(propertyWeather).mockResolvedValue({ success: true, readings: [] });
   vi.mocked(listDevices).mockResolvedValue(emptyPage());
   vi.mocked(listDeviceAlerts).mockResolvedValue(emptyPage());
+  vi.mocked(listOfficeMembers).mockResolvedValue({ success: true, members: [], total: 0, limit: 20, offset: 0, your_roles: ["principal"] });
+  vi.mocked(listPendingOfficeInvites).mockResolvedValue(emptyPage());
 }
 
 beforeEach(() => {

@@ -6,6 +6,7 @@ import { PropertyPanels } from "../components/PropertyPanels.tsx";
 import { gbp, type Asset } from "../data/folio.ts";
 import { listAssets, saveFamilyOffice, type LiveAsset } from "../lib/mcp.ts";
 import { useFolioLoad } from "../lib/useFolioLoad.ts";
+import { MembersPanel } from "../components/MembersPanel.tsx";
 import { OfficeBadge, useOffice } from "../office.tsx";
 
 const CATEGORY_LABEL: Record<string, string> = {
@@ -227,6 +228,7 @@ export default function Principal() {
         </div>
       )}
       {selected ? <Spotlight asset={selected} onClose={() => setSelected(null)} /> : null}
+      {session.signedIn ? <MembersPanel /> : null}
     </div>
   );
 }

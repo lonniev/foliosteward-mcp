@@ -199,6 +199,7 @@ class FolioStore(Protocol):
         filters: dict[str, Any] | None = None,
     ) -> dict[str, Any]: ...
     async def get_row(self, kind: str, steward: str, row_id: str) -> dict[str, Any]: ...
+    async def find_row(self, kind: str, row_id: str) -> dict[str, Any]: ...
     async def upsert(self, kind: str, steward: str, row: dict[str, Any]) -> dict[str, Any]: ...
     async def delete(self, kind: str, steward: str, row_id: str) -> bool: ...
     async def log_call(self, steward: str, tool: str, office_id: str = "") -> None: ...
@@ -243,6 +244,12 @@ class MemoryStore:
         steward = require_npub(steward)
         for row in self.tables[kind]:
             if row.get("steward_npub") == steward and row.get("id") == row_id:
+                return public_row(row)
+        raise NotFound(f"No {kind} row answers to {row_id}")
+
+    async def find_row(self, kind: str, row_id: str) -> dict[str, Any]:
+        for row in self.tables[kind]:
+            if row.get("id") == row_id:
                 return public_row(row)
         raise NotFound(f"No {kind} row answers to {row_id}")
 
@@ -375,6 +382,15 @@ class NeonStore:
         rows = await self._execute(
             f"SELECT * FROM {self._table(kind)} WHERE steward_npub = $1 AND id = $2",
             [steward, row_id],
+        )
+        if not rows:
+            raise NotFound(f"No {kind} row answers to {row_id}")
+        return public_row(rows[0])
+
+    async def find_row(self, kind: str, row_id: str) -> dict[str, Any]:
+        rows = await self._execute(
+            f"SELECT * FROM {self._table(kind)} WHERE id = $1 LIMIT 1",
+            [row_id],
         )
         if not rows:
             raise NotFound(f"No {kind} row answers to {row_id}")

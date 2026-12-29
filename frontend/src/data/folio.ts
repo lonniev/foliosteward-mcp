@@ -6,6 +6,7 @@ export interface FamilyOffice {
   short: string;
   principal: string;
   place: string;
+  yourRoles?: string[];
 }
 
 export type AssetId = string;

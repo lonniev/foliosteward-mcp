@@ -1,0 +1,1 @@
+- Office groups are created through the SDK owner path, pending invites are listed through the SDK, and cross-office lists page past the first hundred rows. A legacy office gets its principal membership when its group is missing.
