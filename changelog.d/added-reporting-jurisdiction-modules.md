@@ -1,0 +1,1 @@
+- FolioSteward prepares CPA and counsel inputs from one obligation catalog. The federal baseline is curated seed data. California, Texas, Florida, Virginia, and Vermont ship as dated seed rows, and unconfirmed items stay unverified, including weekend rolls that were not checked. A jurisdiction with no rows says so and points to the research playbook.

@@ -13,6 +13,9 @@ async def test_domain_tools_carry_the_foliosteward_prefix():
     assert "foliosteward_property_home_status" in names
     assert "foliosteward_ingest_device_snapshot" not in names
     assert "foliosteward_lookup_parcel" in names
+    assert "foliosteward_report_tax_package" in names
+    assert "foliosteward_list_obligations" in names
+    assert "foliosteward_record_obligation" in names
     assert "foliosteward_save_property_from_parcel" in names
     assert "foliosteward_create_goodearth_plot" in names
     assert "foliosteward_check_balance" in names
@@ -33,6 +36,9 @@ async def test_collection_tools_accept_limit_and_offset():
         "foliosteward_list_call_log",
         "foliosteward_list_parcel_sources",
         "foliosteward_lookup_parcel",
+        "foliosteward_list_obligations",
+        "foliosteward_report_expense_register",
+        "foliosteward_report_deadline_calendar",
     ):
         tool = next(t for t in tools if t.name == name)
         schema = tool.parameters if hasattr(tool, "parameters") else tool.inputSchema
@@ -43,7 +49,11 @@ async def test_collection_tools_accept_limit_and_offset():
 
 def test_playbooks_are_listed_and_readable():
     listed = catalog.list_playbooks(limit=2, offset=0)
-    assert listed["total"] >= 4
+    assert listed["total"] >= 8
+    research = catalog.get_playbook("jurisdiction-obligations")
+    assert "source_url" in research["body"]
+    briefing = catalog.get_playbook("counsel-briefing")
+    assert "counsel decides" in briefing["body"].lower()
     assert len(listed["rows"]) == 2
     one = catalog.get_playbook("onboard-estate")
     assert "principal" in one["body"].lower()

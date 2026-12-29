@@ -33,6 +33,7 @@ TABLES = {
     "work_orders": "foliosteward_work_orders",
     "vendors": "foliosteward_vendors",
     "office_services": "foliosteward_office_services",
+    "obligations": "foliosteward_obligations",
     "call_log": "foliosteward_call_log",
 }
 
@@ -117,6 +118,16 @@ _DDL = [
     """CREATE TABLE IF NOT EXISTS foliosteward_office_services (
         id TEXT NOT NULL, steward_npub TEXT NOT NULL, office_id TEXT NOT NULL,
         goodearth_service TEXT, homedata_agent TEXT, homedata_property_id TEXT,
+        created_at TIMESTAMPTZ DEFAULT NOW(), updated_at TIMESTAMPTZ DEFAULT NOW(),
+        PRIMARY KEY (steward_npub, id))""",
+    """CREATE TABLE IF NOT EXISTS foliosteward_obligations (
+        id TEXT NOT NULL, steward_npub TEXT NOT NULL, office_id TEXT,
+        title TEXT NOT NULL, obligation_type TEXT NOT NULL,
+        jurisdiction_level TEXT NOT NULL, jurisdiction_code TEXT NOT NULL,
+        agency TEXT, applies_to TEXT, cadence TEXT, rule TEXT NOT NULL,
+        roll_rule TEXT NOT NULL, source_url TEXT, source_title TEXT,
+        verified BOOLEAN, review TEXT, as_of TEXT, notes TEXT, source_year TEXT,
+        seed BOOLEAN DEFAULT FALSE,
         created_at TIMESTAMPTZ DEFAULT NOW(), updated_at TIMESTAMPTZ DEFAULT NOW(),
         PRIMARY KEY (steward_npub, id))""",
     """CREATE TABLE IF NOT EXISTS foliosteward_call_log (
@@ -340,6 +351,7 @@ class NeonStore:
                     continue
                 if key not in {
                     "category", "status", "property_id", "estate_id", "staff_id", "priority",
+                    "jurisdiction_code", "obligation_type", "review",
                 }:
                     raise FolioError(f"cannot filter by {key}")
                 args.append(value)

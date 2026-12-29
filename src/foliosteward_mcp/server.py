@@ -30,7 +30,7 @@ from tollbooth.tool_identity import (
     ToolIdentity,
 )
 
-from foliosteward_mcp import __version__, access, catalog, domain
+from foliosteward_mcp import __version__, access, catalog, domain, reporting
 from foliosteward_mcp.courier import get_courier
 from foliosteward_mcp.errors import FolioError
 from foliosteward_mcp.fielddata import FIELDDATA
@@ -38,6 +38,7 @@ from foliosteward_mcp.geocode import locate_address as geocode_address
 from foliosteward_mcp.goodearth import MCP_URL as GOODEARTH_MCP_URL
 from foliosteward_mcp.goodearth import goodearth_peer
 from foliosteward_mcp.homedata import HOMEDATA
+from foliosteward_mcp.obligations import catalog as obligations
 from foliosteward_mcp.peer import Peer, PeerMcp
 from foliosteward_mcp.services import goodearth_endpoint
 from foliosteward_mcp.store import get_store
@@ -65,6 +66,10 @@ mcp = FastMCP(
         "## Playbooks\n"
         "Canonical SKILL.md playbooks are served as skill:// resources, @mcp.prompt "
         "templates, and foliosteward_list_playbooks / foliosteward_get_playbook.\n\n"
+        "## Reporting\n"
+        "FolioSteward prepares inputs and flags questions. The CPA and counsel decide "
+        "tax and legal treatment. Obligations live in one catalog. A jurisdiction with "
+        "no rows says so and points to the jurisdiction-obligations playbook.\n\n"
         "## Onboarding\n"
         "Call foliosteward_get_operator_onboarding_status to check configuration readiness.\n"
         "1. Register with an Authority (provides a Neon database automatically)\n"
@@ -138,6 +143,17 @@ LOCATE_PROPERTY_UUID = "7e9e406a-cd5a-408d-866d-b79aa92376f2"
 PROPERTY_HOME_STATUS_UUID = "1acf38d2-2bc6-4875-9b42-b2491752c3ff"
 HOMEDATA_CONNECT_UUID = "07c1d48a-7026-4e7c-b35e-5a8fd794b1e1"
 HOMEDATA_CONNECT_FINISH_UUID = "4d290a3d-fdfb-4bc6-97bc-d03ae33baf35"
+REPORT_EXPENSE_REGISTER_UUID = "e3c06a42-9d57-4f31-9a82-4b0c3e6f9d75"
+REPORT_TAX_PACKAGE_UUID = "f4d17b53-0e68-4042-8b93-5c1d4f709e86"
+REPORT_VENDOR_ROSTER_UUID = "a5e28c64-1f79-4153-9c04-6d2e5081af97"
+REPORT_PAYROLL_SUMMARY_UUID = "b6f39d75-208a-4264-8d15-7e3f6192b0a8"
+REPORT_ASSET_INVENTORY_UUID = "c704ae86-319b-4375-9e26-8f4072a3c1b9"
+REPORT_INSURANCE_SCHEDULE_UUID = "d815bf97-42ac-4486-8f37-905183b4d2c0"
+REPORT_DEADLINE_CALENDAR_UUID = "e926c0a8-53bd-4597-9048-a16294c5e3d1"
+LIST_OBLIGATIONS_UUID = "f037d1b9-64ce-46a8-8159-b273a5d6f4e2"
+GET_OBLIGATION_UUID = "0148e2c0-75df-47b9-926a-c384b6e705f3"
+RECORD_OBLIGATION_UUID = "1259f3d1-86e0-48ca-837b-d495c7f81604"
+UPDATE_OBLIGATION_UUID = "236a04e2-97f1-49db-948c-e5a6d8092715"
 
 
 def _identity(tool_id: str, capability: str, category: str, title: str, behavior: Any, intent: str) -> ToolIdentity:
@@ -207,6 +223,17 @@ _DOMAIN_TOOLS = [
     _identity(PROPERTY_HOME_STATUS_UUID, "property_home_status", "read", "Property home status", READS_REMOTE, "HomeData presence and sensor summary for a property"),
     _identity(HOMEDATA_CONNECT_UUID, "homedata_connect", "write", "Connect HomeData", WRITES_REMOTE, "Start the HomeData npub proof"),
     _identity(HOMEDATA_CONNECT_FINISH_UUID, "homedata_connect_finish", "write", "Finish HomeData connect", WRITES_REMOTE, "Collect the HomeData npub proof reply"),
+    _identity(REPORT_EXPENSE_REGISTER_UUID, "report_expense_register", "read", "Expense register", READS, "Monthly work-order register by office and property"),
+    _identity(REPORT_TAX_PACKAGE_UUID, "report_tax_package", "read", "Tax package inputs", READS, "Year-end CPA inputs from stored property records"),
+    _identity(REPORT_VENDOR_ROSTER_UUID, "report_vendor_roster", "read", "Vendor roster", READS, "Vendor W-9 status and payment fields"),
+    _identity(REPORT_PAYROLL_SUMMARY_UUID, "report_payroll_summary", "read", "Payroll summary", READS, "Household staff roster with stored wage and location fields"),
+    _identity(REPORT_ASSET_INVENTORY_UUID, "report_asset_inventory", "read", "Asset inventory", READS, "Asset and title inventory by owner"),
+    _identity(REPORT_INSURANCE_SCHEDULE_UUID, "report_insurance_schedule", "read", "Insurance schedule", READS, "Insurance fields stored on assets"),
+    _identity(REPORT_DEADLINE_CALENDAR_UUID, "report_deadline_calendar", "read", "Deadline calendar", READS, "Jurisdiction deadline calendar for an office or property"),
+    _identity(LIST_OBLIGATIONS_UUID, "list_obligations", "free", "List obligations", READS, "Paginated obligation catalog"),
+    _identity(GET_OBLIGATION_UUID, "get_obligation", "free", "Get obligation", READS, "Read one obligation"),
+    _identity(RECORD_OBLIGATION_UUID, "record_obligation", "write", "Record obligation", WRITES, "Record a jurisdiction obligation"),
+    _identity(UPDATE_OBLIGATION_UUID, "update_obligation", "write", "Update obligation", WRITES, "Update a recorded obligation"),
 ]
 
 TOOL_REGISTRY: dict[str, ToolIdentity] = {ti.tool_id: ti for ti in _DOMAIN_TOOLS}
@@ -369,6 +396,33 @@ def grounds_walkthrough_prompt() -> str:
 @mcp.prompt(name="dispatch_artisan", title="Dispatch Vetted Artisan", description="Invite a known specialist and hold Lightning escrow.")
 def dispatch_artisan_prompt() -> str:
     return catalog.get_playbook("dispatch-artisan")["body"]
+
+
+@mcp.prompt(name="counsel_briefing", title="Counsel Briefing", description="Assemble a counsel briefing from folio report tools.")
+def counsel_briefing_prompt() -> str:
+    return catalog.get_playbook("counsel-briefing")["body"]
+
+
+@mcp.prompt(name="family_council_packet", title="Family Council Packet", description="Assemble a family-council operations packet from folio report tools.")
+def family_council_packet_prompt() -> str:
+    return catalog.get_playbook("family-council-packet")["body"]
+
+
+@mcp.prompt(name="year_end_cpa_inputs", title="Year-End CPA Inputs", description="Assemble year-end CPA inputs from folio report tools.")
+def year_end_cpa_inputs_prompt() -> str:
+    return catalog.get_playbook("year-end-cpa-inputs")["body"]
+
+
+@mcp.prompt(name="jurisdiction_obligations", title="Jurisdiction Obligations", description="Find, verify, and record a jurisdiction's reporting obligations.")
+def jurisdiction_obligations_prompt() -> str:
+    return catalog.get_playbook("jurisdiction-obligations")["body"]
+
+
+async def _report_scope(npub: str, office_id: str, tool_name: str) -> tuple[Any, str]:
+    store = await _ready(npub, tool_name, office_id)
+    owner = await access.office_owner(runtime, store, office_id, npub)
+    await access.require_office_role(runtime, npub, office_id, *access.read_roles("properties"))
+    return store, owner
 
 
 @tool
@@ -1104,6 +1158,200 @@ async def list_pending_office_invites(limit: int = 20, offset: int = 0, npub: Pa
         return refused
     await _ready(npub, "list_pending_office_invites")
     return await access.list_pending_invites(runtime, npub, limit=limit, offset=offset)
+
+
+@tool
+@runtime.paid_tool(REPORT_EXPENSE_REGISTER_UUID)
+async def report_expense_register(
+    office_id: str, year: int, month: int, property_id: str = "", format: str = "json",
+    limit: int = 20, offset: int = 0, npub: PatronNpub = "",
+) -> dict[str, Any]:
+    """Monthly register of work orders by office and property.
+
+    The folio does not store a coded expense ledger. This report lists the work orders on file
+    and flags missing amounts. FolioSteward prepares inputs and flags questions. The CPA and
+    counsel decide tax and legal treatment. format may be json, csv, or markdown.
+    """
+    store, owner = await _report_scope(npub, office_id, "report_expense_register")
+    saved = await reporting.expense_register(
+        store, owner, office_id=office_id, year=reporting.require_year(year), month=month,
+        property_id=property_id, fmt=reporting.require_format(format), limit=limit, offset=offset,
+    )
+    return await access.with_roles(runtime, npub, office_id, saved)
+
+
+@tool
+@runtime.paid_tool(REPORT_TAX_PACKAGE_UUID)
+async def report_tax_package(
+    office_id: str, year: int, format: str = "json", limit: int = 20, offset: int = 0, npub: PatronNpub = "",
+) -> dict[str, Any]:
+    """Year-end CPA inputs from stored property, vendor, and staff records.
+
+    FolioSteward prepares inputs and flags questions. The CPA and counsel decide tax and legal treatment.
+    """
+    store, owner = await _report_scope(npub, office_id, "report_tax_package")
+    saved = await reporting.tax_package(
+        store, owner, office_id=office_id, year=reporting.require_year(year),
+        fmt=reporting.require_format(format), limit=limit, offset=offset,
+    )
+    return await access.with_roles(runtime, npub, office_id, saved)
+
+
+@tool
+@runtime.paid_tool(REPORT_VENDOR_ROSTER_UUID)
+async def report_vendor_roster(
+    office_id: str, year: int, format: str = "json", limit: int = 20, offset: int = 0, npub: PatronNpub = "",
+) -> dict[str, Any]:
+    """Vendor roster with W-9 status and payment fields stored on each vendor.
+
+    FolioSteward prepares inputs and flags questions. The CPA decides whether a Form 1099 is required.
+    """
+    store, owner = await _report_scope(npub, office_id, "report_vendor_roster")
+    saved = await reporting.vendor_roster(
+        store, owner, office_id=office_id, year=reporting.require_year(year),
+        fmt=reporting.require_format(format), limit=limit, offset=offset,
+    )
+    return await access.with_roles(runtime, npub, office_id, saved)
+
+
+@tool
+@runtime.paid_tool(REPORT_PAYROLL_SUMMARY_UUID)
+async def report_payroll_summary(
+    office_id: str, year: int, format: str = "json", limit: int = 20, offset: int = 0, npub: PatronNpub = "",
+) -> dict[str, Any]:
+    """Household staff roster with wage and work-location fields stored on each staff record.
+
+    FolioSteward prepares inputs and flags questions. The CPA decides payroll tax treatment.
+    """
+    store, owner = await _report_scope(npub, office_id, "report_payroll_summary")
+    saved = await reporting.payroll_summary(
+        store, owner, office_id=office_id, year=reporting.require_year(year),
+        fmt=reporting.require_format(format), limit=limit, offset=offset,
+    )
+    return await access.with_roles(runtime, npub, office_id, saved)
+
+
+@tool
+@runtime.paid_tool(REPORT_ASSET_INVENTORY_UUID)
+async def report_asset_inventory(
+    office_id: str, property_id: str = "", format: str = "json",
+    limit: int = 20, offset: int = 0, npub: PatronNpub = "",
+) -> dict[str, Any]:
+    """Asset and title inventory by owner of record.
+
+    Parcel data is a tax-roll record, not proof of title. FolioSteward prepares inputs and flags
+    questions. Counsel decides legal treatment.
+    """
+    store, owner = await _report_scope(npub, office_id, "report_asset_inventory")
+    saved = await reporting.asset_inventory(
+        store, owner, office_id=office_id, property_id=property_id,
+        fmt=reporting.require_format(format), limit=limit, offset=offset,
+    )
+    return await access.with_roles(runtime, npub, office_id, saved)
+
+
+@tool
+@runtime.paid_tool(REPORT_INSURANCE_SCHEDULE_UUID)
+async def report_insurance_schedule(
+    office_id: str, property_id: str = "", format: str = "json",
+    limit: int = 20, offset: int = 0, npub: PatronNpub = "",
+) -> dict[str, Any]:
+    """Insurance fields stored on assets, by named insured when that field is present.
+
+    FolioSteward prepares inputs and flags questions. Counsel and the broker decide coverage.
+    """
+    store, owner = await _report_scope(npub, office_id, "report_insurance_schedule")
+    saved = await reporting.insurance_schedule(
+        store, owner, office_id=office_id, property_id=property_id,
+        fmt=reporting.require_format(format), limit=limit, offset=offset,
+    )
+    return await access.with_roles(runtime, npub, office_id, saved)
+
+
+@tool
+@runtime.paid_tool(REPORT_DEADLINE_CALENDAR_UUID)
+async def report_deadline_calendar(
+    office_id: str, year: int, property_id: str = "", format: str = "json",
+    limit: int = 20, offset: int = 0, npub: PatronNpub = "",
+) -> dict[str, Any]:
+    """Deadline calendar from the obligations that apply to an office's properties.
+
+    A jurisdiction with no recorded obligations is named, and the calendar points to the research playbook.
+    FolioSteward prepares inputs and flags questions. The CPA and counsel decide tax and legal treatment.
+    """
+    store, owner = await _report_scope(npub, office_id, "report_deadline_calendar")
+    saved = await reporting.deadline_calendar(
+        store, owner, office_id=office_id, year=reporting.require_year(year), property_id=property_id,
+        fmt=reporting.require_format(format), limit=limit, offset=offset,
+    )
+    return await access.with_roles(runtime, npub, office_id, saved)
+
+
+@tool
+@runtime.paid_tool(LIST_OBLIGATIONS_UUID)
+async def list_obligations(
+    jurisdiction: str = "", obligation_type: str = "", limit: int = 20, offset: int = 0, npub: PatronNpub = "",
+) -> dict[str, Any]:
+    """Paginated obligations. Seed rows and obligations recorded by this caller.
+
+    FolioSteward prepares inputs and flags questions. The CPA and counsel decide tax and legal treatment.
+    """
+    store = await get_store(runtime)
+    if npub:
+        await store.log_call(npub, "list_obligations")
+    return await obligations.list_obligations(
+        store, npub, jurisdiction=jurisdiction, obligation_type=obligation_type, limit=limit, offset=offset,
+    )
+
+
+@tool
+@runtime.paid_tool(GET_OBLIGATION_UUID)
+async def get_obligation(obligation_id: str, npub: PatronNpub = "") -> dict[str, Any]:
+    """Read one seed or recorded obligation."""
+    store = await get_store(runtime)
+    if npub:
+        await store.log_call(npub, "get_obligation")
+    return await obligations.get_obligation(store, npub, obligation_id)
+
+
+@tool
+@runtime.paid_tool(RECORD_OBLIGATION_UUID)
+async def record_obligation(
+    title: str, obligation_type: str, jurisdiction_level: str, jurisdiction_code: str,
+    agency: str, applies_to: str, cadence: str, rule: str, source_url: str, as_of: str,
+    roll_rule: str = "unknown", source_title: str = "", verified: bool = False,
+    review: str = "unverified", notes: str = "", source_year: str = "", npub: PatronNpub = "",
+) -> dict[str, Any]:
+    """Record a jurisdiction obligation. Requires a parseable rule, a source URL, and an as_of date.
+
+    FolioSteward prepares inputs and flags questions. The CPA and counsel decide tax and legal treatment.
+    """
+    store = await _ready(npub, "record_obligation")
+    return await obligations.record_obligation(
+        store, npub, title=title, obligation_type=obligation_type, jurisdiction_level=jurisdiction_level,
+        jurisdiction_code=jurisdiction_code, agency=agency, applies_to=applies_to, cadence=cadence,
+        rule=rule, source_url=source_url, as_of=as_of, roll_rule=roll_rule, source_title=source_title,
+        verified=verified, review=review, notes=notes, source_year=source_year,
+    )
+
+
+@tool
+@runtime.paid_tool(UPDATE_OBLIGATION_UUID)
+async def update_obligation(
+    obligation_id: str, title: str = "", obligation_type: str = "", jurisdiction_level: str = "",
+    jurisdiction_code: str = "", agency: str = "", applies_to: str = "", cadence: str = "",
+    rule: str = "", source_url: str = "", as_of: str = "", roll_rule: str = "",
+    source_title: str = "", review: str = "", notes: str = "", source_year: str = "",
+    npub: PatronNpub = "",
+) -> dict[str, Any]:
+    """Update an obligation this caller recorded. Curated seed rows stay unchanged."""
+    store = await _ready(npub, "update_obligation")
+    return await obligations.update_obligation(
+        store, npub, obligation_id, title=title, obligation_type=obligation_type,
+        jurisdiction_level=jurisdiction_level, jurisdiction_code=jurisdiction_code, agency=agency,
+        applies_to=applies_to, cadence=cadence, rule=rule, source_url=source_url, as_of=as_of,
+        roll_rule=roll_rule, source_title=source_title, review=review, notes=notes, source_year=source_year,
+    )
 
 
 def main() -> None:
