@@ -1,0 +1,1 @@
+- A family office is a Tollbooth group. The creator is principal, and principal or steward may invite a steward, staff member, or advisor. Office and record answers include the caller's roles. The Steward workbench and Principal gallery show that role and a Members panel for invites, the member list, and pending invites.

@@ -14,6 +14,7 @@ interface OfficeContextValue {
   setScope: (next: OfficeScope) => void;
   matches: (officeId: OfficeId | string | undefined) => boolean;
   officeName: (officeId: OfficeId | string | undefined) => string;
+  officeRole: (officeId: OfficeId | string | undefined) => string;
   crossOffice: boolean;
   offices: FamilyOffice[];
   officesReady: boolean;
@@ -46,6 +47,7 @@ export function OfficeProvider({ children }: { children: ReactNode }) {
       short: row.short,
       principal: row.principal,
       place: row.place,
+      yourRoles: row.your_roles ?? [],
     }));
   });
   const offices = session.signedIn ? (folio.data ?? []) : [];
@@ -60,6 +62,7 @@ export function OfficeProvider({ children }: { children: ReactNode }) {
       setScope,
       matches: (officeId) => scope === ALL_OFFICES || officeId === scope,
       officeName: (officeId) => offices.find((office) => office.id === officeId)?.short ?? "Office",
+      officeRole: (officeId) => offices.find((office) => office.id === officeId)?.yourRoles?.[0] ?? "",
       crossOffice: scope === ALL_OFFICES,
       offices,
       officesReady: !session.signedIn || folio.data != null,
@@ -85,7 +88,8 @@ export function OfficeBadge({ officeId }: { officeId: OfficeId | string | undefi
 }
 
 export function OfficeSelector() {
-  const { scope, setScope, offices } = useOffice();
+  const { scope, setScope, offices, officeRole } = useOffice();
+  const role = scope === ALL_OFFICES ? "" : officeRole(scope);
   return (
     <label className="office-select">
       <span className="kicker">Family Office</span>
@@ -98,10 +102,23 @@ export function OfficeSelector() {
         <option value={ALL_OFFICES}>All Families</option>
         {offices.map((office) => (
           <option key={office.id} value={office.id}>
-            {office.name}
+            {office.yourRoles?.[0] ? `${office.name} · ${roleLabel(office.yourRoles[0])}` : office.name}
           </option>
         ))}
       </select>
+      {role ? <span className="office-role">{roleLabel(role)}</span> : null}
     </label>
   );
+}
+
+export function roleLabel(role: string): string {
+  if (role === "principal") return "Principal";
+  if (role === "steward") return "Steward";
+  if (role === "staff") return "Staff";
+  if (role === "advisor") return "Advisor";
+  return role;
+}
+
+export function canManageMembers(role: string): boolean {
+  return role === "principal" || role === "steward";
 }

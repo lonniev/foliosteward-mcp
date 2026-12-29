@@ -21,6 +21,22 @@ export interface LiveOffice {
   short: string;
   principal: string;
   place: string;
+  your_roles?: string[];
+}
+
+export interface OfficeMember {
+  member_npub: string;
+  role: string;
+  status: string;
+  invited_by?: string;
+  group_id?: string;
+}
+
+export interface PendingInvite {
+  group_id: string;
+  role: string;
+  status: string;
+  invited_by?: string;
 }
 
 export interface LiveAsset {
@@ -202,6 +218,55 @@ async function page<T>(tool: string, args: Record<string, unknown> = {}): Promis
 
 export async function listOffices(officeId = "all"): Promise<Page<LiveOffice>> {
   return page<LiveOffice>("list_family_offices", { office_id: officeId });
+}
+
+export async function listOfficeMembers(officeId: string, status: "active" | "invited" = "active", offset = 0): Promise<{
+  success: boolean;
+  members: OfficeMember[];
+  total: number;
+  limit: number;
+  offset: number;
+  your_roles?: string[];
+}> {
+  return refuse(
+    await callTool("list_group_members", { group_id: officeId, status, limit: 20, offset }),
+    "list_group_members",
+  );
+}
+
+export async function inviteOfficeMember(officeId: string, memberNpub: string, role: string): Promise<{
+  success: boolean;
+  nonce?: string;
+  message?: string;
+}> {
+  return refuse(
+    await callTool("invite_group_member", { group_id: officeId, member_npub: memberNpub, role }),
+    "invite_group_member",
+  );
+}
+
+export async function acceptOfficeInvite(officeId: string, nonce: string): Promise<{ success: boolean; role?: string }> {
+  return refuse(await callTool("accept_group_invite", { group_id: officeId, nonce }), "accept_group_invite");
+}
+
+export async function declineOfficeInvite(officeId: string): Promise<{ success: boolean }> {
+  return refuse(await callTool("decline_group_invite", { group_id: officeId }), "decline_group_invite");
+}
+
+export async function removeOfficeMember(officeId: string, memberNpub: string, stepUpNonce = ""): Promise<{
+  success: boolean;
+  status?: string;
+  nonce?: string;
+  message?: string;
+}> {
+  return refuse(
+    await callTool("remove_group_member", { group_id: officeId, member_npub: memberNpub, step_up_nonce: stepUpNonce }),
+    "remove_group_member",
+  );
+}
+
+export async function listPendingOfficeInvites(offset = 0): Promise<Page<PendingInvite>> {
+  return refuse(await callTool<Page<PendingInvite>>("list_pending_office_invites", { limit: 20, offset }), "list_pending_office_invites");
 }
 
 export async function saveFamilyOffice(args: {

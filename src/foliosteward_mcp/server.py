@@ -30,7 +30,7 @@ from tollbooth.tool_identity import (
     ToolIdentity,
 )
 
-from foliosteward_mcp import __version__, catalog, domain
+from foliosteward_mcp import __version__, access, catalog, domain
 from foliosteward_mcp.courier import get_courier
 from foliosteward_mcp.devices import ingest_snapshot
 from foliosteward_mcp.errors import FolioError
@@ -50,9 +50,12 @@ mcp = FastMCP(
         "FolioSteward — sovereign estate operations for a principal and the steward "
         "who keeps the folio. Monetized via Tollbooth DPYC Bitcoin Lightning micropayments.\n\n"
         "## Scope\n"
-        "A steward npub may manage several family offices. Every collection tool takes "
-        "office_id; pass office_id=all for the cross-families view. Collection tools "
-        "honor limit and offset.\n\n"
+        "A family office is a Tollbooth group. The office_id is the group_id. "
+        "The creator is principal. Principal and steward may invite steward, staff, "
+        "or advisor, and may write the folio. Staff read operations. Advisors read "
+        "the directory and decisions. Every collection tool takes office_id; pass "
+        "office_id=all for the cross-families view. Collection tools honor limit and offset. "
+        "Office and record responses include your_roles.\n\n"
         "## Guardrails\n"
         "Never return alarm codes, gate PINs, camera feeds, or resident schedules. "
         "Every call is logged against the calling npub.\n\n"
@@ -126,6 +129,7 @@ REFRESH_PROPERTY_RECORD_UUID = "4d2a8f70-1b93-4c56-a0e8-7d5c3b9f1a26"
 GOODEARTH_CONNECT_UUID = "6f0c2e18-8a47-4d91-b3e5-2a7d9c4f0b18"
 GOODEARTH_CONNECT_FINISH_UUID = "1b9e5d73-4c20-4a8f-9e16-5d8a2c7f0b34"
 CREATE_GOODEARTH_PLOT_UUID = "8c3a1f56-2d70-4e9b-a814-6f0d5c2e9a47"
+LIST_PENDING_OFFICE_INVITES_UUID = "3f6a1c80-9d24-4b17-8e55-2a7c0d9f4b16"
 
 
 def _identity(tool_id: str, capability: str, category: str, title: str, behavior: Any, intent: str) -> ToolIdentity:
@@ -189,6 +193,7 @@ _DOMAIN_TOOLS = [
     _identity(GOODEARTH_CONNECT_UUID, "goodearth_connect", "write", "Connect GoodEarth", WRITES_REMOTE, "Start the GoodEarth npub proof"),
     _identity(GOODEARTH_CONNECT_FINISH_UUID, "goodearth_connect_finish", "write", "Finish GoodEarth connect", WRITES_REMOTE, "Collect the GoodEarth npub proof reply"),
     _identity(CREATE_GOODEARTH_PLOT_UUID, "create_goodearth_plot", "write", "Create GoodEarth plot", WRITES_REMOTE, "Save a GoodEarth plot from a property boundary"),
+    _identity(LIST_PENDING_OFFICE_INVITES_UUID, "list_pending_office_invites", "free", "List pending office invites", READS, "Paginated office invites waiting for this npub"),
 ]
 
 TOOL_REGISTRY: dict[str, ToolIdentity] = {ti.tool_id: ti for ti in _DOMAIN_TOOLS}
@@ -221,6 +226,7 @@ runtime = OperatorRuntime(
     service_name="FolioSteward",
     credential_validator=validate_btcpay_creds,
     holder_auth_url="https://foliosteward-mcp.fastmcp.app",
+    group_policy=access.FOLIO_GROUP_POLICY,
 )
 
 tool = register_standard_tools(
@@ -322,7 +328,7 @@ async def list_family_offices(office_id: str = "all", limit: int = 20, offset: i
     """List family offices this steward manages. office_id=all is the cross-families view."""
     try:
         store = await _ready(npub, "list_family_offices", office_id)
-        return await domain.list_collection(store, "offices", npub, office_id=office_id, limit=limit, offset=offset)
+        return await access.list_offices(runtime, store, npub, office_id=office_id, limit=limit, offset=offset)
     except FolioError as exc:
         raise FolioError(str(exc)) from exc
 
@@ -335,7 +341,7 @@ async def save_family_office(
 ) -> dict[str, Any]:
     """Create or update a family office."""
     store = await _ready(npub, "save_family_office", office_id)
-    return await domain.save_office(store, npub, name=name, short=short, principal=principal, place=place, office_id=office_id)
+    return await access.save_office(runtime, store, npub, name=name, short=short, principal=principal, place=place, office_id=office_id)
 
 
 @tool
@@ -343,7 +349,7 @@ async def save_family_office(
 async def get_family_office(office_id: str, npub: PatronNpub = "") -> dict[str, Any]:
     """Read one family office."""
     store = await _ready(npub, "get_family_office", office_id)
-    return await domain.get_or_404(store, "offices", npub, office_id)
+    return await access.get_office(runtime, store, npub, office_id)
 
 
 @tool
@@ -351,7 +357,7 @@ async def get_family_office(office_id: str, npub: PatronNpub = "") -> dict[str, 
 async def list_estates(office_id: str = "all", limit: int = 20, offset: int = 0, npub: PatronNpub = "") -> dict[str, Any]:
     """Paginated estates. office_id=all is the cross-families view."""
     store = await _ready(npub, "list_estates", office_id)
-    return await domain.list_collection(store, "estates", npub, office_id=office_id, limit=limit, offset=offset)
+    return await access.list_collection(runtime, store, "estates", npub, office_id=office_id, limit=limit, offset=offset)
 
 
 @tool
@@ -359,7 +365,9 @@ async def list_estates(office_id: str = "all", limit: int = 20, offset: int = 0,
 async def save_estate(office_id: str, name: str, estate_id: str = "", npub: PatronNpub = "") -> dict[str, Any]:
     """Create or update an estate."""
     store = await _ready(npub, "save_estate", office_id)
-    return await domain.save_estate(store, npub, office_id=office_id, name=name, estate_id=estate_id)
+    owner = await access.owner_for_office_write(runtime, store, npub, office_id)
+    saved = await domain.save_estate(store, owner, office_id=office_id, name=name, estate_id=estate_id)
+    return await access.with_roles(runtime, npub, office_id, saved)
 
 
 @tool
@@ -367,7 +375,7 @@ async def save_estate(office_id: str, name: str, estate_id: str = "", npub: Patr
 async def list_properties(office_id: str = "all", limit: int = 20, offset: int = 0, npub: PatronNpub = "") -> dict[str, Any]:
     """Paginated properties."""
     store = await _ready(npub, "list_properties", office_id)
-    return await domain.list_collection(store, "properties", npub, office_id=office_id, limit=limit, offset=offset)
+    return await access.list_collection(runtime, store, "properties", npub, office_id=office_id, limit=limit, offset=offset)
 
 
 @tool
@@ -384,16 +392,18 @@ async def save_property(
     kept on refresh.
     """
     store = await _ready(npub, "save_property", office_id)
+    owner = await access.owner_for_office_write(runtime, store, npub, office_id)
     extra = {
         key: value for key, value in {
             "address": address, "town": town, "county": county, "state": state,
             "parcel_id": parcel_id, "owner_name": owner_name,
         }.items() if value
     }
-    return await domain.save_property(
-        store, npub, office_id=office_id, name=name, estate_id=estate_id,
+    saved = await domain.save_property(
+        store, owner, office_id=office_id, name=name, estate_id=estate_id,
         image_ref=image_ref, property_id=property_id, **extra,
     )
+    return await access.with_roles(runtime, npub, office_id, saved)
 
 
 @tool
@@ -401,7 +411,7 @@ async def save_property(
 async def get_property(property_id: str, npub: PatronNpub = "") -> dict[str, Any]:
     """Read one property."""
     store = await _ready(npub, "get_property")
-    return await domain.get_or_404(store, "properties", npub, property_id)
+    return await access.get_record(runtime, store, "properties", npub, property_id)
 
 
 @tool
@@ -410,7 +420,7 @@ async def list_zones(office_id: str = "all", property_id: str = "", limit: int =
     """Paginated zones."""
     store = await _ready(npub, "list_zones", office_id)
     filters = {"property_id": property_id} if property_id else None
-    return await domain.list_collection(store, "zones", npub, office_id=office_id, limit=limit, offset=offset, filters=filters)
+    return await access.list_collection(runtime, store, "zones", npub, office_id=office_id, limit=limit, offset=offset, filters=filters)
 
 
 @tool
@@ -418,7 +428,8 @@ async def list_zones(office_id: str = "all", property_id: str = "", limit: int =
 async def save_zone(office_id: str, property_id: str, name: str, zone_id: str = "", npub: PatronNpub = "") -> dict[str, Any]:
     """Create or update a zone."""
     store = await _ready(npub, "save_zone", office_id)
-    return await domain.save_zone(store, npub, office_id=office_id, property_id=property_id, name=name, zone_id=zone_id)
+    owner = await access.owner_for_office_write(runtime, store, npub, office_id)
+    return await access.with_roles(runtime, npub, office_id, await domain.save_zone(store, owner, office_id=office_id, property_id=property_id, name=name, zone_id=zone_id))
 
 
 @tool
@@ -429,7 +440,7 @@ async def list_assets(
     """Paginated assets: house, yacht, plane, auto, golf, falconry."""
     store = await _ready(npub, "list_assets", office_id)
     filters = {"category": category} if category else None
-    return await domain.list_collection(store, "assets", npub, office_id=office_id, limit=limit, offset=offset, filters=filters)
+    return await access.list_collection(runtime, store, "assets", npub, office_id=office_id, limit=limit, offset=offset, filters=filters)
 
 
 @tool
@@ -440,10 +451,12 @@ async def save_asset(
 ) -> dict[str, Any]:
     """Create or update an asset. image_ref is a still photo reference."""
     store = await _ready(npub, "save_asset", office_id)
-    return await domain.save_asset(
-        store, npub, office_id=office_id, category=category, name=name,
+    owner = await access.owner_for_office_write(runtime, store, npub, office_id)
+    saved = await domain.save_asset(
+        store, owner, office_id=office_id, category=category, name=name,
         property_id=property_id, image_ref=image_ref, asset_id=asset_id,
     )
+    return await access.with_roles(runtime, npub, office_id, saved)
 
 
 @tool
@@ -451,7 +464,7 @@ async def save_asset(
 async def get_asset(asset_id: str, npub: PatronNpub = "") -> dict[str, Any]:
     """Read one asset."""
     store = await _ready(npub, "get_asset")
-    return await domain.get_or_404(store, "assets", npub, asset_id)
+    return await access.get_record(runtime, store, "assets", npub, asset_id)
 
 
 @tool
@@ -462,7 +475,7 @@ async def list_rolodex(
     """Paginated Nostr rolodex. Categories include accountant, lawyer, bank, family_poa, decision_maker, clergy, vendor."""
     store = await _ready(npub, "list_rolodex", office_id)
     filters = {"category": category} if category else None
-    return await domain.list_collection(store, "rolodex", npub, office_id=office_id, limit=limit, offset=offset, filters=filters)
+    return await access.list_collection(runtime, store, "rolodex", npub, office_id=office_id, limit=limit, offset=offset, filters=filters)
 
 
 @tool
@@ -474,10 +487,12 @@ async def save_rolodex(
 ) -> dict[str, Any]:
     """Create or update a rolodex entry. Email and phone are optional custom fields, never required."""
     store = await _ready(npub, "save_rolodex", office_id)
-    return await domain.save_rolodex(
-        store, npub, office_id=office_id, category=category, name=name, contact_npub=contact_npub,
+    owner = await access.owner_for_office_write(runtime, store, npub, office_id)
+    saved = await domain.save_rolodex(
+        store, owner, office_id=office_id, category=category, name=name, contact_npub=contact_npub,
         role=role, nip05=nip05, notes=notes, custom_fields=custom_fields, entry_id=entry_id,
     )
+    return await access.with_roles(runtime, npub, office_id, saved)
 
 
 @tool
@@ -485,7 +500,8 @@ async def save_rolodex(
 async def delete_rolodex(entry_id: str, npub: PatronNpub = "") -> dict[str, Any]:
     """Delete a rolodex entry."""
     store = await _ready(npub, "delete_rolodex")
-    deleted = await store.delete("rolodex", npub, entry_id)
+    owner, _office_id = await access.owner_for_record(runtime, store, "rolodex", npub, entry_id, write=True)
+    deleted = await store.delete("rolodex", owner, entry_id)
     return {"success": deleted, "entry_id": entry_id}
 
 
@@ -494,7 +510,7 @@ async def delete_rolodex(entry_id: str, npub: PatronNpub = "") -> dict[str, Any]
 async def list_governance(office_id: str = "all", limit: int = 20, offset: int = 0, npub: PatronNpub = "") -> dict[str, Any]:
     """Paginated POA holders and decision-makers."""
     store = await _ready(npub, "list_governance", office_id)
-    return await domain.list_collection(store, "governance", npub, office_id=office_id, limit=limit, offset=offset)
+    return await access.list_collection(runtime, store, "governance", npub, office_id=office_id, limit=limit, offset=offset)
 
 
 @tool
@@ -506,10 +522,12 @@ async def save_governance(
 ) -> dict[str, Any]:
     """Record who holds POA and who has decision-making responsibility."""
     store = await _ready(npub, "save_governance", office_id)
-    return await domain.save_governance(
-        store, npub, office_id=office_id, name=name, seat=seat, member_npub=member_npub,
+    owner = await access.owner_for_office_write(runtime, store, npub, office_id)
+    saved = await domain.save_governance(
+        store, owner, office_id=office_id, name=name, seat=seat, member_npub=member_npub,
         poa=poa, poa_status=poa_status, authority=authority, decision_maker=decision_maker, seat_id=seat_id,
     )
+    return await access.with_roles(runtime, npub, office_id, saved)
 
 
 @tool
@@ -520,7 +538,7 @@ async def list_decisions(
     """Paginated decision requests."""
     store = await _ready(npub, "list_decisions", office_id)
     filters = {"status": status} if status else None
-    return await domain.list_collection(store, "decisions", npub, office_id=office_id, limit=limit, offset=offset, filters=filters)
+    return await access.list_collection(runtime, store, "decisions", npub, office_id=office_id, limit=limit, offset=offset, filters=filters)
 
 
 @tool
@@ -532,11 +550,13 @@ async def save_decision(
 ) -> dict[str, Any]:
     """Create or update a decision request."""
     store = await _ready(npub, "save_decision", office_id)
-    return await domain.save_decision(
-        store, npub, office_id=office_id, title=title, question=question, decider_npub=decider_npub,
+    owner = await access.owner_for_office_write(runtime, store, npub, office_id)
+    saved = await domain.save_decision(
+        store, owner, office_id=office_id, title=title, question=question, decider_npub=decider_npub,
         matter=matter, options=options, requested_by=requested_by or npub, decider_id=decider_id,
         urgency=urgency, due=due, delivery=delivery, decision_id=decision_id,
     )
+    return await access.with_roles(runtime, npub, office_id, saved)
 
 
 @tool
@@ -544,7 +564,7 @@ async def save_decision(
 async def get_decision(decision_id: str, npub: PatronNpub = "") -> dict[str, Any]:
     """Read one decision, including signed response event id when present."""
     store = await _ready(npub, "get_decision")
-    return await domain.get_or_404(store, "decisions", npub, decision_id)
+    return await access.get_record(runtime, store, "decisions", npub, decision_id)
 
 
 @tool
@@ -552,8 +572,9 @@ async def get_decision(decision_id: str, npub: PatronNpub = "") -> dict[str, Any
 async def request_decision(decision_id: str, npub: PatronNpub = "") -> dict[str, Any]:
     """Deliver a pending decision to the decider over Secure Courier. Pricing Studio Watch sees the approval tag."""
     store = await _ready(npub, "request_decision")
+    owner, office_id = await access.owner_for_record(runtime, store, "decisions", npub, decision_id, write=True)
     courier = await get_courier(runtime)
-    return await domain.request_decision(store, courier, npub, decision_id)
+    return await access.with_roles(runtime, npub, office_id, await domain.request_decision(store, courier, owner, decision_id))
 
 
 @tool
@@ -561,8 +582,9 @@ async def request_decision(decision_id: str, npub: PatronNpub = "") -> dict[str,
 async def collect_decision(decision_id: str, npub: PatronNpub = "") -> dict[str, Any]:
     """Collect the signed decision response. Do not ask the decider to reply in chat."""
     store = await _ready(npub, "collect_decision")
+    owner, office_id = await access.owner_for_record(runtime, store, "decisions", npub, decision_id, write=False)
     courier = await get_courier(runtime)
-    return await domain.collect_decision(store, courier, npub, decision_id)
+    return await access.with_roles(runtime, npub, office_id, await domain.collect_decision(store, courier, owner, decision_id))
 
 
 @tool
@@ -570,7 +592,8 @@ async def collect_decision(decision_id: str, npub: PatronNpub = "") -> dict[str,
 async def withdraw_decision(decision_id: str, note: str = "", npub: PatronNpub = "") -> dict[str, Any]:
     """Withdraw a pending decision."""
     store = await _ready(npub, "withdraw_decision")
-    return await domain.withdraw_decision(store, npub, decision_id, note)
+    owner, office_id = await access.owner_for_record(runtime, store, "decisions", npub, decision_id, write=True)
+    return await access.with_roles(runtime, npub, office_id, await domain.withdraw_decision(store, owner, decision_id, note))
 
 
 @tool
@@ -578,7 +601,7 @@ async def withdraw_decision(decision_id: str, note: str = "", npub: PatronNpub =
 async def list_staff(office_id: str = "all", limit: int = 20, offset: int = 0, npub: PatronNpub = "") -> dict[str, Any]:
     """Paginated staff roster."""
     store = await _ready(npub, "list_staff", office_id)
-    return await domain.list_collection(store, "staff", npub, office_id=office_id, limit=limit, offset=offset)
+    return await access.list_collection(runtime, store, "staff", npub, office_id=office_id, limit=limit, offset=offset)
 
 
 @tool
@@ -589,10 +612,12 @@ async def save_staff(
 ) -> dict[str, Any]:
     """Create or update a staff member."""
     store = await _ready(npub, "save_staff", office_id)
-    return await domain.save_staff(
-        store, npub, office_id=office_id, name=name, staff_npub=staff_npub, role=role,
+    owner = await access.owner_for_office_write(runtime, store, npub, office_id)
+    saved = await domain.save_staff(
+        store, owner, office_id=office_id, name=name, staff_npub=staff_npub, role=role,
         status=status, notes=notes, custom_fields=custom_fields, staff_id=staff_id,
     )
+    return await access.with_roles(runtime, npub, office_id, saved)
 
 
 @tool
@@ -600,7 +625,8 @@ async def save_staff(
 async def delete_staff(staff_id: str, npub: PatronNpub = "") -> dict[str, Any]:
     """Delete a staff member."""
     store = await _ready(npub, "delete_staff")
-    deleted = await store.delete("staff", npub, staff_id)
+    owner, _office_id = await access.owner_for_record(runtime, store, "staff", npub, staff_id, write=True)
+    deleted = await store.delete("staff", owner, staff_id)
     return {"success": deleted, "staff_id": staff_id}
 
 
@@ -612,7 +638,7 @@ async def list_dispatches(
     """Paginated task dispatches across estates."""
     store = await _ready(npub, "list_dispatches", office_id)
     filters = {"status": status} if status else None
-    return await domain.list_collection(store, "dispatches", npub, office_id=office_id, limit=limit, offset=offset, filters=filters)
+    return await access.list_collection(runtime, store, "dispatches", npub, office_id=office_id, limit=limit, offset=offset, filters=filters)
 
 
 @tool
@@ -623,10 +649,12 @@ async def save_dispatch(
 ) -> dict[str, Any]:
     """Create or update a dispatch."""
     store = await _ready(npub, "save_dispatch", office_id)
-    return await domain.save_dispatch(
-        store, npub, office_id=office_id, title=title, staff_id=staff_id,
+    owner = await access.owner_for_office_write(runtime, store, npub, office_id)
+    saved = await domain.save_dispatch(
+        store, owner, office_id=office_id, title=title, staff_id=staff_id,
         estate=estate, status=status, due=due, dispatch_id=dispatch_id,
     )
+    return await access.with_roles(runtime, npub, office_id, saved)
 
 
 @tool
@@ -634,7 +662,8 @@ async def save_dispatch(
 async def set_dispatch_status(dispatch_id: str, status: str, npub: PatronNpub = "") -> dict[str, Any]:
     """Set dispatch status: queued, dispatched, in_progress, or done."""
     store = await _ready(npub, "set_dispatch_status")
-    return await domain.set_dispatch_status(store, npub, dispatch_id, status)
+    owner, office_id = await access.owner_for_record(runtime, store, "dispatches", npub, dispatch_id, write=True)
+    return await access.with_roles(runtime, npub, office_id, await domain.set_dispatch_status(store, owner, dispatch_id, status))
 
 
 @tool
@@ -645,7 +674,7 @@ async def list_work_orders(
     """Paginated maintenance work orders."""
     store = await _ready(npub, "list_work_orders", office_id)
     filters = {"status": status} if status else None
-    return await domain.list_collection(store, "work_orders", npub, office_id=office_id, limit=limit, offset=offset, filters=filters)
+    return await access.list_collection(runtime, store, "work_orders", npub, office_id=office_id, limit=limit, offset=offset, filters=filters)
 
 
 @tool
@@ -657,10 +686,12 @@ async def save_work_order(
 ) -> dict[str, Any]:
     """Create or update a maintenance work order."""
     store = await _ready(npub, "save_work_order", office_id)
-    return await domain.save_work_order(
-        store, npub, office_id=office_id, task=task, asset=asset, priority=priority,
+    owner = await access.owner_for_office_write(runtime, store, npub, office_id)
+    saved = await domain.save_work_order(
+        store, owner, office_id=office_id, task=task, asset=asset, priority=priority,
         assignee=assignee, due=due, status=status, vendor_id=vendor_id, work_order_id=work_order_id,
     )
+    return await access.with_roles(runtime, npub, office_id, saved)
 
 
 @tool
@@ -668,7 +699,7 @@ async def save_work_order(
 async def list_vendors(office_id: str = "all", limit: int = 20, offset: int = 0, npub: PatronNpub = "") -> dict[str, Any]:
     """Paginated vendors."""
     store = await _ready(npub, "list_vendors", office_id)
-    return await domain.list_collection(store, "vendors", npub, office_id=office_id, limit=limit, offset=offset)
+    return await access.list_collection(runtime, store, "vendors", npub, office_id=office_id, limit=limit, offset=offset)
 
 
 @tool
@@ -679,10 +710,12 @@ async def save_vendor(
 ) -> dict[str, Any]:
     """Create or update a vendor."""
     store = await _ready(npub, "save_vendor", office_id)
-    return await domain.save_vendor(
-        store, npub, office_id=office_id, name=name, craft=craft, vendor_npub=vendor_npub,
+    owner = await access.owner_for_office_write(runtime, store, npub, office_id)
+    saved = await domain.save_vendor(
+        store, owner, office_id=office_id, name=name, craft=craft, vendor_npub=vendor_npub,
         notes=notes, custom_fields=custom_fields, vendor_id=vendor_id,
     )
+    return await access.with_roles(runtime, npub, office_id, saved)
 
 
 @tool
@@ -742,7 +775,8 @@ async def link_property_station(
 ) -> dict[str, Any]:
     """Link a property to a FieldData station."""
     store = await _ready(npub, "link_property_station")
-    return await domain.link_station(store, npub, property_id, station_id, station_name)
+    owner, office_id = await access.owner_for_record(runtime, store, "properties", npub, property_id, write=True)
+    return await access.with_roles(runtime, npub, office_id, await domain.link_station(store, owner, property_id, station_id, station_name))
 
 
 @tool
@@ -751,7 +785,8 @@ async def property_weather(property_id: str, npub: PatronNpub = "") -> dict[str,
     """Current onsite weather for a property from its linked FieldData station."""
     store = await _ready(npub, "property_weather")
     try:
-        return await domain.property_weather(store, _fielddata(), npub, property_id)
+        owner, office_id = await access.owner_for_record(runtime, store, "properties", npub, property_id, write=False)
+        return await access.with_roles(runtime, npub, office_id, await domain.property_weather(store, _fielddata(), owner, property_id))
     except FolioError as exc:
         return {"success": False, "error": str(exc), "error_code": "fielddata_unavailable"}
 
@@ -761,7 +796,8 @@ async def property_weather(property_id: str, npub: PatronNpub = "") -> dict[str,
 async def authorize_home_bridge(office_id: str, bridge_npub: str, npub: PatronNpub = "") -> dict[str, Any]:
     """Authorize an npub to post signed HomeKit device-status snapshots."""
     store = await _ready(npub, "authorize_home_bridge", office_id)
-    return await domain.authorize_bridge(store, npub, office_id, bridge_npub)
+    owner = await access.owner_for_office_write(runtime, store, npub, office_id)
+    return await access.with_roles(runtime, npub, office_id, await domain.authorize_bridge(store, owner, office_id, bridge_npub))
 
 
 @tool
@@ -795,7 +831,7 @@ async def list_devices(
     """Paginated device status. Never includes lock codes or camera feeds."""
     store = await _ready(npub, "list_devices", office_id)
     filters = {"property_id": property_id} if property_id else None
-    return await domain.list_collection(store, "devices", npub, office_id=office_id, limit=limit, offset=offset, filters=filters)
+    return await access.list_collection(runtime, store, "devices", npub, office_id=office_id, limit=limit, offset=offset, filters=filters)
 
 
 @tool
@@ -805,9 +841,27 @@ async def list_device_alerts(
 ) -> dict[str, Any]:
     """Paginated alerts: offline, low battery, open doors, leaks."""
     store = await _ready(npub, "list_device_alerts", office_id)
-    return await domain.list_alerts(
-        store, npub, office_id=office_id, property_id=property_id, limit=limit, offset=offset,
-    )
+    if office_id and office_id != "all":
+        owner = await access.office_owner(runtime, store, office_id, npub)
+        await access.require_office_role(runtime, npub, office_id, *access.read_roles("devices"))
+        page = await domain.list_alerts(
+            store, owner, office_id=office_id, property_id=property_id, limit=limit, offset=offset,
+        )
+        return await access.with_roles(runtime, npub, office_id, page)
+    offices = await access.member_offices(runtime, store, npub)
+    rows: list[dict[str, Any]] = []
+    for office in offices:
+        roles = list(office.get("your_roles") or [])
+        if not roles or roles[0] not in access.read_roles("devices"):
+            continue
+        owner = await access.office_owner(runtime, store, office["id"], npub)
+        chunk = await domain.list_alerts(
+            store, owner, office_id=office["id"], property_id=property_id, limit=100, offset=0,
+        )
+        rows.extend({**row, "your_roles": roles} for row in chunk["rows"])
+    size = max(1, min(int(limit), 100))
+    skip = max(0, int(offset))
+    return {"success": True, "total": len(rows), "limit": size, "offset": skip, "rows": rows[skip : skip + size], "your_roles": []}
 
 
 @tool
@@ -854,10 +908,12 @@ async def save_property_from_parcel(
     to create a GoodEarth plot; that plot is never created automatically.
     """
     store = await _ready(npub, "save_property_from_parcel", office_id)
-    return await domain.save_property_from_parcel(
-        store, npub, office_id=office_id, source_id=source_id, record_id=record_id,
+    owner = await access.owner_for_office_write(runtime, store, npub, office_id)
+    saved = await domain.save_property_from_parcel(
+        store, owner, office_id=office_id, source_id=source_id, record_id=record_id,
         estate_id=estate_id, name=name, property_id=property_id,
     )
+    return await access.with_roles(runtime, npub, office_id, saved)
 
 
 @tool
@@ -865,7 +921,8 @@ async def save_property_from_parcel(
 async def refresh_property_record(property_id: str, npub: PatronNpub = "") -> dict[str, Any]:
     """Refresh public-record values. Steward-entered fields stay as the steward left them."""
     store = await _ready(npub, "refresh_property_record")
-    return await domain.refresh_property_record(store, npub, property_id)
+    owner, office_id = await access.owner_for_record(runtime, store, "properties", npub, property_id, write=True)
+    return await access.with_roles(runtime, npub, office_id, await domain.refresh_property_record(store, owner, property_id))
 
 
 @tool
@@ -891,9 +948,19 @@ async def create_goodearth_plot(property_id: str, npub: PatronNpub = "") -> dict
     """Create a GoodEarth plot from this property's parcel boundary. Explicit steward action."""
     store = await _ready(npub, "create_goodearth_plot")
     try:
-        return await domain.create_goodearth_plot(store, _goodearth(), npub, property_id)
+        owner, office_id = await access.owner_for_record(runtime, store, "properties", npub, property_id, write=True)
+        return await access.with_roles(runtime, npub, office_id, await domain.create_goodearth_plot(store, _goodearth(), owner, property_id))
     except FolioError as exc:
         return {"success": False, "error": str(exc), "error_code": "goodearth_unavailable"}
+
+
+@tool
+async def list_pending_office_invites(limit: int = 20, offset: int = 0, npub: PatronNpub = "") -> dict[str, Any]:
+    """List office invites waiting for this npub. Free. Accept or decline with the group tools."""
+    if refused := await runtime.require_caller_proof(npub):
+        return refused
+    await _ready(npub, "list_pending_office_invites")
+    return await access.list_pending_invites(runtime, npub, limit=limit, offset=offset)
 
 
 def main() -> None:

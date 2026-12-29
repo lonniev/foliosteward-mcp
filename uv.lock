@@ -632,7 +632,7 @@ requires-dist = [
     { name = "python-dotenv", specifier = ">=1.0.0" },
     { name = "respx", marker = "extra == 'dev'", specifier = ">=0.22.0" },
     { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.16.0" },
-    { name = "tollbooth-dpyc", extras = ["nostr", "telemetry"], specifier = "==0.148.0" },
+    { name = "tollbooth-dpyc", extras = ["nostr", "telemetry"], specifier = "==0.149.0" },
 ]
 provides-extras = ["dev"]
 
@@ -1584,7 +1584,7 @@ sdist = { url = "https://files.pythonhosted.org/packages/bb/89/6df40b0c5fd9a1c30
 
 [[package]]
 name = "tollbooth-dpyc"
-version = "0.148.0"
+version = "0.149.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "coincurve" },
@@ -1592,9 +1592,9 @@ dependencies = [
     { name = "httpx" },
     { name = "pynostr" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/56/36/1ca35130dcc8659a327a063a0ee2f68aa360b89132ac16eb6ccb2cca598d/tollbooth_dpyc-0.148.0.tar.gz", hash = "sha256:e2bca46c82f241f4ac15bbf3f62a53c9931055ed04715b774f71b234437a26fe", size = 3184360, upload-time = "2026-12-28T16:18:03.99Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/79/12/0cd0e8a6630360ac7ab537cf81f9be0c84eb8220834293ad53f358a33105/tollbooth_dpyc-0.149.0.tar.gz", hash = "sha256:53a33f041324d9880986dff10126eee48af839156e4039cc0359e303516f612d", size = 3203708, upload-time = "2026-12-29T03:57:13.83Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/d1/89/5d8913501c993917b3fa30d5548dcc673d207352ecd73a0e3934920c367e/tollbooth_dpyc-0.148.0-py3-none-any.whl", hash = "sha256:0c34cfb44a1e97cb2219d7ab4a54749c7ad0ba385ac9fc112ce28316e6fbd6b3", size = 606899, upload-time = "2026-12-28T16:18:01.881Z" },
+    { url = "https://files.pythonhosted.org/packages/ec/99/7c10a4aaef173e5fec9d43bd1ce08fe5d4fc3416d21df209d05abe6a97bd/tollbooth_dpyc-0.149.0-py3-none-any.whl", hash = "sha256:ffe9166875ce26116bed4db2b4b697b0bd4102fea8a4934b60eb0443ca5f5428", size = 621883, upload-time = "2026-12-29T03:57:11.709Z" },
 ]
 
 [package.optional-dependencies]

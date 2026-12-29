@@ -15,13 +15,14 @@ import { ParcelOutline } from "../components/ParcelOutline.tsx";
 import type { SavedParcelProperty } from "../data/parcels.ts";
 import { listDispatches, listProperties, listStaff as listLiveStaff, listWorkOrders } from "../lib/mcp.ts";
 import { useFolioLoad } from "../lib/useFolioLoad.ts";
+import { MembersPanel } from "../components/MembersPanel.tsx";
 import { OfficeBadge, useOffice } from "../office.tsx";
 
 const PRIORITIES = ["All", "High", "Medium", "Low"] as const;
 const STATUSES = ["All", "Open", "Booked", "Waiting"] as const;
 const STAFF_STATUSES: StaffStatus[] = ["Available", "Dispatched", "Off-duty"];
 const DISPATCH_STATUSES: DispatchStatus[] = ["Queued", "Dispatched", "In Progress", "Done"];
-const TABS = ["Queue", "Staff", "Property"] as const;
+const TABS = ["Queue", "Staff", "Property", "Members"] as const;
 
 export default function Steward() {
   const { matches, scope, crossOffice, offices } = useOffice();
@@ -352,6 +353,8 @@ export default function Steward() {
             </section>
           ))}
         </>
+      ) : tab === "Members" ? (
+        <MembersPanel />
       ) : (
         <>
           <section className="card" style={{ padding: "0.9rem" }}>
