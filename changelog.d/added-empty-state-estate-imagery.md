@@ -1,1 +1,2 @@
-- Empty and not-yet-available folio panels now carry a decorative Cotswold estate photograph from the gallery set, with a short line and the next action. The pictures are illustrations only, never patron records.
+- Empty and not-yet-available folio pages now open with a wide decorative Cotswold estate photograph from the gallery set, with a short line and the next action beneath it. Each panel on the same page uses a different scene, and the pictures stay illustrations only, never patron records.
+- The phone header stacks the family-office select above the Light and Dark controls so those controls no longer overlap between 320px and 430px.

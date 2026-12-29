@@ -118,6 +118,7 @@ describe("signed-in folio truth", () => {
     expect(await screen.findByText("No family office on this folio yet.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Create a family office" })).toBeInTheDocument();
     expectDecorativeScene("/images/houses.jpg");
+    expect(document.querySelector(".empty-state.hero")).not.toBeNull();
     expect(document.body.textContent).not.toMatch(SAMPLE);
 
     await user.click(screen.getByRole("link", { name: "Steward" }));
@@ -127,11 +128,14 @@ describe("signed-in folio truth", () => {
     expectDecorativeScene("/images/yachts.jpg");
     expectDecorativeScene("/images/falconry.jpg");
     expectDecorativeScene("/images/autos.jpg");
+    expect(new Set([...document.querySelectorAll("img.estate-scene")].map((img) => img.getAttribute("src"))).size).toBe(4);
     expect(document.body.textContent).not.toMatch(SAMPLE);
 
     await user.click(screen.getByRole("link", { name: "Rolodex" }));
     expect(await screen.findByText("No Rolodex entries yet.")).toBeInTheDocument();
     expectDecorativeScene("/images/falconry.jpg");
+    expectDecorativeScene("/images/houses.jpg");
+    expect(document.querySelector(".empty-state.hero img.estate-scene")).toHaveAttribute("src", "/images/falconry.jpg");
     expect(document.body.textContent).not.toMatch(SAMPLE);
 
     await user.click(screen.getByRole("link", { name: "Decisions" }));

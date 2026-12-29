@@ -288,7 +288,7 @@ export default function Steward() {
             <h2 className="display" style={{ fontSize: "1.15rem", margin: "0 0 0.7rem" }}>
               Upcoming Renewals & Warranties
             </h2>
-            <EmptyState scene="yacht" title="Renewals and warranties are not on this folio yet." />
+            <EmptyState scene="yacht" scale="panel" title="Renewals and warranties are not on this folio yet." />
           </section>
 
           <div className="two">
@@ -299,7 +299,7 @@ export default function Steward() {
               <p className="muted" style={{ margin: "0 0 0.7rem" }}>
                 Invite-only specialists. Lightning escrow milestones. No public directory.
               </p>
-              <EmptyState scene="falconer" title="Specialist invitations are not on this folio yet." />
+              <EmptyState scene="falconer" scale="panel" title="Specialist invitations are not on this folio yet." />
             </section>
             <section className="card" style={{ padding: "0.9rem" }}>
               <h2 className="display" style={{ fontSize: "1.15rem", margin: "0 0 0.35rem" }}>
@@ -308,7 +308,7 @@ export default function Steward() {
               <p className="muted" style={{ margin: "0 0 0.7rem" }}>
                 Recurring Lightning retainers and household payroll.
               </p>
-              <EmptyState scene="coach" title="Payroll is not on this folio yet." />
+              <EmptyState scene="coach" scale="panel" title="Payroll is not on this folio yet." />
             </section>
           </div>
         </>

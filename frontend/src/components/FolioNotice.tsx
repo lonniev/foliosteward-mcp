@@ -70,13 +70,15 @@ export function EmptyState({
   title,
   action,
   scene,
+  scale = "hero",
 }: {
   title: string;
   action?: { label: string; to?: string; onClick?: () => void };
   scene: EstateScene;
+  scale?: "hero" | "panel";
 }) {
   return (
-    <div className="empty-state has-scene">
+    <div className={`empty-state has-scene ${scale}`}>
       <EstateScenePhoto scene={scene} />
       <div className="empty-copy">
         <p>{title}</p>

@@ -76,7 +76,7 @@ export function PropertyPanels({ propertyId, propertyName }: { propertyId: strin
         <FolioSource kind={deviceKind} noun="device list" />
         {deviceLoad.failed ? <FolioNotice fault={deviceLoad.fault} onRetry={deviceLoad.retry} scene="coach" /> : null}
         {deviceLoad.failed ? null : devices.length === 0 && deviceLoad.data ? (
-          <EmptyState scene="coach" title="No devices on this property yet." />
+          <EmptyState scene="coach" scale="panel" title="No devices on this property yet." />
         ) : (
           <div className="stack">
             {devices.map((device) => (

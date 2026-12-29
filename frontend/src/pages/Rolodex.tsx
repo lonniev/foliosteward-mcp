@@ -271,7 +271,7 @@ export default function Rolodex() {
         <h2 className="display" style={{ fontSize: "1.15rem", margin: "0 0 0.7rem" }}>
           Family, POA & Authority
         </h2>
-        <EmptyState scene="falconer" title="Family authority records are not on this folio yet." />
+        <EmptyState scene="manor" scale="panel" title="Family authority records are not on this folio yet." />
       </section>
     </div>
   );
