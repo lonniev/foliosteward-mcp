@@ -1,8 +1,15 @@
 import { useEffect, useMemo, useState } from "react";
 import { useAppShell } from "@tollbooth-dpyc/web/react";
-import { PAYROLL, QUEUE, RENEWALS, SPECIALISTS, gbp, sats, type CustomField, type Dispatch, type DispatchStatus, type OfficeId, type StaffMember, type StaffStatus } from "../data/sample.ts";
-import { loadDispatches, loadStaff, newId, saveDispatches, saveStaff } from "../data/store.ts";
-import { FolioNotice, FolioSource, folioKind } from "../components/FolioNotice.tsx";
+import {
+  type CustomField,
+  type Dispatch,
+  type DispatchStatus,
+  type OfficeId,
+  type StaffMember,
+  type StaffStatus,
+} from "../data/folio.ts";
+import { newId } from "../data/store.ts";
+import { EmptyState, FolioNotice, FolioSource, folioKind } from "../components/FolioNotice.tsx";
 import { PublicRecordsFlow } from "../components/PublicRecordsFlow.tsx";
 import { ParcelOutline } from "../components/ParcelOutline.tsx";
 import type { SavedParcelProperty } from "../data/parcels.ts";
@@ -17,14 +24,14 @@ const DISPATCH_STATUSES: DispatchStatus[] = ["Queued", "Dispatched", "In Progres
 const TABS = ["Queue", "Staff", "Property"] as const;
 
 export default function Steward() {
-  const { matches, scope, crossOffice } = useOffice();
+  const { matches, scope, crossOffice, offices } = useOffice();
   const { session } = useAppShell();
   const [tab, setTab] = useState<(typeof TABS)[number]>("Queue");
   const [priority, setPriority] = useState<(typeof PRIORITIES)[number]>("All");
   const [status, setStatus] = useState<(typeof STATUSES)[number]>("All");
   const [query, setQuery] = useState("");
-  const [staff, setStaff] = useState<StaffMember[]>(() => loadStaff());
-  const [dispatches, setDispatches] = useState<Dispatch[]>(() => loadDispatches());
+  const [staff, setStaff] = useState<StaffMember[]>([]);
+  const [dispatches, setDispatches] = useState<Dispatch[]>([]);
   const [staffDraft, setStaffDraft] = useState<StaffMember | null>(null);
   const [dispatchDraft, setDispatchDraft] = useState<Dispatch | null>(null);
   const [savedProperties, setSavedProperties] = useState<SavedParcelProperty[]>([]);
@@ -61,7 +68,7 @@ export default function Steward() {
       })),
       queue: orders.rows.map((row) => ({
         id: row.id,
-        officeId: (row.office_id as OfficeId) || "ashcombe",
+        officeId: row.office_id,
         asset: row.asset || "",
         task: row.task,
         priority: ((row.priority || "medium").replace(/^./, (c) => c.toUpperCase()) as "High" | "Medium" | "Low"),
@@ -71,7 +78,7 @@ export default function Steward() {
       })),
       staff: staffPage.rows.map((row) => ({
         id: row.id,
-        officeId: (row.office_id as OfficeId) || "ashcombe",
+        officeId: row.office_id,
         name: row.name,
         role: row.role || "",
         npub: row.npub,
@@ -81,7 +88,7 @@ export default function Steward() {
       })),
       dispatches: dispatchPage.rows.map((row) => ({
         id: row.id,
-        officeId: (row.office_id as OfficeId) || "ashcombe",
+        officeId: row.office_id,
         title: row.title,
         estate: row.estate || "",
         staffId: row.staff_id,
@@ -98,20 +105,20 @@ export default function Steward() {
   });
 
   useEffect(() => {
-    if (!session.signedIn || folio.failed || !folio.data) {
-      setStaff(loadStaff());
-      setDispatches(loadDispatches());
+    if (!folio.data) {
+      setStaff([]);
+      setDispatches([]);
       setSavedProperties([]);
       return;
     }
     setStaff(folio.data.staff);
     setDispatches(folio.data.dispatches);
     setSavedProperties(folio.data.properties);
-  }, [session.signedIn, folio.failed, folio.data]);
+  }, [folio.data]);
 
   const rows = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return (folio.data?.queue ?? QUEUE).filter((item) => {
+    return (folio.data?.queue ?? []).filter((item) => {
       if (!matches(item.officeId)) return false;
       if (priority !== "All" && item.priority !== priority) return false;
       if (status !== "All" && item.status !== status) return false;
@@ -120,26 +127,22 @@ export default function Steward() {
     });
   }, [priority, status, query, matches, folio.data]);
 
-  const renewals = RENEWALS.filter((row) => matches(row.officeId));
-  const specialists = SPECIALISTS.filter((row) => matches(row.officeId));
-  const payroll = PAYROLL.filter((row) => matches(row.officeId));
   const visibleStaff = staff.filter((row) => matches(row.officeId) || crossOffice);
   const visibleDispatches = dispatches.filter((row) => matches(row.officeId));
+  const defaultOffice: OfficeId = scope === "all" ? (offices[0]?.id ?? "") : scope;
 
   function persistStaff(next: StaffMember[]) {
     setStaff(next);
-    saveStaff(next);
   }
 
   function persistDispatches(next: Dispatch[]) {
     setDispatches(next);
-    saveDispatches(next);
   }
 
   function startStaff() {
     setStaffDraft({
       id: newId("st"),
-      officeId: scope === "all" ? "ashcombe" : scope,
+      officeId: defaultOffice,
       name: "",
       role: "",
       npub: "",
@@ -168,13 +171,12 @@ export default function Steward() {
   }
 
   function startDispatch() {
-    const officeId: OfficeId = scope === "all" ? "sanmateo" : scope;
     setDispatchDraft({
       id: newId("dp"),
-      officeId,
+      officeId: defaultOffice,
       title: "",
       estate: "",
-      staffId: staff.find((row) => row.officeId === officeId)?.id ?? staff[0]?.id ?? "",
+      staffId: staff.find((row) => row.officeId === defaultOffice)?.id ?? staff[0]?.id ?? "",
       status: "Queued",
       due: "",
     });
@@ -206,7 +208,7 @@ export default function Steward() {
         <h1 className="display" style={{ fontSize: "1.85rem", margin: "0.15rem 0 0.25rem" }}>
           {crossOffice ? "Cross-Families View" : "Seneschal Workbench"}
         </h1>
-        <FolioSource kind={folioKind(session.signedIn, folio.data != null, folio.failed, folio.loading)} noun="operations queue" />
+        <FolioSource kind={folioKind(folio.data != null, folio.failed, folio.loading, (folio.data?.queue.length ?? 0) + staff.length)} noun="operations queue" />
         {folio.failed ? <FolioNotice fault={folio.fault} onRetry={folio.retry} /> : null}
       </div>
 
@@ -218,7 +220,7 @@ export default function Steward() {
         ))}
       </div>
 
-      {tab === "Queue" ? (
+      {folio.failed ? null : tab === "Queue" ? (
         <>
           <section className="card" style={{ padding: "0.9rem" }}>
             <h2 className="display" style={{ fontSize: "1.15rem", margin: "0 0 0.7rem" }}>
@@ -244,74 +246,49 @@ export default function Steward() {
                 </button>
               ))}
             </div>
-            <div className="table-wrap">
-              <table className="data">
-                <thead>
-                  <tr>
-                    {crossOffice ? <th>Office</th> : null}
-                    <th>Asset</th>
-                    <th>Task</th>
-                    <th>Priority</th>
-                    <th>Assignee</th>
-                    <th className="num">Due</th>
-                    <th>Status</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.map((item) => (
-                    <tr key={item.id}>
-                      {crossOffice ? (
-                        <td>
-                          <OfficeBadge officeId={item.officeId} />
-                        </td>
-                      ) : null}
-                      <td>{item.asset}</td>
-                      <td>{item.task}</td>
-                      <td>{item.priority}</td>
-                      <td>{item.assignee}</td>
-                      <td className="num">{item.due}</td>
-                      <td>{item.status}</td>
+            {rows.length === 0 && folio.data ? (
+              <EmptyState title="No work orders on this folio yet." />
+            ) : (
+              <div className="table-wrap">
+                <table className="data">
+                  <thead>
+                    <tr>
+                      {crossOffice ? <th>Office</th> : null}
+                      <th>Asset</th>
+                      <th>Task</th>
+                      <th>Priority</th>
+                      <th>Assignee</th>
+                      <th className="num">Due</th>
+                      <th>Status</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+                  <tbody>
+                    {rows.map((item) => (
+                      <tr key={item.id}>
+                        {crossOffice ? (
+                          <td>
+                            <OfficeBadge officeId={item.officeId} />
+                          </td>
+                        ) : null}
+                        <td>{item.asset}</td>
+                        <td>{item.task}</td>
+                        <td>{item.priority}</td>
+                        <td>{item.assignee}</td>
+                        <td className="num">{item.due}</td>
+                        <td>{item.status}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </section>
 
           <section className="card" style={{ padding: "0.9rem" }}>
             <h2 className="display" style={{ fontSize: "1.15rem", margin: "0 0 0.7rem" }}>
               Upcoming Renewals & Warranties
             </h2>
-            <div className="table-wrap">
-              <table className="data">
-                <thead>
-                  <tr>
-                    {crossOffice ? <th>Office</th> : null}
-                    <th>Cover</th>
-                    <th>Asset</th>
-                    <th>Renews</th>
-                    <th className="num">Days</th>
-                    <th className="num">Amount</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {renewals.map((row) => (
-                    <tr key={row.id}>
-                      {crossOffice ? (
-                        <td>
-                          <OfficeBadge officeId={row.officeId} />
-                        </td>
-                      ) : null}
-                      <td>{row.cover}</td>
-                      <td>{row.asset}</td>
-                      <td className="num">{row.renews}</td>
-                      <td className="num">{row.days}</td>
-                      <td className="num">{gbp(row.amountGbp)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <EmptyState title="Renewals and warranties are not on this folio yet." />
           </section>
 
           <div className="two">
@@ -322,22 +299,7 @@ export default function Steward() {
               <p className="muted" style={{ margin: "0 0 0.7rem" }}>
                 Invite-only specialists. Lightning escrow milestones. No public directory.
               </p>
-              <div className="stack">
-                {specialists.map((s) => (
-                  <article key={s.id} className="consent">
-                    <div className="meta-row">
-                      <strong>{s.name}</strong>
-                      <OfficeBadge officeId={s.officeId} />
-                    </div>
-                    <div className="muted">{s.craft}</div>
-                    <div className="meta-row">
-                      <span>{s.milestone}</span>
-                      <span className="num">{gbp(s.escrowGbp)}</span>
-                    </div>
-                    <span className="badge">{s.status}</span>
-                  </article>
-                ))}
-              </div>
+              <EmptyState title="Specialist invitations are not on this folio yet." />
             </section>
             <section className="card" style={{ padding: "0.9rem" }}>
               <h2 className="display" style={{ fontSize: "1.15rem", margin: "0 0 0.35rem" }}>
@@ -346,34 +308,7 @@ export default function Steward() {
               <p className="muted" style={{ margin: "0 0 0.7rem" }}>
                 Recurring Lightning retainers and household payroll.
               </p>
-              <div className="table-wrap">
-                <table className="data">
-                  <thead>
-                    <tr>
-                      {crossOffice ? <th>Office</th> : null}
-                      <th>Role</th>
-                      <th>Cadence</th>
-                      <th>Settled</th>
-                      <th className="num">Amount</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {payroll.map((row) => (
-                      <tr key={row.id}>
-                        {crossOffice ? (
-                          <td>
-                            <OfficeBadge officeId={row.officeId} />
-                          </td>
-                        ) : null}
-                        <td>{row.role}</td>
-                        <td>{row.cadence}</td>
-                        <td className="num">{row.lastSettled}</td>
-                        <td className="num">{sats(row.amountSats)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              <EmptyState title="Payroll is not on this folio yet." />
             </section>
           </div>
         </>
@@ -387,7 +322,10 @@ export default function Steward() {
               })
             }
           />
-          {savedProperties.filter((row) => matches(row.officeId) || !session.signedIn).map((row) => (
+          {savedProperties.filter((row) => matches(row.officeId)).length === 0 && folio.data ? (
+            <EmptyState title="No saved properties yet." action={{ label: "Add from public records", onClick: () => setTab("Property") }} />
+          ) : null}
+          {savedProperties.filter((row) => matches(row.officeId)).map((row) => (
             <section key={row.id} className="card" style={{ padding: "0.9rem" }}>
               <div className="meta-row">
                 <div>
@@ -477,35 +415,39 @@ export default function Steward() {
                 </div>
               </div>
             ) : null}
-            <div className="two">
-              {visibleStaff.map((member) => (
-                <article key={member.id} className="advisor" style={{ padding: "0.75rem 0.85rem" }}>
-                  <div className="meta-row">
-                    <div className="kicker">{member.role}</div>
-                    <OfficeBadge officeId={member.officeId} />
-                  </div>
-                  <strong>{member.name}</strong>
-                  <div className="mono" style={{ fontSize: "0.75rem", overflowWrap: "anywhere" }}>
-                    {member.npub}
-                  </div>
-                  <div className="meta-row">
-                    <span className="badge">{member.status}</span>
-                    <span className="num">{workload(member.id)} open</span>
-                  </div>
-                  {member.notes ? <div className="muted">{member.notes}</div> : null}
-                  {member.customFields.map((field) => (
-                    <div key={`${member.id}-${field.key}`} className="muted">
-                      {field.key}: {field.value}
+            {visibleStaff.length === 0 && folio.data ? (
+              <EmptyState title="No staff on this folio yet." action={{ label: "Add staff", onClick: startStaff }} />
+            ) : (
+              <div className="two">
+                {visibleStaff.map((member) => (
+                  <article key={member.id} className="advisor" style={{ padding: "0.75rem 0.85rem" }}>
+                    <div className="meta-row">
+                      <div className="kicker">{member.role}</div>
+                      <OfficeBadge officeId={member.officeId} />
                     </div>
-                  ))}
-                  <div className="nav-row" style={{ marginTop: "0.45rem" }}>
-                    <button type="button" className="chip" onClick={() => setStaffDraft({ ...member, customFields: member.customFields.map((f) => ({ ...f })) })}>
-                      Edit
-                    </button>
-                  </div>
-                </article>
-              ))}
-            </div>
+                    <strong>{member.name}</strong>
+                    <div className="mono" style={{ fontSize: "0.75rem", overflowWrap: "anywhere" }}>
+                      {member.npub}
+                    </div>
+                    <div className="meta-row">
+                      <span className="badge">{member.status}</span>
+                      <span className="num">{workload(member.id)} open</span>
+                    </div>
+                    {member.notes ? <div className="muted">{member.notes}</div> : null}
+                    {member.customFields.map((field) => (
+                      <div key={`${member.id}-${field.key}`} className="muted">
+                        {field.key}: {field.value}
+                      </div>
+                    ))}
+                    <div className="nav-row" style={{ marginTop: "0.45rem" }}>
+                      <button type="button" className="chip" onClick={() => setStaffDraft({ ...member, customFields: member.customFields.map((f) => ({ ...f })) })}>
+                        Edit
+                      </button>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            )}
           </section>
 
           <section className="card" style={{ padding: "0.9rem" }}>
@@ -561,48 +503,52 @@ export default function Steward() {
                 </div>
               </div>
             ) : null}
-            <div className="table-wrap">
-              <table className="data data-compact">
-                <thead>
-                  <tr>
-                    {crossOffice ? <th>Office</th> : null}
-                    <th>Task</th>
-                    <th>Estate</th>
-                    <th>Staff</th>
-                    <th>Status</th>
-                    <th className="num">Due</th>
-                    <th></th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {visibleDispatches.map((row) => (
-                    <tr key={row.id}>
-                      {crossOffice ? (
-                        <td>
-                          <OfficeBadge officeId={row.officeId} />
-                        </td>
-                      ) : null}
-                      <td style={{ whiteSpace: "normal" }}>{row.title}</td>
-                      <td>{row.estate}</td>
-                      <td>{staff.find((member) => member.id === row.staffId)?.name ?? row.staffId}</td>
-                      <td>
-                        <select className="field" aria-label={`Status ${row.title}`} value={row.status} onChange={(e) => setDispatchStatus(row.id, e.target.value as DispatchStatus)}>
-                          {DISPATCH_STATUSES.map((s) => (
-                            <option key={s}>{s}</option>
-                          ))}
-                        </select>
-                      </td>
-                      <td className="num">{row.due || "—"}</td>
-                      <td>
-                        <button type="button" className="chip" onClick={() => setDispatchDraft({ ...row })}>
-                          Edit
-                        </button>
-                      </td>
+            {visibleDispatches.length === 0 && folio.data ? (
+              <EmptyState title="No dispatches on this folio yet." action={{ label: "New dispatch", onClick: startDispatch }} />
+            ) : (
+              <div className="table-wrap">
+                <table className="data data-compact">
+                  <thead>
+                    <tr>
+                      {crossOffice ? <th>Office</th> : null}
+                      <th>Task</th>
+                      <th>Estate</th>
+                      <th>Staff</th>
+                      <th>Status</th>
+                      <th className="num">Due</th>
+                      <th></th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+                  <tbody>
+                    {visibleDispatches.map((row) => (
+                      <tr key={row.id}>
+                        {crossOffice ? (
+                          <td>
+                            <OfficeBadge officeId={row.officeId} />
+                          </td>
+                        ) : null}
+                        <td style={{ whiteSpace: "normal" }}>{row.title}</td>
+                        <td>{row.estate}</td>
+                        <td>{staff.find((member) => member.id === row.staffId)?.name ?? row.staffId}</td>
+                        <td>
+                          <select className="field" aria-label={`Status ${row.title}`} value={row.status} onChange={(e) => setDispatchStatus(row.id, e.target.value as DispatchStatus)}>
+                            {DISPATCH_STATUSES.map((s) => (
+                              <option key={s}>{s}</option>
+                            ))}
+                          </select>
+                        </td>
+                        <td className="num">{row.due || "—"}</td>
+                        <td>
+                          <button type="button" className="chip" onClick={() => setDispatchDraft({ ...row })}>
+                            Edit
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </section>
         </>
       )}

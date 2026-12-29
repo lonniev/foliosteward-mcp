@@ -1,30 +1,27 @@
 import { Link } from "react-router-dom";
 import { folioFaultCopy, type FolioFault } from "../lib/mcp.ts";
 
-export type FolioKind = "live" | "sample" | "loading";
+export type FolioKind = "live" | "empty" | "loading" | "demo" | "unavailable";
 
 export function FolioSource({ kind, noun = "folio" }: { kind: FolioKind; noun?: string }) {
   if (kind === "live") return <p className="muted folio-source">Live {noun}.</p>;
   if (kind === "loading") return <p className="muted folio-source">Opening the live {noun}…</p>;
-  return <p className="muted folio-source">Sample {noun}.</p>;
+  if (kind === "demo") return <p className="muted folio-source">Demo {noun} for visitors. Sign in to open the live folio.</p>;
+  if (kind === "unavailable") return <p className="muted folio-source">Live {noun} unavailable.</p>;
+  return <p className="muted folio-source">No {noun} yet.</p>;
 }
 
 export function FolioNotice({
   fault = "unreachable",
   onRetry,
-  sample = true,
 }: {
   fault?: FolioFault | null;
   onRetry: () => void;
-  sample?: boolean;
 }) {
   const kind = fault ?? "unreachable";
   return (
     <div className="folio-notice" role="alert">
-      <p>
-        {folioFaultCopy(kind)}
-        {sample ? " Showing sample data until the live folio answers." : ""}
-      </p>
+      <p>{folioFaultCopy(kind)}</p>
       {kind === "unfunded" ? (
         <Link to="/tollbooth" className="chip chip-accent">
           Buy credits
@@ -40,10 +37,33 @@ export function FolioNotice({
   );
 }
 
-export function folioKind(signedIn: boolean, live: boolean, failed: boolean, loading: boolean): FolioKind {
-  if (!signedIn) return "sample";
-  if (live) return "live";
-  if (failed) return "sample";
+export function folioKind(live: boolean, failed: boolean, loading: boolean, count = 0): FolioKind {
+  if (failed) return "unavailable";
   if (loading) return "loading";
-  return "sample";
+  if (live && count > 0) return "live";
+  if (live) return "empty";
+  return "loading";
+}
+
+export function EmptyState({
+  title,
+  action,
+}: {
+  title: string;
+  action?: { label: string; to?: string; onClick?: () => void };
+}) {
+  return (
+    <div className="empty-state">
+      <p>{title}</p>
+      {action?.to ? (
+        <Link to={action.to} className="chip chip-accent">
+          {action.label}
+        </Link>
+      ) : action?.onClick ? (
+        <button type="button" className="chip chip-accent" onClick={action.onClick}>
+          {action.label}
+        </button>
+      ) : null}
+    </div>
+  );
 }

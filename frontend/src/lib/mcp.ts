@@ -204,6 +204,18 @@ export async function listOffices(officeId = "all"): Promise<Page<LiveOffice>> {
   return page<LiveOffice>("list_family_offices", { office_id: officeId });
 }
 
+export async function saveFamilyOffice(args: {
+  name: string;
+  short?: string;
+  principal?: string;
+  place?: string;
+}): Promise<{ success: boolean; office: LiveOffice }> {
+  return refuse(
+    await callTool<{ success: boolean; office: LiveOffice }>("save_family_office", args),
+    "save_family_office",
+  );
+}
+
 export async function listAssets(officeId = "all"): Promise<Page<LiveAsset>> {
   return page<LiveAsset>("list_assets", { office_id: officeId });
 }

@@ -1,0 +1,162 @@
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { generateSecretKey, getPublicKey, nip19 } from "nostr-tools";
+import { setSessionNsec, setStoredNpub } from "@tollbooth-dpyc/web";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import App from "./App.tsx";
+import { FolioError } from "./lib/mcp.ts";
+
+vi.mock("./lib/mcp.ts", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./lib/mcp.ts")>();
+  return {
+    ...actual,
+    listOffices: vi.fn(),
+    listAssets: vi.fn(),
+    listRolodex: vi.fn(),
+    listDecisions: vi.fn(),
+    listStaff: vi.fn(),
+    listDispatches: vi.fn(),
+    listWorkOrders: vi.fn(),
+    listProperties: vi.fn(),
+    listPlaybooks: vi.fn(),
+    propertyWeather: vi.fn(),
+    listDevices: vi.fn(),
+    listDeviceAlerts: vi.fn(),
+    lookupParcel: vi.fn(),
+  };
+});
+
+import {
+  listAssets,
+  listDecisions,
+  listDeviceAlerts,
+  listDevices,
+  listDispatches,
+  listOffices,
+  listPlaybooks,
+  listProperties,
+  listRolodex,
+  listStaff,
+  listWorkOrders,
+  propertyWeather,
+} from "./lib/mcp.ts";
+
+const SAMPLE = /Bibury Stone Manor|SY Halcyon|G-COTW Light Jet|Rancho San Mateo|Villa Aurelia|Ashcombe|San Mateo|Aurelia Trust|Slate ridge inspection|Family-office CPA|Sample folio|Sample offices|Sample operations|Sample weather|Sample device|4029 CASE STREET|Hall contact|Cellar leak/i;
+
+function signInForTest() {
+  const secret = generateSecretKey();
+  setSessionNsec(nip19.nsecEncode(secret));
+  setStoredNpub(nip19.npubEncode(getPublicKey(secret)));
+}
+
+function emptyPage() {
+  return { success: true, total: 0, limit: 20, offset: 0, rows: [] };
+}
+
+function failAll(error: Error) {
+  for (const fn of [
+    listOffices,
+    listAssets,
+    listRolodex,
+    listDecisions,
+    listStaff,
+    listDispatches,
+    listWorkOrders,
+    listProperties,
+    listPlaybooks,
+    propertyWeather,
+    listDevices,
+    listDeviceAlerts,
+  ]) {
+    vi.mocked(fn).mockRejectedValue(error);
+  }
+}
+
+function emptyAll() {
+  vi.mocked(listOffices).mockResolvedValue(emptyPage());
+  vi.mocked(listAssets).mockResolvedValue(emptyPage());
+  vi.mocked(listRolodex).mockResolvedValue(emptyPage());
+  vi.mocked(listDecisions).mockResolvedValue(emptyPage());
+  vi.mocked(listStaff).mockResolvedValue(emptyPage());
+  vi.mocked(listDispatches).mockResolvedValue(emptyPage());
+  vi.mocked(listWorkOrders).mockResolvedValue(emptyPage());
+  vi.mocked(listProperties).mockResolvedValue(emptyPage());
+  vi.mocked(listPlaybooks).mockResolvedValue(emptyPage());
+  vi.mocked(propertyWeather).mockResolvedValue({ success: true, readings: [] });
+  vi.mocked(listDevices).mockResolvedValue(emptyPage());
+  vi.mocked(listDeviceAlerts).mockResolvedValue(emptyPage());
+}
+
+beforeEach(() => {
+  localStorage.clear();
+  window.history.pushState({}, "", "/");
+  failAll(new Error("preview: Horizon MCP is not connected"));
+});
+
+async function expectNoSample(path: string) {
+  window.history.pushState({}, "", path);
+  const { unmount } = render(<App />);
+  expect(await screen.findByRole("heading", { name: /Cross-Families View|Visual Gallery|Bring-Your-Own-AI|Family Governance|Consents|Seneschal Workbench/ })).toBeInTheDocument();
+  expect(document.body.textContent).not.toMatch(SAMPLE);
+  unmount();
+}
+
+describe("signed-in folio truth", () => {
+  it("shows no sample records when live calls succeed with no rows", async () => {
+    signInForTest();
+    emptyAll();
+    const user = userEvent.setup();
+    render(<App />);
+    expect(await screen.findByText("No family office on this folio yet.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Create a family office" })).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(SAMPLE);
+
+    await user.click(screen.getByRole("link", { name: "Steward" }));
+    expect(await screen.findByText("No work orders on this folio yet.")).toBeInTheDocument();
+    expect(screen.getByText("Renewals and warranties are not on this folio yet.")).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(SAMPLE);
+
+    await user.click(screen.getByRole("link", { name: "Rolodex" }));
+    expect(await screen.findByText("No Rolodex entries yet.")).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(SAMPLE);
+
+    await user.click(screen.getByRole("link", { name: "Decisions" }));
+    expect(await screen.findByText("No decisions on this folio yet.")).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(SAMPLE);
+
+    await user.click(screen.getByRole("link", { name: "Harness" }));
+    expect(await screen.findByText("No playbooks on this folio yet.")).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(SAMPLE);
+  });
+
+  it("shows the unfunded error and no sample records when a paid call is refused", async () => {
+    signInForTest();
+    failAll(new FolioError("insufficient_balance", "Insufficient balance: 0 sats available, 5 required."));
+    render(<App />);
+    expect((await screen.findAllByText(/Not enough credits for this folio call/)).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole("link", { name: "Buy credits" }).length).toBeGreaterThan(0);
+    expect(document.body.textContent).not.toMatch(SAMPLE);
+    expect(document.body.textContent).not.toMatch(/Showing sample data/);
+  });
+
+  it("shows the unreachable error and no sample records when a call fails", async () => {
+    signInForTest();
+    failAll(new Error("preview: Horizon MCP is not connected"));
+    const user = userEvent.setup();
+    render(<App />);
+    expect((await screen.findAllByText(/Can't reach the folio right now/)).length).toBeGreaterThan(0);
+    expect(document.body.textContent).not.toMatch(SAMPLE);
+
+    await user.click(screen.getByRole("link", { name: "Steward" }));
+    expect((await screen.findAllByText(/Can't reach the folio right now/)).length).toBeGreaterThan(0);
+    expect(screen.queryByText("Renewals and warranties are not on this folio yet.")).not.toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(SAMPLE);
+  });
+
+  it("keeps sample estate names off every signed-in page after a failed load", async () => {
+    signInForTest();
+    for (const path of ["/", "/steward", "/rolodex", "/decisions", "/harness"]) {
+      await expectNoSample(path);
+    }
+  });
+});

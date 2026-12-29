@@ -314,6 +314,18 @@ table,
   flex: 1 1 14rem;
 }
 
+.empty-state {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+  margin: 0.4rem 0 0;
+}
+
+.empty-state p {
+  margin: 0;
+}
+
 .wallet-hide-raw-error .tb-wallet-balance .tb-wallet-error {
   display: none;
 }
