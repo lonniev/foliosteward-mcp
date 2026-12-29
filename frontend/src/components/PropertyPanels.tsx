@@ -1,7 +1,6 @@
-import { useEffect, useState } from "react";
 import { useAppShell } from "@tollbooth-dpyc/web/react";
+import { FolioNotice, FolioSource, folioKind } from "./FolioNotice.tsx";
 import {
-  humanError,
   listDeviceAlerts,
   listDevices,
   propertyWeather,
@@ -9,6 +8,7 @@ import {
   type LiveDevice,
   type WeatherReading,
 } from "../lib/mcp.ts";
+import { useFolioLoad } from "../lib/useFolioLoad.ts";
 
 const SAMPLE_WEATHER: WeatherReading[] = [
   { sensor_kind: "air_temperature", quantity: 6.2, unit: "°C", observed_at: "2026-12-28T08:00:00Z" },
@@ -34,48 +34,24 @@ function readingLabel(kind: string): string {
 export function PropertyPanels({ propertyId, propertyName }: { propertyId: string; propertyName: string }) {
   const { session } = useAppShell();
   const live = session.signedIn;
-  const [weather, setWeather] = useState<WeatherReading[]>(SAMPLE_WEATHER);
-  const [station, setStation] = useState("Sample mast");
-  const [devices, setDevices] = useState<LiveDevice[]>(SAMPLE_DEVICES);
-  const [alerts, setAlerts] = useState<LiveAlert[]>(SAMPLE_ALERTS);
-  const [weatherError, setWeatherError] = useState<string | null>(null);
-  const [deviceError, setDeviceError] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!live) {
-      setWeather(SAMPLE_WEATHER);
-      setStation("Sample mast");
-      setDevices(SAMPLE_DEVICES);
-      setAlerts(SAMPLE_ALERTS);
-      setWeatherError(null);
-      setDeviceError(null);
-      return;
-    }
-    let cancelled = false;
-    propertyWeather(propertyId)
-      .then((answer) => {
-        if (cancelled) return;
-        setWeather(answer.readings ?? []);
-        setStation(answer.station?.name ?? "FieldData");
-        setWeatherError(null);
-      })
-      .catch((err: unknown) => {
-        if (!cancelled) setWeatherError(humanError(err));
-      });
-    Promise.all([listDevices(propertyId), listDeviceAlerts(propertyId)])
-      .then(([devicePage, alertPage]) => {
-        if (cancelled) return;
-        setDevices(devicePage.rows);
-        setAlerts(alertPage.rows);
-        setDeviceError(null);
-      })
-      .catch((err: unknown) => {
-        if (!cancelled) setDeviceError(humanError(err));
-      });
-    return () => {
-      cancelled = true;
+  const weatherLoad = useFolioLoad(live, propertyId, async () => {
+    const answer = await propertyWeather(propertyId);
+    return {
+      readings: answer.readings ?? [],
+      station: answer.station?.name ?? "FieldData",
     };
-  }, [live, propertyId]);
+  });
+  const deviceLoad = useFolioLoad(live, propertyId, async () => {
+    const [devicePage, alertPage] = await Promise.all([listDevices(propertyId), listDeviceAlerts(propertyId)]);
+    return { devices: devicePage.rows, alerts: alertPage.rows };
+  });
+
+  const weather = weatherLoad.data?.readings ?? SAMPLE_WEATHER;
+  const station = weatherLoad.data?.station ?? "Sample mast";
+  const devices = deviceLoad.data?.devices ?? SAMPLE_DEVICES;
+  const alerts = deviceLoad.data?.alerts ?? SAMPLE_ALERTS;
+  const weatherKind = folioKind(live, weatherLoad.data != null, weatherLoad.failed, weatherLoad.loading);
+  const deviceKind = folioKind(live, deviceLoad.data != null, deviceLoad.failed, deviceLoad.loading);
 
   return (
     <div className="two panel-pair" style={{ marginTop: "0.9rem" }}>
@@ -86,14 +62,11 @@ export function PropertyPanels({ propertyId, propertyName }: { propertyId: strin
         </h3>
         <p className="muted" style={{ marginTop: 0 }}>
           {propertyName} · {station}
-          {live ? "" : " · sample until FieldData is linked"}
         </p>
-        {weatherError ? (
-          <p className="muted" role="alert">
-            {weatherError}
-          </p>
-        ) : weather.length === 0 ? (
-          <p className="muted">No current readings for this property yet.</p>
+        <FolioSource kind={weatherKind} noun="weather" />
+        {weatherLoad.failed ? <FolioNotice onRetry={weatherLoad.retry} /> : null}
+        {weather.length === 0 ? (
+          weatherLoad.failed ? null : <p className="muted">No current readings for this property yet.</p>
         ) : (
           <div className="weather-grid">
             {weather.map((reading) => (
@@ -117,41 +90,35 @@ export function PropertyPanels({ propertyId, propertyName }: { propertyId: strin
         <p className="muted" style={{ marginTop: 0 }}>
           Status and alerts only. Lock codes and camera feeds stay off this folio.
         </p>
-        {deviceError ? (
-          <p className="muted" role="alert">
-            {deviceError}
-          </p>
-        ) : (
-          <>
-            <div className="stack">
-              {devices.map((device) => (
-                <article key={device.id} className="consent">
-                  <div className="meta-row">
-                    <strong>{device.accessory}</strong>
-                    <span className={device.reachable === false ? "badge badge-warn" : "badge badge-ok"}>
-                      {device.reachable === false ? "Offline" : "Reachable"}
-                    </span>
-                  </div>
-                  <div className="muted">
-                    {device.room || "Unassigned"} · {device.device_type}
-                  </div>
-                </article>
-              ))}
-            </div>
-            {alerts.length ? (
-              <div className="stack" style={{ marginTop: "0.7rem" }}>
-                <div className="kicker">Alerts</div>
-                {alerts.map((alert) => (
-                  <div key={alert.device_id} className="meta-row">
-                    <span>{alert.accessory}</span>
-                    <span className="badge badge-warn">{alert.reasons.join(", ")}</span>
-                  </div>
-                ))}
+        <FolioSource kind={deviceKind} noun="device list" />
+        {deviceLoad.failed ? <FolioNotice onRetry={deviceLoad.retry} /> : null}
+        <div className="stack">
+          {devices.map((device) => (
+            <article key={device.id} className="consent">
+              <div className="meta-row">
+                <strong>{device.accessory}</strong>
+                <span className={device.reachable === false ? "badge badge-warn" : "badge badge-ok"}>
+                  {device.reachable === false ? "Offline" : "Reachable"}
+                </span>
               </div>
-            ) : (
-              <p className="muted">No device alerts.</p>
-            )}
-          </>
+              <div className="muted">
+                {device.room || "Unassigned"} · {device.device_type}
+              </div>
+            </article>
+          ))}
+        </div>
+        {alerts.length ? (
+          <div className="stack" style={{ marginTop: "0.7rem" }}>
+            <div className="kicker">Alerts</div>
+            {alerts.map((alert) => (
+              <div key={alert.device_id} className="meta-row">
+                <span>{alert.accessory}</span>
+                <span className="badge badge-warn">{alert.reasons.join(", ")}</span>
+              </div>
+            ))}
+          </div>
+        ) : deviceLoad.failed ? null : (
+          <p className="muted">No device alerts.</p>
         )}
       </section>
     </div>

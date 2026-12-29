@@ -1,45 +1,31 @@
 import { useEffect, useState } from "react";
 import { useAppShell } from "@tollbooth-dpyc/web/react";
-import { PLAYBOOKS, type Playbook } from "../data/sample.ts";
-import { humanError, listPlaybooks } from "../lib/mcp.ts";
+import { PLAYBOOKS } from "../data/sample.ts";
+import { FolioNotice, FolioSource, folioKind } from "../components/FolioNotice.tsx";
+import { listPlaybooks } from "../lib/mcp.ts";
+import { useFolioLoad } from "../lib/useFolioLoad.ts";
 
 const HARNESSES = ["Claude", "Cursor", "ChatGPT", "Custom agent"] as const;
 
 export default function Harness() {
   const { session } = useAppShell();
   const [harness, setHarness] = useState<(typeof HARNESSES)[number]>("Claude");
-  const [playbooks, setPlaybooks] = useState<Playbook[]>(PLAYBOOKS);
   const [playbookId, setPlaybookId] = useState(PLAYBOOKS[0].id);
-  const [liveError, setLiveError] = useState<string | null>(null);
+  const folio = useFolioLoad(session.signedIn, "playbooks", async () => {
+    const page = await listPlaybooks();
+    return page.rows.map((row) => ({
+      id: row.id,
+      title: row.title,
+      summary: row.summary,
+      steps: row.steps,
+    }));
+  });
+  const playbooks = folio.data?.length ? folio.data : PLAYBOOKS;
   const playbook = playbooks.find((p) => p.id === playbookId) ?? playbooks[0] ?? PLAYBOOKS[0];
 
   useEffect(() => {
-    if (!session.signedIn) {
-      setPlaybooks(PLAYBOOKS);
-      setLiveError(null);
-      return;
-    }
-    let cancelled = false;
-    listPlaybooks()
-      .then((page) => {
-        if (cancelled) return;
-        const rows = page.rows.map((row) => ({
-          id: row.id,
-          title: row.title,
-          summary: row.summary,
-          steps: row.steps,
-        }));
-        setPlaybooks(rows.length ? rows : PLAYBOOKS);
-        if (rows[0]) setPlaybookId(rows[0].id);
-        setLiveError(null);
-      })
-      .catch((err: unknown) => {
-        if (!cancelled) setLiveError(humanError(err));
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [session.signedIn]);
+    if (folio.data?.[0]) setPlaybookId(folio.data[0].id);
+  }, [folio.data]);
 
   return (
     <div className="page stack">
@@ -95,13 +81,13 @@ export default function Harness() {
           ))}
         </div>
         <p className="muted" style={{ margin: "0.7rem 0 0" }}>
-          {harness} reads the same SKILL.md playbooks. {session.signedIn ? "Live catalog." : "Sample walkthrough only."}
+          {harness} reads the same SKILL.md playbooks.
         </p>
-        {liveError ? (
-          <p className="muted" role="alert">
-            {liveError}
-          </p>
-        ) : null}
+        <FolioSource
+          kind={folioKind(session.signedIn, Boolean(folio.data?.length), folio.failed, folio.loading)}
+          noun="playbook catalog"
+        />
+        {folio.failed ? <FolioNotice onRetry={folio.retry} /> : null}
       </section>
 
       <section className="card" style={{ padding: "0.9rem" }}>

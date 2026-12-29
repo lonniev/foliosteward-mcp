@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useAppShell } from "@tollbooth-dpyc/web/react";
+import { FolioNotice, FolioSource } from "./FolioNotice.tsx";
 import { ParcelOutline } from "./ParcelOutline.tsx";
 import { SAMPLE_ADDISON, sampleLookup, type ParcelCandidate, type SavedParcelProperty } from "../data/parcels.ts";
 import {
@@ -33,14 +34,19 @@ export function PublicRecordsFlow({
   const [saved, setSaved] = useState<SavedParcelProperty | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [sampleRows, setSampleRows] = useState(false);
+  const [retryAction, setRetryAction] = useState<"lookup" | "save" | "plot" | null>(null);
 
   async function lookup() {
     setBusy(true);
     setMessage(null);
+    setFailed(false);
     try {
       if (!session.signedIn) {
         const sample = sampleLookup(description);
         setRows(sample.rows);
+        setSampleRows(true);
         setMessage(sample.message);
         setStep(sample.rows.length ? "pick" : "describe");
         return;
@@ -52,50 +58,62 @@ export function PublicRecordsFlow({
           geometry: row.geometry?.type === "Polygon" ? { type: "Polygon", coordinates: row.geometry.coordinates } : null,
         })),
       );
+      setSampleRows(false);
       setMessage(answer.message ?? null);
       setStep((answer.rows ?? []).length ? "pick" : "describe");
-    } catch (err: unknown) {
-      setMessage(humanError(err));
+    } catch {
+      const sample = sampleLookup(description);
+      setRows(sample.rows);
+      setSampleRows(true);
+      setFailed(true);
+      setRetryAction("lookup");
+      setStep(sample.rows.length ? "pick" : "describe");
     } finally {
       setBusy(false);
     }
+  }
+
+  function saveSample(officeId: string) {
+    if (!picked) return;
+    const row: SavedParcelProperty = {
+      id: "sample-addison",
+      officeId,
+      estate,
+      name: name.trim() || picked.address || picked.parcel_id,
+      address: picked.address,
+      town: picked.town,
+      county: picked.county,
+      state: picked.state,
+      parcel_id: picked.parcel_id,
+      acreage: picked.acreage,
+      land_use: picked.land_use,
+      assessed_total: picked.assessed_total,
+      assessed_year: picked.assessed_year,
+      deed_book: picked.deed_book,
+      deed_page: picked.deed_page,
+      owner_name: picked.owner,
+      geometry: picked.geometry,
+      provenance: picked.provenance,
+      field_sources: {
+        parcel_id: { source_name: picked.source_name, retrieved_at: picked.retrieved_at },
+        assessed_total: { source_name: picked.source_name, retrieved_at: picked.retrieved_at },
+      },
+      goodearth_plot_id: "",
+    };
+    setSaved(row);
+    onSaved(row);
+    setStep("saved");
   }
 
   async function save() {
     if (!picked) return;
     setBusy(true);
     setMessage(null);
+    setFailed(false);
     try {
       const officeId = scope === "all" ? (offices[0]?.id ?? "") : scope;
       if (!session.signedIn) {
-        const row: SavedParcelProperty = {
-          id: "sample-addison",
-          officeId,
-          estate,
-          name: name.trim() || picked.address || picked.parcel_id,
-          address: picked.address,
-          town: picked.town,
-          county: picked.county,
-          state: picked.state,
-          parcel_id: picked.parcel_id,
-          acreage: picked.acreage,
-          land_use: picked.land_use,
-          assessed_total: picked.assessed_total,
-          assessed_year: picked.assessed_year,
-          deed_book: picked.deed_book,
-          deed_page: picked.deed_page,
-          owner_name: picked.owner,
-          geometry: picked.geometry,
-          provenance: picked.provenance,
-          field_sources: {
-            parcel_id: { source_name: picked.source_name, retrieved_at: picked.retrieved_at },
-            assessed_total: { source_name: picked.source_name, retrieved_at: picked.retrieved_at },
-          },
-          goodearth_plot_id: "",
-        };
-        setSaved(row);
-        onSaved(row);
-        setStep("saved");
+        saveSample(officeId);
         return;
       }
       const answer = await savePropertyFromParcel({
@@ -130,8 +148,11 @@ export function PublicRecordsFlow({
       setSaved(row);
       onSaved(row);
       setStep("saved");
-    } catch (err: unknown) {
-      setMessage(humanError(err));
+    } catch {
+      const officeId = scope === "all" ? (offices[0]?.id ?? "") : scope;
+      setFailed(true);
+      setRetryAction("save");
+      saveSample(officeId);
     } finally {
       setBusy(false);
     }
@@ -141,6 +162,7 @@ export function PublicRecordsFlow({
     if (!saved) return;
     setBusy(true);
     setMessage(null);
+    setFailed(false);
     try {
       if (!session.signedIn) {
         const next = { ...saved, goodearth_plot_id: "sample-plot" };
@@ -152,8 +174,12 @@ export function PublicRecordsFlow({
       const next = { ...saved, goodearth_plot_id: answer.plot_id };
       setSaved(next);
       onSaved(next);
-    } catch (err: unknown) {
-      setMessage(humanError(err));
+    } catch {
+      setFailed(true);
+      setRetryAction("plot");
+      const next = { ...saved, goodearth_plot_id: "sample-plot" };
+      setSaved(next);
+      onSaved(next);
     } finally {
       setBusy(false);
     }
@@ -170,8 +196,24 @@ export function PublicRecordsFlow({
       </p>
       {message ? (
         <p className="muted" role="status">
-          {message}
+          {humanError(message)}
         </p>
+      ) : null}
+      {failed ? (
+        <FolioNotice
+          onRetry={() => {
+            if (retryAction === "save") void save();
+            else if (retryAction === "plot") void makePlot();
+            else void lookup();
+          }}
+        />
+      ) : null}
+      {rows.length || failed ? (
+        sampleRows || !session.signedIn ? (
+          <FolioSource kind="sample" noun="parcel record" />
+        ) : (
+          <FolioSource kind="live" noun="parcel record" />
+        )
       ) : null}
 
       {step === "describe" || step === "pick" ? (

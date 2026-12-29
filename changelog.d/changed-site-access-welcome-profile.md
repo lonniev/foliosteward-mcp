@@ -1,0 +1,2 @@
+- FolioSteward uses the shared Tollbooth site access: strangers land on Welcome, Sign in and Sign out sit in the Profile menu, and the wallet page shows the signed-in patron's balance with no sign-in form.
+- A failed live folio call shows "Can't reach the folio right now" with Retry, and labels any fallback cards as sample data instead of mixing them with raw transport text.

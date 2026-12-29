@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { useAppShell } from "@tollbooth-dpyc/web/react";
 import { formatStamp, loadDecisions, loadRolodex, newId, nowIso, saveDecisions } from "../data/store.ts";
-import { humanError, listDecisions as listLiveDecisions } from "../lib/mcp.ts";
+import { FolioNotice, FolioSource, folioKind } from "../components/FolioNotice.tsx";
+import { listDecisions as listLiveDecisions } from "../lib/mcp.ts";
+import { useFolioLoad } from "../lib/useFolioLoad.ts";
 import {
   SAMPLE_SENESCHAL_NPUB,
   type Decision,
@@ -46,48 +48,32 @@ export default function Decisions() {
   const { session } = useAppShell();
   const [rolodex] = useState<RolodexEntry[]>(() => loadRolodex());
   const [rows, setRows] = useState<Decision[]>(() => loadDecisions());
-  const [liveError, setLiveError] = useState<string | null>(null);
+  const folio = useFolioLoad(session.signedIn, scope, async () => {
+    const page = await listLiveDecisions(scope === "all" ? "all" : scope);
+    return page.rows.map((row) => ({
+      id: row.id,
+      officeId: (row.office_id as OfficeId) || "ashcombe",
+      title: row.title,
+      matter: row.matter || "",
+      question: row.question,
+      options: row.options ?? ["Approve", "Decline", "Defer"],
+      deciderId: row.decider_id || row.decider_npub,
+      requesterNpub: row.requested_by,
+      urgency: ((row.urgency || "medium").replace(/^./, (c) => c.toUpperCase()) as Decision["urgency"]),
+      due: row.due || "",
+      delivery: (row.delivery === "Pricing Studio Watch" ? "Pricing Studio Watch" : "Secure Courier") as Decision["delivery"],
+      status: LIVE_STATUS[row.status] ?? "Pending",
+      requestedAt: row.requested_at || "",
+      respondedAt: row.responded_at,
+      responseChoice: row.response_choice,
+      responseNote: row.response_note,
+      signedByNpub: row.decider_npub,
+    }));
+  });
 
   useEffect(() => {
-    if (!session.signedIn) {
-      setRows(loadDecisions());
-      setLiveError(null);
-      return;
-    }
-    let cancelled = false;
-    listLiveDecisions(scope === "all" ? "all" : scope)
-      .then((page) => {
-        if (cancelled) return;
-        setRows(
-          page.rows.map((row) => ({
-            id: row.id,
-            officeId: (row.office_id as OfficeId) || "ashcombe",
-            title: row.title,
-            matter: row.matter || "",
-            question: row.question,
-            options: row.options ?? ["Approve", "Decline", "Defer"],
-            deciderId: row.decider_id || row.decider_npub,
-            requesterNpub: row.requested_by,
-            urgency: ((row.urgency || "medium").replace(/^./, (c) => c.toUpperCase()) as Decision["urgency"]),
-            due: row.due || "",
-            delivery: row.delivery === "Pricing Studio Watch" ? "Pricing Studio Watch" : "Secure Courier",
-            status: LIVE_STATUS[row.status] ?? "Pending",
-            requestedAt: row.requested_at || "",
-            respondedAt: row.responded_at,
-            responseChoice: row.response_choice,
-            responseNote: row.response_note,
-            signedByNpub: row.decider_npub,
-          })),
-        );
-        setLiveError(null);
-      })
-      .catch((err: unknown) => {
-        if (!cancelled) setLiveError(humanError(err));
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [session.signedIn, scope]);
+    setRows(folio.data ?? loadDecisions());
+  }, [folio.data]);
   const [status, setStatus] = useState<(typeof STATUSES)[number]>("All");
   const [deciderId, setDeciderId] = useState("All");
   const [requester, setRequester] = useState("All");
@@ -183,16 +169,8 @@ export default function Decisions() {
           <h1 className="display" style={{ fontSize: "1.85rem", margin: "0.15rem 0 0.25rem" }}>
             {crossOffice ? "Cross-Families View" : "Consents"}
           </h1>
-          <p className="muted" style={{ margin: 0 }}>
-            {session.signedIn
-              ? "Steward requests and signed npub responses."
-              : "Steward requests and signed npub responses. Sample workflow."}
-          </p>
-          {liveError ? (
-            <p className="muted" role="alert">
-              {liveError}
-            </p>
-          ) : null}
+          <FolioSource kind={folioKind(session.signedIn, folio.data != null, folio.failed, folio.loading)} noun="decision ledger" />
+          {folio.failed ? <FolioNotice onRetry={folio.retry} /> : null}
         </div>
         <button type="button" className="chip chip-accent" onClick={() => setDraft(emptyDraft(rolodex.filter((e) => matches(e.officeId)), scope === "all" ? "ashcombe" : scope))}>
           New

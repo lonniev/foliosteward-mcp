@@ -2,10 +2,12 @@ import { useEffect, useMemo, useState } from "react";
 import { useAppShell } from "@tollbooth-dpyc/web/react";
 import { PAYROLL, QUEUE, RENEWALS, SPECIALISTS, gbp, sats, type CustomField, type Dispatch, type DispatchStatus, type OfficeId, type StaffMember, type StaffStatus } from "../data/sample.ts";
 import { loadDispatches, loadStaff, newId, saveDispatches, saveStaff } from "../data/store.ts";
+import { FolioNotice, FolioSource, folioKind } from "../components/FolioNotice.tsx";
 import { PublicRecordsFlow } from "../components/PublicRecordsFlow.tsx";
 import { ParcelOutline } from "../components/ParcelOutline.tsx";
 import type { SavedParcelProperty } from "../data/parcels.ts";
-import { humanError, listDispatches, listProperties, listStaff as listLiveStaff, listWorkOrders } from "../lib/mcp.ts";
+import { listDispatches, listProperties, listStaff as listLiveStaff, listWorkOrders } from "../lib/mcp.ts";
+import { useFolioLoad } from "../lib/useFolioLoad.ts";
 import { OfficeBadge, useOffice } from "../office.tsx";
 
 const PRIORITIES = ["All", "High", "Medium", "Low"] as const;
@@ -18,8 +20,6 @@ export default function Steward() {
   const { matches, scope, crossOffice } = useOffice();
   const { session } = useAppShell();
   const [tab, setTab] = useState<(typeof TABS)[number]>("Queue");
-  const [liveError, setLiveError] = useState<string | null>(null);
-  const [liveQueue, setLiveQueue] = useState<typeof QUEUE | null>(null);
   const [priority, setPriority] = useState<(typeof PRIORITIES)[number]>("All");
   const [status, setStatus] = useState<(typeof STATUSES)[number]>("All");
   const [query, setQuery] = useState("");
@@ -28,104 +28,97 @@ export default function Steward() {
   const [staffDraft, setStaffDraft] = useState<StaffMember | null>(null);
   const [dispatchDraft, setDispatchDraft] = useState<Dispatch | null>(null);
   const [savedProperties, setSavedProperties] = useState<SavedParcelProperty[]>([]);
+  const folio = useFolioLoad(session.signedIn, scope, async () => {
+    const officeId = scope === "all" ? "all" : scope;
+    const [orders, staffPage, dispatchPage, propertyPage] = await Promise.all([
+      listWorkOrders(officeId),
+      listLiveStaff(officeId),
+      listDispatches(officeId),
+      listProperties(officeId),
+    ]);
+    return {
+      properties: propertyPage.rows.map((row) => ({
+        id: row.id,
+        officeId: row.office_id,
+        estate: row.estate_id || "",
+        name: row.name,
+        address: row.address || "",
+        town: row.town || "",
+        county: row.county || "",
+        state: row.state || "",
+        parcel_id: row.parcel_id || "",
+        acreage: row.acreage ?? null,
+        land_use: row.land_use || "",
+        assessed_total: row.assessed_total ?? null,
+        assessed_year: row.assessed_year ?? null,
+        deed_book: row.deed_book || "",
+        deed_page: row.deed_page || "",
+        owner_name: row.owner_name || "",
+        geometry: (row.geometry as SavedParcelProperty["geometry"]) ?? null,
+        provenance: row.provenance ?? [],
+        field_sources: row.field_sources ?? {},
+        goodearth_plot_id: row.goodearth_plot_id || "",
+      })),
+      queue: orders.rows.map((row) => ({
+        id: row.id,
+        officeId: (row.office_id as OfficeId) || "ashcombe",
+        asset: row.asset || "",
+        task: row.task,
+        priority: ((row.priority || "medium").replace(/^./, (c) => c.toUpperCase()) as "High" | "Medium" | "Low"),
+        assignee: row.assignee || "",
+        due: row.due || "",
+        status: row.status === "booked" ? "Booked" : row.status === "waiting" ? "Waiting" : "Open",
+      })),
+      staff: staffPage.rows.map((row) => ({
+        id: row.id,
+        officeId: (row.office_id as OfficeId) || "ashcombe",
+        name: row.name,
+        role: row.role || "",
+        npub: row.npub,
+        status: (row.status === "dispatched" ? "Dispatched" : row.status === "off_duty" ? "Off-duty" : "Available") as StaffStatus,
+        notes: row.notes,
+        customFields: row.custom_fields ?? [],
+      })),
+      dispatches: dispatchPage.rows.map((row) => ({
+        id: row.id,
+        officeId: (row.office_id as OfficeId) || "ashcombe",
+        title: row.title,
+        estate: row.estate || "",
+        staffId: row.staff_id,
+        status: (row.status === "in_progress"
+          ? "In Progress"
+          : row.status === "dispatched"
+            ? "Dispatched"
+            : row.status === "done"
+              ? "Done"
+              : "Queued") as DispatchStatus,
+        due: row.due || "",
+      })),
+    };
+  });
 
   useEffect(() => {
-    if (!session.signedIn) {
-      setLiveQueue(null);
-      setLiveError(null);
+    if (!session.signedIn || folio.failed || !folio.data) {
+      setStaff(loadStaff());
+      setDispatches(loadDispatches());
+      setSavedProperties([]);
       return;
     }
-    let cancelled = false;
-    const officeId = scope === "all" ? "all" : scope;
-    Promise.all([listWorkOrders(officeId), listLiveStaff(officeId), listDispatches(officeId), listProperties(officeId)])
-      .then(([orders, staffPage, dispatchPage, propertyPage]) => {
-        if (cancelled) return;
-        setSavedProperties(
-          propertyPage.rows.map((row) => ({
-            id: row.id,
-            officeId: row.office_id,
-            estate: row.estate_id || "",
-            name: row.name,
-            address: row.address || "",
-            town: row.town || "",
-            county: row.county || "",
-            state: row.state || "",
-            parcel_id: row.parcel_id || "",
-            acreage: row.acreage ?? null,
-            land_use: row.land_use || "",
-            assessed_total: row.assessed_total ?? null,
-            assessed_year: row.assessed_year ?? null,
-            deed_book: row.deed_book || "",
-            deed_page: row.deed_page || "",
-            owner_name: row.owner_name || "",
-            geometry: (row.geometry as SavedParcelProperty["geometry"]) ?? null,
-            provenance: row.provenance ?? [],
-            field_sources: row.field_sources ?? {},
-            goodearth_plot_id: row.goodearth_plot_id || "",
-          })),
-        );
-        setLiveQueue(
-          orders.rows.map((row) => ({
-            id: row.id,
-            officeId: (row.office_id as OfficeId) || "ashcombe",
-            asset: row.asset || "",
-            task: row.task,
-            priority: ((row.priority || "medium").replace(/^./, (c) => c.toUpperCase()) as "High" | "Medium" | "Low"),
-            assignee: row.assignee || "",
-            due: row.due || "",
-            status: row.status === "booked" ? "Booked" : row.status === "waiting" ? "Waiting" : "Open",
-          })),
-        );
-        setStaff(
-          staffPage.rows.map((row) => ({
-            id: row.id,
-            officeId: (row.office_id as OfficeId) || "ashcombe",
-            name: row.name,
-            role: row.role || "",
-            npub: row.npub,
-            status: row.status === "dispatched" ? "Dispatched" : row.status === "off_duty" ? "Off-duty" : "Available",
-            notes: row.notes,
-            customFields: row.custom_fields ?? [],
-          })),
-        );
-        setDispatches(
-          dispatchPage.rows.map((row) => ({
-            id: row.id,
-            officeId: (row.office_id as OfficeId) || "ashcombe",
-            title: row.title,
-            estate: row.estate || "",
-            staffId: row.staff_id,
-            status:
-              row.status === "in_progress"
-                ? "In Progress"
-                : row.status === "dispatched"
-                  ? "Dispatched"
-                  : row.status === "done"
-                    ? "Done"
-                    : "Queued",
-            due: row.due || "",
-          })),
-        );
-        setLiveError(null);
-      })
-      .catch((err: unknown) => {
-        if (!cancelled) setLiveError(humanError(err));
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [session.signedIn, scope]);
+    setStaff(folio.data.staff);
+    setDispatches(folio.data.dispatches);
+    setSavedProperties(folio.data.properties);
+  }, [session.signedIn, folio.failed, folio.data]);
 
   const rows = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return (liveQueue ?? QUEUE).filter((item) => {
+    return (folio.data?.queue ?? QUEUE).filter((item) => {
       if (!matches(item.officeId)) return false;
       if (priority !== "All" && item.priority !== priority) return false;
       if (status !== "All" && item.status !== status) return false;
       if (!q) return true;
       return `${item.asset} ${item.task} ${item.assignee}`.toLowerCase().includes(q);
     });
-  }, [priority, status, query, matches, liveQueue]);
+  }, [priority, status, query, matches, folio.data]);
 
   const renewals = RENEWALS.filter((row) => matches(row.officeId));
   const specialists = SPECIALISTS.filter((row) => matches(row.officeId));
@@ -213,14 +206,8 @@ export default function Steward() {
         <h1 className="display" style={{ fontSize: "1.85rem", margin: "0.15rem 0 0.25rem" }}>
           {crossOffice ? "Cross-Families View" : "Seneschal Workbench"}
         </h1>
-        <p className="muted" style={{ margin: 0 }}>
-          {session.signedIn ? "Live operations queue." : "Sample operations queue. Sign in for the live Neon record."}
-        </p>
-        {liveError ? (
-          <p className="muted" role="alert">
-            {liveError}
-          </p>
-        ) : null}
+        <FolioSource kind={folioKind(session.signedIn, folio.data != null, folio.failed, folio.loading)} noun="operations queue" />
+        {folio.failed ? <FolioNotice onRetry={folio.retry} /> : null}
       </div>
 
       <div className="nav-row" role="tablist" aria-label="Steward sections">

@@ -2,7 +2,9 @@ import { useEffect, useMemo, useState } from "react";
 import { useAppShell } from "@tollbooth-dpyc/web/react";
 import { loadRolodex, newId, saveRolodex } from "../data/store.ts";
 import { FAMILY, type CustomField, type OfficeId, type RolodexCategory, type RolodexEntry } from "../data/sample.ts";
-import { humanError, listRolodex as listLiveRolodex } from "../lib/mcp.ts";
+import { FolioNotice, FolioSource, folioKind } from "../components/FolioNotice.tsx";
+import { listRolodex as listLiveRolodex } from "../lib/mcp.ts";
+import { useFolioLoad } from "../lib/useFolioLoad.ts";
 import { OfficeBadge, useOffice } from "../office.tsx";
 
 const LIVE_CATEGORY: Record<string, RolodexCategory> = {
@@ -39,40 +41,24 @@ export default function Rolodex() {
   const [entries, setEntries] = useState<RolodexEntry[]>(() => loadRolodex());
   const [category, setCategory] = useState<(typeof CATS)[number]>("All");
   const [draft, setDraft] = useState<RolodexEntry | null>(null);
-  const [liveError, setLiveError] = useState<string | null>(null);
+  const folio = useFolioLoad(session.signedIn, scope, async () => {
+    const page = await listLiveRolodex(scope === "all" ? "all" : scope);
+    return page.rows.map((row) => ({
+      id: row.id,
+      officeId: (row.office_id as OfficeId) || "ashcombe",
+      category: LIVE_CATEGORY[row.category] ?? "Family",
+      name: row.name,
+      role: row.role || "",
+      npub: row.npub,
+      nip05: row.nip05,
+      notes: row.notes,
+      customFields: row.custom_fields ?? [],
+    }));
+  });
 
   useEffect(() => {
-    if (!session.signedIn) {
-      setEntries(loadRolodex());
-      setLiveError(null);
-      return;
-    }
-    let cancelled = false;
-    listLiveRolodex(scope === "all" ? "all" : scope)
-      .then((page) => {
-        if (cancelled) return;
-        setEntries(
-          page.rows.map((row) => ({
-            id: row.id,
-            officeId: (row.office_id as OfficeId) || "ashcombe",
-            category: LIVE_CATEGORY[row.category] ?? "Family",
-            name: row.name,
-            role: row.role || "",
-            npub: row.npub,
-            nip05: row.nip05,
-            notes: row.notes,
-            customFields: row.custom_fields ?? [],
-          })),
-        );
-        setLiveError(null);
-      })
-      .catch((err: unknown) => {
-        if (!cancelled) setLiveError(humanError(err));
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [session.signedIn, scope]);
+    setEntries(folio.data ?? loadRolodex());
+  }, [folio.data]);
 
   const visible = useMemo(
     () => entries.filter((e) => matches(e.officeId) && (category === "All" || e.category === category)),
@@ -135,14 +121,8 @@ export default function Rolodex() {
           <h1 className="display" style={{ fontSize: "1.85rem", margin: "0.15rem 0 0.25rem" }}>
             {crossOffice ? "Cross-Families View" : "Family Governance"}
           </h1>
-          <p className="muted" style={{ margin: 0 }}>
-            {session.signedIn ? "Live Nostr directory." : "Nostr directory. Sample data until you sign in."}
-          </p>
-          {liveError ? (
-            <p className="muted" role="alert">
-              {liveError}
-            </p>
-          ) : null}
+          <FolioSource kind={folioKind(session.signedIn, folio.data != null, folio.failed, folio.loading)} noun="Nostr directory" />
+          {folio.failed ? <FolioNotice onRetry={folio.retry} /> : null}
         </div>
         <button type="button" className="chip chip-accent" onClick={startAdd}>
           Add

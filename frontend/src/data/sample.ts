@@ -159,7 +159,6 @@ export interface Playbook {
   steps: string[];
 }
 
-export const SAMPLE_NPUB = "npub1foliosteardsample000000000000000000000000000000000";
 export const SAMPLE_SENESCHAL_NPUB = "npub1seneschalsample00000000000000000000000000000000";
 export const SAMPLE_PRINCIPAL_NPUB = "npub1principalsample0000000000000000000000000000000";
 export const SAMPLE_SPOUSE_NPUB = "npub1spousesample00000000000000000000000000000000000";
@@ -825,84 +824,6 @@ export const PLAYBOOKS: Playbook[] = [
     summary: "Invite a known specialist and hold Lightning escrow.",
     steps: ["Pick a vetted specialist", "Draft the milestone", "Hold escrow", "Release on signed completion"],
   },
-];
-
-export const SAMPLE_BALANCE_SATS = 12_480;
-export const SAMPLE_DEPOSITED_SATS = 25_000;
-export const SAMPLE_CONSUMED_SATS = 12_520;
-export const SAMPLE_TIER = "Patron";
-export const SAMPLE_WINDOW = "7-day tranche window";
-
-export interface SampleTranche {
-  id: string;
-  name: string;
-  amountSats: number;
-  remainingSats: number;
-  created: string;
-  expires: string;
-  status: "Active" | "Queued";
-}
-
-export interface SampleLedgerRow {
-  id: string;
-  when: string;
-  kind: string;
-  rail: string;
-  sats: number;
-  balanceSats: number;
-}
-
-export interface SampleWallet {
-  id: string;
-  name: string;
-  kind: string;
-  rail: string;
-  status: string;
-  approval: string;
-}
-
-export const SAMPLE_TRANCHES: SampleTranche[] = [
-  {
-    id: "t1",
-    name: "Manor",
-    amountSats: 10_000,
-    remainingSats: 8_420,
-    created: "2026-12-22",
-    expires: "2026-12-29",
-    status: "Active",
-  },
-  {
-    id: "t2",
-    name: "Seed",
-    amountSats: 5_000,
-    remainingSats: 4_060,
-    created: "2026-12-20",
-    expires: "2026-12-27",
-    status: "Active",
-  },
-  {
-    id: "t3",
-    name: "Reserve",
-    amountSats: 10_000,
-    remainingSats: 10_000,
-    created: "2026-12-28",
-    expires: "2027-01-04",
-    status: "Queued",
-  },
-];
-
-export const SAMPLE_LEDGER: SampleLedgerRow[] = [
-  { id: "l1", when: "2026-12-27 18:12", kind: "Top-up", rail: "Lightning / L402", sats: 10_000, balanceSats: 12_480 },
-  { id: "l2", when: "2026-12-27 09:04", kind: "Playbook fetch", rail: "api_sats", sats: -1, balanceSats: 2_480 },
-  { id: "l3", when: "2026-12-26 16:41", kind: "Queue write", rail: "api_sats", sats: -5, balanceSats: 2_481 },
-  { id: "l4", when: "2026-12-26 11:18", kind: "Gallery read", rail: "api_sats", sats: -1, balanceSats: 2_486 },
-  { id: "l5", when: "2026-12-22 08:00", kind: "Top-up", rail: "Lightning / L402", sats: 5_000, balanceSats: 2_487 },
-];
-
-export const SAMPLE_WALLETS: SampleWallet[] = [
-  { id: "w1", name: "Phoenix", kind: "Lightning", rail: "BOLT11", status: "Ready", approval: "Manual" },
-  { id: "w2", name: "Alby Hub", kind: "NWC · NIP-47", rail: "Nostr Wallet Connect", status: "Connected", approval: "Watch" },
-  { id: "w3", name: "Strike", kind: "Lightning", rail: "L402", status: "Ready", approval: "Manual" },
 ];
 
 export function gbp(n: number): string {
