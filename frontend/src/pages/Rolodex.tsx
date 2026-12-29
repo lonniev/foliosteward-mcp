@@ -122,7 +122,7 @@ export default function Rolodex() {
             {crossOffice ? "Cross-Families View" : "Family Governance"}
           </h1>
           <FolioSource kind={folioKind(session.signedIn, folio.data != null, folio.failed, folio.loading)} noun="Nostr directory" />
-          {folio.failed ? <FolioNotice onRetry={folio.retry} /> : null}
+          {folio.failed ? <FolioNotice fault={folio.fault} onRetry={folio.retry} /> : null}
         </div>
         <button type="button" className="chip chip-accent" onClick={startAdd}>
           Add

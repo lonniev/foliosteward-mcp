@@ -1,31 +1,32 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { classifyFolioFault, type FolioFault } from "./mcp.ts";
 
 export function useFolioLoad<T>(enabled: boolean, key: string, load: () => Promise<T>) {
   const loadRef = useRef(load);
   loadRef.current = load;
   const [data, setData] = useState<T | null>(null);
-  const [failed, setFailed] = useState(false);
+  const [fault, setFault] = useState<FolioFault | null>(null);
   const [tick, setTick] = useState(0);
 
   useEffect(() => {
     if (!enabled) {
       setData(null);
-      setFailed(false);
+      setFault(null);
       return;
     }
     let cancelled = false;
-    setFailed(false);
+    setFault(null);
     loadRef
       .current()
       .then((value) => {
         if (cancelled) return;
         setData(value);
-        setFailed(false);
+        setFault(null);
       })
-      .catch(() => {
+      .catch((err: unknown) => {
         if (cancelled) return;
         setData(null);
-        setFailed(true);
+        setFault(classifyFolioFault(err));
       });
     return () => {
       cancelled = true;
@@ -34,8 +35,9 @@ export function useFolioLoad<T>(enabled: boolean, key: string, load: () => Promi
 
   return {
     data,
-    failed,
-    loading: enabled && data == null && !failed,
+    fault,
+    failed: fault != null,
+    loading: enabled && data == null && fault == null,
     retry: useCallback(() => setTick((n) => n + 1), []),
   };
 }

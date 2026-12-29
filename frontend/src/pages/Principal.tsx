@@ -155,7 +155,7 @@ export default function Principal() {
           {crossOffice ? "Cross-Families View" : "Visual Gallery"}
         </h1>
         <FolioSource kind={kind} />
-        {folio.failed ? <FolioNotice onRetry={folio.retry} /> : null}
+        {folio.failed ? <FolioNotice fault={folio.fault} onRetry={folio.retry} /> : null}
       </div>
       <div className="gallery">
         {cards.map((asset) => (

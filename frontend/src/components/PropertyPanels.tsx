@@ -64,7 +64,7 @@ export function PropertyPanels({ propertyId, propertyName }: { propertyId: strin
           {propertyName} · {station}
         </p>
         <FolioSource kind={weatherKind} noun="weather" />
-        {weatherLoad.failed ? <FolioNotice onRetry={weatherLoad.retry} /> : null}
+        {weatherLoad.failed ? <FolioNotice fault={weatherLoad.fault} onRetry={weatherLoad.retry} /> : null}
         {weather.length === 0 ? (
           weatherLoad.failed ? null : <p className="muted">No current readings for this property yet.</p>
         ) : (
@@ -91,7 +91,7 @@ export function PropertyPanels({ propertyId, propertyName }: { propertyId: strin
           Status and alerts only. Lock codes and camera feeds stay off this folio.
         </p>
         <FolioSource kind={deviceKind} noun="device list" />
-        {deviceLoad.failed ? <FolioNotice onRetry={deviceLoad.retry} /> : null}
+        {deviceLoad.failed ? <FolioNotice fault={deviceLoad.fault} onRetry={deviceLoad.retry} /> : null}
         <div className="stack">
           {devices.map((device) => (
             <article key={device.id} className="consent">

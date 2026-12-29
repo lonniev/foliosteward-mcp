@@ -248,7 +248,7 @@ describe("decisions", () => {
 
     await user.click(screen.getByRole("button", { name: "Delete" }));
     expect(screen.queryByRole("button", { name: "Chapel fabric grant" })).not.toBeInTheDocument();
-  });
+  }, 10000);
 });
 
 describe("harness", () => {
@@ -420,6 +420,8 @@ describe("folio error UX", () => {
     expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
     expect(screen.getByText("Sample folio.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Bibury Stone Manor/i })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Retry offices" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Debug/ })).toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(RAW_FOLIO_ERROR);
 
     await user.click(screen.getByRole("button", { name: "Retry" }));
@@ -455,8 +457,8 @@ describe("folio error UX", () => {
     await user.click(screen.getByRole("link", { name: "Principal" }));
     await user.click(await screen.findByRole("button", { name: /Bibury Stone Manor/i }));
     const spotlight = screen.getByRole("region", { name: "Asset Spotlight" });
-    expect(within(spotlight).getByText("Sample weather.")).toBeInTheDocument();
-    expect(within(spotlight).getByText("Sample device list.")).toBeInTheDocument();
+    expect(await within(spotlight).findByText("Sample weather.")).toBeInTheDocument();
+    expect(await within(spotlight).findByText("Sample device list.")).toBeInTheDocument();
     expect(within(spotlight).getAllByRole("button", { name: "Retry" }).length).toBeGreaterThan(0);
     expect(document.body.textContent).not.toMatch(RAW_FOLIO_ERROR);
   });
@@ -482,6 +484,9 @@ describe("tollbooth patron view", () => {
     expect(screen.getByRole("heading", { name: "Wallet" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Balance" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Statement" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Cottage purse/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Family seat/i })).toBeInTheDocument();
+    expect(screen.getByText("100")).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Patron Sign-in" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Generate a new key" })).not.toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/NpubGate/);

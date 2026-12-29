@@ -1,4 +1,5 @@
-import { FOLIO_UNREACHABLE } from "../lib/mcp.ts";
+import { Link } from "react-router-dom";
+import { folioFaultCopy, type FolioFault } from "../lib/mcp.ts";
 
 export type FolioKind = "live" | "sample" | "loading";
 
@@ -8,16 +9,33 @@ export function FolioSource({ kind, noun = "folio" }: { kind: FolioKind; noun?: 
   return <p className="muted folio-source">Sample {noun}.</p>;
 }
 
-export function FolioNotice({ onRetry, sample = true }: { onRetry: () => void; sample?: boolean }) {
+export function FolioNotice({
+  fault = "unreachable",
+  onRetry,
+  sample = true,
+}: {
+  fault?: FolioFault | null;
+  onRetry: () => void;
+  sample?: boolean;
+}) {
+  const kind = fault ?? "unreachable";
   return (
     <div className="folio-notice" role="alert">
       <p>
-        {FOLIO_UNREACHABLE}
+        {folioFaultCopy(kind)}
         {sample ? " Showing sample data until the live folio answers." : ""}
       </p>
-      <button type="button" className="chip" onClick={onRetry}>
-        Retry
-      </button>
+      {kind === "unfunded" ? (
+        <Link to="/tollbooth" className="chip chip-accent">
+          Buy credits
+        </Link>
+      ) : kind === "proof" ? (
+        <span className="muted">Open Profile to sign in.</span>
+      ) : (
+        <button type="button" className="chip" onClick={onRetry}>
+          Retry
+        </button>
+      )}
     </div>
   );
 }

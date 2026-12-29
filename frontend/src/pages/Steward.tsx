@@ -207,7 +207,7 @@ export default function Steward() {
           {crossOffice ? "Cross-Families View" : "Seneschal Workbench"}
         </h1>
         <FolioSource kind={folioKind(session.signedIn, folio.data != null, folio.failed, folio.loading)} noun="operations queue" />
-        {folio.failed ? <FolioNotice onRetry={folio.retry} /> : null}
+        {folio.failed ? <FolioNotice fault={folio.fault} onRetry={folio.retry} /> : null}
       </div>
 
       <div className="nav-row" role="tablist" aria-label="Steward sections">

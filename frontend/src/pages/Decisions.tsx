@@ -170,7 +170,7 @@ export default function Decisions() {
             {crossOffice ? "Cross-Families View" : "Consents"}
           </h1>
           <FolioSource kind={folioKind(session.signedIn, folio.data != null, folio.failed, folio.loading)} noun="decision ledger" />
-          {folio.failed ? <FolioNotice onRetry={folio.retry} /> : null}
+          {folio.failed ? <FolioNotice fault={folio.fault} onRetry={folio.retry} /> : null}
         </div>
         <button type="button" className="chip chip-accent" onClick={() => setDraft(emptyDraft(rolodex.filter((e) => matches(e.officeId)), scope === "all" ? "ashcombe" : scope))}>
           New

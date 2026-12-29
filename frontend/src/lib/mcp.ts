@@ -3,7 +3,7 @@
  * Short names: the package prefixes `foliosteward_`.
  */
 
-import { callTool, redact } from "@tollbooth-dpyc/web";
+import { callTool, isNetworkError, isTransportFailure, ProofRequiredError, redact } from "@tollbooth-dpyc/web";
 
 export interface Page<T> {
   success: boolean;
@@ -12,6 +12,7 @@ export interface Page<T> {
   offset: number;
   rows: T[];
   error?: string;
+  error_code?: string;
 }
 
 export interface LiveOffice {
@@ -139,23 +140,60 @@ export interface LivePlaybook {
   steps: string[];
 }
 
-function refuse<T extends { success?: boolean; error?: string }>(answer: T, tool: string): T {
-  if (answer.success === false) throw new Error(redact(answer.error ?? `${tool} refused`));
+export class FolioError extends Error {
+  code: string;
+
+  constructor(code: string, message: string) {
+    super(message);
+    this.name = "FolioError";
+    this.code = code;
+  }
+}
+
+export type FolioFault = "unreachable" | "unfunded" | "proof" | "warming" | "refused";
+
+function refuse<T extends { success?: boolean; error?: string; error_code?: string }>(answer: T, tool: string): T {
+  if (answer.success === false) {
+    throw new FolioError(String(answer.error_code ?? ""), redact(answer.error ?? `${tool} refused`));
+  }
   return answer;
 }
 
 export const FOLIO_UNREACHABLE = "Can't reach the folio right now.";
+export const FOLIO_UNFUNDED = "Not enough credits for this folio call.";
+export const FOLIO_PROOF = "Sign in again from the Profile menu.";
+export const FOLIO_WARMING = "The folio is warming up. Try again shortly.";
+export const FOLIO_REFUSED = "The folio could not answer just now.";
 
 const RAW_ERROR =
   /streamable http|error posting|foliosteward_|failed to fetch|load failed|networkerror|fetch failed|econnrefused|preview: horizon|mcp error|^\s*[\{\[]/i;
 
+const PROOF_CODES = new Set(["proof_required", "proof_invalid", "npub_invalid", "npub_missing"]);
+const FUNDED_CODES = new Set(["insufficient_balance", "payment_required"]);
+
+export function classifyFolioFault(err: unknown): FolioFault {
+  if (isNetworkError(err) || isTransportFailure(err)) return "unreachable";
+  if (err instanceof ProofRequiredError) return "proof";
+  if (!(err instanceof Error)) return "unreachable";
+  const code = err instanceof FolioError ? err.code.toLowerCase() : "";
+  const message = err instanceof Error ? err.message.toLowerCase() : "";
+  if (FUNDED_CODES.has(code) || message.includes("insufficient balance")) return "unfunded";
+  if (PROOF_CODES.has(code) || message.includes("proof is required") || message.includes("sign-in required")) return "proof";
+  if (code === "vault_unavailable" || code === "warming_up") return "warming";
+  if (RAW_ERROR.test(message) || message.includes("preview: horizon")) return "unreachable";
+  return "refused";
+}
+
+export function folioFaultCopy(fault: FolioFault): string {
+  if (fault === "unfunded") return FOLIO_UNFUNDED;
+  if (fault === "proof") return FOLIO_PROOF;
+  if (fault === "warming") return FOLIO_WARMING;
+  if (fault === "refused") return FOLIO_REFUSED;
+  return FOLIO_UNREACHABLE;
+}
+
 export function humanError(err: unknown): string {
-  const raw = err instanceof Error ? err.message : typeof err === "string" ? err : "";
-  const cleaned = raw ? redact(raw).trim() : "";
-  if (!cleaned || RAW_ERROR.test(cleaned) || cleaned.includes("{")) {
-    return FOLIO_UNREACHABLE;
-  }
-  return cleaned;
+  return folioFaultCopy(classifyFolioFault(err));
 }
 
 async function page<T>(tool: string, args: Record<string, unknown> = {}): Promise<Page<T>> {
