@@ -332,7 +332,7 @@ table,
 .folio-notice-copy p,
 .empty-copy p {
   margin: 0;
-  flex: 1 1 12rem;
+  flex: 0 1 auto;
   color: var(--ink);
 }
 
