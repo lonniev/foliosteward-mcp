@@ -684,6 +684,20 @@ table.data th.num {
   }
 }
 
+.boundary-map {
+  height: 16rem;
+  width: 100%;
+  margin: 0.7rem 0;
+  border: 1px solid var(--line);
+  border-radius: 0.6rem;
+}
+
+@media (min-width: 48rem) {
+  .boundary-map {
+    height: 22rem;
+  }
+}
+
 .nav-row {
   display: flex;
   flex-wrap: wrap;

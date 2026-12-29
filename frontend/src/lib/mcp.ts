@@ -185,7 +185,7 @@ const RAW_ERROR =
   /streamable http|error posting|foliosteward_|failed to fetch|load failed|networkerror|fetch failed|econnrefused|preview: horizon|mcp error|^\s*[\{\[]/i;
 
 const PROOF_CODES = new Set(["proof_required", "proof_invalid", "npub_invalid", "npub_missing"]);
-const FUNDED_CODES = new Set(["insufficient_balance", "payment_required"]);
+const FUNDED_CODES = new Set(["insufficient_balance", "payment_required", "needs_funding"]);
 
 export function classifyFolioFault(err: unknown): FolioFault {
   if (isNetworkError(err) || isTransportFailure(err)) return "unreachable";
@@ -383,6 +383,24 @@ export async function listProperties(officeId = "all"): Promise<Page<LivePropert
 
 export async function lookupParcel(description: string, limit = 20, offset = 0): Promise<ParcelLookup> {
   return refuse(await callTool<ParcelLookup>("lookup_parcel", { description, limit, offset }), "lookup_parcel");
+}
+
+export async function locateAddress(address: string): Promise<{
+  success: boolean;
+  status: string;
+  message: string;
+  match: { matched_address: string; lon: number; lat: number; state: string; county: string } | null;
+}> {
+  return refuse(await callTool("locate_address", { address }), "locate_address");
+}
+
+export async function saveUserDrawnBoundary(args: {
+  office_id: string;
+  name: string;
+  geometry: { type: string; coordinates: unknown };
+  address?: string;
+}): Promise<{ success: boolean; property: LiveProperty }> {
+  return refuse(await callTool("save_user_drawn_boundary", args), "save_user_drawn_boundary");
 }
 
 export async function savePropertyFromParcel(args: {

@@ -11,9 +11,9 @@ from foliosteward_mcp.courier import (
 )
 from foliosteward_mcp.devices import alerts_for
 from foliosteward_mcp.errors import FolioError, NotFound
+from foliosteward_mcp.geometry import require_boundary, require_polygon
+from foliosteward_mcp.goodearth import GoodEarthError, GoodEarthNotConnected
 from foliosteward_mcp.guardrails import refuse_secret_fields
-from foliosteward_mcp.parcels.geometry import require_polygon
-from foliosteward_mcp.parcels.lookup import fetch_candidate, lookup_parcel
 from foliosteward_mcp.store import FolioStore, new_id, now_iso
 from foliosteward_mcp.validate import (
     ASSET_CATEGORIES,
@@ -30,6 +30,7 @@ from foliosteward_mcp.validate import (
     optional_nip05,
     optional_npub,
     options_list,
+    page_bounds,
     require_id,
     require_npub,
 )
@@ -176,9 +177,28 @@ def _candidate_values(candidate: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+async def _parcel_candidate(goodearth: Any, payer: str, *, source_id: str, record_id: str, state: str = "") -> dict[str, Any]:
+    record_id = clip(record_id, field="record_id", required=True, limit=80)
+    answer = await goodearth.call(payer, "parcel_outline", {
+        "description": record_id,
+        "parcel_id": record_id,
+        "state": state,
+        "page": 0,
+        "page_size": 20,
+    })
+    for row in answer.get("rows") or []:
+        if str(row.get("record_id") or "") == record_id and (not source_id or str(row.get("source_id") or "") == source_id):
+            return row
+        if str(row.get("parcel_id") or "") == record_id:
+            return row
+    raise FolioError("That public parcel record is no longer available.")
+
+
 async def save_property_from_parcel(
     store: FolioStore,
     steward: str,
+    goodearth: Any,
+    payer: str,
     *,
     office_id: str,
     source_id: str,
@@ -187,7 +207,7 @@ async def save_property_from_parcel(
     name: str = "",
     property_id: str = "",
 ) -> dict[str, Any]:
-    candidate = await fetch_candidate(source_id, record_id)
+    candidate = await _parcel_candidate(goodearth, payer, source_id=source_id, record_id=record_id)
     values = _candidate_values(candidate)
     label = name or candidate.get("address") or candidate.get("parcel_id") or "Property"
     saved = await save_property(
@@ -223,13 +243,17 @@ async def save_property_from_parcel(
     return {"success": True, "property": stored, "candidate": candidate, "goodearth_offer": offer}
 
 
-async def refresh_property_record(store: FolioStore, steward: str, property_id: str) -> dict[str, Any]:
+async def refresh_property_record(
+    store: FolioStore, steward: str, property_id: str, goodearth: Any, payer: str,
+) -> dict[str, Any]:
     prop = await store.get_row("properties", steward, require_id(property_id, field="property_id"))
     source_id = str(prop.get("source_id") or "")
     record_id = str(prop.get("record_id") or "")
-    if not source_id or not record_id:
+    if not source_id or not record_id or source_id == "user-drawn":
         raise FolioError("This property has no public-record provenance to refresh.")
-    candidate = await fetch_candidate(source_id, record_id)
+    candidate = await _parcel_candidate(
+        goodearth, payer, source_id=source_id, record_id=record_id, state=str(prop.get("state") or ""),
+    )
     values = _candidate_values(candidate)
     steward_fields = set(prop.get("steward_fields") or [])
     field_sources = dict(prop.get("field_sources") or {})
@@ -286,8 +310,109 @@ async def create_goodearth_plot(
     return {"success": True, "property": stored, "plot_id": plot_id, "block": block or answer}
 
 
-async def lookup_public_parcel(description: str, *, limit: int = 20, offset: int = 0, state: str = "") -> dict[str, Any]:
-    return await lookup_parcel(description, limit=limit, offset=offset, state=state)
+def parcel_sources_page(*, limit: int = 20, offset: int = 0) -> dict[str, Any]:
+    size, skip = page_bounds(limit, offset)
+    rows = [{
+        "id": "goodearth",
+        "name": "GoodEarth parcel outline",
+        "coverage": "Public parcel records served by GoodEarth.",
+    }]
+    return {"success": True, "total": len(rows), "limit": size, "offset": skip, "rows": rows[skip : skip + size]}
+
+
+async def lookup_public_parcel(
+    goodearth: Any, payer: str, description: str, *, limit: int = 20, offset: int = 0, state: str = "",
+) -> dict[str, Any]:
+    size, skip = page_bounds(limit, offset)
+    text = clip(description, field="description", required=True, limit=300)
+    page = skip // size if size and skip % size == 0 else 0
+    page_size = size if skip % size == 0 else min(100, skip + size)
+    try:
+        answer = await goodearth.call(payer, "parcel_outline", {
+            "description": text,
+            "state": state,
+            "page": page,
+            "page_size": page_size,
+        })
+    except GoodEarthNotConnected as exc:
+        return {
+            "success": False,
+            "status": "connect",
+            "error": str(exc),
+            "error_code": "goodearth_connect",
+            "message": "Connect GoodEarth.",
+        }
+    except GoodEarthError as exc:
+        code = getattr(exc, "code", "goodearth_unavailable")
+        if code in {"insufficient_balance", "payment_required"}:
+            return {
+                "success": False,
+                "status": "needs_funding",
+                "error": "Needs funding.",
+                "error_code": "insufficient_balance",
+                "message": "Needs funding.",
+            }
+        return {
+            "success": False,
+            "status": "unavailable",
+            "error": "Parcel service not available. Try later.",
+            "error_code": "parcel_unavailable",
+            "message": "Parcel service not available. Try later.",
+        }
+    rows = list(answer.get("rows") or [])
+    if skip % size:
+        rows = rows[skip : skip + size]
+    return {
+        "success": True,
+        "status": answer.get("status") or "ok",
+        "message": answer.get("message") or "",
+        "total": int(answer.get("total") or len(rows)),
+        "limit": size,
+        "offset": skip,
+        "rows": rows,
+        "query": answer.get("query"),
+        "geocode": answer.get("geocode"),
+    }
+
+
+async def save_user_drawn_boundary(
+    store: FolioStore,
+    steward: str,
+    *,
+    office_id: str,
+    name: str,
+    geometry: Any,
+    estate_id: str = "",
+    property_id: str = "",
+    address: str = "",
+) -> dict[str, Any]:
+    boundary = require_boundary(geometry)
+    label = clip(name, field="name", required=True)
+    saved = await save_property(
+        store, steward, office_id=office_id, estate_id=estate_id, name=label, property_id=property_id,
+    )
+    prop = saved["property"]
+    prop["geometry"] = boundary
+    prop["source_id"] = "user-drawn"
+    prop["record_id"] = "user-drawn"
+    prop["boundary_label"] = "user-drawn"
+    if address:
+        prop["address"] = clip(address, field="address")
+    prop["provenance"] = [{
+        "source_name": "User-drawn boundary",
+        "source_url": "",
+        "record_id": "user-drawn",
+        "retrieved_at": now_iso(),
+    }]
+    stored = await store.upsert("properties", steward, prop)
+    offer = None
+    if stored.get("geometry", {}).get("type") == "Polygon" and not stored.get("goodearth_plot_id"):
+        offer = {
+            "action": "create_goodearth_plot",
+            "property_id": stored["id"],
+            "message": "Create a GoodEarth plot from this user-drawn boundary?",
+        }
+    return {"success": True, "property": stored, "goodearth_offer": offer}
 
 
 async def save_zone(store: FolioStore, steward: str, **fields: Any) -> dict[str, Any]:

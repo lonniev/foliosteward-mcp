@@ -7,8 +7,8 @@ from pynostr.key import PrivateKey
 
 from foliosteward_mcp.courier import MemoryCourier, configure_courier, reset_courier
 from foliosteward_mcp.fielddata import MemoryFieldData
+from foliosteward_mcp.geocode import configure_get_json
 from foliosteward_mcp.goodearth import MemoryGoodEarth
-from foliosteward_mcp.parcels.httputil import configure_get_json
 from foliosteward_mcp.server import configure_fielddata, configure_goodearth
 from foliosteward_mcp.store import MemoryStore, configure_store, reset_store
 

@@ -35,8 +35,8 @@ from foliosteward_mcp.courier import get_courier
 from foliosteward_mcp.devices import ingest_snapshot
 from foliosteward_mcp.errors import FolioError
 from foliosteward_mcp.fielddata import FieldData
+from foliosteward_mcp.geocode import locate_address as geocode_address
 from foliosteward_mcp.goodearth import GoodEarth
-from foliosteward_mcp.parcels.lookup import sources_page
 from foliosteward_mcp.store import get_store
 
 logger = logging.getLogger(__name__)
@@ -130,6 +130,8 @@ GOODEARTH_CONNECT_UUID = "6f0c2e18-8a47-4d91-b3e5-2a7d9c4f0b18"
 GOODEARTH_CONNECT_FINISH_UUID = "1b9e5d73-4c20-4a8f-9e16-5d8a2c7f0b34"
 CREATE_GOODEARTH_PLOT_UUID = "8c3a1f56-2d70-4e9b-a814-6f0d5c2e9a47"
 LIST_PENDING_OFFICE_INVITES_UUID = "3f6a1c80-9d24-4b17-8e55-2a7c0d9f4b16"
+LOCATE_ADDRESS_UUID = "c4a81e27-6b50-4d19-9f3a-7e2c1b8d5a40"
+SAVE_USER_DRAWN_BOUNDARY_UUID = "a19d6f04-2c83-4e71-b5a8-0d7e4c9f1b26"
 
 
 def _identity(tool_id: str, capability: str, category: str, title: str, behavior: Any, intent: str) -> ToolIdentity:
@@ -194,6 +196,8 @@ _DOMAIN_TOOLS = [
     _identity(GOODEARTH_CONNECT_FINISH_UUID, "goodearth_connect_finish", "write", "Finish GoodEarth connect", WRITES_REMOTE, "Collect the GoodEarth npub proof reply"),
     _identity(CREATE_GOODEARTH_PLOT_UUID, "create_goodearth_plot", "write", "Create GoodEarth plot", WRITES_REMOTE, "Save a GoodEarth plot from a property boundary"),
     _identity(LIST_PENDING_OFFICE_INVITES_UUID, "list_pending_office_invites", "free", "List pending office invites", READS, "Paginated office invites waiting for this npub"),
+    _identity(LOCATE_ADDRESS_UUID, "locate_address", "read", "Locate address", READS_REMOTE, "Geocode a street address with the US Census geocoder"),
+    _identity(SAVE_USER_DRAWN_BOUNDARY_UUID, "save_user_drawn_boundary", "write", "Save user-drawn boundary", WRITES, "Save a pin or drawn boundary labeled user-drawn"),
 ]
 
 TOOL_REGISTRY: dict[str, ToolIdentity] = {ti.tool_id: ti for ti in _DOMAIN_TOOLS}
@@ -287,6 +291,17 @@ async def _load_goodearth_connection(npub: str) -> dict[str, str] | None:
 
 async def _store_goodearth_connection(npub: str, tokens: dict[str, str]) -> bool:
     return await runtime.store_patron_session(npub, tokens, service=_GOODEARTH_SERVICE)
+
+
+def _parcel_fault(exc: FolioError) -> dict[str, Any]:
+    code = str(getattr(exc, "code", "") or "")
+    if code in {"insufficient_balance", "payment_required"}:
+        return {"success": False, "error": "Needs funding.", "error_code": "insufficient_balance"}
+    if code == "goodearth_connect" or exc.__class__.__name__ == "GoodEarthNotConnected":
+        return {"success": False, "error": "Connect GoodEarth.", "error_code": "goodearth_connect"}
+    if code.startswith("goodearth") or "GoodEarth" in str(exc):
+        return {"success": False, "error": "Parcel service not available. Try later.", "error_code": "parcel_unavailable"}
+    return {"success": False, "error": str(exc), "error_code": "refused"}
 
 
 def _goodearth() -> Any:
@@ -879,7 +894,7 @@ async def list_parcel_sources(limit: int = 20, offset: int = 0, npub: PatronNpub
     if npub:
         store = await get_store(runtime)
         await store.log_call(npub, "list_parcel_sources")
-    return sources_page(limit=limit, offset=offset)
+    return domain.parcel_sources_page(limit=limit, offset=offset)
 
 
 @tool
@@ -893,7 +908,9 @@ async def lookup_parcel(
     and not-found results are named outcomes, not raw upstream JSON.
     """
     await _ready(npub, "lookup_parcel")
-    return await domain.lookup_public_parcel(description, limit=limit, offset=offset, state=state)
+    return await domain.lookup_public_parcel(
+        _goodearth(), npub, description, limit=limit, offset=offset, state=state,
+    )
 
 
 @tool
@@ -909,10 +926,13 @@ async def save_property_from_parcel(
     """
     store = await _ready(npub, "save_property_from_parcel", office_id)
     owner = await access.owner_for_office_write(runtime, store, npub, office_id)
-    saved = await domain.save_property_from_parcel(
-        store, owner, office_id=office_id, source_id=source_id, record_id=record_id,
-        estate_id=estate_id, name=name, property_id=property_id,
-    )
+    try:
+        saved = await domain.save_property_from_parcel(
+            store, owner, _goodearth(), npub, office_id=office_id, source_id=source_id, record_id=record_id,
+            estate_id=estate_id, name=name, property_id=property_id,
+        )
+    except FolioError as exc:
+        return _parcel_fault(exc)
     return await access.with_roles(runtime, npub, office_id, saved)
 
 
@@ -922,7 +942,11 @@ async def refresh_property_record(property_id: str, npub: PatronNpub = "") -> di
     """Refresh public-record values. Steward-entered fields stay as the steward left them."""
     store = await _ready(npub, "refresh_property_record")
     owner, office_id = await access.owner_for_record(runtime, store, "properties", npub, property_id, write=True)
-    return await access.with_roles(runtime, npub, office_id, await domain.refresh_property_record(store, owner, property_id))
+    try:
+        refreshed = await domain.refresh_property_record(store, owner, property_id, _goodearth(), npub)
+    except FolioError as exc:
+        return _parcel_fault(exc)
+    return await access.with_roles(runtime, npub, office_id, refreshed)
 
 
 @tool
@@ -952,6 +976,33 @@ async def create_goodearth_plot(property_id: str, npub: PatronNpub = "") -> dict
         return await access.with_roles(runtime, npub, office_id, await domain.create_goodearth_plot(store, _goodearth(), owner, property_id))
     except FolioError as exc:
         return {"success": False, "error": str(exc), "error_code": "goodearth_unavailable"}
+
+
+@tool
+@runtime.paid_tool(LOCATE_ADDRESS_UUID)
+async def locate_address(address: str, npub: PatronNpub = "") -> dict[str, Any]:
+    """Find a street address with the US Census geocoder. Does not call GoodEarth."""
+    await _ready(npub, "locate_address")
+    try:
+        return await geocode_address(address)
+    except FolioError as exc:
+        return {"success": False, "error": str(exc), "error_code": "address_unavailable"}
+
+
+@tool
+@runtime.paid_tool(SAVE_USER_DRAWN_BOUNDARY_UUID)
+async def save_user_drawn_boundary(
+    office_id: str, name: str, geometry: dict[str, Any], estate_id: str = "",
+    property_id: str = "", address: str = "", npub: PatronNpub = "",
+) -> dict[str, Any]:
+    """Save a pin or a drawn boundary. The property is labeled user-drawn."""
+    store = await _ready(npub, "save_user_drawn_boundary", office_id)
+    owner = await access.owner_for_office_write(runtime, store, npub, office_id)
+    saved = await domain.save_user_drawn_boundary(
+        store, owner, office_id=office_id, name=name, geometry=geometry,
+        estate_id=estate_id, property_id=property_id, address=address,
+    )
+    return await access.with_roles(runtime, npub, office_id, saved)
 
 
 @tool

@@ -221,7 +221,7 @@ export default function Steward() {
         ))}
       </div>
 
-      {folio.failed ? null : tab === "Queue" ? (
+      {folio.failed && tab !== "Property" && tab !== "Members" ? null : tab === "Queue" ? (
         <>
           <section className="card" style={{ padding: "0.9rem" }}>
             <h2 className="display" style={{ fontSize: "1.15rem", margin: "0 0 0.7rem" }}>
