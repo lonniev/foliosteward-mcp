@@ -34,6 +34,7 @@ TABLES = {
     "vendors": "foliosteward_vendors",
     "devices": "foliosteward_devices",
     "bridges": "foliosteward_bridges",
+    "office_services": "foliosteward_office_services",
     "call_log": "foliosteward_call_log",
 }
 
@@ -124,6 +125,11 @@ _DDL = [
     """CREATE TABLE IF NOT EXISTS foliosteward_bridges (
         id TEXT NOT NULL, steward_npub TEXT NOT NULL, office_id TEXT NOT NULL,
         bridge_npub TEXT NOT NULL, created_at TIMESTAMPTZ DEFAULT NOW(),
+        PRIMARY KEY (steward_npub, id))""",
+    """CREATE TABLE IF NOT EXISTS foliosteward_office_services (
+        id TEXT NOT NULL, steward_npub TEXT NOT NULL, office_id TEXT NOT NULL,
+        goodearth_service TEXT, homedata_agent TEXT,
+        created_at TIMESTAMPTZ DEFAULT NOW(), updated_at TIMESTAMPTZ DEFAULT NOW(),
         PRIMARY KEY (steward_npub, id))""",
     """CREATE TABLE IF NOT EXISTS foliosteward_call_log (
         id TEXT NOT NULL, steward_npub TEXT NOT NULL, tool TEXT NOT NULL,

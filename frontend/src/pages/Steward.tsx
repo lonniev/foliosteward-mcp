@@ -12,22 +12,38 @@ import { newId } from "../data/store.ts";
 import { EmptyState, FolioNotice, FolioSource, folioKind } from "../components/FolioNotice.tsx";
 import { PublicRecordsFlow } from "../components/PublicRecordsFlow.tsx";
 import { ParcelOutline } from "../components/ParcelOutline.tsx";
-import type { SavedParcelProperty } from "../data/parcels.ts";
+import type { ParcelCandidate, SavedParcelProperty } from "../data/parcels.ts";
 import { listDispatches, listProperties, listStaff as listLiveStaff, listWorkOrders } from "../lib/mcp.ts";
 import { useFolioLoad } from "../lib/useFolioLoad.ts";
 import { MembersPanel } from "../components/MembersPanel.tsx";
+import { ManualPropertyForm } from "../components/ManualPropertyForm.tsx";
+import { ConnectedServices } from "../components/ConnectedServices.tsx";
+import { InfoTip } from "@tollbooth-dpyc/web/react";
 import { OfficeBadge, useOffice } from "../office.tsx";
 
 const PRIORITIES = ["All", "High", "Medium", "Low"] as const;
 const STATUSES = ["All", "Open", "Booked", "Waiting"] as const;
 const STAFF_STATUSES: StaffStatus[] = ["Available", "Dispatched", "Off-duty"];
+const STATUS_LABELS: Record<string, string> = { Dispatched: "Assigned" };
+const statusLabel = (status: string) => STATUS_LABELS[status] ?? status;
 const DISPATCH_STATUSES: DispatchStatus[] = ["Queued", "Dispatched", "In Progress", "Done"];
-const TABS = ["Queue", "Staff", "Property", "Members"] as const;
+const TABS = [
+  { id: "Queue", label: "Queue" },
+  { id: "Staff", label: "Household staff" },
+  { id: "Property", label: "Property" },
+  { id: "Members", label: "Office members" },
+  { id: "Services", label: "Services" },
+] as const;
+const TAB_TIPS: Partial<Record<(typeof TABS)[number]["id"], string>> = {
+  Staff: "Household staff are the people who work on the estate, such as a housekeeper or groundskeeper. They are a work roster, not sign-in access.",
+  Members: "Office members are the npubs that can open this family office: the principal, stewards, staff, and advisors.",
+};
 
 export default function Steward() {
   const { matches, scope, crossOffice, offices } = useOffice();
   const { session } = useAppShell();
-  const [tab, setTab] = useState<(typeof TABS)[number]>("Queue");
+  const [tab, setTab] = useState<(typeof TABS)[number]["id"]>("Queue");
+  const [prefill, setPrefill] = useState<ParcelCandidate | null>(null);
   const [priority, setPriority] = useState<(typeof PRIORITIES)[number]>("All");
   const [status, setStatus] = useState<(typeof STATUSES)[number]>("All");
   const [query, setQuery] = useState("");
@@ -207,7 +223,7 @@ export default function Steward() {
       <div>
         <div className="kicker">Steward</div>
         <h1 className="display" style={{ fontSize: "1.85rem", margin: "0.15rem 0 0.25rem" }}>
-          {crossOffice ? "Cross-Families View" : "Seneschal Workbench"}
+          {crossOffice ? "Cross-Families View" : "Tasks"}
         </h1>
         <FolioSource kind={folioKind(folio.data != null, folio.failed, folio.loading, (folio.data?.queue.length ?? 0) + staff.length)} noun="operations queue" />
         {folio.failed ? <FolioNotice fault={folio.fault} onRetry={folio.retry} scene="oak" /> : null}
@@ -215,13 +231,16 @@ export default function Steward() {
 
       <div className="nav-row" role="tablist" aria-label="Steward sections">
         {TABS.map((item) => (
-          <button key={item} type="button" role="tab" aria-selected={tab === item} className={tab === item ? "chip chip-on" : "chip"} onClick={() => setTab(item)}>
-            {item}
-          </button>
+          <span key={item.id} className="tab-with-tip">
+            <button type="button" role="tab" aria-selected={tab === item.id} className={tab === item.id ? "chip chip-on" : "chip"} onClick={() => setTab(item.id)}>
+              {item.label}
+            </button>
+            {TAB_TIPS[item.id] ? <InfoTip label={`About ${item.label}`} text={TAB_TIPS[item.id]} /> : null}
+          </span>
         ))}
       </div>
 
-      {folio.failed && tab !== "Property" && tab !== "Members" ? null : tab === "Queue" ? (
+      {folio.failed && tab !== "Property" && tab !== "Members" && tab !== "Services" ? null : tab === "Queue" ? (
         <>
           <section className="card" style={{ padding: "0.9rem" }}>
             <h2 className="display" style={{ fontSize: "1.15rem", margin: "0 0 0.7rem" }}>
@@ -315,7 +334,15 @@ export default function Steward() {
         </>
       ) : tab === "Property" ? (
         <>
+          <ManualPropertyForm prefill={prefill} onSaved={(row) => {
+            setPrefill(null);
+            setSavedProperties((current) => {
+              const exists = current.some((item) => item.id === row.id);
+              return exists ? current.map((item) => (item.id === row.id ? row : item)) : [row, ...current];
+            });
+          }} />
           <PublicRecordsFlow
+            onPrefill={(candidate) => setPrefill(candidate)}
             onSaved={(row) =>
               setSavedProperties((current) => {
                 const exists = current.some((item) => item.id === row.id);
@@ -324,7 +351,7 @@ export default function Steward() {
             }
           />
           {savedProperties.filter((row) => matches(row.officeId)).length === 0 && folio.data ? (
-            <EmptyState scene="manor" title="No saved properties yet." action={{ label: "Add from public records", onClick: () => setTab("Property") }} />
+            <EmptyState scene="manor" title="No saved properties yet." action={{ label: "Add a property", onClick: () => setTab("Property") }} />
           ) : null}
           {savedProperties.filter((row) => matches(row.officeId)).map((row) => (
             <section key={row.id} className="card" style={{ padding: "0.9rem" }}>
@@ -355,12 +382,14 @@ export default function Steward() {
         </>
       ) : tab === "Members" ? (
         <MembersPanel />
+      ) : tab === "Services" ? (
+        <ConnectedServices />
       ) : (
         <>
           <section className="card" style={{ padding: "0.9rem" }}>
             <div className="meta-row" style={{ marginBottom: "0.7rem" }}>
               <h2 className="display" style={{ fontSize: "1.15rem", margin: 0 }}>
-                Staff
+                Household staff
               </h2>
               <button type="button" className="chip chip-accent" onClick={startStaff}>
                 Add staff
@@ -385,7 +414,7 @@ export default function Steward() {
                     Status
                     <select className="field" value={staffDraft.status} onChange={(e) => setStaffDraft({ ...staffDraft, status: e.target.value as StaffStatus })}>
                       {STAFF_STATUSES.map((s) => (
-                        <option key={s}>{s}</option>
+                        <option key={s} value={s}>{statusLabel(s)}</option>
                       ))}
                     </select>
                   </label>
@@ -433,7 +462,7 @@ export default function Steward() {
                       {member.npub}
                     </div>
                     <div className="meta-row">
-                      <span className="badge">{member.status}</span>
+                      <span className="badge">{statusLabel(member.status)}</span>
                       <span className="num">{workload(member.id)} open</span>
                     </div>
                     {member.notes ? <div className="muted">{member.notes}</div> : null}
@@ -456,14 +485,15 @@ export default function Steward() {
           <section className="card" style={{ padding: "0.9rem" }}>
             <div className="meta-row" style={{ marginBottom: "0.7rem" }}>
               <h2 className="display" style={{ fontSize: "1.15rem", margin: 0 }}>
-                Dispatch
+                Assignments
+                <InfoTip label="About assignments" text="An assignment is a task given to one household staff member, with its estate, status, and due date." />
               </h2>
               <button type="button" className="chip chip-accent" onClick={startDispatch}>
-                New dispatch
+                New assignment
               </button>
             </div>
             {dispatchDraft ? (
-              <div className="form-card" aria-label={dispatches.some((row) => row.id === dispatchDraft.id) ? "Edit dispatch" : "New dispatch"}>
+              <div className="form-card" aria-label={dispatches.some((row) => row.id === dispatchDraft.id) ? "Edit assignment" : "New assignment"}>
                 <div className="form-grid">
                   <label className="form-span">
                     Task
@@ -487,7 +517,7 @@ export default function Steward() {
                     Status
                     <select className="field" value={dispatchDraft.status} onChange={(e) => setDispatchDraft({ ...dispatchDraft, status: e.target.value as DispatchStatus })}>
                       {DISPATCH_STATUSES.map((s) => (
-                        <option key={s}>{s}</option>
+                        <option key={s} value={s}>{statusLabel(s)}</option>
                       ))}
                     </select>
                   </label>
@@ -507,7 +537,7 @@ export default function Steward() {
               </div>
             ) : null}
             {visibleDispatches.length === 0 && folio.data ? (
-              <EmptyState scene="jet" title="No dispatches on this folio yet." action={{ label: "New dispatch", onClick: startDispatch }} />
+              <EmptyState scene="jet" title="No assignments on this folio yet." action={{ label: "New assignment", onClick: startDispatch }} />
             ) : (
               <div className="table-wrap">
                 <table className="data data-compact">
@@ -536,7 +566,7 @@ export default function Steward() {
                         <td>
                           <select className="field" aria-label={`Status ${row.title}`} value={row.status} onChange={(e) => setDispatchStatus(row.id, e.target.value as DispatchStatus)}>
                             {DISPATCH_STATUSES.map((s) => (
-                              <option key={s}>{s}</option>
+                              <option key={s} value={s}>{statusLabel(s)}</option>
                             ))}
                           </select>
                         </td>

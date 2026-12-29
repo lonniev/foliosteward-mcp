@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from typing import Any
 
 from foliosteward_mcp.courier import (
@@ -114,6 +115,27 @@ def _blank_record() -> dict[str, Any]:
     }
 
 
+def _record_number(value: Any, *, field: str, whole: bool = False) -> float | int | None:
+    """A steward-entered acreage or assessment. Blank clears nothing; callers skip blanks."""
+    if isinstance(value, bool):
+        raise FolioError(f"{field} must be a number")
+    try:
+        number = float(str(value).replace(",", "").strip())
+    except ValueError as exc:
+        raise FolioError(f"{field} must be a number") from exc
+    if not math.isfinite(number) or number < 0:
+        raise FolioError(f"{field} must be zero or more")
+    if whole:
+        if number != int(number):
+            raise FolioError(f"{field} must be a whole year")
+        return int(number)
+    return number
+
+
+NUMBER_RECORD_FIELDS = {"acreage": False, "assessed_land": False, "assessed_improvements": False,
+                        "assessed_total": False, "assessed_year": True}
+
+
 async def save_property(store: FolioStore, steward: str, **fields: Any) -> dict[str, Any]:
     office = await _office(store, steward, str(fields.get("office_id") or ""))
     estate_id = optional_id(fields.get("estate_id"), field="estate_id")
@@ -147,7 +169,14 @@ async def save_property(store: FolioStore, steward: str, **fields: Any) -> dict[
         steward_fields.append("name")
     for key in RECORD_FIELDS:
         if key in fields and fields.get(key) not in (None, ""):
-            row[key] = fields.get(key)
+            value = fields.get(key)
+            if key in NUMBER_RECORD_FIELDS:
+                value = _record_number(value, field=key, whole=NUMBER_RECORD_FIELDS[key])
+            elif not isinstance(value, str):
+                value = clip(str(value), field=key)
+            else:
+                value = clip(value, field=key)
+            row[key] = value
             if key not in steward_fields:
                 steward_fields.append(key)
     row["steward_fields"] = steward_fields
@@ -688,3 +717,63 @@ async def list_alerts(
 async def get_or_404(store: FolioStore, kind: str, steward: str, row_id: str) -> dict[str, Any]:
     row = await store.get_row(kind, steward, require_id(row_id))
     return {"success": True, "row": row}
+
+
+def service_identity(value: str | None, *, field: str) -> str:
+    """A connected service named by NIP-05 alias (preferred) or npub. Blank unlinks it."""
+    text = (value or "").strip()
+    if not text:
+        return ""
+    if text.lower().startswith("npub1"):
+        return require_npub(text, field=field)
+    try:
+        return optional_nip05(text.lower())
+    except FolioError as exc:
+        raise FolioError(f"{field} must be a NIP-05 alias like name@domain, or an npub") from exc
+
+
+def _services_view(office_id: str, row: dict[str, Any] | None) -> dict[str, Any]:
+    row = row or {}
+    return {
+        "office_id": office_id,
+        "goodearth_service": row.get("goodearth_service") or "",
+        "homedata_agent": row.get("homedata_agent") or "",
+        "updated_at": row.get("updated_at") or "",
+    }
+
+
+async def get_office_services(store: FolioStore, steward: str, office_id: str) -> dict[str, Any]:
+    office = await _office(store, steward, office_id)
+    try:
+        row = await store.get_row("office_services", steward, office["id"])
+    except NotFound:
+        row = None
+    return {"success": True, "services": _services_view(office["id"], row)}
+
+
+async def save_office_services(
+    store: FolioStore,
+    steward: str,
+    office_id: str,
+    *,
+    goodearth_service: str | None = None,
+    homedata_agent: str | None = None,
+) -> dict[str, Any]:
+    """Link the office to its GoodEarth service and HomeData agent. None leaves a link as it is."""
+    office = await _office(store, steward, office_id)
+    try:
+        existing = await store.get_row("office_services", steward, office["id"])
+    except NotFound:
+        existing = {}
+    row = {
+        "id": office["id"],
+        "office_id": office["id"],
+        "goodearth_service": existing.get("goodearth_service") or "",
+        "homedata_agent": existing.get("homedata_agent") or "",
+    }
+    if goodearth_service is not None:
+        row["goodearth_service"] = service_identity(goodearth_service, field="goodearth_service")
+    if homedata_agent is not None:
+        row["homedata_agent"] = service_identity(homedata_agent, field="homedata_agent")
+    saved = await store.upsert("office_services", steward, row)
+    return {"success": True, "services": _services_view(office["id"], saved)}

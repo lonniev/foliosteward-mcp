@@ -2,7 +2,7 @@
 
 FolioSteward is a sovereign estate-operations MCP and frontend for Tollbooth DPYC™.
 
-It helps the principal (the asset owner) and the steward or seneschal who manages the estate keep track of physical assets such as houses, yachts, planes, autos, golf courses, and falconries. Estate-management guidance comes from one canonical server-side playbook catalog, so any AI harness (Grok Bot, ChatGPT, Claude, and others) can deliver the same guidance instead of a vendor-locked in-app assistant.
+It helps the principal (the asset owner) and the steward who manages the estate keep track of physical assets such as houses, yachts, planes, autos, golf courses, and falconries. Estate-management guidance comes from one canonical server-side playbook catalog, so any AI harness (Grok Bot, ChatGPT, Claude, and others) can deliver the same guidance instead of a vendor-locked in-app assistant.
 
 Identity is Nostr-based, with no KYC. CommissionMarket (hiring vetted professionals) and Purser (paying household and team members) are optional Lightning and escrow services for stewards who want discretion.
 
@@ -35,7 +35,7 @@ Any MCP client that takes a remote server URL can connect.
 
 ## Domain
 
-A steward npub may manage several family offices. Each office holds estates, properties, zones, and assets (house, yacht, plane, auto, golf, falconry) with an image reference. The rolodex is Nostr-native (`npub`, optional `nip05`) with categories accountant, lawyer, bank, family_poa, decision_maker, clergy, and vendor. Governance records who holds POA and who decides. Decisions travel over Secure Courier with the same approval gift-wrap tag Pricing Studio Watch already understands; the signed response event id is stored. Staff, dispatches (`queued` / `dispatched` / `in_progress` / `done`), work orders, and vendors serve the Steward workbench.
+A steward npub may manage several family offices. Each office holds estates, properties, zones, and assets (house, yacht, plane, auto, golf, falconry) with an image reference. The rolodex is Nostr-native (`npub`, optional `nip05`) with categories accountant, lawyer, bank, family_poa, decision_maker, clergy, and vendor. Governance records who holds POA and who decides. Decisions travel over Secure Courier with the same approval gift-wrap tag Pricing Studio Watch already understands; the signed response event id is stored. Staff, assignments (staff tasks; stored as dispatches, `queued` / `dispatched` / `in_progress` / `done`), work orders, and vendors serve the Steward workbench.
 
 FolioSteward never returns alarm codes, gate PINs, camera feeds, or resident schedules. Every call is logged against the calling npub.
 

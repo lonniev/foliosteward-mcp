@@ -51,12 +51,12 @@ export default function Profile() {
           root: "account",
           group: "account-group",
           groupSummary: "account-group-title display",
-          groupBody: "account-grid",
+          groupBody: "account-grid account-stable",
           section: "card",
           sectionHeading: "display",
           sectionIntro: "muted",
           sectionNote: "muted",
-          actions: "card nav-row",
+          actions: "nav-row account-actions",
           signOut: "chip",
         }}
       />

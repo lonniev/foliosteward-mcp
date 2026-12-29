@@ -8,7 +8,7 @@ const CARDS = [
   },
   {
     title: "Steward workbench",
-    says: "Maintenance, renewals, staff dispatch, and public parcel records for the seneschal who keeps the folio.",
+    says: "Maintenance, renewals, staff assignments, and public parcel records for the steward who keeps the folio.",
   },
   {
     title: "Rolodex and decisions",

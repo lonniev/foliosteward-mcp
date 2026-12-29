@@ -116,7 +116,7 @@ function expectDecorativeScene(src: string) {
 async function expectNoSample(path: string) {
   window.history.pushState({}, "", path);
   const { unmount } = render(<App />);
-  expect(await screen.findByRole("heading", { name: /Cross-Families View|Visual Gallery|Bring-Your-Own-AI|Family Governance|Consents|Seneschal Workbench/ })).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: /Cross-Families View|Visual Gallery|Bring-Your-Own-AI|Family Governance|Consents|Tasks/ })).toBeInTheDocument();
   expect(document.body.textContent).not.toMatch(SAMPLE);
   unmount();
 }

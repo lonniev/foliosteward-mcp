@@ -854,6 +854,35 @@ table.data th.num {
   font-size: 1.15rem;
 }
 
+/* The shared AccountPage packs its panels into masonry columns with inline
+   absolute placement, which moves panels between columns as they load.
+   A plain grid keeps every panel in document order, so nothing jumps. */
+.account .account-stable[data-masonry] {
+  display: grid !important;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr));
+  align-items: start;
+  gap: 0.875rem;
+  height: auto !important;
+  position: static !important;
+}
+
+.account .account-stable[data-masonry] > [data-masonry-item] {
+  position: static !important;
+  width: auto !important;
+  min-width: 0;
+  top: auto !important;
+  left: auto !important;
+}
+
+.account-actions {
+  margin-top: 0.75rem;
+}
+
+.tab-with-tip {
+  display: inline-flex;
+  align-items: center;
+}
+
 .account-grid {
   display: grid;
   gap: 0.875rem;

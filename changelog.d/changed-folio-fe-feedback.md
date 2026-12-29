@@ -1,0 +1,6 @@
+- The Steward page is headed "Tasks" instead of "Seneschal Workbench", and "Seneschal" is gone from the site, README, agent guide, and playbooks.
+- The Steward tabs now read "Household staff" and "Office members", each with an (i) that says what it holds. The staff "Dispatch" list is now "Assignments", and the "Dispatched" status shows as "Assigned".
+- The Property tab opens with an "Add a property" form for any property, with or without a public record. Public-record lookup is optional and can fill in that form, keeping the parcel outline.
+- `save_property` accepts acreage, land use, listed value, Grand List year, and deed book and page, and checks the numbers.
+- The Profile page keeps its panels in a fixed grid, so panels no longer jump between columns while the page loads, and Sign out is a normal chip.
+- A new Steward "Services" tab lets the principal or steward link a family office to its GoodEarth service and HomeData agent by NIP-05 alias or npub, stored with `get_office_services` and `save_office_services`.

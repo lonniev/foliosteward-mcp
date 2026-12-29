@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "foliosteward-mcp"
 version = "0.1.0"
-description = "FolioSteward — sovereign estate operations for a principal and seneschal, monetized with Tollbooth DPYC"
+description = "FolioSteward — sovereign estate operations for a principal and steward, monetized with Tollbooth DPYC"
 readme = "README.md"
 license = "Apache-2.0"
 requires-python = ">=3.12"

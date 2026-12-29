@@ -132,6 +132,8 @@ CREATE_GOODEARTH_PLOT_UUID = "8c3a1f56-2d70-4e9b-a814-6f0d5c2e9a47"
 LIST_PENDING_OFFICE_INVITES_UUID = "3f6a1c80-9d24-4b17-8e55-2a7c0d9f4b16"
 LOCATE_ADDRESS_UUID = "c4a81e27-6b50-4d19-9f3a-7e2c1b8d5a40"
 SAVE_USER_DRAWN_BOUNDARY_UUID = "a19d6f04-2c83-4e71-b5a8-0d7e4c9f1b26"
+GET_OFFICE_SERVICES_UUID = "be31f9c2-4054-4ce2-941e-c22962cb42cd"
+SAVE_OFFICE_SERVICES_UUID = "934c7f51-5561-4f74-8f14-a887496e7b25"
 
 
 def _identity(tool_id: str, capability: str, category: str, title: str, behavior: Any, intent: str) -> ToolIdentity:
@@ -198,6 +200,8 @@ _DOMAIN_TOOLS = [
     _identity(LIST_PENDING_OFFICE_INVITES_UUID, "list_pending_office_invites", "free", "List pending office invites", READS, "Paginated office invites waiting for this npub"),
     _identity(LOCATE_ADDRESS_UUID, "locate_address", "read", "Locate address", READS_REMOTE, "Geocode a street address with the US Census geocoder"),
     _identity(SAVE_USER_DRAWN_BOUNDARY_UUID, "save_user_drawn_boundary", "write", "Save user-drawn boundary", WRITES, "Save a pin or drawn boundary labeled user-drawn"),
+    _identity(GET_OFFICE_SERVICES_UUID, "get_office_services", "read", "Get connected services", READS, "Read the GoodEarth and HomeData services linked to a family office"),
+    _identity(SAVE_OFFICE_SERVICES_UUID, "save_office_services", "write", "Save connected services", WRITES, "Link a family office to its GoodEarth and HomeData services"),
 ]
 
 TOOL_REGISTRY: dict[str, ToolIdentity] = {ti.tool_id: ti for ti in _DOMAIN_TOOLS}
@@ -224,7 +228,7 @@ runtime = OperatorRuntime(
         },
     ),
     operator_credential_greeting=(
-        "Hi — I'm FolioSteward, estate operations for a principal and seneschal. "
+        "Hi — I'm FolioSteward, estate operations for a principal and steward. "
         "You (or your AI agent) requested a credential channel."
     ),
     service_name="FolioSteward",
@@ -399,12 +403,16 @@ async def save_property(
     office_id: str, name: str, estate_id: str = "", image_ref: str = "",
     property_id: str = "", address: str = "", town: str = "", county: str = "",
     state: str = "", parcel_id: str = "", owner_name: str = "",
+    acreage: float | None = None, land_use: str = "", assessed_total: float | None = None,
+    assessed_year: int | None = None, deed_book: str = "", deed_page: str = "",
     npub: PatronNpub = "",
 ) -> dict[str, Any]:
-    """Create or update a property. image_ref is a photo path or URL, never a camera feed.
+    """Create or update a property by hand. No public record is needed.
 
-    Steward-entered address, town, county, state, parcel_id, and owner_name are
-    kept on refresh.
+    image_ref is a photo path or URL, never a camera feed. Steward-entered
+    details (address, town, county, state, parcel_id, owner_name, acreage,
+    land_use, assessed_total, assessed_year, deed_book, deed_page) are kept on
+    refresh.
     """
     store = await _ready(npub, "save_property", office_id)
     owner = await access.owner_for_office_write(runtime, store, npub, office_id)
@@ -412,7 +420,9 @@ async def save_property(
         key: value for key, value in {
             "address": address, "town": town, "county": county, "state": state,
             "parcel_id": parcel_id, "owner_name": owner_name,
-        }.items() if value
+            "acreage": acreage, "land_use": land_use, "assessed_total": assessed_total,
+            "assessed_year": assessed_year, "deed_book": deed_book, "deed_page": deed_page,
+        }.items() if value not in (None, "")
     }
     saved = await domain.save_property(
         store, owner, office_id=office_id, name=name, estate_id=estate_id,
@@ -1001,6 +1011,35 @@ async def save_user_drawn_boundary(
     saved = await domain.save_user_drawn_boundary(
         store, owner, office_id=office_id, name=name, geometry=geometry,
         estate_id=estate_id, property_id=property_id, address=address,
+    )
+    return await access.with_roles(runtime, npub, office_id, saved)
+
+
+@tool
+@runtime.paid_tool(GET_OFFICE_SERVICES_UUID)
+async def get_office_services(office_id: str, npub: PatronNpub = "") -> dict[str, Any]:
+    """Read the GoodEarth service and HomeData agent linked to a family office."""
+    store = await _ready(npub, "get_office_services", office_id)
+    owner = await access.office_owner(runtime, store, office_id, npub)
+    await access.require_office_role(runtime, npub, office_id, *access.WRITE_ROLES)
+    return await access.with_roles(runtime, npub, office_id, await domain.get_office_services(store, owner, office_id))
+
+
+@tool
+@runtime.paid_tool(SAVE_OFFICE_SERVICES_UUID)
+async def save_office_services(
+    office_id: str, goodearth_service: str | None = None, homedata_agent: str | None = None,
+    npub: PatronNpub = "",
+) -> dict[str, Any]:
+    """Link a family office to its GoodEarth service and HomeData agent.
+
+    Each is a NIP-05 alias (preferred) or an npub. Omit a field to leave it as
+    it is; pass an empty string to unlink it. Only the principal or steward may save.
+    """
+    store = await _ready(npub, "save_office_services", office_id)
+    owner = await access.owner_for_office_write(runtime, store, npub, office_id)
+    saved = await domain.save_office_services(
+        store, owner, office_id, goodearth_service=goodearth_service, homedata_agent=homedata_agent,
     )
     return await access.with_roles(runtime, npub, office_id, saved)
 

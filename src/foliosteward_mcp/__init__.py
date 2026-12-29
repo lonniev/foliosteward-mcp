@@ -1,4 +1,4 @@
-"""FolioSteward — sovereign estate operations for a principal and seneschal."""
+"""FolioSteward — sovereign estate operations for a principal and steward."""
 
 from tollbooth.version import resolve_service_version
 

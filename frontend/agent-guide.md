@@ -1,6 +1,6 @@
 ## What to tell a person about FolioSteward
 
-FolioSteward is estate operations for a principal (the asset owner) and the steward or seneschal who keeps the folio. It covers houses, yachts, planes, autos, golf courses, and falconries.
+FolioSteward is estate operations for a principal (the asset owner) and the steward who keeps the folio. It covers houses, yachts, planes, autos, golf courses, and falconries.
 
 What a person gets:
 

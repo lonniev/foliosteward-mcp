@@ -56,7 +56,7 @@ describe("office roles", () => {
     render(<App />);
     expect(await screen.findByRole("option", { name: "Ashcombe · Principal" })).toBeInTheDocument();
     expect(document.querySelector(".office-role")).toHaveTextContent("Principal");
-    expect(await screen.findByRole("heading", { name: "Members" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Office members" })).toBeInTheDocument();
     expect(screen.getByText("No office invites waiting.")).toBeInTheDocument();
     await user.type(screen.getByLabelText("npub"), "npub1steward");
     await user.click(screen.getByRole("button", { name: "Invite" }));

@@ -3,6 +3,7 @@
  * Short names: the package prefixes `foliosteward_`.
  */
 
+import type { SavedParcelProperty } from "../data/parcels.ts";
 import { callTool, isNetworkError, isTransportFailure, ProofRequiredError, redact } from "@tollbooth-dpyc/web";
 
 export interface Page<T> {
@@ -424,5 +425,79 @@ export async function createGoodEarthPlot(propertyId: string): Promise<{ success
   return refuse(
     await callTool<{ success: boolean; plot_id: string }>("create_goodearth_plot", { property_id: propertyId }),
     "create_goodearth_plot",
+  );
+}
+
+export function savedPropertyFromLive(prop: LiveProperty): SavedParcelProperty {
+  return {
+    id: prop.id,
+    officeId: prop.office_id,
+    estate: prop.estate_id || "",
+    name: prop.name,
+    address: prop.address || "",
+    town: prop.town || "",
+    county: prop.county || "",
+    state: prop.state || "",
+    parcel_id: prop.parcel_id || "",
+    acreage: prop.acreage ?? null,
+    land_use: prop.land_use || "",
+    assessed_total: prop.assessed_total ?? null,
+    assessed_year: prop.assessed_year ?? null,
+    deed_book: prop.deed_book || "",
+    deed_page: prop.deed_page || "",
+    owner_name: prop.owner_name || "",
+    geometry: prop.geometry?.type === "Polygon" ? (prop.geometry as SavedParcelProperty["geometry"]) : null,
+    provenance: prop.provenance ?? [],
+    field_sources: prop.field_sources ?? {},
+    goodearth_plot_id: prop.goodearth_plot_id || "",
+  };
+}
+
+export interface ManualProperty {
+  office_id: string;
+  name: string;
+  address?: string;
+  town?: string;
+  county?: string;
+  state?: string;
+  parcel_id?: string;
+  owner_name?: string;
+  acreage?: number;
+  land_use?: string;
+  assessed_total?: number;
+  assessed_year?: number;
+  deed_book?: string;
+  deed_page?: string;
+}
+
+/** Create a property by hand. A public record is optional and never required. */
+export async function saveProperty(args: ManualProperty): Promise<{ success: boolean; property: LiveProperty }> {
+  return refuse(
+    await callTool<{ success: boolean; property: LiveProperty }>("save_property", { ...args }),
+    "save_property",
+  );
+}
+
+export interface OfficeServices {
+  office_id: string;
+  goodearth_service: string;
+  homedata_agent: string;
+  updated_at: string;
+}
+
+export async function getOfficeServices(officeId: string): Promise<{ success: boolean; services: OfficeServices }> {
+  return refuse(
+    await callTool<{ success: boolean; services: OfficeServices }>("get_office_services", { office_id: officeId }),
+    "get_office_services",
+  );
+}
+
+export async function saveOfficeServices(
+  officeId: string,
+  links: { goodearth_service?: string; homedata_agent?: string },
+): Promise<{ success: boolean; services: OfficeServices }> {
+  return refuse(
+    await callTool<{ success: boolean; services: OfficeServices }>("save_office_services", { office_id: officeId, ...links }),
+    "save_office_services",
   );
 }
