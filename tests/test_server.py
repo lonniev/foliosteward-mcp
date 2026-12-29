@@ -61,8 +61,11 @@ def test_playbooks_are_listed_and_readable():
     assert "principal" in one["body"].lower()
     commission = catalog.get_playbook("commission-for-asset")
     assert "taskbooth_post_task" in commission["body"]
+    assert "`refs`" in commission["body"]
+    assert "taskbooth_list_tasks" in commission["body"]
     assert "taskbooth_task_receipts" in commission["body"]
     assert "foliosteward_record_vendor_payment" in commission["body"]
+    assert "put the folio ref in `description`" not in commission["body"]
     crew = catalog.get_playbook("fund-crew-member")
     assert "purser_save_member" in crew["body"]
     assert "capped allowances" in crew["body"].lower()

@@ -3,7 +3,8 @@
 FolioSteward stores the receipt. The CPA decides tax treatment.
 A TaskBooth ``taskbooth_task_receipts`` row is accepted as a receipt:
 ``kind`` (deposit|milestone|award), ``sats``, ``payment_hash``, ``paid_at``,
-``payer``, ``payee``, ``refs``. ``source`` and ``note`` are FolioSteward fields.
+``payer``, ``payee``, ``refs``, and ``cover_page_ip_option``. ``source`` and
+``note`` are FolioSteward fields. ``cover_page_ip_option`` is ignored.
 """
 
 from __future__ import annotations
