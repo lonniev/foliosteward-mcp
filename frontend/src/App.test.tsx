@@ -409,6 +409,70 @@ describe("staff allocation", () => {
   });
 });
 
+const RAW_FOLIO_ERROR = /Streamable HTTP|Error POSTing|foliosteward_|preview: Horizon|\{"error"/i;
+
+describe("folio error UX", () => {
+  it("never shows a raw transport error and labels sample cards when the live folio is unreachable", async () => {
+    signInForTest();
+    const user = userEvent.setup();
+    render(<App />);
+    expect(await screen.findByText(/Can't reach the folio right now/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
+    expect(screen.getByText("Sample folio.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Bibury Stone Manor/i })).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(RAW_FOLIO_ERROR);
+
+    await user.click(screen.getByRole("button", { name: "Retry" }));
+    expect(await screen.findByText(/Can't reach the folio right now/)).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(RAW_FOLIO_ERROR);
+  });
+
+  it("wraps Steward, Rolodex, Decisions, Harness, weather, and devices the same way", async () => {
+    signInForTest();
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.click(screen.getByRole("link", { name: "Steward" }));
+    expect(await screen.findByText("Sample operations queue.")).toBeInTheDocument();
+    expect(screen.getByText(/Can't reach the folio right now/)).toBeInTheDocument();
+    expect(screen.getByText("Slate ridge inspection")).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(RAW_FOLIO_ERROR);
+
+    await user.click(screen.getByRole("link", { name: "Rolodex" }));
+    expect(await screen.findByText("Sample Nostr directory.")).toBeInTheDocument();
+    expect(screen.getByText("Family-office CPA")).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(RAW_FOLIO_ERROR);
+
+    await user.click(screen.getByRole("link", { name: "Decisions" }));
+    expect(await screen.findByText("Sample decision ledger.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Slate roof restoration escrow" })).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(RAW_FOLIO_ERROR);
+
+    await user.click(screen.getByRole("link", { name: "Harness" }));
+    expect(await screen.findByText("Sample playbook catalog.")).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(RAW_FOLIO_ERROR);
+
+    await user.click(screen.getByRole("link", { name: "Principal" }));
+    await user.click(await screen.findByRole("button", { name: /Bibury Stone Manor/i }));
+    const spotlight = screen.getByRole("region", { name: "Asset Spotlight" });
+    expect(within(spotlight).getByText("Sample weather.")).toBeInTheDocument();
+    expect(within(spotlight).getByText("Sample device list.")).toBeInTheDocument();
+    expect(within(spotlight).getAllByRole("button", { name: "Retry" }).length).toBeGreaterThan(0);
+    expect(document.body.textContent).not.toMatch(RAW_FOLIO_ERROR);
+  });
+
+  it("keeps the wallet from showing a raw balance error", async () => {
+    signInForTest();
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(screen.getByRole("link", { name: "Tollbooth" }));
+    expect(await screen.findByRole("heading", { name: "Wallet" })).toBeInTheDocument();
+    expect(await screen.findByRole("alert")).toHaveTextContent(/Can't reach the folio right now/);
+    expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(RAW_FOLIO_ERROR);
+  });
+});
+
 describe("tollbooth patron view", () => {
   it("shows the signed-in wallet with balances and tranches and no sign-in form", async () => {
     signInForTest();

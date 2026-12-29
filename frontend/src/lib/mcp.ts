@@ -144,9 +144,18 @@ function refuse<T extends { success?: boolean; error?: string }>(answer: T, tool
   return answer;
 }
 
+export const FOLIO_UNREACHABLE = "Can't reach the folio right now.";
+
+const RAW_ERROR =
+  /streamable http|error posting|foliosteward_|failed to fetch|load failed|networkerror|fetch failed|econnrefused|preview: horizon|mcp error|^\s*[\{\[]/i;
+
 export function humanError(err: unknown): string {
-  if (err instanceof Error && err.message) return redact(err.message);
-  return "The folio service could not answer just now. Try again shortly.";
+  const raw = err instanceof Error ? err.message : typeof err === "string" ? err : "";
+  const cleaned = raw ? redact(raw).trim() : "";
+  if (!cleaned || RAW_ERROR.test(cleaned) || cleaned.includes("{")) {
+    return FOLIO_UNREACHABLE;
+  }
+  return cleaned;
 }
 
 async function page<T>(tool: string, args: Record<string, unknown> = {}): Promise<Page<T>> {

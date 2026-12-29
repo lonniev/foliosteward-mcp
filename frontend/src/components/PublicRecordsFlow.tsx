@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useAppShell } from "@tollbooth-dpyc/web/react";
+import { FolioNotice, FolioSource } from "./FolioNotice.tsx";
 import { ParcelOutline } from "./ParcelOutline.tsx";
 import { SAMPLE_ADDISON, sampleLookup, type ParcelCandidate, type SavedParcelProperty } from "../data/parcels.ts";
 import {
@@ -33,14 +34,19 @@ export function PublicRecordsFlow({
   const [saved, setSaved] = useState<SavedParcelProperty | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [sampleRows, setSampleRows] = useState(false);
+  const [retryAction, setRetryAction] = useState<"lookup" | "save" | "plot" | null>(null);
 
   async function lookup() {
     setBusy(true);
     setMessage(null);
+    setFailed(false);
     try {
       if (!session.signedIn) {
         const sample = sampleLookup(description);
         setRows(sample.rows);
+        setSampleRows(true);
         setMessage(sample.message);
         setStep(sample.rows.length ? "pick" : "describe");
         return;
@@ -52,12 +58,15 @@ export function PublicRecordsFlow({
           geometry: row.geometry?.type === "Polygon" ? { type: "Polygon", coordinates: row.geometry.coordinates } : null,
         })),
       );
+      setSampleRows(false);
       setMessage(answer.message ?? null);
       setStep((answer.rows ?? []).length ? "pick" : "describe");
-    } catch (err: unknown) {
+    } catch {
       const sample = sampleLookup(description);
       setRows(sample.rows);
-      setMessage(humanError(err));
+      setSampleRows(true);
+      setFailed(true);
+      setRetryAction("lookup");
       setStep(sample.rows.length ? "pick" : "describe");
     } finally {
       setBusy(false);
@@ -100,6 +109,7 @@ export function PublicRecordsFlow({
     if (!picked) return;
     setBusy(true);
     setMessage(null);
+    setFailed(false);
     try {
       const officeId = scope === "all" ? (offices[0]?.id ?? "") : scope;
       if (!session.signedIn) {
@@ -138,9 +148,10 @@ export function PublicRecordsFlow({
       setSaved(row);
       onSaved(row);
       setStep("saved");
-    } catch (err: unknown) {
+    } catch {
       const officeId = scope === "all" ? (offices[0]?.id ?? "") : scope;
-      setMessage(humanError(err));
+      setFailed(true);
+      setRetryAction("save");
       saveSample(officeId);
     } finally {
       setBusy(false);
@@ -151,6 +162,7 @@ export function PublicRecordsFlow({
     if (!saved) return;
     setBusy(true);
     setMessage(null);
+    setFailed(false);
     try {
       if (!session.signedIn) {
         const next = { ...saved, goodearth_plot_id: "sample-plot" };
@@ -162,8 +174,9 @@ export function PublicRecordsFlow({
       const next = { ...saved, goodearth_plot_id: answer.plot_id };
       setSaved(next);
       onSaved(next);
-    } catch (err: unknown) {
-      setMessage(humanError(err));
+    } catch {
+      setFailed(true);
+      setRetryAction("plot");
       const next = { ...saved, goodearth_plot_id: "sample-plot" };
       setSaved(next);
       onSaved(next);
@@ -183,8 +196,24 @@ export function PublicRecordsFlow({
       </p>
       {message ? (
         <p className="muted" role="status">
-          {message}
+          {humanError(message)}
         </p>
+      ) : null}
+      {failed ? (
+        <FolioNotice
+          onRetry={() => {
+            if (retryAction === "save") void save();
+            else if (retryAction === "plot") void makePlot();
+            else void lookup();
+          }}
+        />
+      ) : null}
+      {rows.length || failed ? (
+        sampleRows || !session.signedIn ? (
+          <FolioSource kind="sample" noun="parcel record" />
+        ) : (
+          <FolioSource kind="live" noun="parcel record" />
+        )
       ) : null}
 
       {step === "describe" || step === "pick" ? (

@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useAppShell } from "@tollbooth-dpyc/web/react";
+import { FolioNotice, FolioSource, folioKind } from "../components/FolioNotice.tsx";
 import { PropertyPanels } from "../components/PropertyPanels.tsx";
 import { ASSETS, gbp, memberById, type Asset } from "../data/sample.ts";
-import { humanError, listAssets, type LiveAsset } from "../lib/mcp.ts";
+import { listAssets, type LiveAsset } from "../lib/mcp.ts";
+import { useFolioLoad } from "../lib/useFolioLoad.ts";
 import { OfficeBadge, useOffice } from "../office.tsx";
 
 const CATEGORY_LABEL: Record<string, string> = {
@@ -132,33 +134,14 @@ export default function Principal() {
   const { matches, crossOffice, scope } = useOffice();
   const { session } = useAppShell();
   const [selected, setSelected] = useState<Asset | null>(null);
-  const [liveAssets, setLiveAssets] = useState<Asset[] | null>(null);
-  const [liveError, setLiveError] = useState<string | null>(null);
+  const folio = useFolioLoad(session.signedIn, scope, async () => {
+    const page = await listAssets(scope === "all" ? "all" : scope);
+    return page.rows.map(liveToAsset);
+  });
 
-  useEffect(() => {
-    if (!session.signedIn) {
-      setLiveAssets(null);
-      setLiveError(null);
-      return;
-    }
-    let cancelled = false;
-    listAssets(scope === "all" ? "all" : scope)
-      .then((page) => {
-        if (!cancelled) {
-          setLiveAssets(page.rows.map(liveToAsset));
-          setLiveError(null);
-        }
-      })
-      .catch((err: unknown) => {
-        if (!cancelled) setLiveError(humanError(err));
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [session.signedIn, scope]);
-
-  const source = liveAssets ?? ASSETS;
+  const source = folio.data ?? ASSETS;
   const cards = useMemo(() => source.filter((asset) => matches(asset.officeId)), [matches, source]);
+  const kind = folioKind(session.signedIn, folio.data != null, folio.failed, folio.loading);
 
   useEffect(() => {
     if (selected && !cards.some((asset) => asset.id === selected.id)) setSelected(null);
@@ -171,14 +154,8 @@ export default function Principal() {
         <h1 className="display" style={{ fontSize: "1.85rem", margin: "0.15rem 0 0.25rem" }}>
           {crossOffice ? "Cross-Families View" : "Visual Gallery"}
         </h1>
-        <p className="muted" style={{ margin: 0 }}>
-          Live folio from the FolioSteward MCP.
-        </p>
-        {liveError ? (
-          <p className="muted" role="alert">
-            {liveError}
-          </p>
-        ) : null}
+        <FolioSource kind={kind} />
+        {folio.failed ? <FolioNotice onRetry={folio.retry} /> : null}
       </div>
       <div className="gallery">
         {cards.map((asset) => (

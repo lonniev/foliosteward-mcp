@@ -271,6 +271,32 @@ table,
   color: var(--muted);
 }
 
+.folio-source {
+  margin: 0.2rem 0 0;
+}
+
+.folio-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+  margin-top: 0.7rem;
+  padding: 0.7rem 0.85rem;
+  border: 1px solid var(--line);
+  border-radius: 0.875rem;
+  background-color: var(--card);
+  color: var(--ink);
+}
+
+.folio-notice p {
+  margin: 0;
+  flex: 1 1 14rem;
+}
+
+.wallet-hide-raw-error .tb-wallet-balance .tb-wallet-error {
+  display: none;
+}
+
 .chip {
   display: inline-flex;
   align-items: center;
@@ -741,11 +767,22 @@ table.data th.num {
   }
 }
 
+.office-select-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.4rem;
+}
+
 .office-select {
   display: grid;
   gap: 0.15rem;
   min-width: 8.5rem;
   max-width: 16rem;
+}
+
+.office-source {
+  font-size: 0.7rem;
 }
 
 .office-select .field {
