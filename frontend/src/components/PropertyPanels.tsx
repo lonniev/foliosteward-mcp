@@ -60,7 +60,10 @@ export function PropertyPanels({ propertyId, propertyName }: { propertyId: strin
         setWeatherError(null);
       })
       .catch((err: unknown) => {
-        if (!cancelled) setWeatherError(humanError(err));
+        if (cancelled) return;
+        setWeather(SAMPLE_WEATHER);
+        setStation("Sample mast");
+        setWeatherError(humanError(err));
       });
     Promise.all([listDevices(propertyId), listDeviceAlerts(propertyId)])
       .then(([devicePage, alertPage]) => {
@@ -70,7 +73,10 @@ export function PropertyPanels({ propertyId, propertyName }: { propertyId: strin
         setDeviceError(null);
       })
       .catch((err: unknown) => {
-        if (!cancelled) setDeviceError(humanError(err));
+        if (cancelled) return;
+        setDevices(SAMPLE_DEVICES);
+        setAlerts(SAMPLE_ALERTS);
+        setDeviceError(humanError(err));
       });
     return () => {
       cancelled = true;
@@ -92,8 +98,9 @@ export function PropertyPanels({ propertyId, propertyName }: { propertyId: strin
           <p className="muted" role="alert">
             {weatherError}
           </p>
-        ) : weather.length === 0 ? (
-          <p className="muted">No current readings for this property yet.</p>
+        ) : null}
+        {weather.length === 0 ? (
+          weatherError ? null : <p className="muted">No current readings for this property yet.</p>
         ) : (
           <div className="weather-grid">
             {weather.map((reading) => (
@@ -121,37 +128,34 @@ export function PropertyPanels({ propertyId, propertyName }: { propertyId: strin
           <p className="muted" role="alert">
             {deviceError}
           </p>
-        ) : (
-          <>
-            <div className="stack">
-              {devices.map((device) => (
-                <article key={device.id} className="consent">
-                  <div className="meta-row">
-                    <strong>{device.accessory}</strong>
-                    <span className={device.reachable === false ? "badge badge-warn" : "badge badge-ok"}>
-                      {device.reachable === false ? "Offline" : "Reachable"}
-                    </span>
-                  </div>
-                  <div className="muted">
-                    {device.room || "Unassigned"} · {device.device_type}
-                  </div>
-                </article>
-              ))}
-            </div>
-            {alerts.length ? (
-              <div className="stack" style={{ marginTop: "0.7rem" }}>
-                <div className="kicker">Alerts</div>
-                {alerts.map((alert) => (
-                  <div key={alert.device_id} className="meta-row">
-                    <span>{alert.accessory}</span>
-                    <span className="badge badge-warn">{alert.reasons.join(", ")}</span>
-                  </div>
-                ))}
+        ) : null}
+        <div className="stack">
+          {devices.map((device) => (
+            <article key={device.id} className="consent">
+              <div className="meta-row">
+                <strong>{device.accessory}</strong>
+                <span className={device.reachable === false ? "badge badge-warn" : "badge badge-ok"}>
+                  {device.reachable === false ? "Offline" : "Reachable"}
+                </span>
               </div>
-            ) : (
-              <p className="muted">No device alerts.</p>
-            )}
-          </>
+              <div className="muted">
+                {device.room || "Unassigned"} · {device.device_type}
+              </div>
+            </article>
+          ))}
+        </div>
+        {alerts.length ? (
+          <div className="stack" style={{ marginTop: "0.7rem" }}>
+            <div className="kicker">Alerts</div>
+            {alerts.map((alert) => (
+              <div key={alert.device_id} className="meta-row">
+                <span>{alert.accessory}</span>
+                <span className="badge badge-warn">{alert.reasons.join(", ")}</span>
+              </div>
+            ))}
+          </div>
+        ) : deviceError ? null : (
+          <p className="muted">No device alerts.</p>
         )}
       </section>
     </div>

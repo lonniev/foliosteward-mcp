@@ -172,7 +172,7 @@ export default function Principal() {
           {crossOffice ? "Cross-Families View" : "Visual Gallery"}
         </h1>
         <p className="muted" style={{ margin: 0 }}>
-          {session.signedIn ? "Live folio from the FolioSteward MCP." : "Sample folio. Sign in with NpubGate for the live Neon record."}
+          Live folio from the FolioSteward MCP.
         </p>
         {liveError ? (
           <p className="muted" role="alert">

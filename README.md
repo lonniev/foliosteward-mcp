@@ -1,6 +1,6 @@
 # FolioSteward
 
-FolioSteward is a sovereign estate-operations MCP and frontend for Tollbooth DPYC.
+FolioSteward is a sovereign estate-operations MCP and frontend for Tollbooth DPYC™.
 
 It helps the principal (the asset owner) and the steward or seneschal who manages the estate keep track of physical assets such as houses, yachts, planes, autos, golf courses, and falconries. Estate-management guidance comes from one canonical server-side playbook catalog, so any AI harness (Grok Bot, ChatGPT, Claude, and others) can deliver the same guidance instead of a vendor-locked in-app assistant.
 
@@ -11,7 +11,7 @@ Identity is Nostr-based, with no KYC. CommissionMarket (hiring vetted profession
 
 ## Layout
 
-- `frontend/` — the web app on Cloudflare Pages. Signed-out visitors see the sample folio. NpubGate sign-in loads the live Neon record through the same-origin `/mcp` proxy.
+- `frontend/` — the web app on Cloudflare Pages. Strangers land on the Welcome page. Sign in and Sign out sit in the Profile menu in the upper right, the same site access as the other Tollbooth DPYC™ front ends. The live Neon record loads through the same-origin `/mcp` proxy.
 - `src/foliosteward_mcp/` — the Horizon MCP. Standard DPYC tools come from `tollbooth-dpyc`. Domain tables live in the Authority-provisioned Neon vault.
 - `skills/` — canonical `SKILL.md` playbooks, also served as `skill://` resources, `@mcp.prompt` templates, and `foliosteward_list_playbooks` / `foliosteward_get_playbook`.
 

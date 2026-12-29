@@ -1,7 +1,15 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { generateSecretKey, getPublicKey, nip19 } from "nostr-tools";
+import { setSessionNsec, setStoredNpub } from "@tollbooth-dpyc/web";
 import { beforeEach, describe, expect, it } from "vitest";
 import App from "./App.tsx";
+
+function signInForTest() {
+  const secret = generateSecretKey();
+  setSessionNsec(nip19.nsecEncode(secret));
+  setStoredNpub(nip19.npubEncode(getPublicKey(secret)));
+}
 
 beforeEach(() => {
   localStorage.clear();
@@ -24,8 +32,47 @@ describe("theme", () => {
   });
 });
 
+describe("site access", () => {
+  it("lands strangers on the Welcome page", () => {
+    render(<App />);
+    expect(screen.getByRole("heading", { name: "FolioSteward" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Sign in" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Cross-Families View" })).not.toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/NpubGate/);
+  });
+
+  it("opens Sign in from the Profile avatar and signs out from the same menu", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(screen.getByRole("button", { name: "Profile" }));
+    await user.click(screen.getByRole("menuitem", { name: "Sign in" }));
+    expect(screen.getByRole("heading", { name: "Sign in to FolioSteward" })).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/NpubGate/);
+
+    await user.click(screen.getByRole("button", { name: "Generate a new key" }));
+    await user.click(screen.getByRole("button", { name: "Sign in" }));
+    expect(screen.getByRole("heading", { name: "Cross-Families View" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Profile" })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Profile" }));
+    await user.click(screen.getByRole("button", { name: "Sign out" }));
+    expect(screen.getByRole("heading", { name: "FolioSteward" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Cross-Families View" })).not.toBeInTheDocument();
+  });
+
+  it("sends a stranger who opens the wallet back to Welcome", async () => {
+    window.history.pushState({}, "", "/tollbooth");
+    render(<App />);
+    expect(screen.getByRole("heading", { name: "FolioSteward" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Patron Sign-in" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Wallet" })).not.toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/NpubGate/);
+  });
+});
+
 describe("navigation", () => {
   it("opens all six surfaces from the header", async () => {
+    signInForTest();
     const user = userEvent.setup();
     render(<App />);
     const nav = screen.getByRole("navigation", { name: "Main" });
@@ -44,7 +91,7 @@ describe("navigation", () => {
     expect(screen.getByRole("heading", { name: "Bring-Your-Own-AI" })).toBeInTheDocument();
 
     await user.click(within(nav).getByRole("link", { name: "Tollbooth" }));
-    expect(screen.getByRole("heading", { name: "Patron Account" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Wallet" })).toBeInTheDocument();
 
     await user.click(within(nav).getByRole("link", { name: "Principal" }));
     expect(screen.getByRole("heading", { name: "Cross-Families View" })).toBeInTheDocument();
@@ -53,6 +100,7 @@ describe("navigation", () => {
 
 describe("principal gallery", () => {
   it("opens Asset Spotlight from a photo card", async () => {
+    signInForTest();
     const user = userEvent.setup();
     render(<App />);
     await user.click(screen.getByRole("button", { name: /Bibury Stone Manor/i }));
@@ -63,6 +111,7 @@ describe("principal gallery", () => {
   });
 
   it("shows Weather and Devices panels on a property", async () => {
+    signInForTest();
     const user = userEvent.setup();
     render(<App />);
     await user.click(screen.getByRole("button", { name: /Bibury Stone Manor/i }));
@@ -78,6 +127,7 @@ describe("principal gallery", () => {
 
 describe("rolodex", () => {
   it("filters trusted advisors by category", async () => {
+    signInForTest();
     const user = userEvent.setup();
     render(<App />);
     await user.click(screen.getByRole("link", { name: "Rolodex" }));
@@ -91,6 +141,7 @@ describe("rolodex", () => {
   });
 
   it("shows Clergy as Nostr entries with optional notes and custom fields", async () => {
+    signInForTest();
     const user = userEvent.setup();
     render(<App />);
     await user.click(screen.getByRole("link", { name: "Rolodex" }));
@@ -106,6 +157,7 @@ describe("rolodex", () => {
   });
 
   it("adds, edits, and deletes a Rolodex entry with notes and key-value pairs", async () => {
+    signInForTest();
     const user = userEvent.setup();
     render(<App />);
     await user.click(screen.getByRole("link", { name: "Rolodex" }));
@@ -142,6 +194,7 @@ describe("rolodex", () => {
 
 describe("decisions", () => {
   it("lists sample decisions and filters by status", async () => {
+    signInForTest();
     const user = userEvent.setup();
     render(<App />);
     await user.click(screen.getByRole("link", { name: "Decisions" }));
@@ -154,6 +207,7 @@ describe("decisions", () => {
   });
 
   it("creates, inspects, responds, edits, withdraws, and deletes decisions", async () => {
+    signInForTest();
     const user = userEvent.setup();
     render(<App />);
     await user.click(screen.getByRole("link", { name: "Decisions" }));
@@ -199,6 +253,7 @@ describe("decisions", () => {
 
 describe("harness", () => {
   it("selects a playbook walkthrough", async () => {
+    signInForTest();
     const user = userEvent.setup();
     render(<App />);
     await user.click(screen.getByRole("link", { name: "Harness" }));
@@ -210,6 +265,7 @@ describe("harness", () => {
   });
 
   it("shows the three FastMCP playbook layers without competitor copy", async () => {
+    signInForTest();
     const user = userEvent.setup();
     render(<App />);
     await user.click(screen.getByRole("link", { name: "Harness" }));
@@ -221,7 +277,8 @@ describe("harness", () => {
   });
 });
 
-const PUBLIC_ROUTES = ["/", "/steward", "/rolodex", "/decisions", "/harness", "/tollbooth"] as const;
+const PUBLIC_ROUTES = ["/", "/welcome", "/signin", "/harness"] as const;
+const SIGNED_IN_ROUTES = ["/", "/steward", "/rolodex", "/decisions", "/harness", "/tollbooth", "/profile"] as const;
 const COMPETITOR_LEAK = /estatespace|estate space|\blily\b|competitor|competitive analysis|compared with/i;
 
 describe("public site copy", () => {
@@ -230,6 +287,18 @@ describe("public site copy", () => {
       window.history.pushState({}, "", path);
       const { unmount } = render(<App />);
       expect(document.body.textContent).not.toMatch(COMPETITOR_LEAK);
+      expect(document.body.textContent).not.toMatch(/NpubGate/);
+      unmount();
+    }
+  });
+
+  it("does not leak competitor names on signed-in surfaces", () => {
+    signInForTest();
+    for (const path of SIGNED_IN_ROUTES) {
+      window.history.pushState({}, "", path);
+      const { unmount } = render(<App />);
+      expect(document.body.textContent).not.toMatch(COMPETITOR_LEAK);
+      expect(document.body.textContent).not.toMatch(/NpubGate/);
       unmount();
     }
   });
@@ -237,6 +306,7 @@ describe("public site copy", () => {
 
 describe("family office scope", () => {
   it("shows every office in Cross-Families view and filters to one Principal", async () => {
+    signInForTest();
     const user = userEvent.setup();
     render(<App />);
     expect(screen.getByRole("button", { name: /Bibury Stone Manor/i })).toBeInTheDocument();
@@ -267,29 +337,31 @@ describe("family office scope", () => {
 
 describe("public records", () => {
   it("looks up an Addison County parcel, saves it, and offers a GoodEarth plot", async () => {
+    signInForTest();
     const user = userEvent.setup();
     render(<App />);
     await user.click(screen.getByRole("link", { name: "Steward" }));
     await user.click(screen.getByRole("tab", { name: "Property" }));
     expect(screen.getByRole("heading", { name: "Add from public records" })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Look up" }));
-    expect(screen.getByText("387-120-11531")).toBeInTheDocument();
+    expect(await screen.findByText("387-120-11531")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Pick" }));
     expect(screen.getByText("WATSON JOSHUA L")).toBeInTheDocument();
     expect(screen.getByText("Addison County")).toBeInTheDocument();
     expect(screen.getByText("318/456")).toBeInTheDocument();
     expect(screen.getByRole("img", { name: "Candidate parcel outline" })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Save" }));
-    expect(screen.getByRole("button", { name: "Create GoodEarth plot" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Create GoodEarth plot" })).toBeInTheDocument();
     expect(screen.getByRole("img", { name: "Saved parcel outline" })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Create GoodEarth plot" }));
-    expect(screen.getByText("GoodEarth plot sample-plot")).toBeInTheDocument();
+    expect(await screen.findByText("GoodEarth plot sample-plot")).toBeInTheDocument();
     expect(screen.getByRole("img", { name: "4029 CASE STREET parcel outline" })).toBeInTheDocument();
   });
 });
 
 describe("staff allocation", () => {
   it("shows the sample helicopter dispatch and supports staff and dispatch CRUD", async () => {
+    signInForTest();
     const user = userEvent.setup();
     render(<App />);
     await user.click(screen.getByRole("link", { name: "Steward" }));
@@ -338,20 +410,16 @@ describe("staff allocation", () => {
 });
 
 describe("tollbooth patron view", () => {
-  it("renders sats balance, tranches, wallets, and NpubGate", async () => {
+  it("shows the signed-in wallet with balances and tranches and no sign-in form", async () => {
+    signInForTest();
     const user = userEvent.setup();
     render(<App />);
     await user.click(screen.getByRole("link", { name: "Tollbooth" }));
-    expect(screen.getByRole("heading", { name: "Patron Account" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Sats Balance" })).toBeInTheDocument();
-    expect(screen.getAllByText("12,480").length).toBeGreaterThan(0);
-    expect(screen.getByRole("heading", { name: "Tranches" })).toBeInTheDocument();
-    expect(screen.getByText("Manor")).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Wallets" })).toBeInTheDocument();
-    expect(screen.getByText("Alby Hub")).toBeInTheDocument();
-    expect(screen.getByText("NWC · NIP-47")).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Recent Sats Activity" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Patron Sign-in" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Create invoice" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Wallet" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Balance" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Statement" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Patron Sign-in" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Generate a new key" })).not.toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/NpubGate/);
   });
 });

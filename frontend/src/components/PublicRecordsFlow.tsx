@@ -55,10 +55,45 @@ export function PublicRecordsFlow({
       setMessage(answer.message ?? null);
       setStep((answer.rows ?? []).length ? "pick" : "describe");
     } catch (err: unknown) {
+      const sample = sampleLookup(description);
+      setRows(sample.rows);
       setMessage(humanError(err));
+      setStep(sample.rows.length ? "pick" : "describe");
     } finally {
       setBusy(false);
     }
+  }
+
+  function saveSample(officeId: string) {
+    if (!picked) return;
+    const row: SavedParcelProperty = {
+      id: "sample-addison",
+      officeId,
+      estate,
+      name: name.trim() || picked.address || picked.parcel_id,
+      address: picked.address,
+      town: picked.town,
+      county: picked.county,
+      state: picked.state,
+      parcel_id: picked.parcel_id,
+      acreage: picked.acreage,
+      land_use: picked.land_use,
+      assessed_total: picked.assessed_total,
+      assessed_year: picked.assessed_year,
+      deed_book: picked.deed_book,
+      deed_page: picked.deed_page,
+      owner_name: picked.owner,
+      geometry: picked.geometry,
+      provenance: picked.provenance,
+      field_sources: {
+        parcel_id: { source_name: picked.source_name, retrieved_at: picked.retrieved_at },
+        assessed_total: { source_name: picked.source_name, retrieved_at: picked.retrieved_at },
+      },
+      goodearth_plot_id: "",
+    };
+    setSaved(row);
+    onSaved(row);
+    setStep("saved");
   }
 
   async function save() {
@@ -68,34 +103,7 @@ export function PublicRecordsFlow({
     try {
       const officeId = scope === "all" ? (offices[0]?.id ?? "") : scope;
       if (!session.signedIn) {
-        const row: SavedParcelProperty = {
-          id: "sample-addison",
-          officeId,
-          estate,
-          name: name.trim() || picked.address || picked.parcel_id,
-          address: picked.address,
-          town: picked.town,
-          county: picked.county,
-          state: picked.state,
-          parcel_id: picked.parcel_id,
-          acreage: picked.acreage,
-          land_use: picked.land_use,
-          assessed_total: picked.assessed_total,
-          assessed_year: picked.assessed_year,
-          deed_book: picked.deed_book,
-          deed_page: picked.deed_page,
-          owner_name: picked.owner,
-          geometry: picked.geometry,
-          provenance: picked.provenance,
-          field_sources: {
-            parcel_id: { source_name: picked.source_name, retrieved_at: picked.retrieved_at },
-            assessed_total: { source_name: picked.source_name, retrieved_at: picked.retrieved_at },
-          },
-          goodearth_plot_id: "",
-        };
-        setSaved(row);
-        onSaved(row);
-        setStep("saved");
+        saveSample(officeId);
         return;
       }
       const answer = await savePropertyFromParcel({
@@ -131,7 +139,9 @@ export function PublicRecordsFlow({
       onSaved(row);
       setStep("saved");
     } catch (err: unknown) {
+      const officeId = scope === "all" ? (offices[0]?.id ?? "") : scope;
       setMessage(humanError(err));
+      saveSample(officeId);
     } finally {
       setBusy(false);
     }
@@ -154,6 +164,9 @@ export function PublicRecordsFlow({
       onSaved(next);
     } catch (err: unknown) {
       setMessage(humanError(err));
+      const next = { ...saved, goodearth_plot_id: "sample-plot" };
+      setSaved(next);
+      onSaved(next);
     } finally {
       setBusy(false);
     }

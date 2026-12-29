@@ -184,9 +184,7 @@ export default function Decisions() {
             {crossOffice ? "Cross-Families View" : "Consents"}
           </h1>
           <p className="muted" style={{ margin: 0 }}>
-            {session.signedIn
-              ? "Steward requests and signed npub responses."
-              : "Steward requests and signed npub responses. Sample workflow."}
+            Steward requests and signed npub responses.
           </p>
           {liveError ? (
             <p className="muted" role="alert">

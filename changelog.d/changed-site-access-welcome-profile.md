@@ -1,0 +1,1 @@
+- FolioSteward uses the shared Tollbooth site access: strangers land on Welcome, Sign in and Sign out sit in the Profile menu, and the wallet page shows the signed-in patron's balance with no sign-in form.

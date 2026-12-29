@@ -108,7 +108,7 @@ export function OfficeSelector() {
         value={scope}
         onChange={(e) => setScope(e.target.value as OfficeScope)}
       >
-        <option value={ALL_OFFICES}>All Families (Cross-Office)</option>
+        <option value={ALL_OFFICES}>All Families</option>
         {offices.map((office) => (
           <option key={office.id} value={office.id}>
             {office.name}

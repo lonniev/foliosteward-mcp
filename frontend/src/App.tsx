@@ -1,5 +1,6 @@
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { AppShell, useAppShell } from "@tollbooth-dpyc/web/react";
+import type { ReactNode } from "react";
 import { OfficeProvider } from "./office.tsx";
 import Header from "./components/Header.tsx";
 import Principal from "./pages/Principal.tsx";
@@ -8,40 +9,78 @@ import Rolodex from "./pages/Rolodex.tsx";
 import Harness from "./pages/Harness.tsx";
 import Decisions from "./pages/Decisions.tsx";
 import Tollbooth from "./pages/Tollbooth.tsx";
+import Welcome from "./pages/Welcome.tsx";
+import SignIn from "./pages/SignIn.tsx";
+import Profile from "./pages/Profile.tsx";
 
-function Banner() {
+function Guard({ children }: { children: ReactNode }) {
   const { session } = useAppShell();
-  return (
-    <div className="sample-banner" style={{ padding: "0.35rem 1rem", textAlign: "center" }}>
-      {session.signedIn
-        ? "Live FolioSteward MCP · Neon folio for this npub"
-        : "Illustrative sample data · sign in with NpubGate for the live folio"}
-    </div>
-  );
+  return session.signedIn ? children : <Navigate to="/" replace />;
 }
 
 function Site() {
+  const { session, gate } = useAppShell();
   return (
     <OfficeProvider>
-    <BrowserRouter>
-      <Header />
-      <Banner />
-      <main style={{ flex: 1, backgroundColor: "var(--page)", color: "var(--ink)" }}>
-        <Routes>
-          <Route index element={<Principal />} />
-          <Route path="steward" element={<Steward />} />
-          <Route path="rolodex" element={<Rolodex />} />
-          <Route path="decisions" element={<Decisions />} />
-          <Route path="harness" element={<Harness />} />
-          <Route path="tollbooth" element={<Tollbooth />} />
-          <Route path="overview" element={<Navigate to="/tollbooth" replace />} />
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
-      </main>
-      <footer className="site-footer" style={{ padding: "0.8rem 1rem", textAlign: "center", fontSize: "0.75rem" }}>
-        FolioSteward v{__APP_VERSION__} · {__BUILD_COMMIT__}
-      </footer>
-    </BrowserRouter>
+      <BrowserRouter>
+        <Header />
+        <main style={{ flex: 1, backgroundColor: "var(--page)", color: "var(--ink)" }}>
+          <Routes>
+            <Route index element={session.signedIn ? <Principal /> : <Welcome />} />
+            <Route path="welcome" element={<Welcome />} />
+            <Route
+              path="signin"
+              element={session.signedIn ? <Navigate to="/" replace /> : <SignIn gate={gate} />}
+            />
+            <Route
+              path="steward"
+              element={
+                <Guard>
+                  <Steward />
+                </Guard>
+              }
+            />
+            <Route
+              path="rolodex"
+              element={
+                <Guard>
+                  <Rolodex />
+                </Guard>
+              }
+            />
+            <Route
+              path="decisions"
+              element={
+                <Guard>
+                  <Decisions />
+                </Guard>
+              }
+            />
+            <Route path="harness" element={<Harness />} />
+            <Route
+              path="tollbooth"
+              element={
+                <Guard>
+                  <Tollbooth />
+                </Guard>
+              }
+            />
+            <Route
+              path="profile"
+              element={
+                <Guard>
+                  <Profile />
+                </Guard>
+              }
+            />
+            <Route path="overview" element={<Navigate to="/tollbooth" replace />} />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        </main>
+        <footer className="site-footer" style={{ padding: "0.8rem 1rem", textAlign: "center", fontSize: "0.75rem" }}>
+          FolioSteward v{__APP_VERSION__} · {__BUILD_COMMIT__}
+        </footer>
+      </BrowserRouter>
     </OfficeProvider>
   );
 }
@@ -53,9 +92,7 @@ export default function App() {
       debug={false}
       signedOut={() => <Site />}
       gateOptions={{
-        welcome: "Sign in with your npub when you want live Tollbooth credits. Sample exploration stays open.",
-        steps: false,
-        links: false,
+        welcome: "Sign in with your npub to open the live folio and Tollbooth credits.",
       }}
     >
       {() => <Site />}

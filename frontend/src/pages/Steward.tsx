@@ -214,7 +214,7 @@ export default function Steward() {
           {crossOffice ? "Cross-Families View" : "Seneschal Workbench"}
         </h1>
         <p className="muted" style={{ margin: 0 }}>
-          {session.signedIn ? "Live operations queue." : "Sample operations queue. Sign in for the live Neon record."}
+          Live operations queue.
         </p>
         {liveError ? (
           <p className="muted" role="alert">

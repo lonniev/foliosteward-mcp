@@ -136,7 +136,7 @@ export default function Rolodex() {
             {crossOffice ? "Cross-Families View" : "Family Governance"}
           </h1>
           <p className="muted" style={{ margin: 0 }}>
-            {session.signedIn ? "Live Nostr directory." : "Nostr directory. Sample data until you sign in."}
+            Live Nostr directory.
           </p>
           {liveError ? (
             <p className="muted" role="alert">
