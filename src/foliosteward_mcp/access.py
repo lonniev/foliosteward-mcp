@@ -6,21 +6,15 @@ under the office owner's npub. Callers reach them by membership role.
 
 from __future__ import annotations
 
-import hashlib
-import json
-import time
 from typing import Any
 
 from tollbooth.groups import GroupPolicy, attach_your_roles
-from tollbooth.identity_credential import (
-    DEFAULT_GROUP_MEMBERSHIP_TTL_SECONDS,
-    sign_group_membership,
-)
+from tollbooth.tools.groups import create_owned_group
 
 from foliosteward_mcp import domain
 from foliosteward_mcp.errors import FolioError, NotFound
 from foliosteward_mcp.store import FolioStore
-from foliosteward_mcp.validate import page_bounds, require_id, require_npub
+from foliosteward_mcp.validate import MAX_PAGE, page_bounds, require_id, require_npub
 
 FOLIO_GROUP_POLICY = GroupPolicy(
     roles=("principal", "steward", "staff", "advisor"),
@@ -58,6 +52,18 @@ async def _groups(runtime: Any) -> Any:
     return await runtime.group_store()
 
 
+async def _owned_offices(folio: FolioStore, npub: str) -> list[dict[str, Any]]:
+    """Every office this npub owns, paging past the store's page cap."""
+    found: list[dict[str, Any]] = []
+    offset = 0
+    while True:
+        page = await folio.list_rows("offices", npub, office_id="all", limit=MAX_PAGE, offset=offset)
+        found.extend(page["rows"])
+        offset += len(page["rows"])
+        if offset >= int(page["total"]) or not page["rows"]:
+            return found
+
+
 async def ensure_office_group(runtime: Any, office_id: str, owner_npub: str, name: str) -> dict[str, Any]:
     """Create the office group if it is missing. The owner holds principal."""
     office_id = require_id(office_id, field="office_id")
@@ -66,37 +72,18 @@ async def ensure_office_group(runtime: Any, office_id: str, owner_npub: str, nam
     existing = await store.get(office_id)
     if existing is not None:
         return existing
-    challenge = hashlib.sha256(f"group-owner:{office_id}:{owner_npub}".encode()).hexdigest()
-    grant_json = sign_group_membership(
-        owner_npub,
-        owner_npub,
-        runtime._get_nsec(),
-        group_id=office_id,
-        role=FOLIO_GROUP_POLICY.owner_role,
-        origin="owner",
-        challenge_hash=challenge,
-        approver_sig=challenge,
-        approver_event_id=f"owner-proof:{office_id}",
-        ttl_seconds=DEFAULT_GROUP_MEMBERSHIP_TTL_SECONDS,
-    )
-    envelope = json.dumps({"grant": json.loads(grant_json)}, separators=(",", ":"))
-    return await store.create(
-        owner_npub,
-        name=name or office_id,
-        kind="family_office",
-        envelope=envelope,
-        expires_at=int(time.time()) + DEFAULT_GROUP_MEMBERSHIP_TTL_SECONDS,
-        role=FOLIO_GROUP_POLICY.owner_role,
-        group_id=office_id,
+    return await create_owned_group(
+        runtime, owner_npub, name or office_id, "family_office", group_id=office_id,
     )
 
 
 async def bootstrap_owned_offices(runtime: Any, folio: FolioStore, npub: str) -> None:
-    """Give offices created before groups a principal membership for their owner."""
+    """Give offices created before groups a principal membership, only when the group is missing."""
     npub = require_npub(npub)
-    page = await folio.list_rows("offices", npub, office_id="all", limit=100, offset=0)
-    for row in page["rows"]:
-        await ensure_office_group(runtime, row["id"], npub, str(row.get("name") or row["id"]))
+    store = await _groups(runtime)
+    for row in await _owned_offices(folio, npub):
+        if await store.get(row["id"]) is None:
+            await ensure_office_group(runtime, row["id"], npub, str(row.get("name") or row["id"]))
 
 
 async def office_owner(runtime: Any, folio: FolioStore, office_id: str, caller: str) -> str:
@@ -139,7 +126,7 @@ async def member_offices(runtime: Any, folio: FolioStore, npub: str) -> list[dic
     found: list[dict[str, Any]] = []
     offset = 0
     while True:
-        page = await store.list_for_member(npub, limit=100, offset=offset)
+        page = await store.list_for_member(npub, limit=MAX_PAGE, offset=offset)
         for group in page["groups"]:
             try:
                 office = await folio.get_row("offices", group["owner_npub"], group["group_id"])
@@ -190,6 +177,21 @@ async def get_office(runtime: Any, folio: FolioStore, npub: str, office_id: str)
     return {"success": True, "row": attach_your_roles(row, roles[0] if roles else None), "your_roles": roles}
 
 
+async def _office_rows(
+    folio: FolioStore, kind: str, owner: str, office_id: str, filters: dict[str, Any] | None,
+) -> list[dict[str, Any]]:
+    found: list[dict[str, Any]] = []
+    offset = 0
+    while True:
+        chunk = await domain.list_collection(
+            folio, kind, owner, office_id=office_id, limit=MAX_PAGE, offset=offset, filters=filters,
+        )
+        found.extend(chunk["rows"])
+        offset += len(chunk["rows"])
+        if offset >= int(chunk["total"]) or not chunk["rows"]:
+            return found
+
+
 async def list_collection(
     runtime: Any,
     folio: FolioStore,
@@ -220,10 +222,8 @@ async def list_collection(
         if not roles or roles[0] not in allowed:
             continue
         owner = await office_owner(runtime, folio, office["id"], npub)
-        chunk = await domain.list_collection(
-            folio, kind, owner, office_id=office["id"], limit=100, offset=0, filters=filters,
-        )
-        gathered.extend({**row, "your_roles": roles} for row in chunk["rows"])
+        rows = await _office_rows(folio, kind, owner, office["id"], filters)
+        gathered.extend({**row, "your_roles": roles} for row in rows)
     size, skip = page_bounds(limit, offset)
     return {
         "success": True,
@@ -258,43 +258,15 @@ async def owner_for_record(runtime: Any, folio: FolioStore, kind: str, npub: str
 
 
 async def list_pending_invites(runtime: Any, npub: str, *, limit: int = 20, offset: int = 0) -> dict[str, Any]:
-    """Pending office invites for the calling npub. The SDK lists active groups only."""
+    """Pending office invites for the calling npub."""
     npub = require_npub(npub)
-    store = await _groups(runtime)
-    # GroupStore has no invite-by-member list. The in-memory and Neon stores
-    # both keep memberships; FolioSteward reads pending rows through list_members
-    # only after it knows the group. Invites are discovered from the caller's
-    # vault query when the store exposes it, otherwise from a bounded scan of
-    # groups the operator holds.
-    lister = getattr(store, "list_invites_for", None)
-    if callable(lister):
-        page = await lister(npub, limit=limit, offset=offset)
-        return {"success": True, **page, "your_roles": []}
-    vault = getattr(store, "_vault", None)
-    if vault is None:
-        raise FolioError("Pending invites could not be listed just now.")
     size, skip = page_bounds(limit, offset)
-    table = vault._t("group_members")
-    groups = vault._t("groups")
-    counted = await vault._execute(
-        f"SELECT COUNT(*) AS n FROM {table} WHERE member_npub = $1 AND status = $2",
-        [npub, "invited"],
-    )
-    rows = (counted.get("rows") or counted or [{}])
-    total = int((rows[0] if rows else {}).get("n") or 0)
-    found = await vault._execute(
-        f"SELECT m.group_id, m.role, m.status, m.invited_by, m.expires_at, g.owner_npub "
-        f"FROM {table} m JOIN {groups} g ON g.group_id = m.group_id "
-        "WHERE m.member_npub = $1 AND m.status = $2 "
-        "ORDER BY m.group_id LIMIT $3 OFFSET $4",
-        [npub, "invited", size, skip],
-    )
-    members = list(found.get("rows") or found or [])
+    page = await (await _groups(runtime)).list_invites_for(npub, limit=size, offset=skip)
     return {
         "success": True,
-        "total": total,
-        "limit": size,
-        "offset": skip,
-        "rows": members,
+        "total": page["total"],
+        "limit": page["limit"],
+        "offset": page["offset"],
+        "rows": page["invites"],
         "your_roles": [],
     }

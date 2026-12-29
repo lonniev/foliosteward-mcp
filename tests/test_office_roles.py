@@ -169,4 +169,45 @@ async def test_legacy_office_without_a_group_bootstraps_the_owner(store, groups)
     listed = await access.list_offices(server.runtime, store, owner)
     assert listed["total"] == 1
     assert listed["rows"][0]["your_roles"] == ["principal"]
+    member = await groups.get_member(office_id, owner)
+    assert member is not None
+    assert member["role"] == "principal"
+    assert member["status"] == "active"
+    again = await access.list_offices(server.runtime, store, owner)
+    assert again["total"] == 1
     assert await groups.get(office_id) is not None
+
+
+async def test_bootstrap_pages_past_one_hundred_legacy_offices(store, groups):
+    owner = _npub()
+    ids = []
+    for index in range(101):
+        saved = await domain.save_office(store, owner, name=f"Office {index}")
+        ids.append(saved["office"]["id"])
+    listed = await access.list_offices(server.runtime, store, owner, limit=100, offset=0)
+    assert listed["total"] == 101
+    rest = await access.list_offices(server.runtime, store, owner, limit=100, offset=100)
+    assert len(rest["rows"]) == 1
+    for office_id in ids:
+        member = await groups.get_member(office_id, owner)
+        assert member is not None and member["role"] == "principal"
+
+
+async def test_cross_office_collection_pages_past_one_hundred_rows(store, groups):
+    owner = _npub()
+    saved = await access.save_office(server.runtime, store, owner, name="Ashcombe")
+    office_id = saved["office"]["id"]
+    for index in range(101):
+        await domain.save_work_order(store, owner, office_id=office_id, task=f"Task {index}")
+    first = await access.list_collection(
+        server.runtime, store, "work_orders", owner, office_id="all", limit=100, offset=0,
+    )
+    rest = await access.list_collection(
+        server.runtime, store, "work_orders", owner, office_id="all", limit=100, offset=100,
+    )
+    assert first["total"] == 101
+    assert len(first["rows"]) == 100
+    assert rest["total"] == 101
+    assert len(rest["rows"]) == 1
+    tasks = {row["task"] for row in first["rows"]} | {row["task"] for row in rest["rows"]}
+    assert tasks == {f"Task {index}" for index in range(101)}

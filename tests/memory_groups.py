@@ -74,7 +74,7 @@ class MemoryGroupStore:
             if row["member_npub"] == member_npub and row["status"] == "invited"
         ]
         rows.sort(key=lambda row: row["group_id"])
-        return {"rows": rows[skip : skip + size], "total": len(rows), "limit": size, "offset": skip}
+        return {"invites": rows[skip : skip + size], "total": len(rows), "limit": size, "offset": skip}
 
     async def activate(self, group_id: str, member_npub: str, *, envelope: str, expires_at: int) -> bool:
         row = self.members.get((group_id, member_npub))

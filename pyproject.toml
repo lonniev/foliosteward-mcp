@@ -17,7 +17,7 @@ dependencies = [
     "pydantic>=2.0.0",
     "pydantic-settings>=2.0.0",
     "python-dotenv>=1.0.0",
-    "tollbooth-dpyc[nostr,telemetry]==0.149.0",
+    "tollbooth-dpyc[nostr,telemetry] @ git+https://github.com/lonniev/tollbooth-dpyc.git@126626cabe77ae4d1e0a05fc4eb4fcd6fbd20a61",
 ]
 
 [project.optional-dependencies]
