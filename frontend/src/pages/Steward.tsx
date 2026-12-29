@@ -13,7 +13,7 @@ import { EmptyState, FolioNotice, FolioSource, folioKind } from "../components/F
 import { PublicRecordsFlow } from "../components/PublicRecordsFlow.tsx";
 import { ParcelOutline } from "../components/ParcelOutline.tsx";
 import type { ParcelCandidate, SavedParcelProperty } from "../data/parcels.ts";
-import { listDispatches, listProperties, listStaff as listLiveStaff, listWorkOrders } from "../lib/mcp.ts";
+import { listDispatches, listProperties, listStaff as listLiveStaff, listWorkOrders, savedPropertyFromLive } from "../lib/mcp.ts";
 import { useFolioLoad } from "../lib/useFolioLoad.ts";
 import { MembersPanel } from "../components/MembersPanel.tsx";
 import { ManualPropertyForm } from "../components/ManualPropertyForm.tsx";
@@ -61,28 +61,7 @@ export default function Steward() {
       listProperties(officeId),
     ]);
     return {
-      properties: propertyPage.rows.map((row) => ({
-        id: row.id,
-        officeId: row.office_id,
-        estate: row.estate_id || "",
-        name: row.name,
-        address: row.address || "",
-        town: row.town || "",
-        county: row.county || "",
-        state: row.state || "",
-        parcel_id: row.parcel_id || "",
-        acreage: row.acreage ?? null,
-        land_use: row.land_use || "",
-        assessed_total: row.assessed_total ?? null,
-        assessed_year: row.assessed_year ?? null,
-        deed_book: row.deed_book || "",
-        deed_page: row.deed_page || "",
-        owner_name: row.owner_name || "",
-        geometry: (row.geometry as SavedParcelProperty["geometry"]) ?? null,
-        provenance: row.provenance ?? [],
-        field_sources: row.field_sources ?? {},
-        goodearth_plot_id: row.goodearth_plot_id || "",
-      })),
+      properties: propertyPage.rows.map(savedPropertyFromLive),
       queue: orders.rows.map((row) => ({
         id: row.id,
         officeId: row.office_id,

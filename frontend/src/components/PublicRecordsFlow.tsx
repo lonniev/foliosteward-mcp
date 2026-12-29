@@ -10,6 +10,7 @@ import {
   savePropertyFromParcel,
   saveUserDrawnBoundary,
   FolioError,
+  savedPropertyFromLive,
 } from "../lib/mcp.ts";
 import { useOffice } from "../office.tsx";
 
@@ -103,29 +104,7 @@ export function PublicRecordsFlow({
         record_id: picked.record_id,
         name: name.trim() || picked.address || picked.parcel_id,
       });
-      const prop = answer.property;
-      const row: SavedParcelProperty = {
-        id: prop.id,
-        officeId: prop.office_id,
-        estate: "",
-        name: prop.name,
-        address: prop.address || "",
-        town: prop.town || "",
-        county: prop.county || "",
-        state: prop.state || "",
-        parcel_id: prop.parcel_id || "",
-        acreage: prop.acreage ?? null,
-        land_use: prop.land_use || "",
-        assessed_total: prop.assessed_total ?? null,
-        assessed_year: prop.assessed_year ?? null,
-        deed_book: prop.deed_book || "",
-        deed_page: prop.deed_page || "",
-        owner_name: prop.owner_name || "",
-        geometry: (prop.geometry as SavedParcelProperty["geometry"]) ?? null,
-        provenance: prop.provenance ?? [],
-        field_sources: prop.field_sources ?? {},
-        goodearth_plot_id: prop.goodearth_plot_id || "",
-      };
+      const row = savedPropertyFromLive(answer.property);
       setSaved(row);
       onSaved(row);
       setStep("saved");
@@ -148,29 +127,7 @@ export function PublicRecordsFlow({
         geometry,
         address: located || description,
       });
-      const prop = answer.property;
-      const row: SavedParcelProperty = {
-        id: prop.id,
-        officeId: prop.office_id,
-        estate: "",
-        name: prop.name,
-        address: prop.address || "",
-        town: prop.town || "",
-        county: prop.county || "",
-        state: prop.state || "",
-        parcel_id: "",
-        acreage: null,
-        land_use: "",
-        assessed_total: null,
-        assessed_year: null,
-        deed_book: "",
-        deed_page: "",
-        owner_name: "",
-        geometry: prop.geometry?.type === "Polygon" ? (prop.geometry as SavedParcelProperty["geometry"]) : null,
-        provenance: prop.provenance ?? [],
-        field_sources: {},
-        goodearth_plot_id: "",
-      };
+      const row = savedPropertyFromLive(answer.property);
       setSaved(row);
       onSaved(row);
       setStep("saved");
