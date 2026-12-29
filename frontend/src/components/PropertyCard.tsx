@@ -2,10 +2,13 @@ import { useState } from "react";
 import type { SavedParcelProperty } from "../data/parcels.ts";
 import { FolioError, humanError, locateProperty, savedPropertyFromLive } from "../lib/mcp.ts";
 import { locatedLabel } from "../lib/places.ts";
+import { CommissionsPanel } from "./CommissionsPanel.tsx";
 import { HomeDataBadge } from "./HomeDataBadge.tsx";
 import { LocationMap } from "./LocationMap.tsx";
 import { ParcelOutline } from "./ParcelOutline.tsx";
 import { PeerConnect } from "./PeerConnect.tsx";
+import { PropertySite } from "./PropertySite.tsx";
+import { ResidenceCard } from "./ResidenceCard.tsx";
 
 /** A saved property: its record, where GoodEarth put it, and its HomeData home. */
 export function PropertyCard({
@@ -101,6 +104,9 @@ export function PropertyCard({
           ) : null}
         </div>
       </div>
+      <PropertySite propertyId={row.id} officeId={row.officeId} />
+      <ResidenceCard propertyId={row.id} homeId={row.homedata_home_id} canLink={canLocate} />
+      <CommissionsPanel officeId={row.officeId} kind="property" id={row.id} name={row.name} />
       <HomeDataBadge propertyId={row.id} />
     </section>
   );

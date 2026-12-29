@@ -17,6 +17,8 @@ import { listAssets, listDispatches, listProperties, listStaff as listLiveStaff,
 import { CommissionMarketCard, PurserCard, type CommissionTarget } from "../components/CompositionCards.tsx";
 import { useFolioLoad } from "../lib/useFolioLoad.ts";
 import { MembersPanel } from "../components/MembersPanel.tsx";
+import { TeamsPanel } from "../components/TeamsPanel.tsx";
+import { FundMember } from "../components/FundMember.tsx";
 import { ManualPropertyForm } from "../components/ManualPropertyForm.tsx";
 import { ConnectedServices } from "../components/ConnectedServices.tsx";
 import { InfoTip } from "@tollbooth-dpyc/web/react";
@@ -334,7 +336,10 @@ export default function Steward() {
           ))}
         </>
       ) : tab === "Members" ? (
-        <MembersPanel />
+        <>
+          <TeamsPanel />
+          <MembersPanel />
+        </>
       ) : tab === "Services" ? (
         <ConnectedServices />
       ) : (
@@ -428,6 +433,7 @@ export default function Steward() {
                       <button type="button" className="chip" onClick={() => setStaffDraft({ ...member, customFields: member.customFields.map((f) => ({ ...f })) })}>
                         Edit
                       </button>
+                      <FundMember npub={member.npub} name={member.name} />
                     </div>
                   </article>
                 ))}

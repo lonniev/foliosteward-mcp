@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { FolioError, humanError, peerConnect, peerConnectFinish, type PeerService } from "../lib/mcp.ts";
 
-const NAMES: Record<PeerService, string> = { goodearth: "GoodEarth", homedata: "HomeData" };
+const NAMES: Record<PeerService, string> = { goodearth: "GoodEarth", homedata: "HomeData", purser: "Purser", taskbooth: "TaskBooth" };
 
 function problemText(err: unknown): string {
   return err instanceof FolioError ? err.message : humanError(err);

@@ -9,9 +9,17 @@ from foliosteward_mcp.courier import MemoryCourier, configure_courier, reset_cou
 from foliosteward_mcp.fielddata import MemoryFieldData
 from foliosteward_mcp.geocode import configure_get_json
 from foliosteward_mcp.goodearth import MemoryGoodEarth
-from foliosteward_mcp.homedata import MemoryHomeData
-from foliosteward_mcp.server import configure_fielddata, configure_goodearth, configure_homedata
+from foliosteward_mcp.homedata import MemoryHomeData, reset_status_cache
+from foliosteward_mcp.purser import MemoryPurser
+from foliosteward_mcp.server import (
+    configure_fielddata,
+    configure_goodearth,
+    configure_homedata,
+    configure_purser,
+    configure_taskbooth,
+)
 from foliosteward_mcp.store import MemoryStore, configure_store, reset_store
+from foliosteward_mcp.taskbooth import MemoryTaskBooth
 
 
 @pytest.fixture
@@ -56,10 +64,28 @@ def goodearth() -> MemoryGoodEarth:
 
 @pytest.fixture
 def homedata() -> MemoryHomeData:
+    reset_status_cache()
     memory = MemoryHomeData()
     configure_homedata(memory)
     yield memory
     configure_homedata(None)
+    reset_status_cache()
+
+
+@pytest.fixture
+def purser() -> MemoryPurser:
+    memory = MemoryPurser()
+    configure_purser(memory)
+    yield memory
+    configure_purser(None)
+
+
+@pytest.fixture
+def taskbooth() -> MemoryTaskBooth:
+    memory = MemoryTaskBooth()
+    configure_taskbooth(memory)
+    yield memory
+    configure_taskbooth(None)
 
 
 @pytest.fixture(autouse=True)

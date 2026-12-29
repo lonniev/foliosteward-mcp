@@ -29,6 +29,13 @@ vi.mock("./lib/mcp.ts", async (importOriginal) => {
     locateProperty: vi.fn(),
     peerConnect: vi.fn(),
     peerConnectFinish: vi.fn(),
+    propertySite: vi.fn(),
+    residenceStatus: vi.fn(),
+    listMyHomes: vi.fn(),
+    listCommissions: vi.fn(),
+    listTeams: vi.fn(),
+    listTeamMembers: vi.fn(),
+    memberPurser: vi.fn(),
   };
 });
 
@@ -40,6 +47,12 @@ import {
   peerConnect,
   peerConnectFinish,
   propertyHomeStatus,
+  propertySite,
+  residenceStatus,
+  listMyHomes,
+  listCommissions,
+  listTeams,
+  listTeamMembers,
   listAssets,
   listDispatches,
   listOfficeMembers,
@@ -109,6 +122,15 @@ beforeEach(() => {
   vi.mocked(locateProperty).mockReset();
   vi.mocked(peerConnect).mockReset();
   vi.mocked(peerConnectFinish).mockReset();
+  vi.mocked(propertySite).mockResolvedValue({
+    success: true, property_id: "prp-1", ref: "folio://office/of1/property/prp-1",
+    parcel: null, terrain: null, soil: null, climate: null, errors: {},
+  });
+  vi.mocked(residenceStatus).mockResolvedValue({ success: true, linked: false });
+  vi.mocked(listMyHomes).mockResolvedValue({ success: true, total: 0, limit: 20, offset: 0, rows: [], homes: [] });
+  vi.mocked(listCommissions).mockResolvedValue({ success: true, total: 0, limit: 20, offset: 0, rows: [] });
+  vi.mocked(listTeams).mockResolvedValue({ success: true, total: 0, limit: 20, offset: 0, rows: [] });
+  vi.mocked(listTeamMembers).mockResolvedValue({ success: true, total: 0, limit: 20, offset: 0, rows: [], members: [] });
 });
 
 function unlinked(): ServiceCheck {

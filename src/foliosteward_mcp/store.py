@@ -60,6 +60,7 @@ _DDL = [
         deed_book TEXT, deed_page TEXT, owner_name TEXT,
         geometry JSONB, provenance JSONB, field_sources JSONB, steward_fields JSONB,
         source_id TEXT, record_id TEXT, goodearth_plot_id TEXT, location JSONB,
+        homedata_home_id TEXT,
         created_at TIMESTAMPTZ DEFAULT NOW(), updated_at TIMESTAMPTZ DEFAULT NOW(),
         PRIMARY KEY (steward_npub, id))""",
     """CREATE TABLE IF NOT EXISTS foliosteward_zones (
@@ -70,7 +71,8 @@ _DDL = [
     """CREATE TABLE IF NOT EXISTS foliosteward_assets (
         id TEXT NOT NULL, steward_npub TEXT NOT NULL, office_id TEXT NOT NULL,
         property_id TEXT, category TEXT NOT NULL, name TEXT NOT NULL,
-        image_ref TEXT, payload JSONB, created_at TIMESTAMPTZ DEFAULT NOW(),
+        image_ref TEXT, payload JSONB, homedata_home_id TEXT,
+        created_at TIMESTAMPTZ DEFAULT NOW(),
         updated_at TIMESTAMPTZ DEFAULT NOW(),
         PRIMARY KEY (steward_npub, id))""",
     """CREATE TABLE IF NOT EXISTS foliosteward_rolodex (
@@ -97,6 +99,7 @@ _DDL = [
     """CREATE TABLE IF NOT EXISTS foliosteward_staff (
         id TEXT NOT NULL, steward_npub TEXT NOT NULL, office_id TEXT NOT NULL,
         name TEXT NOT NULL, role TEXT, npub TEXT NOT NULL, status TEXT NOT NULL,
+        team_id TEXT, member_npub TEXT,
         notes TEXT, custom_fields JSONB, created_at TIMESTAMPTZ DEFAULT NOW(),
         updated_at TIMESTAMPTZ DEFAULT NOW(),
         PRIMARY KEY (steward_npub, id))""",
@@ -181,8 +184,12 @@ _PROPERTY_COLUMNS = [
     "ALTER TABLE foliosteward_properties ADD COLUMN IF NOT EXISTS record_id TEXT",
     "ALTER TABLE foliosteward_properties ADD COLUMN IF NOT EXISTS goodearth_plot_id TEXT",
     "ALTER TABLE foliosteward_properties ADD COLUMN IF NOT EXISTS location JSONB",
+    "ALTER TABLE foliosteward_properties ADD COLUMN IF NOT EXISTS homedata_home_id TEXT",
     "ALTER TABLE foliosteward_vendors ADD COLUMN IF NOT EXISTS w9_status TEXT",
     "ALTER TABLE foliosteward_vendors ADD COLUMN IF NOT EXISTS entity_type TEXT",
+    "ALTER TABLE foliosteward_staff ADD COLUMN IF NOT EXISTS team_id TEXT",
+    "ALTER TABLE foliosteward_staff ADD COLUMN IF NOT EXISTS member_npub TEXT",
+    "ALTER TABLE foliosteward_assets ADD COLUMN IF NOT EXISTS homedata_home_id TEXT",
 ]
 
 
