@@ -24,7 +24,7 @@ export default defineConfig({
     agentGuide({
       name: "FolioSteward",
       summary:
-        "Sovereign estate operations for a principal and seneschal: physical assets, trusted advisors, family authority, and bring-your-own-AI playbooks.",
+        "Sovereign estate operations for a principal and seneschal: physical assets, public parcel records, trusted advisors, family authority, and bring-your-own-AI playbooks.",
       site: "https://foliosteward.tollbooth-dpyc.com",
       mcpUrl: "https://foliosteward-mcp.fastmcp.app/mcp",
       toolPrefix: "foliosteward",

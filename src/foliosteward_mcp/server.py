@@ -35,6 +35,8 @@ from foliosteward_mcp.courier import get_courier
 from foliosteward_mcp.devices import ingest_snapshot
 from foliosteward_mcp.errors import FolioError
 from foliosteward_mcp.fielddata import FieldData
+from foliosteward_mcp.goodearth import GoodEarth
+from foliosteward_mcp.parcels.lookup import sources_page
 from foliosteward_mcp.store import get_store
 
 logger = logging.getLogger(__name__)
@@ -117,6 +119,13 @@ INGEST_DEVICE_SNAPSHOT_UUID = "232ff1c9-c374-4460-b8da-553ca9efb789"
 LIST_DEVICES_UUID = "036db53c-b73a-4b26-ae16-0186c979de2e"
 LIST_DEVICE_ALERTS_UUID = "da7fe477-7a8f-4620-acf3-1ac33f4782e6"
 LIST_CALL_LOG_UUID = "441a271a-80c9-4cd6-9f61-8ac0119b4711"
+LIST_PARCEL_SOURCES_UUID = "2c8f0a61-9d44-4b1e-8a70-1f3c6e9b2d55"
+LOOKUP_PARCEL_UUID = "7a1d4e90-3c2b-4f18-9e55-6b0a8d2c4f71"
+SAVE_PROPERTY_FROM_PARCEL_UUID = "9e4b7c12-5a80-4d3f-b216-0c9e7a1d8f43"
+REFRESH_PROPERTY_RECORD_UUID = "4d2a8f70-1b93-4c56-a0e8-7d5c3b9f1a26"
+GOODEARTH_CONNECT_UUID = "6f0c2e18-8a47-4d91-b3e5-2a7d9c4f0b18"
+GOODEARTH_CONNECT_FINISH_UUID = "1b9e5d73-4c20-4a8f-9e16-5d8a2c7f0b34"
+CREATE_GOODEARTH_PLOT_UUID = "8c3a1f56-2d70-4e9b-a814-6f0d5c2e9a47"
 
 
 def _identity(tool_id: str, capability: str, category: str, title: str, behavior: Any, intent: str) -> ToolIdentity:
@@ -173,6 +182,13 @@ _DOMAIN_TOOLS = [
     _identity(LIST_DEVICES_UUID, "list_devices", "read", "List devices", READS, "Paginated device status"),
     _identity(LIST_DEVICE_ALERTS_UUID, "list_device_alerts", "read", "List device alerts", READS, "Paginated offline, battery, open, and leak alerts"),
     _identity(LIST_CALL_LOG_UUID, "list_call_log", "read", "List call log", READS, "Paginated call log for the calling npub"),
+    _identity(LIST_PARCEL_SOURCES_UUID, "list_parcel_sources", "read", "List parcel sources", READS, "Paginated public parcel sources"),
+    _identity(LOOKUP_PARCEL_UUID, "lookup_parcel", "read", "Lookup parcel", READS_REMOTE, "Find public parcel records from a property description"),
+    _identity(SAVE_PROPERTY_FROM_PARCEL_UUID, "save_property_from_parcel", "write", "Save property from parcel", WRITES_REMOTE, "Create or update a property from a chosen public parcel"),
+    _identity(REFRESH_PROPERTY_RECORD_UUID, "refresh_property_record", "write", "Refresh property record", WRITES_REMOTE, "Refresh public-record values without overwriting steward edits"),
+    _identity(GOODEARTH_CONNECT_UUID, "goodearth_connect", "write", "Connect GoodEarth", WRITES_REMOTE, "Start the GoodEarth npub proof"),
+    _identity(GOODEARTH_CONNECT_FINISH_UUID, "goodearth_connect_finish", "write", "Finish GoodEarth connect", WRITES_REMOTE, "Collect the GoodEarth npub proof reply"),
+    _identity(CREATE_GOODEARTH_PLOT_UUID, "create_goodearth_plot", "write", "Create GoodEarth plot", WRITES_REMOTE, "Save a GoodEarth plot from a property boundary"),
 ]
 
 TOOL_REGISTRY: dict[str, ToolIdentity] = {ti.tool_id: ti for ti in _DOMAIN_TOOLS}
@@ -245,6 +261,32 @@ def _fielddata() -> Any:
     if _fielddata_override is not None:
         return _fielddata_override
     return FieldData(_load_fielddata_connection, _store_fielddata_connection)
+
+
+_GOODEARTH_SERVICE = "goodearth-connection"
+_goodearth_override: Any = None
+
+
+def configure_goodearth(client: Any) -> None:
+    global _goodearth_override
+    _goodearth_override = client
+
+
+async def _load_goodearth_connection(npub: str) -> dict[str, str] | None:
+    creds, situation = await runtime.load_patron_session(npub, service=_GOODEARTH_SERVICE)
+    if situation:
+        raise FolioError("Your GoodEarth connection could not be read just now. Try again shortly.")
+    return creds
+
+
+async def _store_goodearth_connection(npub: str, tokens: dict[str, str]) -> bool:
+    return await runtime.store_patron_session(npub, tokens, service=_GOODEARTH_SERVICE)
+
+
+def _goodearth() -> Any:
+    if _goodearth_override is not None:
+        return _goodearth_override
+    return GoodEarth(_load_goodearth_connection, _store_goodearth_connection)
 
 
 async def _ready(npub: str, tool_name: str, office_id: str = "") -> Any:
@@ -332,13 +374,25 @@ async def list_properties(office_id: str = "all", limit: int = 20, offset: int =
 @runtime.paid_tool(SAVE_PROPERTY_UUID)
 async def save_property(
     office_id: str, name: str, estate_id: str = "", image_ref: str = "",
-    property_id: str = "", npub: PatronNpub = "",
+    property_id: str = "", address: str = "", town: str = "", county: str = "",
+    state: str = "", parcel_id: str = "", owner_name: str = "",
+    npub: PatronNpub = "",
 ) -> dict[str, Any]:
-    """Create or update a property. image_ref is a photo path or URL, never a camera feed."""
+    """Create or update a property. image_ref is a photo path or URL, never a camera feed.
+
+    Steward-entered address, town, county, state, parcel_id, and owner_name are
+    kept on refresh.
+    """
     store = await _ready(npub, "save_property", office_id)
+    extra = {
+        key: value for key, value in {
+            "address": address, "town": town, "county": county, "state": state,
+            "parcel_id": parcel_id, "owner_name": owner_name,
+        }.items() if value
+    }
     return await domain.save_property(
         store, npub, office_id=office_id, name=name, estate_id=estate_id,
-        image_ref=image_ref, property_id=property_id,
+        image_ref=image_ref, property_id=property_id, **extra,
     )
 
 
@@ -762,6 +816,84 @@ async def list_call_log(limit: int = 20, offset: int = 0, npub: PatronNpub = "")
     """Paginated call log for the calling npub."""
     store = await _ready(npub, "list_call_log")
     return await store.list_rows("call_log", npub, limit=limit, offset=offset)
+
+
+@tool
+@runtime.paid_tool(LIST_PARCEL_SOURCES_UUID)
+async def list_parcel_sources(limit: int = 20, offset: int = 0, npub: PatronNpub = "") -> dict[str, Any]:
+    """Paginated public parcel sources this lookup can query."""
+    if npub:
+        store = await get_store(runtime)
+        await store.log_call(npub, "list_parcel_sources")
+    return sources_page(limit=limit, offset=offset)
+
+
+@tool
+@runtime.paid_tool(LOOKUP_PARCEL_UUID)
+async def lookup_parcel(
+    description: str, state: str = "", limit: int = 20, offset: int = 0, npub: PatronNpub = "",
+) -> dict[str, Any]:
+    """Find public parcel records from a street address, SPAN/APN, or owner plus town.
+
+    Returns candidates with values, WGS84 geometry, and provenance. Ambiguous
+    and not-found results are named outcomes, not raw upstream JSON.
+    """
+    await _ready(npub, "lookup_parcel")
+    return await domain.lookup_public_parcel(description, limit=limit, offset=offset, state=state)
+
+
+@tool
+@runtime.paid_tool(SAVE_PROPERTY_FROM_PARCEL_UUID)
+async def save_property_from_parcel(
+    office_id: str, source_id: str, record_id: str, estate_id: str = "",
+    name: str = "", property_id: str = "", npub: PatronNpub = "",
+) -> dict[str, Any]:
+    """Create or update a property from a chosen public parcel candidate.
+
+    Stores geometry and provenance. After saving, goodearth_offer asks whether
+    to create a GoodEarth plot; that plot is never created automatically.
+    """
+    store = await _ready(npub, "save_property_from_parcel", office_id)
+    return await domain.save_property_from_parcel(
+        store, npub, office_id=office_id, source_id=source_id, record_id=record_id,
+        estate_id=estate_id, name=name, property_id=property_id,
+    )
+
+
+@tool
+@runtime.paid_tool(REFRESH_PROPERTY_RECORD_UUID)
+async def refresh_property_record(property_id: str, npub: PatronNpub = "") -> dict[str, Any]:
+    """Refresh public-record values. Steward-entered fields stay as the steward left them."""
+    store = await _ready(npub, "refresh_property_record")
+    return await domain.refresh_property_record(store, npub, property_id)
+
+
+@tool
+@runtime.paid_tool(GOODEARTH_CONNECT_UUID)
+async def goodearth_connect(npub: PatronNpub = "") -> dict[str, Any]:
+    """Send the Nostr message that lets FolioSteward save a GoodEarth plot."""
+    await _ready(npub, "goodearth_connect")
+    return {"success": True, **await _goodearth().connect(npub)}
+
+
+@tool
+@runtime.paid_tool(GOODEARTH_CONNECT_FINISH_UUID)
+async def goodearth_connect_finish(phrase: str, npub: PatronNpub = "") -> dict[str, Any]:
+    """Collect your reply to the GoodEarth message. Call it once, after you have replied."""
+    await _ready(npub, "goodearth_connect_finish")
+    await _goodearth().finish_connect(npub, phrase)
+    return {"success": True}
+
+
+@tool
+@runtime.paid_tool(CREATE_GOODEARTH_PLOT_UUID)
+async def create_goodearth_plot(property_id: str, npub: PatronNpub = "") -> dict[str, Any]:
+    """Create a GoodEarth plot from this property's parcel boundary. Explicit steward action."""
+    store = await _ready(npub, "create_goodearth_plot")
+    try:
+        return await domain.create_goodearth_plot(store, _goodearth(), npub, property_id)
+    except FolioError as exc:
+        return {"success": False, "error": str(exc), "error_code": "goodearth_unavailable"}
 
 
 def main() -> None:

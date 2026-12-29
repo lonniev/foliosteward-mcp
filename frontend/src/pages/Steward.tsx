@@ -2,14 +2,17 @@ import { useEffect, useMemo, useState } from "react";
 import { useAppShell } from "@tollbooth-dpyc/web/react";
 import { PAYROLL, QUEUE, RENEWALS, SPECIALISTS, gbp, sats, type CustomField, type Dispatch, type DispatchStatus, type OfficeId, type StaffMember, type StaffStatus } from "../data/sample.ts";
 import { loadDispatches, loadStaff, newId, saveDispatches, saveStaff } from "../data/store.ts";
-import { humanError, listDispatches, listStaff as listLiveStaff, listWorkOrders } from "../lib/mcp.ts";
+import { PublicRecordsFlow } from "../components/PublicRecordsFlow.tsx";
+import { ParcelOutline } from "../components/ParcelOutline.tsx";
+import type { SavedParcelProperty } from "../data/parcels.ts";
+import { humanError, listDispatches, listProperties, listStaff as listLiveStaff, listWorkOrders } from "../lib/mcp.ts";
 import { OfficeBadge, useOffice } from "../office.tsx";
 
 const PRIORITIES = ["All", "High", "Medium", "Low"] as const;
 const STATUSES = ["All", "Open", "Booked", "Waiting"] as const;
 const STAFF_STATUSES: StaffStatus[] = ["Available", "Dispatched", "Off-duty"];
 const DISPATCH_STATUSES: DispatchStatus[] = ["Queued", "Dispatched", "In Progress", "Done"];
-const TABS = ["Queue", "Staff"] as const;
+const TABS = ["Queue", "Staff", "Property"] as const;
 
 export default function Steward() {
   const { matches, scope, crossOffice } = useOffice();
@@ -24,6 +27,7 @@ export default function Steward() {
   const [dispatches, setDispatches] = useState<Dispatch[]>(() => loadDispatches());
   const [staffDraft, setStaffDraft] = useState<StaffMember | null>(null);
   const [dispatchDraft, setDispatchDraft] = useState<Dispatch | null>(null);
+  const [savedProperties, setSavedProperties] = useState<SavedParcelProperty[]>([]);
 
   useEffect(() => {
     if (!session.signedIn) {
@@ -33,9 +37,33 @@ export default function Steward() {
     }
     let cancelled = false;
     const officeId = scope === "all" ? "all" : scope;
-    Promise.all([listWorkOrders(officeId), listLiveStaff(officeId), listDispatches(officeId)])
-      .then(([orders, staffPage, dispatchPage]) => {
+    Promise.all([listWorkOrders(officeId), listLiveStaff(officeId), listDispatches(officeId), listProperties(officeId)])
+      .then(([orders, staffPage, dispatchPage, propertyPage]) => {
         if (cancelled) return;
+        setSavedProperties(
+          propertyPage.rows.map((row) => ({
+            id: row.id,
+            officeId: row.office_id,
+            estate: row.estate_id || "",
+            name: row.name,
+            address: row.address || "",
+            town: row.town || "",
+            county: row.county || "",
+            state: row.state || "",
+            parcel_id: row.parcel_id || "",
+            acreage: row.acreage ?? null,
+            land_use: row.land_use || "",
+            assessed_total: row.assessed_total ?? null,
+            assessed_year: row.assessed_year ?? null,
+            deed_book: row.deed_book || "",
+            deed_page: row.deed_page || "",
+            owner_name: row.owner_name || "",
+            geometry: (row.geometry as SavedParcelProperty["geometry"]) ?? null,
+            provenance: row.provenance ?? [],
+            field_sources: row.field_sources ?? {},
+            goodearth_plot_id: row.goodearth_plot_id || "",
+          })),
+        );
         setLiveQueue(
           orders.rows.map((row) => ({
             id: row.id,
@@ -361,6 +389,43 @@ export default function Steward() {
               </div>
             </section>
           </div>
+        </>
+      ) : tab === "Property" ? (
+        <>
+          <PublicRecordsFlow
+            onSaved={(row) =>
+              setSavedProperties((current) => {
+                const exists = current.some((item) => item.id === row.id);
+                return exists ? current.map((item) => (item.id === row.id ? row : item)) : [row, ...current];
+              })
+            }
+          />
+          {savedProperties.filter((row) => matches(row.officeId) || !session.signedIn).map((row) => (
+            <section key={row.id} className="card" style={{ padding: "0.9rem" }}>
+              <div className="meta-row">
+                <div>
+                  <div className="kicker">{row.town || "Property"}</div>
+                  <h2 className="display" style={{ fontSize: "1.15rem", margin: "0.15rem 0" }}>
+                    {row.name}
+                  </h2>
+                </div>
+                <span className="mono">{row.parcel_id || "—"}</span>
+              </div>
+              <div className="review-grid">
+                <dl className="record-dl">
+                  <div><dt>Address</dt><dd>{row.address || "—"}</dd></div>
+                  <div><dt>County</dt><dd>{row.county || "—"}</dd></div>
+                  <div><dt>Acres</dt><dd className="num">{row.acreage ?? "—"}</dd></div>
+                  <div><dt>Listed value</dt><dd className="num">{row.assessed_total ?? "—"}</dd></div>
+                  <div><dt>Grand List</dt><dd className="num">{row.assessed_year ?? "—"}</dd></div>
+                  <div><dt>Deed</dt><dd className="mono">{row.deed_book && row.deed_page ? `${row.deed_book}/${row.deed_page}` : "—"}</dd></div>
+                  <div><dt>Owner</dt><dd>{row.owner_name || "—"}</dd></div>
+                  <div><dt>Plot</dt><dd className="mono">{row.goodearth_plot_id || "—"}</dd></div>
+                </dl>
+                <ParcelOutline geometry={row.geometry} label={`${row.name} parcel outline`} />
+              </div>
+            </section>
+          ))}
         </>
       ) : (
         <>
