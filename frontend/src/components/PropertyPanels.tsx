@@ -47,9 +47,9 @@ export function PropertyPanels({ propertyId, propertyName }: { propertyId: strin
           {propertyName} · {station}
         </p>
         <FolioSource kind={weatherKind} noun="weather" />
-        {weatherLoad.failed ? <FolioNotice fault={weatherLoad.fault} onRetry={weatherLoad.retry} /> : null}
+        {weatherLoad.failed ? <FolioNotice fault={weatherLoad.fault} onRetry={weatherLoad.retry} scene="oak" /> : null}
         {weatherLoad.failed ? null : weather.length === 0 && weatherLoad.data ? (
-          <EmptyState title="No current readings for this property yet." />
+          <EmptyState scene="oak" title="No current readings for this property yet." />
         ) : (
           <div className="weather-grid">
             {weather.map((reading) => (
@@ -74,9 +74,9 @@ export function PropertyPanels({ propertyId, propertyName }: { propertyId: strin
           Status and alerts only. Lock codes and camera feeds stay off this folio.
         </p>
         <FolioSource kind={deviceKind} noun="device list" />
-        {deviceLoad.failed ? <FolioNotice fault={deviceLoad.fault} onRetry={deviceLoad.retry} /> : null}
+        {deviceLoad.failed ? <FolioNotice fault={deviceLoad.fault} onRetry={deviceLoad.retry} scene="coach" /> : null}
         {deviceLoad.failed ? null : devices.length === 0 && deviceLoad.data ? (
-          <EmptyState title="No devices on this property yet." />
+          <EmptyState scene="coach" scale="panel" title="No devices on this property yet." />
         ) : (
           <div className="stack">
             {devices.map((device) => (
