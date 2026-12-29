@@ -135,15 +135,15 @@ export default function Steward() {
   const commissionTargets: CommissionTarget[] = [
     ...(folio.data?.assets ?? [])
       .filter((row) => matches(row.officeId))
-      .map((row) => ({ officeId: row.officeId, kind: "assets" as const, id: row.id, name: row.name, title: "Work on " + row.name })),
+      .map((row) => ({ officeId: row.officeId, kind: "asset" as const, id: row.id, name: row.name, title: "Work on " + row.name })),
     ...savedProperties
       .filter((row) => matches(row.officeId))
-      .map((row) => ({ officeId: row.officeId, kind: "properties" as const, id: row.id, name: row.name, title: "Work at " + row.name })),
+      .map((row) => ({ officeId: row.officeId, kind: "property" as const, id: row.id, name: row.name, title: "Work at " + row.name })),
     ...(folio.data?.queue ?? [])
       .filter((item) => matches(item.officeId))
       .map((item) => ({
       officeId: item.officeId,
-      kind: "work_orders" as const,
+      kind: "work_order" as const,
       id: item.id,
       name: item.asset ? item.task + " (" + item.asset + ")" : item.task,
       title: item.task,

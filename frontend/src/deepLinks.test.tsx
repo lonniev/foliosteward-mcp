@@ -66,15 +66,15 @@ describe("Steward composition cards", () => {
 
     const asset = new URL((await link("Land Rover")).href);
     expect(asset.origin + asset.pathname).toBe("https://commissionmarket.tollbooth-dpyc.com/commissions/new");
-    expect(asset.searchParams.get("ref")).toBe("folio://office/of1/assets/as1");
+    expect(asset.searchParams.get("ref")).toBe("folio://office/of1/asset/as1");
     expect(asset.searchParams.get("title")).toBe("Work on Land Rover");
 
     const property = new URL((await link("North pasture barn")).href);
-    expect(property.searchParams.get("ref")).toBe("folio://office/of1/properties/prp-1");
+    expect(property.searchParams.get("ref")).toBe("folio://office/of1/property/prp-1");
     expect(property.searchParams.get("title")).toBe("Work at North pasture barn");
 
     const order = new URL((await link("Service the boiler (Boiler)")).href);
-    expect(order.searchParams.get("ref")).toBe("folio://office/of1/work_orders/wo1");
+    expect(order.searchParams.get("ref")).toBe("folio://office/of1/work_order/wo1");
     expect(order.searchParams.get("title")).toBe("Service the boiler");
     expect(within(market).getAllByRole("link")).toHaveLength(3);
   });

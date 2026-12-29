@@ -4,13 +4,13 @@
  * and Purser, to fund a crew member's Tollbooth tool use.
  *
  * Every FolioSteward record is named by a ref, `folio://office/<office_id>/<kind>/<id>`,
- * where <kind> is the record's collection.
+ * where <kind> is the record kind: asset, property, work_order, dispatch, or staff.
  */
 
 export const COMMISSION_MARKET_URL = "https://commissionmarket.tollbooth-dpyc.com";
 export const PURSER_URL = "https://purser.tollbooth-dpyc.com";
 
-export type FolioKind = "assets" | "properties" | "work_orders" | "dispatches" | "staff";
+export type FolioKind = "asset" | "property" | "work_order" | "dispatch" | "staff";
 
 export function folioRef(officeId: string, kind: FolioKind, id: string): string {
   return `folio://office/${officeId}/${kind}/${id}`;
