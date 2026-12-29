@@ -232,6 +232,18 @@ code {
   color: var(--on-sage);
 }
 
+/* Wallet pay / checkout / cash-door links are buttons, not body copy.
+   `.page a` would otherwise paint them the same sage as the primary fill. */
+.page a.tb-wallet-action,
+.page a.tb-cash-door {
+  color: var(--tb-ink);
+  text-decoration: none;
+}
+
+.page a.tb-wallet-primary {
+  color: var(--tb-on-accent);
+}
+
 [data-theme="dark"] .page a {
   color: var(--bronze);
 }
@@ -242,6 +254,15 @@ code {
 
 [data-theme="dark"] .page a.chip-accent {
   color: var(--on-sage);
+}
+
+[data-theme="dark"] .page a.tb-wallet-action,
+[data-theme="dark"] .page a.tb-cash-door {
+  color: var(--tb-ink);
+}
+
+[data-theme="dark"] .page a.tb-wallet-primary {
+  color: var(--tb-on-accent);
 }
 
 .card,
@@ -330,6 +351,12 @@ table,
   background-color: var(--sage);
   color: var(--on-sage);
   font-weight: 600;
+}
+
+.chip-accent:hover:not(:disabled),
+.chip-accent:focus-visible {
+  background-color: var(--sage);
+  color: var(--on-sage);
 }
 
 .chip-bronze {
@@ -597,8 +624,8 @@ table.data th.num {
   display: flex;
   flex-wrap: nowrap;
   align-items: center;
-  gap: 0.5rem 0.75rem;
-  padding: 0.55rem 1rem 0.35rem;
+  gap: 0.4rem 0.6rem;
+  padding: 0.4rem 1rem;
   max-width: 76rem;
   margin-inline: auto;
 }
@@ -621,11 +648,11 @@ table.data th.num {
 
 .header-tools {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
-  justify-content: flex-end;
+  justify-content: space-between;
   gap: 0.4rem;
-  padding: 0 1rem 0.55rem;
+  padding: 0 1rem 0.4rem;
   max-width: 76rem;
   margin-inline: auto;
 }
@@ -767,26 +794,21 @@ table.data th.num {
   }
 }
 
-.office-select-wrap {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: end;
-  gap: 0.4rem;
-}
-
 .office-select {
-  display: grid;
-  gap: 0.15rem;
-  min-width: 8.5rem;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 0;
   max-width: 16rem;
 }
 
-.office-source {
-  font-size: 0.7rem;
+.office-select .kicker {
+  white-space: nowrap;
 }
 
 .office-select .field {
-  min-height: 2.25rem;
+  min-height: 2.15rem;
+  min-width: 8.5rem;
 }
 
 .theme-toggle {
@@ -913,6 +935,136 @@ table.data th.num {
   --tb-wallet-display-font: var(--font-display);
   --tb-wallet-figure-font: var(--font-mono);
   --tb-wallet-font: var(--font-sans);
+}
+
+.pending-invoice {
+  display: grid;
+  gap: 0.7rem;
+  padding: 0.9rem 1rem;
+}
+
+.pending-invoice-row,
+.pending-invoice-pay {
+  display: grid;
+  gap: 0.55rem;
+}
+
+.pending-invoice-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.pending-invoice-open {
+  justify-self: start;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+
+.tb-wallet-balance .tb-wallet-note[data-pending-invoice] {
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+
+.tb-wallet-hero {
+  justify-content: center;
+}
+
+.tb-wallet-stat {
+  align-items: center;
+  text-align: center;
+}
+
+.tb-wallet-stat-label {
+  justify-content: center;
+}
+
+.tb-wallet .tb-wallet-tiles {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+@media (max-width: 40rem) {
+  .tb-wallet .tb-wallet-tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 80rem) {
+  .tb-wallet .tb-wallet-tiles {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+}
+
+.tb-wallet-tile-body {
+  display: grid;
+  flex: 1 1 auto;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    "name sats"
+    "name unit";
+  align-items: center;
+  column-gap: 0.5rem;
+  min-width: 0;
+}
+
+.tb-wallet-tile-name {
+  grid-area: name;
+  min-width: 0;
+  overflow-wrap: normal;
+  word-break: normal;
+  hyphens: none;
+}
+
+.tb-wallet-tile-sats,
+.tb-wallet-tile-unit {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.tb-wallet-tile-sats {
+  grid-area: sats;
+}
+
+.tb-wallet-tile-unit {
+  grid-area: unit;
+}
+
+.tb-wallet-primary:disabled,
+.tb-wallet-create:disabled {
+  opacity: 1;
+  border-color: var(--tb-accent);
+  background: var(--tb-accent);
+  color: var(--tb-on-accent);
+  cursor: default;
+}
+
+@media (max-width: 47.99rem) {
+  .tb-wallet-tile-body {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "name"
+      "sats"
+      "unit";
+    justify-items: start;
+  }
+
+  .tb-wallet-tile-name {
+    font-size: 0.75rem;
+  }
+
+  .tb-wallet-tile-sats,
+  .tb-wallet-tile-unit {
+    text-align: left;
+  }
 }
 
 .tb-wallet-section,

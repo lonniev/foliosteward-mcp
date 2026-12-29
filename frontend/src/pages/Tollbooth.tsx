@@ -1,7 +1,9 @@
 import { useEffect } from "react";
 import { Wallet, useBalance } from "@tollbooth-dpyc/web/react";
 import { FolioNotice } from "../components/FolioNotice.tsx";
-import { FOLIO_UNREACHABLE, humanError } from "../lib/mcp.ts";
+import { PendingInvoice } from "../components/PendingInvoice.tsx";
+import { classifyFolioFault, FOLIO_UNREACHABLE, humanError } from "../lib/mcp.ts";
+import { decorateTile } from "../lib/tiles.tsx";
 
 function rewriteWalletErrors(root: ParentNode) {
   root.querySelectorAll(".tb-wallet-error").forEach((node) => {
@@ -26,9 +28,10 @@ export default function Tollbooth() {
 
   return (
     <div className="page stack">
-      {error ? <FolioNotice onRetry={() => void refresh()} sample={false} /> : null}
+      {error ? <FolioNotice fault={classifyFolioFault(new Error(error))} onRetry={() => void refresh()} sample={false} /> : null}
+      <PendingInvoice />
       <div className={error ? "wallet-hide-raw-error" : undefined}>
-        <Wallet />
+        <Wallet decorateTile={decorateTile} />
       </div>
     </div>
   );

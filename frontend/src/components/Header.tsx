@@ -168,7 +168,14 @@ export default function Header() {
         items={[...PAGES]}
         isActive={(href, item) => matchesPath(pathname, href, item.end)}
         renderLink={({ href, ...props }) => <Link to={href} {...props} />}
-        trailing={phone ? undefined : <ThemeChips />}
+        trailing={
+          phone ? undefined : (
+            <>
+              <OfficeSelector />
+              <ThemeChips />
+            </>
+          )
+        }
         account={{
           npub: session.npub,
           label: "Profile",
@@ -179,13 +186,15 @@ export default function Header() {
           onSignOut: session.signOut,
           signOutLabel: "Sign out",
         }}
-        collapse="(max-width: 767px)"
+        collapse="(max-width: 1100px)"
         classNames={NAV_CLASSES}
       />
-      <div className="header-tools">
-        <OfficeSelector />
-        {phone ? <ThemeChips /> : null}
-      </div>
+      {phone ? (
+        <div className="header-tools">
+          <OfficeSelector />
+          <ThemeChips />
+        </div>
+      ) : null}
     </header>
   );
 }

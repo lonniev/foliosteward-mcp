@@ -87,7 +87,7 @@ export default function Harness() {
           kind={folioKind(session.signedIn, Boolean(folio.data?.length), folio.failed, folio.loading)}
           noun="playbook catalog"
         />
-        {folio.failed ? <FolioNotice onRetry={folio.retry} /> : null}
+        {folio.failed ? <FolioNotice fault={folio.fault} onRetry={folio.retry} /> : null}
       </section>
 
       <section className="card" style={{ padding: "0.9rem" }}>

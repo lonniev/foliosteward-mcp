@@ -39,4 +39,12 @@ export default defineConfig({
     __BUILD_TIME__: JSON.stringify(new Date().toISOString()),
   },
   build: { outDir: "dist" },
+  server: {
+    proxy: {
+      "/mcp": {
+        target: "https://foliosteward.tollbooth-dpyc.com",
+        changeOrigin: true,
+      },
+    },
+  },
 });

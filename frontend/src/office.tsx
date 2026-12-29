@@ -16,9 +16,6 @@ interface OfficeContextValue {
   officeName: (officeId: OfficeId | string | undefined) => string;
   crossOffice: boolean;
   offices: FamilyOffice[];
-  officesLive: boolean;
-  officesFailed: boolean;
-  retryOffices: () => void;
 }
 
 const OfficeContext = createContext<OfficeContextValue | null>(null);
@@ -61,11 +58,8 @@ export function OfficeProvider({ children }: { children: ReactNode }) {
       officeName: (officeId) => offices.find((office) => office.id === officeId)?.short ?? "Office",
       crossOffice: scope === ALL_OFFICES,
       offices,
-      officesLive: folio.data != null,
-      officesFailed: folio.failed,
-      retryOffices: folio.retry,
     };
-  }, [scope, offices, folio.data, folio.failed, folio.retry]);
+  }, [scope, offices]);
 
   return <OfficeContext.Provider value={value}>{children}</OfficeContext.Provider>;
 }
@@ -83,31 +77,23 @@ export function OfficeBadge({ officeId }: { officeId: OfficeId | string | undefi
 }
 
 export function OfficeSelector() {
-  const { scope, setScope, offices, officesLive, officesFailed, retryOffices } = useOffice();
+  const { scope, setScope, offices } = useOffice();
   return (
-    <div className="office-select-wrap">
-      <label className="office-select">
-        <span className="kicker">Family Office</span>
-        <select
-          className="field"
-          aria-label="Principal / Family Office"
-          value={scope}
-          onChange={(e) => setScope(e.target.value as OfficeScope)}
-        >
-          <option value={ALL_OFFICES}>All Families</option>
-          {offices.map((office) => (
-            <option key={office.id} value={office.id}>
-              {office.name}
-            </option>
-          ))}
-        </select>
-        <span className="muted office-source">{officesLive ? "Live offices" : "Sample offices"}</span>
-      </label>
-      {officesFailed ? (
-        <button type="button" className="chip" onClick={retryOffices}>
-          Retry offices
-        </button>
-      ) : null}
-    </div>
+    <label className="office-select">
+      <span className="kicker">Family Office</span>
+      <select
+        className="field"
+        aria-label="Principal / Family Office"
+        value={scope}
+        onChange={(e) => setScope(e.target.value as OfficeScope)}
+      >
+        <option value={ALL_OFFICES}>All Families</option>
+        {offices.map((office) => (
+          <option key={office.id} value={office.id}>
+            {office.name}
+          </option>
+        ))}
+      </select>
+    </label>
   );
 }

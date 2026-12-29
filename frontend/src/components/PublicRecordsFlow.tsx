@@ -4,10 +4,12 @@ import { FolioNotice, FolioSource } from "./FolioNotice.tsx";
 import { ParcelOutline } from "./ParcelOutline.tsx";
 import { SAMPLE_ADDISON, sampleLookup, type ParcelCandidate, type SavedParcelProperty } from "../data/parcels.ts";
 import {
+  classifyFolioFault,
   createGoodEarthPlot,
   humanError,
   lookupParcel,
   savePropertyFromParcel,
+  type FolioFault,
 } from "../lib/mcp.ts";
 import { useOffice } from "../office.tsx";
 
@@ -35,6 +37,7 @@ export function PublicRecordsFlow({
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [fault, setFault] = useState<FolioFault | null>(null);
   const [sampleRows, setSampleRows] = useState(false);
   const [retryAction, setRetryAction] = useState<"lookup" | "save" | "plot" | null>(null);
 
@@ -42,6 +45,7 @@ export function PublicRecordsFlow({
     setBusy(true);
     setMessage(null);
     setFailed(false);
+    setFault(null);
     try {
       if (!session.signedIn) {
         const sample = sampleLookup(description);
@@ -61,11 +65,12 @@ export function PublicRecordsFlow({
       setSampleRows(false);
       setMessage(answer.message ?? null);
       setStep((answer.rows ?? []).length ? "pick" : "describe");
-    } catch {
+    } catch (err: unknown) {
       const sample = sampleLookup(description);
       setRows(sample.rows);
       setSampleRows(true);
       setFailed(true);
+      setFault(classifyFolioFault(err));
       setRetryAction("lookup");
       setStep(sample.rows.length ? "pick" : "describe");
     } finally {
@@ -110,6 +115,7 @@ export function PublicRecordsFlow({
     setBusy(true);
     setMessage(null);
     setFailed(false);
+    setFault(null);
     try {
       const officeId = scope === "all" ? (offices[0]?.id ?? "") : scope;
       if (!session.signedIn) {
@@ -148,9 +154,10 @@ export function PublicRecordsFlow({
       setSaved(row);
       onSaved(row);
       setStep("saved");
-    } catch {
+    } catch (err: unknown) {
       const officeId = scope === "all" ? (offices[0]?.id ?? "") : scope;
       setFailed(true);
+      setFault(classifyFolioFault(err));
       setRetryAction("save");
       saveSample(officeId);
     } finally {
@@ -163,6 +170,7 @@ export function PublicRecordsFlow({
     setBusy(true);
     setMessage(null);
     setFailed(false);
+    setFault(null);
     try {
       if (!session.signedIn) {
         const next = { ...saved, goodearth_plot_id: "sample-plot" };
@@ -174,8 +182,9 @@ export function PublicRecordsFlow({
       const next = { ...saved, goodearth_plot_id: answer.plot_id };
       setSaved(next);
       onSaved(next);
-    } catch {
+    } catch (err: unknown) {
       setFailed(true);
+      setFault(classifyFolioFault(err));
       setRetryAction("plot");
       const next = { ...saved, goodearth_plot_id: "sample-plot" };
       setSaved(next);
@@ -201,6 +210,7 @@ export function PublicRecordsFlow({
       ) : null}
       {failed ? (
         <FolioNotice
+          fault={fault}
           onRetry={() => {
             if (retryAction === "save") void save();
             else if (retryAction === "plot") void makePlot();
