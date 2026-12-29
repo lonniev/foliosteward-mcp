@@ -1,0 +1,1 @@
+- The signed-in site adds Sources, Reporting, and Deadlines. Sources lists obligations with source, as-of date, and review flag. A failed office load is shown as an error, not as an empty folio. The footer leaves room for the debug tab on a narrow screen.

@@ -596,3 +596,56 @@ export async function peerConnectFinish(peer: PeerService, phrase: string, offic
   const tool = `${peer}_connect_finish`;
   return refuse(await callTool<{ success: boolean }>(tool, { phrase, ...peerArgs(peer, officeId) }), tool);
 }
+
+export interface ReportResult {
+  success: boolean;
+  report: string;
+  title: string;
+  principle: string;
+  format: string;
+  total: number;
+  limit: number;
+  offset: number;
+  rows: Record<string, unknown>[];
+  gaps: string[];
+  questions: string[];
+  rendered?: string;
+  flag?: string;
+  error?: string;
+}
+
+export interface ObligationRow {
+  id: string;
+  title: string;
+  obligation_type: string;
+  jurisdiction_level: string;
+  jurisdiction_code: string;
+  agency?: string;
+  cadence?: string;
+  rule?: string;
+  roll_rule?: string;
+  source_url?: string;
+  source_title?: string;
+  verified?: boolean;
+  review?: string;
+  as_of?: string;
+  notes?: string;
+}
+
+export async function listObligations(
+  jurisdiction = "",
+  limit = 50,
+  offset = 0,
+): Promise<Page<ObligationRow> & { coverage?: string; research_skill?: string; principle?: string }> {
+  return refuse(
+    await callTool("list_obligations", { jurisdiction, limit, offset }),
+    "list_obligations",
+  );
+}
+
+export async function runReport(
+  tool: string,
+  args: Record<string, unknown>,
+): Promise<ReportResult> {
+  return refuse(await callTool<ReportResult>(tool, { limit: 50, offset: 0, format: "json", ...args }), tool);
+}

@@ -471,6 +471,9 @@ table,
 .site-footer {
   border-top: 1px solid var(--line);
   background-color: var(--page-2);
+  padding: 0.8rem 1rem 3.4rem;
+  text-align: center;
+  font-size: 0.75rem;
 }
 
 .sample-banner {
@@ -1353,7 +1356,6 @@ textarea.field {
   }
 }
 
-
 /* A located property: a still aerial map with its pin. */
 .property-place {
   display: grid;
@@ -1435,3 +1437,53 @@ textarea.field {
 .service-detail > span + span::before {
   content: " · ";
 }
+
+.report-controls {
+  display: grid;
+  gap: 0.75rem;
+  padding: 0.9rem;
+}
+
+.report-controls label,
+.report-fields label {
+  display: grid;
+  gap: 0.25rem;
+  font-size: 0.8125rem;
+  color: var(--muted);
+}
+
+.report-controls select,
+.report-fields input,
+.report-fields select {
+  font: inherit;
+  color: var(--ink);
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 0.6rem;
+  padding: 0.4rem 0.55rem;
+}
+
+.report-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: end;
+}
+
+.report-fields .num,
+.report-count .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.report-notes {
+  margin: 0;
+  padding-left: 1.1rem;
+  color: var(--muted);
+}
+
+.report-count {
+  margin: 0;
+  text-align: right;
+}
+
