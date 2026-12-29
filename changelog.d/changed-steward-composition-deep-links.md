@@ -1,0 +1,3 @@
+- The Steward page's CommissionMarket card lists each asset, property, and work order with a "Commission for this asset" link that opens a new CommissionMarket commission carrying the record's `folio://` ref and a title.
+- The Steward page's Purser card lists each member of the Steward's Crew with a "Fund this crew member" link that opens their row in Purser. A crew member without an npub sees the link disabled, with an (i) that says why.
+- The Purser card now says Purser sponsors a crew member's Tollbooth tool use, instead of calling it household payroll.

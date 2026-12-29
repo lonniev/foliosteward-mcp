@@ -13,7 +13,8 @@ import { EmptyState, FolioNotice, FolioSource, folioKind } from "../components/F
 import { PublicRecordsFlow } from "../components/PublicRecordsFlow.tsx";
 import { PropertyCard } from "../components/PropertyCard.tsx";
 import type { ParcelCandidate, SavedParcelProperty } from "../data/parcels.ts";
-import { listDispatches, listProperties, listStaff as listLiveStaff, listWorkOrders, savedPropertyFromLive } from "../lib/mcp.ts";
+import { listAssets, listDispatches, listProperties, listStaff as listLiveStaff, listWorkOrders, savedPropertyFromLive } from "../lib/mcp.ts";
+import { CommissionMarketCard, PurserCard, type CommissionTarget } from "../components/CompositionCards.tsx";
 import { useFolioLoad } from "../lib/useFolioLoad.ts";
 import { MembersPanel } from "../components/MembersPanel.tsx";
 import { ManualPropertyForm } from "../components/ManualPropertyForm.tsx";
@@ -58,13 +59,15 @@ export default function Steward() {
     );
   const folio = useFolioLoad(session.signedIn, scope, async () => {
     const officeId = scope === "all" ? "all" : scope;
-    const [orders, staffPage, dispatchPage, propertyPage] = await Promise.all([
+    const [orders, staffPage, dispatchPage, propertyPage, assetPage] = await Promise.all([
       listWorkOrders(officeId),
       listLiveStaff(officeId),
       listDispatches(officeId),
       listProperties(officeId),
+      listAssets(officeId),
     ]);
     return {
+      assets: assetPage.rows.map((row) => ({ id: row.id, officeId: row.office_id, name: row.name })),
       properties: propertyPage.rows.map(savedPropertyFromLive),
       queue: orders.rows.map((row) => ({
         id: row.id,
@@ -129,6 +132,23 @@ export default function Steward() {
 
   const visibleStaff = staff.filter((row) => matches(row.officeId) || crossOffice);
   const visibleDispatches = dispatches.filter((row) => matches(row.officeId));
+  const commissionTargets: CommissionTarget[] = [
+    ...(folio.data?.assets ?? [])
+      .filter((row) => matches(row.officeId))
+      .map((row) => ({ officeId: row.officeId, kind: "assets" as const, id: row.id, name: row.name, title: "Work on " + row.name })),
+    ...savedProperties
+      .filter((row) => matches(row.officeId))
+      .map((row) => ({ officeId: row.officeId, kind: "properties" as const, id: row.id, name: row.name, title: "Work at " + row.name })),
+    ...(folio.data?.queue ?? [])
+      .filter((item) => matches(item.officeId))
+      .map((item) => ({
+      officeId: item.officeId,
+      kind: "work_orders" as const,
+      id: item.id,
+      name: item.asset ? item.task + " (" + item.asset + ")" : item.task,
+      title: item.task,
+    })),
+  ];
   const defaultOffice: OfficeId = scope === "all" ? (offices[0]?.id ?? "") : scope;
 
   function persistStaff(next: StaffMember[]) {
@@ -295,24 +315,8 @@ export default function Steward() {
           </section>
 
           <div className="two">
-            <section className="card" style={{ padding: "0.9rem" }}>
-              <h2 className="display" style={{ fontSize: "1.15rem", margin: "0 0 0.35rem" }}>
-                CommissionMarket
-              </h2>
-              <p className="muted" style={{ margin: "0 0 0.7rem" }}>
-                Invite-only specialists. Lightning escrow milestones. No public directory.
-              </p>
-              <EmptyState scene="falconer" scale="panel" title="Specialist invitations are not on this folio yet." />
-            </section>
-            <section className="card" style={{ padding: "0.9rem" }}>
-              <h2 className="display" style={{ fontSize: "1.15rem", margin: "0 0 0.35rem" }}>
-                Purser
-              </h2>
-              <p className="muted" style={{ margin: "0 0 0.7rem" }}>
-                Recurring Lightning retainers and household payroll.
-              </p>
-              <EmptyState scene="coach" scale="panel" title="Payroll is not on this folio yet." />
-            </section>
+            <CommissionMarketCard targets={commissionTargets} loaded={folio.data != null} />
+            <PurserCard crew={visibleStaff} loaded={folio.data != null} />
           </div>
         </>
       ) : tab === "Property" ? (
