@@ -124,7 +124,7 @@ export default function Rolodex() {
             {crossOffice ? "Cross-Families View" : "Family Governance"}
           </h1>
           <FolioSource kind={folioKind(folio.data != null, folio.failed, folio.loading, entries.length)} noun="Nostr directory" />
-          {folio.failed ? <FolioNotice fault={folio.fault} onRetry={folio.retry} /> : null}
+          {folio.failed ? <FolioNotice fault={folio.fault} onRetry={folio.retry} scene="falconer" /> : null}
         </div>
         <button type="button" className="chip chip-accent" onClick={startAdd}>
           Add
@@ -232,7 +232,7 @@ export default function Rolodex() {
           ))}
         </div>
         {folio.failed ? null : visible.length === 0 && folio.data ? (
-          <EmptyState title="No Rolodex entries yet." action={{ label: "Add a Rolodex entry", onClick: startAdd }} />
+          <EmptyState scene="falconer" title="No Rolodex entries yet." action={{ label: "Add a Rolodex entry", onClick: startAdd }} />
         ) : (
         <div className="two">
           {visible.map((entry) => (
@@ -271,7 +271,7 @@ export default function Rolodex() {
         <h2 className="display" style={{ fontSize: "1.15rem", margin: "0 0 0.7rem" }}>
           Family, POA & Authority
         </h2>
-        <EmptyState title="Family authority records are not on this folio yet." />
+        <EmptyState scene="falconer" title="Family authority records are not on this folio yet." />
       </section>
     </div>
   );

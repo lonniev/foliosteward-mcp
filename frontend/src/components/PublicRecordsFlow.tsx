@@ -150,6 +150,7 @@ export function PublicRecordsFlow({
       {failed ? (
         <FolioNotice
           fault={fault}
+          scene="manor"
           onRetry={() => {
             if (retryAction === "save") void save();
             else if (retryAction === "plot") void makePlot();

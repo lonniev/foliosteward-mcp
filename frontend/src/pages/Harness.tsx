@@ -87,7 +87,7 @@ export default function Harness() {
           kind={session.signedIn ? folioKind(folio.data != null, folio.failed, folio.loading, playbooks.length) : "demo"}
           noun="playbook catalog"
         />
-        {folio.failed ? <FolioNotice fault={folio.fault} onRetry={folio.retry} /> : null}
+        {folio.failed ? <FolioNotice fault={folio.fault} onRetry={folio.retry} scene="jet" /> : null}
       </section>
 
       <section className="card" style={{ padding: "0.9rem" }}>
@@ -95,7 +95,7 @@ export default function Harness() {
           Try a Playbook
         </h2>
         {session.signedIn && folio.failed ? null : playbooks.length === 0 ? (
-          <EmptyState title="No playbooks on this folio yet." />
+          <EmptyState scene="jet" title="No playbooks on this folio yet." />
         ) : (
           <>
             <div className="nav-row" style={{ marginBottom: "0.8rem" }}>

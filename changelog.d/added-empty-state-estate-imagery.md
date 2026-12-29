@@ -1,0 +1,1 @@
+- Empty and not-yet-available folio panels now carry a decorative Cotswold estate photograph from the gallery set, with a short line and the next action. The pictures are illustrations only, never patron records.

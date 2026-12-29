@@ -209,7 +209,7 @@ export default function Steward() {
           {crossOffice ? "Cross-Families View" : "Seneschal Workbench"}
         </h1>
         <FolioSource kind={folioKind(folio.data != null, folio.failed, folio.loading, (folio.data?.queue.length ?? 0) + staff.length)} noun="operations queue" />
-        {folio.failed ? <FolioNotice fault={folio.fault} onRetry={folio.retry} /> : null}
+        {folio.failed ? <FolioNotice fault={folio.fault} onRetry={folio.retry} scene="oak" /> : null}
       </div>
 
       <div className="nav-row" role="tablist" aria-label="Steward sections">
@@ -247,7 +247,7 @@ export default function Steward() {
               ))}
             </div>
             {rows.length === 0 && folio.data ? (
-              <EmptyState title="No work orders on this folio yet." />
+              <EmptyState scene="oak" title="No work orders on this folio yet." />
             ) : (
               <div className="table-wrap">
                 <table className="data">
@@ -288,7 +288,7 @@ export default function Steward() {
             <h2 className="display" style={{ fontSize: "1.15rem", margin: "0 0 0.7rem" }}>
               Upcoming Renewals & Warranties
             </h2>
-            <EmptyState title="Renewals and warranties are not on this folio yet." />
+            <EmptyState scene="yacht" title="Renewals and warranties are not on this folio yet." />
           </section>
 
           <div className="two">
@@ -299,7 +299,7 @@ export default function Steward() {
               <p className="muted" style={{ margin: "0 0 0.7rem" }}>
                 Invite-only specialists. Lightning escrow milestones. No public directory.
               </p>
-              <EmptyState title="Specialist invitations are not on this folio yet." />
+              <EmptyState scene="falconer" title="Specialist invitations are not on this folio yet." />
             </section>
             <section className="card" style={{ padding: "0.9rem" }}>
               <h2 className="display" style={{ fontSize: "1.15rem", margin: "0 0 0.35rem" }}>
@@ -308,7 +308,7 @@ export default function Steward() {
               <p className="muted" style={{ margin: "0 0 0.7rem" }}>
                 Recurring Lightning retainers and household payroll.
               </p>
-              <EmptyState title="Payroll is not on this folio yet." />
+              <EmptyState scene="coach" title="Payroll is not on this folio yet." />
             </section>
           </div>
         </>
@@ -323,7 +323,7 @@ export default function Steward() {
             }
           />
           {savedProperties.filter((row) => matches(row.officeId)).length === 0 && folio.data ? (
-            <EmptyState title="No saved properties yet." action={{ label: "Add from public records", onClick: () => setTab("Property") }} />
+            <EmptyState scene="manor" title="No saved properties yet." action={{ label: "Add from public records", onClick: () => setTab("Property") }} />
           ) : null}
           {savedProperties.filter((row) => matches(row.officeId)).map((row) => (
             <section key={row.id} className="card" style={{ padding: "0.9rem" }}>
@@ -416,7 +416,7 @@ export default function Steward() {
               </div>
             ) : null}
             {visibleStaff.length === 0 && folio.data ? (
-              <EmptyState title="No staff on this folio yet." action={{ label: "Add staff", onClick: startStaff }} />
+              <EmptyState scene="coach" title="No staff on this folio yet." action={{ label: "Add staff", onClick: startStaff }} />
             ) : (
               <div className="two">
                 {visibleStaff.map((member) => (
@@ -504,7 +504,7 @@ export default function Steward() {
               </div>
             ) : null}
             {visibleDispatches.length === 0 && folio.data ? (
-              <EmptyState title="No dispatches on this folio yet." action={{ label: "New dispatch", onClick: startDispatch }} />
+              <EmptyState scene="jet" title="No dispatches on this folio yet." action={{ label: "New dispatch", onClick: startDispatch }} />
             ) : (
               <div className="table-wrap">
                 <table className="data data-compact">

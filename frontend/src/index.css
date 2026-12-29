@@ -309,9 +309,31 @@ table,
   color: var(--ink);
 }
 
+.folio-notice.has-scene {
+  display: grid;
+  gap: 0.55rem;
+  align-items: center;
+}
+
 .folio-notice p {
   margin: 0;
   flex: 1 1 14rem;
+}
+
+.folio-notice-copy,
+.empty-copy {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+  min-width: 0;
+}
+
+.folio-notice-copy p,
+.empty-copy p {
+  margin: 0;
+  flex: 1 1 12rem;
+  color: var(--ink);
 }
 
 .empty-state {
@@ -322,8 +344,36 @@ table,
   margin: 0.4rem 0 0;
 }
 
+.empty-state.has-scene {
+  display: grid;
+  gap: 0.55rem;
+}
+
 .empty-state p {
   margin: 0;
+}
+
+.estate-scene {
+  display: block;
+  width: 100%;
+  height: 5.75rem;
+  object-fit: cover;
+  object-position: center;
+  border-radius: 0.7rem;
+  background-color: var(--page-2);
+}
+
+@media (min-width: 40rem) {
+  .empty-state.has-scene,
+  .folio-notice.has-scene {
+    grid-template-columns: 8.75rem minmax(0, 1fr);
+  }
+
+  .empty-state.has-scene .estate-scene,
+  .folio-notice.has-scene .estate-scene {
+    width: 8.75rem;
+    height: 5.25rem;
+  }
 }
 
 .wallet-hide-raw-error .tb-wallet-balance .tb-wallet-error {
