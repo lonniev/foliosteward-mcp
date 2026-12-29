@@ -1,0 +1,55 @@
+# Reporting design (PR A)
+
+FolioSteward prepares inputs and flags questions. The CPA and counsel decide tax and legal treatment.
+
+The product is one generic obligation model. State modules are seed data in that model, not separate code paths. An agent uses the same tools for any jurisdiction.
+
+## Obligation record
+
+Each obligation has:
+
+- `obligation_type`: `payroll_withholding`, `unemployment_insurance`, `new_hire_report`, `estimated_tax`, `fiduciary_return`, `trustee_report`, `property_tax_assessment`, `property_tax_exemption`, `property_tax_payment`, `entity_annual_report`, `ownership_transfer_filing`, `estate_gift_tax`, or `other`
+- `jurisdiction_level`: `federal`, `state`, `county`, or `locality`
+- `jurisdiction_code`: `US`, `CA`, `CA/Alameda`, or a locality name
+- `agency`, `applies_to` (`household_employer`, `trust`, `llc`, `property_owner`, `individual`)
+- `cadence`, `title`, `notes`
+- `rule`: a due-date rule in the grammar below
+- `roll_rule`: `next_business_day`, `none`, or `unknown`
+- `source_url`, `source_title`, `verified` (true only when a primary source was checked), `as_of`, and `review` (`verified`, `unverified`, `needs_review`, `none_found`, `gap`)
+
+Curated seed rows ship with the server. Rows recorded later through `record_obligation` are stored in the folio and listed beside the seed. Seed rows are not overwritten by a recorded row with the same id.
+
+## Rule grammar
+
+A rule is one line:
+
+- `fixed MM-DD annually`
+- `last day of month after quarter end`
+- `nth day D of month after period end` — period is the quarter or the year, named in the rule
+- `window MM-DD to MM-DD`
+- `event` — no calendar date; the notes say when it applies
+- `none` — recorded so the gap is visible
+
+The roll rule is separate from the date rule. If the computed date falls on a Saturday or Sunday and `roll_rule` is `next_business_day`, the due date moves to Monday. If `roll_rule` is `unknown`, the statutory date stays and the calendar sets `weekend_roll_unverified`.
+
+## Tools
+
+Read tools, paginated:
+
+- `list_obligations`, `get_obligation`
+- `report_expense_register`, `report_payroll_summary`, `report_vendor_roster`, `report_asset_inventory`, `report_insurance_schedule`, `report_tax_package`
+- `report_deadline_calendar` — federal obligations, plus obligations for each property's state, county, and locality. If a jurisdiction has no obligations, the calendar says `no obligations recorded for <jurisdiction> yet` and points to the research skill.
+
+Write tools, priced and gated like the other folio writes:
+
+- `record_obligation`, `update_obligation`
+
+Writes require a parseable rule, a source URL, and an `as_of` date. An unverified item must say so in `review`.
+
+## Skill
+
+`jurisdiction-obligations` teaches an agent how to find, verify, and record obligations: which agency types to check, how to cite and date a source, and how to flag an unverified item. Counsel briefing, family-council packet, and year-end CPA inputs stay as they are.
+
+## Seed
+
+The federal baseline is curated seed data. California, Texas, Florida, Virginia, and Vermont are seed data and test fixtures in the same format, each with an `as_of` date. Items the research could not confirm stay `verified: false` with review `unverified` or `needs_review`.

@@ -39,6 +39,10 @@ A steward npub may manage several family offices. Each office holds estates, pro
 
 FolioSteward never returns alarm codes, gate PINs, camera feeds, or resident schedules. Every call is logged against the calling npub.
 
+## Reporting
+
+Report tools prepare inputs for the CPA and counsel. They do not decide tax or legal treatment. Obligations live in one catalog: `foliosteward_list_obligations` and `foliosteward_get_obligation`. A steward can record a newly researched obligation with `foliosteward_record_obligation`. The federal baseline is curated seed data. California, Texas, Florida, Virginia, and Vermont ship as dated seed rows, and unconfirmed items stay unverified. A jurisdiction with no obligations returns `no obligations recorded for <jurisdiction> yet` and points to the `jurisdiction-obligations` playbook. Narrative packets are playbooks: counsel briefing, family-council packet, and year-end CPA inputs.
+
 ## Public records
 
 A steward can add a property from a free-text description: street address, SPAN or parcel id, or owner plus town. `foliosteward_lookup_parcel` asks GoodEarth `parcel_outline` as the steward, and GoodEarth debits that steward's GoodEarth balance. `foliosteward_save_property_from_parcel` stores the chosen candidate, geometry, and provenance. Refresh updates record fields and leaves steward-entered values in place. If GoodEarth cannot answer, `foliosteward_locate_address` still geocodes the address with the US Census geocoder, and `foliosteward_save_user_drawn_boundary` saves a pin or a drawn boundary labeled user-drawn. After save, FolioSteward offers a GoodEarth plot; `foliosteward_create_goodearth_plot` runs only when the steward asks.

@@ -1,0 +1,15 @@
+---
+name: year-end-cpa-inputs
+description: Assemble year-end CPA inputs from folio report tools. FolioSteward prepares inputs; the CPA decides tax treatment.
+---
+
+# Year-End CPA Inputs
+
+FolioSteward prepares inputs and flags questions. The CPA decides tax treatment, including whether a payment needs Form 1099-NEC and whether household wages belong on Schedule H.
+
+- Call `foliosteward_report_tax_package` for the tax year.
+- Call `foliosteward_report_vendor_roster` and list vendors with no W-9 status or no payment total.
+- Call `foliosteward_report_payroll_summary` and list staff with no wages or no work location.
+- Call `foliosteward_report_deadline_calendar` for the filing year and keep the January and April federal dates, plus each property state's payroll and property-tax items.
+- Call `foliosteward_list_obligations` for jurisdiction `US` and include the rows whose cadence is `retention`.
+- Hand the CPA the gaps and questions. Do not classify a cost as a repair or an improvement.

@@ -1,0 +1,245 @@
+"""Deterministic folio reports and the generic obligation calendar."""
+
+from __future__ import annotations
+
+from datetime import date
+
+import pytest
+
+from foliosteward_mcp import domain, reporting
+from foliosteward_mcp.obligations import catalog
+from foliosteward_mcp.obligations.seed import seed_obligations
+
+
+def _seed() -> dict[str, dict]:
+    return {row["id"]: row for row in seed_obligations()}
+
+
+async def _calendar(store, steward: str, state: str, year: int, county: str = "") -> list[dict]:
+    _key, npub = steward
+    found: list[dict] = []
+    offset = 0
+    while True:
+        page = await catalog.calendar_for(
+            store, npub, state=state, county=county, year=year, limit=100, offset=offset,
+        )
+        found.extend(page["rows"])
+        offset += len(page["rows"])
+        if offset >= int(page["total"]) or not page["rows"]:
+            return found
+
+
+def test_seed_rows_use_the_generic_obligation_fields():
+    required = {
+        "obligation_type", "jurisdiction_level", "jurisdiction_code", "agency",
+        "applies_to", "cadence", "rule", "roll_rule", "source_url", "verified",
+        "as_of", "review",
+    }
+    rows = seed_obligations()
+    assert rows
+    for row in rows:
+        assert required <= set(row)
+        assert row["as_of"] == "2026-12-29"
+        if row["verified"]:
+            assert row["review"] == "verified"
+            assert row["source_url"].startswith("https://")
+
+
+async def test_january_31_2027_moves_to_the_next_business_day(store, steward):
+    rows = await _calendar(store, steward, "VT", 2027)
+    w2 = next(row for row in rows if row["id"] == "fed-w2")
+    assert w2["statutory"] == "2027-01-31"
+    assert w2["due"] == "2027-02-01"
+    assert date(2027, 1, 31).weekday() == 6
+
+
+async def test_california_property_tax_dates_are_on_the_state_calendar(store, steward):
+    rows = await _calendar(store, steward, "CA", 2026, county="Alameda")
+    first = next(row for row in rows if row["id"] == "ca-prop-1")
+    second = next(row for row in rows if row["id"] == "ca-prop-2")
+    assert first["statutory"] == "2026-12-10"
+    assert second["statutory"] == "2026-04-10"
+    assert first["jurisdiction_code"] == "CA"
+
+
+async def test_vermont_unemployment_dates_match_the_labor_department(store, steward):
+    rows = await _calendar(store, steward, "VT", 2026)
+    dues = sorted(row["statutory"] for row in rows if row["id"] == "vt-ui")
+    assert dues == ["2026-01-31", "2026-04-30", "2026-07-31", "2026-10-31"]
+
+
+def test_unverified_items_are_surfaced_and_not_marked_verified():
+    rows = _seed()
+    for item_id in ("fl-hire", "va-hire", "fl-rt7", "va-fid-est", "vt-ccc", "vt-wh-hh"):
+        row = rows[item_id]
+        assert row["verified"] is False
+        assert row["review"] in {"unverified", "needs_review"}
+        assert row["review"] != "verified"
+
+
+def test_california_older_sources_carry_year_and_refresh_note():
+    rows = _seed()
+    fiduciary = rows["ca-541es"]
+    payroll = rows["ca-ui"]
+    assert fiduciary["source_year"] == "2025"
+    assert fiduciary["review"] == "needs_review"
+    assert "2026" in fiduciary["notes"]
+    assert payroll["source_year"] == "2026"
+    assert "2027" in payroll["notes"]
+
+
+async def test_unverified_weekend_roll_is_flagged_on_the_statutory_date(store, steward):
+    florida = await _calendar(store, steward, "FL", 2027)
+    annual = next(row for row in florida if row["id"] == "fl-annual")
+    assert annual["statutory"] == "2027-05-01"
+    assert annual["due"] == "2027-05-01"
+    assert "weekend_roll_unverified" in annual["flags"]
+    assert annual["review"] == "needs_review"
+    california = await _calendar(store, steward, "CA", 2027)
+    second = next(row for row in california if row["id"] == "ca-prop-2")
+    assert second["statutory"] == "2027-04-10"
+    assert second["due"] == "2027-04-10"
+    assert "weekend_roll_unverified" in second["flags"]
+    assert second["roll_rule"] == "unknown"
+
+
+def test_none_found_and_retention_gaps_stay_flagged():
+    rows = _seed()
+    for item_id in ("tx-pcor", "fl-pcor"):
+        row = rows[item_id]
+        assert row["review"] == "none_found"
+        assert "was found" in row["notes"].lower()
+        assert row["verified"] is False
+    for item_id in ("tx-retention", "fl-retention", "va-retention", "vt-retention"):
+        assert rows[item_id]["review"] == "gap"
+    for item_id in ("tx-disability", "fl-disability", "va-disability"):
+        assert rows[item_id]["review"] == "unverified"
+    assert rows["fed-employment"]["cadence"] == "retention"
+    assert "4 years" in rows["fed-employment"]["notes"]
+
+
+async def test_missing_state_calendar_keeps_the_federal_baseline(store, steward):
+    _key, npub = steward
+    page = await catalog.calendar_for(store, npub, state="NY", year=2026, limit=100, offset=0)
+    assert "no obligations recorded for NY yet" in page["coverage"]
+    assert page["research_skill"].startswith("skill://jurisdiction-obligations/")
+    assert page["rows"]
+    assert all(row["jurisdiction_code"] == "US" for row in page["rows"])
+
+
+def test_virginia_property_tax_is_a_named_gap():
+    row = _seed()["va-prop"]
+    assert row["review"] == "gap"
+    assert "due dates" in row["title"].lower()
+
+
+async def test_obligation_list_is_paginated(store, steward):
+    _key, npub = steward
+    page = await catalog.list_obligations(store, npub, jurisdiction="US", limit=5, offset=0)
+    assert page["limit"] == 5
+    assert page["total"] > 5
+    assert len(page["rows"]) == 5
+    later = await catalog.list_obligations(store, npub, jurisdiction="VT", limit=100, offset=0)
+    assert later["total"] > 0
+    assert all(row["jurisdiction_code"] == "VT" for row in later["rows"])
+
+
+@pytest.fixture
+async def folio(store, steward):
+    _key, npub = steward
+    office = await domain.save_office(store, npub, name="Hill House", short="Hill", principal="Pat")
+    office_id = office["office"]["id"]
+    prop = await domain.save_property(
+        store, npub, office_id=office_id, name="Middlebury", state="VT", county="Addison",
+        parcel_id="VT-1", owner_name="Hill Trust", deed_book="12", deed_page="4",
+    )
+    await domain.save_vendor(
+        store, npub, office_id=office_id, name="Oak Arbor", craft="grounds",
+        custom_fields=[{"key": "w9_on_file", "value": "yes"}, {"key": "payments", "value": "2400"}],
+    )
+    await domain.save_staff(
+        store, npub, office_id=office_id, name="Lee", role="house", staff_npub=npub,
+        custom_fields=[{"key": "wages", "value": "18000"}, {"key": "work_location", "value": "VT"}],
+    )
+    await domain.save_work_order(
+        store, npub, office_id=office_id, task="Gutter repair", asset=prop["property"]["id"],
+        due="2026-03-12", status="done",
+    )
+    await domain.save_asset(
+        store, npub, office_id=office_id, category="house", name="Manor",
+        property_id=prop["property"]["id"],
+        payload={"insurance_carrier": "Sample Mutual", "named_insured": "Hill Trust", "renewal": "2026-11-01"},
+    )
+    return npub, office_id, prop["property"]["id"]
+
+
+async def test_vendor_roster_reads_stored_w9_and_payments(store, folio):
+    npub, office_id, _property_id = folio
+    report = await reporting.vendor_roster(store, npub, office_id=office_id, year=2026, fmt="csv")
+    assert report["total"] == 1
+    assert report["rows"][0]["w9_on_file"] == "yes"
+    assert report["rows"][0]["payments"] == 2400
+    assert "Oak Arbor" in report["rendered"]
+    assert "CPA" in report["principle"]
+
+
+async def test_payroll_summary_flags_missing_wages(store, steward):
+    _key, npub = steward
+    office = await domain.save_office(store, npub, name="Hill House")
+    await domain.save_staff(store, npub, office_id=office["office"]["id"], name="Lee", staff_npub=npub)
+    report = await reporting.payroll_summary(store, npub, office_id=office["office"]["id"], year=2026)
+    assert report["rows"][0]["wages"] is None
+    assert any("wages" in gap for gap in report["gaps"])
+
+
+async def test_expense_register_lists_the_month_and_names_the_ledger_gap(store, folio):
+    npub, office_id, property_id = folio
+    march = await reporting.expense_register(
+        store, npub, office_id=office_id, year=2026, month=3, property_id=property_id, fmt="markdown",
+    )
+    assert march["total"] == 1
+    assert march["rows"][0]["task"] == "Gutter repair"
+    assert "Gutter repair" in march["rendered"]
+    assert any("expense ledger" in gap for gap in march["gaps"])
+    april = await reporting.expense_register(store, npub, office_id=office_id, year=2026, month=4)
+    assert april["total"] == 0
+
+
+async def test_asset_inventory_and_insurance_use_stored_owner_and_carrier(store, folio):
+    npub, office_id, property_id = folio
+    inventory = await reporting.asset_inventory(store, npub, office_id=office_id, property_id=property_id)
+    owners = {row["owner"] for row in inventory["rows"] if row["kind"] == "property"}
+    assert owners == {"Hill Trust"}
+    insurance = await reporting.insurance_schedule(store, npub, office_id=office_id)
+    assert insurance["rows"][0]["carrier"] == "Sample Mutual"
+    assert insurance["rows"][0]["named_insured"] == "Hill Trust"
+
+
+async def test_tax_package_and_deadline_calendar_page_their_rows(store, folio):
+    npub, office_id, property_id = folio
+    package = await reporting.tax_package(store, npub, office_id=office_id, year=2026, limit=1, offset=0)
+    assert package["total"] == 1
+    assert package["rows"][0]["parcel_id"] == "VT-1"
+    calendar = await reporting.deadline_calendar(
+        store, npub, office_id=office_id, year=2026, property_id=property_id, limit=2, offset=0,
+    )
+    assert calendar["limit"] == 2
+    assert len(calendar["rows"]) == 2
+    assert calendar["total"] > 2
+    assert calendar["coverage"] == ["no obligations recorded for VT/Addison yet"]
+    full = await reporting.deadline_calendar(
+        store, npub, office_id=office_id, year=2026, property_id=property_id, limit=100, offset=0,
+    )
+    assert any(row["id"] == "vt-ui" for row in full["rows"])
+    assert all(row.get("cadence") != "retention" for row in full["rows"])
+
+
+async def test_deadline_calendar_flags_a_state_without_obligations(store, steward):
+    _key, npub = steward
+    office = await domain.save_office(store, npub, name="Harbor")
+    office_id = office["office"]["id"]
+    await domain.save_property(store, npub, office_id=office_id, name="Pier", state="NY")
+    calendar = await reporting.deadline_calendar(store, npub, office_id=office_id, year=2026, limit=100)
+    assert "no obligations recorded for NY yet" in calendar["flag"]
+    assert "jurisdiction-obligations" in calendar["flag"]
+    assert all(row["jurisdiction"] == "US" or row["review"] in {"gap", "unverified", "needs_review", "none_found"} for row in calendar["rows"])

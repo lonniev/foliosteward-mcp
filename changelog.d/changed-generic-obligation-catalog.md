@@ -1,0 +1,1 @@
+- Reporting now uses one obligation catalog. Federal rules are curated seed data. California, Texas, Florida, Virginia, and Vermont are dated seed rows with unverified items flagged. Agents can list obligations and record a newly checked one. A jurisdiction with no rows says so and points to the research playbook.
