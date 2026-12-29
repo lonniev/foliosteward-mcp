@@ -2,31 +2,35 @@
 
 from __future__ import annotations
 
-import hashlib
-import json
-import time
+import os
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import pytest
 from pynostr.key import PrivateKey
-from tollbooth.identity_credential import DEFAULT_GROUP_MEMBERSHIP_TTL_SECONDS, sign_group_membership
+from tollbooth.tools.proof import ApprovalReply
+
+# The runtime reads the operator key from the environment on first use.
+os.environ.setdefault("TOLLBOOTH_NOSTR_OPERATOR_NSEC", PrivateKey().nsec)
 
 from foliosteward_mcp import access, domain, server
 from foliosteward_mcp.errors import FolioError
 from tests.memory_groups import MemoryGroupStore
 
+INVITE_NONCE = "quiet-fern-22"
+
 
 @pytest.fixture
 def groups(monkeypatch):
-    key = PrivateKey()
-    monkeypatch.setenv("TOLLBOOTH_NOSTR_OPERATOR_NSEC", key.nsec)
-    server.runtime._nsec = None
-    server.runtime._operator_pubkey_hex = None
     memory = MemoryGroupStore()
-    server.runtime._group_store = memory
+
+    async def _group_store():
+        return memory
 
     async def _proven(_npub: str):
         return None
 
+    monkeypatch.setattr(server.runtime, "group_store", _group_store)
     monkeypatch.setattr(server.runtime, "require_caller_proof", _proven)
 
     class _Revocations:
@@ -37,9 +41,35 @@ def groups(monkeypatch):
         return _Revocations()
 
     monkeypatch.setattr(server.runtime, "proof_grant_revocations", _revocations)
+    monkeypatch.setattr(server.runtime, "courier", AsyncMock(return_value=SimpleNamespace(_exchange=object())))
+
+    async def _sent(*_args, **_kwargs):
+        return {"success": True, "nonce": INVITE_NONCE}
+
+    async def _collected(*_args, **_kwargs):
+        return ApprovalReply(payload={"confirm": "ok"}, patron_sig="ab" * 64, patron_event_id="seal-1", popped=1)
+
+    monkeypatch.setattr("tollbooth.tools.groups.send_approval_request", _sent)
+    monkeypatch.setattr("tollbooth.tools.groups.collect_signed_approval", _collected)
     yield memory
-    server.runtime._group_store = None
-    server.runtime._nsec = None
+
+
+async def _call(name: str, **arguments):
+    tool = await server.mcp.get_tool(f"foliosteward_{name}")
+    assert tool is not None
+    return await tool.fn(**arguments)
+
+
+async def _join(owner: str, member: str, office_id: str, role: str) -> None:
+    invited = await _call(
+        "invite_group_member", npub=owner, group_id=office_id, member_npub=member, role=role,
+    )
+    assert invited["success"], invited
+    accepted = await _call(
+        "accept_group_invite", npub=member, group_id=office_id, nonce=invited["nonce"],
+    )
+    assert accepted["success"], accepted
+    assert accepted["role"] == role
 
 
 def _npub() -> str:
@@ -96,22 +126,7 @@ async def test_staff_can_read_work_orders_and_cannot_write(store, groups):
     saved = await access.save_office(server.runtime, store, owner, name="Ashcombe")
     office_id = saved["office"]["id"]
     await domain.save_work_order(store, owner, office_id=office_id, task="Slate ridge")
-    envelope_owner = await groups.get_member(office_id, owner)
-    assert envelope_owner is not None
-    # Activate staff with the owner's signed membership pattern by inviting then
-    # writing an active row the runtime can verify.
-    challenge = hashlib.sha256(b"staff").hexdigest()
-    grant = sign_group_membership(
-        staff, owner, server.runtime._get_nsec(),
-        group_id=office_id, role="staff", origin="invite",
-        challenge_hash=challenge, approver_sig=challenge, approver_event_id="test",
-        ttl_seconds=DEFAULT_GROUP_MEMBERSHIP_TTL_SECONDS,
-    )
-    groups.members[(office_id, staff)] = {
-        "group_id": office_id, "member_npub": staff, "role": "staff", "status": "active",
-        "invited_by": owner, "expires_at": int(time.time()) + DEFAULT_GROUP_MEMBERSHIP_TTL_SECONDS,
-        "envelope": json.dumps({"grant": json.loads(grant)}),
-    }
+    await _join(owner, staff, office_id, "staff")
     page = await access.list_collection(server.runtime, store, "work_orders", staff, office_id=office_id)
     assert page["total"] == 1
     assert page["your_roles"] == ["staff"]
@@ -130,18 +145,7 @@ async def test_advisor_reads_rolodex_and_not_devices(store, groups):
     await domain.save_rolodex(
         store, owner, office_id=office_id, category="lawyer", name="Counsel", contact_npub=advisor,
     )
-    challenge = hashlib.sha256(b"advisor").hexdigest()
-    grant = sign_group_membership(
-        advisor, owner, server.runtime._get_nsec(),
-        group_id=office_id, role="advisor", origin="invite",
-        challenge_hash=challenge, approver_sig=challenge, approver_event_id="test",
-        ttl_seconds=DEFAULT_GROUP_MEMBERSHIP_TTL_SECONDS,
-    )
-    groups.members[(office_id, advisor)] = {
-        "group_id": office_id, "member_npub": advisor, "role": "advisor", "status": "active",
-        "invited_by": owner, "expires_at": int(time.time()) + DEFAULT_GROUP_MEMBERSHIP_TTL_SECONDS,
-        "envelope": json.dumps({"grant": json.loads(grant)}),
-    }
+    await _join(owner, advisor, office_id, "advisor")
     page = await access.list_collection(server.runtime, store, "rolodex", advisor, office_id=office_id)
     assert page["total"] == 1
     assert page["your_roles"] == ["advisor"]
