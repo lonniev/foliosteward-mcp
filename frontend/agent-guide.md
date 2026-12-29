@@ -19,4 +19,4 @@ A good one-line pitch: *"Your estate. Your AI. Your keys."*
 
 ## Pages
 
-Strangers land on `/` (Welcome). Sign in is `/signin`, reached from the Profile avatar. Signed-in folio pages: `/` `/steward` `/rolodex` `/decisions` `/harness` `/tollbooth` `/profile`.
+Strangers land on `/` (Welcome). Sign in is `/signin`, reached from the Profile avatar. Signed-in folio pages: `/` `/steward` `/rolodex` `/decisions` `/reporting` `/deadlines` `/sources` `/harness` `/tollbooth` `/profile`.

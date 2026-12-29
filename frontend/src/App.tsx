@@ -7,7 +7,10 @@ import Principal from "./pages/Principal.tsx";
 import Steward from "./pages/Steward.tsx";
 import Rolodex from "./pages/Rolodex.tsx";
 import Harness from "./pages/Harness.tsx";
+import Deadlines from "./pages/Deadlines.tsx";
 import Decisions from "./pages/Decisions.tsx";
+import Reporting from "./pages/Reporting.tsx";
+import Sources from "./pages/Sources.tsx";
 import Tollbooth from "./pages/Tollbooth.tsx";
 import Welcome from "./pages/Welcome.tsx";
 import SignIn from "./pages/SignIn.tsx";
@@ -49,6 +52,30 @@ function Site() {
               }
             />
             <Route
+              path="reporting"
+              element={
+                <Guard>
+                  <Reporting />
+                </Guard>
+              }
+            />
+            <Route
+              path="deadlines"
+              element={
+                <Guard>
+                  <Deadlines />
+                </Guard>
+              }
+            />
+            <Route
+              path="sources"
+              element={
+                <Guard>
+                  <Sources />
+                </Guard>
+              }
+            />
+            <Route
               path="decisions"
               element={
                 <Guard>
@@ -77,7 +104,7 @@ function Site() {
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </main>
-        <footer className="site-footer" style={{ padding: "0.8rem 1rem", textAlign: "center", fontSize: "0.75rem" }}>
+        <footer className="site-footer">
           FolioSteward v{__APP_VERSION__} · {__BUILD_COMMIT__}
         </footer>
       </BrowserRouter>

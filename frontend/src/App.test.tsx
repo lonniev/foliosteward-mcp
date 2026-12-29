@@ -72,7 +72,7 @@ describe("site access", () => {
 });
 
 describe("navigation", () => {
-  it("opens all six surfaces from the header", async () => {
+  it("opens the signed-in surfaces from the header", async () => {
     signInForTest();
     const user = userEvent.setup();
     render(<App />);
@@ -87,6 +87,15 @@ describe("navigation", () => {
 
     await user.click(within(nav).getByRole("link", { name: "Decisions" }));
     expect(screen.getByRole("heading", { name: "Cross-Families View" })).toBeInTheDocument();
+
+    await user.click(within(nav).getByRole("link", { name: "Reporting" }));
+    expect(screen.getByRole("heading", { name: "Reporting" })).toBeInTheDocument();
+
+    await user.click(within(nav).getByRole("link", { name: "Deadlines" }));
+    expect(screen.getByRole("heading", { name: "Deadlines" })).toBeInTheDocument();
+
+    await user.click(within(nav).getByRole("link", { name: "Sources" }));
+    expect(screen.getByRole("heading", { name: "Sources" })).toBeInTheDocument();
 
     await user.click(within(nav).getByRole("link", { name: "Harness" }));
     expect(screen.getByRole("heading", { name: "Bring-Your-Own-AI" })).toBeInTheDocument();
