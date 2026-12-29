@@ -175,15 +175,15 @@ export default function Principal() {
         </h1>
         <FolioSource kind={kind} />
         {folio.failed ? (
-          <FolioNotice fault={folio.fault} onRetry={folio.retry} />
+          <FolioNotice fault={folio.fault} onRetry={folio.retry} scene="manor" />
         ) : officesFailed ? (
-          <FolioNotice fault={officesFault} onRetry={retryOffices} />
+          <FolioNotice fault={officesFault} onRetry={retryOffices} scene="manor" />
         ) : null}
       </div>
       {folio.failed ? null : cards.length === 0 && folio.data ? (
         offices.length === 0 ? (
           <>
-            <EmptyState title="No family office on this folio yet." action={{ label: "Create a family office", onClick: () => setCreating(true) }} />
+            <EmptyState scene="manor" title="No family office on this folio yet." action={{ label: "Create a family office", onClick: () => setCreating(true) }} />
             {creating ? (
               <CreateOffice
                 onCreated={() => {
@@ -196,6 +196,7 @@ export default function Principal() {
           </>
         ) : (
           <EmptyState
+            scene="manor"
             title="No properties on this folio yet."
             action={{ label: "Add from public records", to: "/steward" }}
           />

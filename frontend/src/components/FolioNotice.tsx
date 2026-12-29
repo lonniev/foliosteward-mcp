@@ -1,7 +1,23 @@
 import { Link } from "react-router-dom";
+import { ESTATE_SCENES, type EstateScene } from "../lib/estateScenes.ts";
 import { folioFaultCopy, type FolioFault } from "../lib/mcp.ts";
 
 export type FolioKind = "live" | "empty" | "loading" | "demo" | "unavailable";
+
+function EstateScenePhoto({ scene }: { scene: EstateScene }) {
+  return (
+    <img
+      className="estate-scene"
+      src={ESTATE_SCENES[scene]}
+      alt=""
+      aria-hidden="true"
+      loading="lazy"
+      decoding="async"
+      width={1152}
+      height={864}
+    />
+  );
+}
 
 export function FolioSource({ kind, noun = "folio" }: { kind: FolioKind; noun?: string }) {
   if (kind === "live") return <p className="muted folio-source">Live {noun}.</p>;
@@ -14,25 +30,30 @@ export function FolioSource({ kind, noun = "folio" }: { kind: FolioKind; noun?: 
 export function FolioNotice({
   fault = "unreachable",
   onRetry,
+  scene,
 }: {
   fault?: FolioFault | null;
   onRetry: () => void;
+  scene?: EstateScene;
 }) {
   const kind = fault ?? "unreachable";
   return (
-    <div className="folio-notice" role="alert">
-      <p>{folioFaultCopy(kind)}</p>
-      {kind === "unfunded" ? (
-        <Link to="/tollbooth" className="chip chip-accent">
-          Buy credits
-        </Link>
-      ) : kind === "proof" ? (
-        <span className="muted">Open Profile to sign in.</span>
-      ) : (
-        <button type="button" className="chip" onClick={onRetry}>
-          Retry
-        </button>
-      )}
+    <div className={scene ? "folio-notice has-scene" : "folio-notice"} role="alert">
+      {scene ? <EstateScenePhoto scene={scene} /> : null}
+      <div className="folio-notice-copy">
+        <p>{folioFaultCopy(kind)}</p>
+        {kind === "unfunded" ? (
+          <Link to="/tollbooth" className="chip chip-accent">
+            Buy credits
+          </Link>
+        ) : kind === "proof" ? (
+          <span className="muted">Open Profile to sign in.</span>
+        ) : (
+          <button type="button" className="chip" onClick={onRetry}>
+            Retry
+          </button>
+        )}
+      </div>
     </div>
   );
 }
@@ -48,22 +69,29 @@ export function folioKind(live: boolean, failed: boolean, loading: boolean, coun
 export function EmptyState({
   title,
   action,
+  scene,
+  scale = "hero",
 }: {
   title: string;
   action?: { label: string; to?: string; onClick?: () => void };
+  scene: EstateScene;
+  scale?: "hero" | "panel";
 }) {
   return (
-    <div className="empty-state">
-      <p>{title}</p>
-      {action?.to ? (
-        <Link to={action.to} className="chip chip-accent">
-          {action.label}
-        </Link>
-      ) : action?.onClick ? (
-        <button type="button" className="chip chip-accent" onClick={action.onClick}>
-          {action.label}
-        </button>
-      ) : null}
+    <div className={`empty-state has-scene ${scale}`}>
+      <EstateScenePhoto scene={scene} />
+      <div className="empty-copy">
+        <p>{title}</p>
+        {action?.to ? (
+          <Link to={action.to} className="chip chip-accent">
+            {action.label}
+          </Link>
+        ) : action?.onClick ? (
+          <button type="button" className="chip chip-accent" onClick={action.onClick}>
+            {action.label}
+          </button>
+        ) : null}
+      </div>
     </div>
   );
 }

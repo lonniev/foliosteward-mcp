@@ -105,6 +105,14 @@ beforeEach(() => {
   failAll(new Error("preview: Horizon MCP is not connected"));
 });
 
+function expectDecorativeScene(src: string) {
+  const scene = document.querySelector(`img.estate-scene[src="${src}"]`);
+  expect(scene).not.toBeNull();
+  expect(scene).toHaveAttribute("alt", "");
+  expect(scene).toHaveAttribute("aria-hidden", "true");
+  expect(scene).toHaveAttribute("loading", "lazy");
+}
+
 async function expectNoSample(path: string) {
   window.history.pushState({}, "", path);
   const { unmount } = render(<App />);
@@ -121,24 +129,54 @@ describe("signed-in folio truth", () => {
     render(<App />);
     expect(await screen.findByText("No family office on this folio yet.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Create a family office" })).toBeInTheDocument();
+    expectDecorativeScene("/images/houses.jpg");
+    expect(document.querySelector(".empty-state.hero")).not.toBeNull();
     expect(document.body.textContent).not.toMatch(SAMPLE);
 
     await user.click(screen.getByRole("link", { name: "Steward" }));
     expect(await screen.findByText("No work orders on this folio yet.")).toBeInTheDocument();
     expect(screen.getByText("Renewals and warranties are not on this folio yet.")).toBeInTheDocument();
+    expectDecorativeScene("/images/golf.jpg");
+    expectDecorativeScene("/images/yachts.jpg");
+    expectDecorativeScene("/images/falconry.jpg");
+    expectDecorativeScene("/images/autos.jpg");
+    expect(new Set([...document.querySelectorAll("img.estate-scene")].map((img) => img.getAttribute("src"))).size).toBe(4);
     expect(document.body.textContent).not.toMatch(SAMPLE);
 
     await user.click(screen.getByRole("link", { name: "Rolodex" }));
     expect(await screen.findByText("No Rolodex entries yet.")).toBeInTheDocument();
+    expectDecorativeScene("/images/falconry.jpg");
+    expectDecorativeScene("/images/houses.jpg");
+    expect(document.querySelector(".empty-state.hero img.estate-scene")).toHaveAttribute("src", "/images/falconry.jpg");
     expect(document.body.textContent).not.toMatch(SAMPLE);
 
     await user.click(screen.getByRole("link", { name: "Decisions" }));
     expect(await screen.findByText("No decisions on this folio yet.")).toBeInTheDocument();
+    expectDecorativeScene("/images/falconry.jpg");
     expect(document.body.textContent).not.toMatch(SAMPLE);
 
     await user.click(screen.getByRole("link", { name: "Harness" }));
     expect(await screen.findByText("No playbooks on this folio yet.")).toBeInTheDocument();
+    expectDecorativeScene("/images/planes.jpg");
     expect(document.body.textContent).not.toMatch(SAMPLE);
+  });
+
+  it("marks empty-state photographs as decoration, never as patron records", async () => {
+    signInForTest();
+    emptyAll();
+    render(<App />);
+    expect(await screen.findByText("No family office on this folio yet.")).toBeInTheDocument();
+    const scenes = [...document.querySelectorAll("img.estate-scene")];
+    expect(scenes.length).toBeGreaterThan(0);
+    for (const scene of scenes) {
+      expect(scene).toHaveAttribute("alt", "");
+      expect(scene).toHaveAttribute("aria-hidden", "true");
+      expect(scene).toHaveAttribute("loading", "lazy");
+      expect(scene).toHaveAttribute("width", "1152");
+      expect(scene).toHaveAttribute("height", "864");
+    }
+    expect(screen.queryByRole("img")).not.toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/Bibury|manor photograph|your estate photo/i);
   });
 
   it("shows the unfunded error and no sample records when a paid call is refused", async () => {
@@ -147,6 +185,7 @@ describe("signed-in folio truth", () => {
     render(<App />);
     expect((await screen.findAllByText(/Not enough credits for this folio call/)).length).toBeGreaterThan(0);
     expect(screen.getAllByRole("link", { name: "Buy credits" }).length).toBeGreaterThan(0);
+    expectDecorativeScene("/images/houses.jpg");
     expect(document.body.textContent).not.toMatch(SAMPLE);
     expect(document.body.textContent).not.toMatch(/Showing sample data/);
   });

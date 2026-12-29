@@ -97,6 +97,14 @@ describe("navigation", () => {
     await user.click(within(nav).getByRole("link", { name: "Principal" }));
     expect(screen.getByRole("heading", { name: "Cross-Families View" })).toBeInTheDocument();
   });
+
+  it("keeps the family-office select and theme controls in the signed-in header", () => {
+    signInForTest();
+    render(<App />);
+    expect(screen.getByLabelText("Principal / Family Office")).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: /light/i })).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: /dark/i })).toBeInTheDocument();
+  });
 });
 
 describe("principal gallery", () => {

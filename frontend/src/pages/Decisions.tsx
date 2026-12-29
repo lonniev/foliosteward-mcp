@@ -187,7 +187,7 @@ export default function Decisions() {
             {crossOffice ? "Cross-Families View" : "Consents"}
           </h1>
           <FolioSource kind={folioKind(folio.data != null, folio.failed, folio.loading, rows.length)} noun="decision ledger" />
-          {folio.failed ? <FolioNotice fault={folio.fault} onRetry={folio.retry} /> : null}
+          {folio.failed ? <FolioNotice fault={folio.fault} onRetry={folio.retry} scene="falconer" /> : null}
         </div>
         <button
           type="button"
@@ -341,7 +341,7 @@ export default function Decisions() {
           </label>
         </div>
         {folio.failed ? null : visible.length === 0 && folio.data ? (
-          <EmptyState title="No decisions on this folio yet." action={{ label: "New decision", onClick: () => setDraft({ ...emptyDraft(rolodex.filter((e) => matches(e.officeId)), scope === "all" ? (offices[0]?.id ?? "") : scope), requesterNpub: session.npub ?? "" }) }} />
+          <EmptyState scene="falconer" title="No decisions on this folio yet." action={{ label: "New decision", onClick: () => setDraft({ ...emptyDraft(rolodex.filter((e) => matches(e.officeId)), scope === "all" ? (offices[0]?.id ?? "") : scope), requesterNpub: session.npub ?? "" }) }} />
         ) : (
         <div className="table-wrap">
           <table className="data data-compact">
