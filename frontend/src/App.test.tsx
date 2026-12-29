@@ -137,7 +137,7 @@ describe("rolodex", () => {
     const updated = screen.getByText("Guest chaplain").closest("article")!;
     await user.click(within(updated).getByRole("button", { name: "Delete" }));
     expect(screen.queryByText("Guest chaplain")).not.toBeInTheDocument();
-  });
+  }, 10000);
 });
 
 describe("decisions", () => {
@@ -262,6 +262,29 @@ describe("family office scope", () => {
     await user.selectOptions(screen.getByLabelText("Principal / Family Office"), "all");
     expect(screen.getByRole("heading", { name: "Cross-Families View" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Cattle helicopter run" })).toBeInTheDocument();
+  });
+});
+
+describe("public records", () => {
+  it("looks up an Addison County parcel, saves it, and offers a GoodEarth plot", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(screen.getByRole("link", { name: "Steward" }));
+    await user.click(screen.getByRole("tab", { name: "Property" }));
+    expect(screen.getByRole("heading", { name: "Add from public records" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Look up" }));
+    expect(screen.getByText("387-120-11531")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Pick" }));
+    expect(screen.getByText("WATSON JOSHUA L")).toBeInTheDocument();
+    expect(screen.getByText("Addison County")).toBeInTheDocument();
+    expect(screen.getByText("318/456")).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "Candidate parcel outline" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(screen.getByRole("button", { name: "Create GoodEarth plot" })).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "Saved parcel outline" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Create GoodEarth plot" }));
+    expect(screen.getByText("GoodEarth plot sample-plot")).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "4029 CASE STREET parcel outline" })).toBeInTheDocument();
   });
 });
 

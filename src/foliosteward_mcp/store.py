@@ -52,6 +52,13 @@ _DDL = [
         id TEXT NOT NULL, steward_npub TEXT NOT NULL, office_id TEXT NOT NULL,
         estate_id TEXT, name TEXT NOT NULL, image_ref TEXT,
         fielddata_station_id TEXT, fielddata_station_name TEXT,
+        address TEXT, town TEXT, county TEXT, state TEXT, parcel_id TEXT,
+        acreage DOUBLE PRECISION, land_use TEXT,
+        assessed_land DOUBLE PRECISION, assessed_improvements DOUBLE PRECISION,
+        assessed_total DOUBLE PRECISION, assessed_year INTEGER,
+        deed_book TEXT, deed_page TEXT, owner_name TEXT,
+        geometry JSONB, provenance JSONB, field_sources JSONB, steward_fields JSONB,
+        source_id TEXT, record_id TEXT, goodearth_plot_id TEXT,
         created_at TIMESTAMPTZ DEFAULT NOW(), updated_at TIMESTAMPTZ DEFAULT NOW(),
         PRIMARY KEY (steward_npub, id))""",
     """CREATE TABLE IF NOT EXISTS foliosteward_zones (
@@ -135,6 +142,30 @@ _INDEXES = [
     "CREATE INDEX IF NOT EXISTS fs_call_log_npub_idx ON foliosteward_call_log (steward_npub, created_at)",
 ]
 
+_PROPERTY_COLUMNS = [
+    "ALTER TABLE foliosteward_properties ADD COLUMN IF NOT EXISTS address TEXT",
+    "ALTER TABLE foliosteward_properties ADD COLUMN IF NOT EXISTS town TEXT",
+    "ALTER TABLE foliosteward_properties ADD COLUMN IF NOT EXISTS county TEXT",
+    "ALTER TABLE foliosteward_properties ADD COLUMN IF NOT EXISTS state TEXT",
+    "ALTER TABLE foliosteward_properties ADD COLUMN IF NOT EXISTS parcel_id TEXT",
+    "ALTER TABLE foliosteward_properties ADD COLUMN IF NOT EXISTS acreage DOUBLE PRECISION",
+    "ALTER TABLE foliosteward_properties ADD COLUMN IF NOT EXISTS land_use TEXT",
+    "ALTER TABLE foliosteward_properties ADD COLUMN IF NOT EXISTS assessed_land DOUBLE PRECISION",
+    "ALTER TABLE foliosteward_properties ADD COLUMN IF NOT EXISTS assessed_improvements DOUBLE PRECISION",
+    "ALTER TABLE foliosteward_properties ADD COLUMN IF NOT EXISTS assessed_total DOUBLE PRECISION",
+    "ALTER TABLE foliosteward_properties ADD COLUMN IF NOT EXISTS assessed_year INTEGER",
+    "ALTER TABLE foliosteward_properties ADD COLUMN IF NOT EXISTS deed_book TEXT",
+    "ALTER TABLE foliosteward_properties ADD COLUMN IF NOT EXISTS deed_page TEXT",
+    "ALTER TABLE foliosteward_properties ADD COLUMN IF NOT EXISTS owner_name TEXT",
+    "ALTER TABLE foliosteward_properties ADD COLUMN IF NOT EXISTS geometry JSONB",
+    "ALTER TABLE foliosteward_properties ADD COLUMN IF NOT EXISTS provenance JSONB",
+    "ALTER TABLE foliosteward_properties ADD COLUMN IF NOT EXISTS field_sources JSONB",
+    "ALTER TABLE foliosteward_properties ADD COLUMN IF NOT EXISTS steward_fields JSONB",
+    "ALTER TABLE foliosteward_properties ADD COLUMN IF NOT EXISTS source_id TEXT",
+    "ALTER TABLE foliosteward_properties ADD COLUMN IF NOT EXISTS record_id TEXT",
+    "ALTER TABLE foliosteward_properties ADD COLUMN IF NOT EXISTS goodearth_plot_id TEXT",
+]
+
 
 def now_iso() -> str:
     return datetime.now(UTC).replace(microsecond=0).isoformat().replace("+00:00", "Z")
@@ -155,7 +186,7 @@ def _json(value: Any) -> Any:
 
 def public_row(row: dict[str, Any]) -> dict[str, Any]:
     out = dict(row)
-    for key in ("payload", "custom_fields", "options", "state"):
+    for key in ("payload", "custom_fields", "options", "state", "geometry", "provenance", "field_sources", "steward_fields"):
         if key in out:
             out[key] = _json(out[key])
     return redact_mapping(out)
@@ -279,7 +310,7 @@ class NeonStore:
         if self._schema_done:
             return
         ok = True
-        for stmt in (*_DDL, *_INDEXES):
+        for stmt in (*_DDL, *_INDEXES, *_PROPERTY_COLUMNS):
             qualified = stmt
             for table in TABLES.values():
                 qualified = qualified.replace(table, self._t(table))

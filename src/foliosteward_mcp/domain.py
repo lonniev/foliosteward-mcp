@@ -10,8 +10,10 @@ from foliosteward_mcp.courier import (
     verify_signed_reply,
 )
 from foliosteward_mcp.devices import alerts_for
-from foliosteward_mcp.errors import FolioError
+from foliosteward_mcp.errors import FolioError, NotFound
 from foliosteward_mcp.guardrails import refuse_secret_fields
+from foliosteward_mcp.parcels.geometry import require_polygon
+from foliosteward_mcp.parcels.lookup import fetch_candidate, lookup_parcel
 from foliosteward_mcp.store import FolioStore, new_id, now_iso
 from foliosteward_mcp.validate import (
     ASSET_CATEGORIES,
@@ -78,21 +80,214 @@ async def save_estate(store: FolioStore, steward: str, **fields: Any) -> dict[st
     return {"success": True, "estate": await store.upsert("estates", steward, row)}
 
 
+RECORD_FIELDS = (
+    "address", "town", "county", "state", "parcel_id", "acreage", "land_use",
+    "assessed_land", "assessed_improvements", "assessed_total", "assessed_year",
+    "deed_book", "deed_page", "owner_name",
+)
+
+
+def _blank_record() -> dict[str, Any]:
+    return {
+        "address": "",
+        "town": "",
+        "county": "",
+        "state": "",
+        "parcel_id": "",
+        "acreage": None,
+        "land_use": "",
+        "assessed_land": None,
+        "assessed_improvements": None,
+        "assessed_total": None,
+        "assessed_year": None,
+        "deed_book": "",
+        "deed_page": "",
+        "owner_name": "",
+        "geometry": None,
+        "provenance": [],
+        "field_sources": {},
+        "steward_fields": [],
+        "source_id": "",
+        "record_id": "",
+        "goodearth_plot_id": "",
+    }
+
+
 async def save_property(store: FolioStore, steward: str, **fields: Any) -> dict[str, Any]:
     office = await _office(store, steward, str(fields.get("office_id") or ""))
     estate_id = optional_id(fields.get("estate_id"), field="estate_id")
     if estate_id:
         await store.get_row("estates", steward, estate_id)
+    property_id = optional_id(fields.get("property_id") or fields.get("id"), field="property_id") or new_id("prp")
+    existing: dict[str, Any] = {}
+    try:
+        existing = await store.get_row("properties", steward, property_id)
+    except NotFound:
+        existing = {}
+    steward_fields = list(existing.get("steward_fields") or [])
     row = {
-        "id": optional_id(fields.get("property_id") or fields.get("id"), field="property_id") or new_id("prp"),
+        **_blank_record(),
+        **{key: existing.get(key) for key in (*_blank_record(), "fielddata_station_id", "fielddata_station_name") if key in existing},
+        "id": property_id,
         "office_id": office["id"],
-        "estate_id": estate_id,
+        "estate_id": estate_id or existing.get("estate_id") or "",
         "name": clip(fields.get("name"), field="name", required=True),
-        "image_ref": clip(fields.get("image_ref") or "", field="image_ref", limit=300),
-        "fielddata_station_id": clip(fields.get("fielddata_station_id") or "", field="fielddata_station_id", limit=80),
-        "fielddata_station_name": clip(fields.get("fielddata_station_name") or "", field="fielddata_station_name"),
+        "image_ref": clip(fields.get("image_ref") or existing.get("image_ref") or "", field="image_ref", limit=300),
+        "fielddata_station_id": clip(
+            fields.get("fielddata_station_id") or existing.get("fielddata_station_id") or "",
+            field="fielddata_station_id", limit=80,
+        ),
+        "fielddata_station_name": clip(
+            fields.get("fielddata_station_name") or existing.get("fielddata_station_name") or "",
+            field="fielddata_station_name",
+        ),
     }
+    if existing and existing.get("name") and row["name"] != existing.get("name") and "name" not in steward_fields:
+        steward_fields.append("name")
+    for key in RECORD_FIELDS:
+        if key in fields and fields.get(key) not in (None, ""):
+            row[key] = fields.get(key)
+            if key not in steward_fields:
+                steward_fields.append(key)
+    row["steward_fields"] = steward_fields
     return {"success": True, "property": await store.upsert("properties", steward, row)}
+
+
+def _candidate_values(candidate: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "address": candidate.get("address") or "",
+        "town": candidate.get("town") or "",
+        "county": candidate.get("county") or "",
+        "state": candidate.get("state") or "",
+        "parcel_id": candidate.get("parcel_id") or "",
+        "acreage": candidate.get("acreage"),
+        "land_use": candidate.get("land_use") or "",
+        "assessed_land": candidate.get("assessed_land"),
+        "assessed_improvements": candidate.get("assessed_improvements"),
+        "assessed_total": candidate.get("assessed_total"),
+        "assessed_year": candidate.get("assessed_year"),
+        "deed_book": candidate.get("deed_book") or "",
+        "deed_page": candidate.get("deed_page") or "",
+        "owner_name": candidate.get("owner") or "",
+        "geometry": candidate.get("geometry"),
+        "provenance": candidate.get("provenance") or [],
+        "source_id": candidate.get("source_id") or "",
+        "record_id": candidate.get("record_id") or "",
+    }
+
+
+async def save_property_from_parcel(
+    store: FolioStore,
+    steward: str,
+    *,
+    office_id: str,
+    source_id: str,
+    record_id: str,
+    estate_id: str = "",
+    name: str = "",
+    property_id: str = "",
+) -> dict[str, Any]:
+    candidate = await fetch_candidate(source_id, record_id)
+    values = _candidate_values(candidate)
+    label = name or candidate.get("address") or candidate.get("parcel_id") or "Property"
+    saved = await save_property(
+        store, steward, office_id=office_id, estate_id=estate_id, name=label, property_id=property_id,
+    )
+    prop = saved["property"]
+    steward_fields = set(prop.get("steward_fields") or [])
+    field_sources = dict(prop.get("field_sources") or {})
+    for key, value in values.items():
+        if key in steward_fields:
+            continue
+        prop[key] = value
+        if key in RECORD_FIELDS:
+            field_sources[key] = {
+                "source_name": candidate.get("source_name"),
+                "source_url": candidate.get("source_url"),
+                "record_id": candidate.get("record_id"),
+                "retrieved_at": candidate.get("retrieved_at"),
+            }
+    prop["field_sources"] = field_sources
+    prop["geometry"] = values["geometry"]
+    prop["provenance"] = values["provenance"]
+    prop["source_id"] = values["source_id"]
+    prop["record_id"] = values["record_id"]
+    stored = await store.upsert("properties", steward, prop)
+    offer = None
+    if stored.get("geometry") and not stored.get("goodearth_plot_id"):
+        offer = {
+            "action": "create_goodearth_plot",
+            "property_id": stored["id"],
+            "message": "Create a GoodEarth plot from this parcel boundary?",
+        }
+    return {"success": True, "property": stored, "candidate": candidate, "goodearth_offer": offer}
+
+
+async def refresh_property_record(store: FolioStore, steward: str, property_id: str) -> dict[str, Any]:
+    prop = await store.get_row("properties", steward, require_id(property_id, field="property_id"))
+    source_id = str(prop.get("source_id") or "")
+    record_id = str(prop.get("record_id") or "")
+    if not source_id or not record_id:
+        raise FolioError("This property has no public-record provenance to refresh.")
+    candidate = await fetch_candidate(source_id, record_id)
+    values = _candidate_values(candidate)
+    steward_fields = set(prop.get("steward_fields") or [])
+    field_sources = dict(prop.get("field_sources") or {})
+    kept = []
+    updated = []
+    for key, value in values.items():
+        if key in steward_fields:
+            kept.append(key)
+            continue
+        prop[key] = value
+        if key in RECORD_FIELDS:
+            updated.append(key)
+            field_sources[key] = {
+                "source_name": candidate.get("source_name"),
+                "source_url": candidate.get("source_url"),
+                "record_id": candidate.get("record_id"),
+                "retrieved_at": candidate.get("retrieved_at"),
+            }
+    prop["field_sources"] = field_sources
+    prop["geometry"] = values["geometry"] if "geometry" not in steward_fields else prop.get("geometry")
+    prop["provenance"] = values["provenance"]
+    stored = await store.upsert("properties", steward, prop)
+    return {
+        "success": True,
+        "property": stored,
+        "updated": updated,
+        "kept_steward_fields": kept,
+        "candidate": candidate,
+    }
+
+
+async def create_goodearth_plot(
+    store: FolioStore, goodearth: Any, steward: str, property_id: str,
+) -> dict[str, Any]:
+    prop = await store.get_row("properties", steward, require_id(property_id, field="property_id"))
+    geometry = require_polygon(prop.get("geometry"))
+    answer = await goodearth.call(steward, "block_save", {
+        "name": prop.get("name") or "Property",
+        "geometry": geometry,
+        "block": prop.get("goodearth_plot_id") or "",
+    })
+    block = answer.get("block") if isinstance(answer.get("block"), dict) else {}
+    plot_id = str(
+        answer.get("block_id")
+        or block.get("block_id")
+        or block.get("id")
+        or answer.get("id")
+        or ""
+    )
+    if not plot_id:
+        raise FolioError("GoodEarth saved the plot but returned no plot id.")
+    prop["goodearth_plot_id"] = plot_id
+    stored = await store.upsert("properties", steward, prop)
+    return {"success": True, "property": stored, "plot_id": plot_id, "block": block or answer}
+
+
+async def lookup_public_parcel(description: str, *, limit: int = 20, offset: int = 0, state: str = "") -> dict[str, Any]:
+    return await lookup_parcel(description, limit=limit, offset=offset, state=state)
 
 
 async def save_zone(store: FolioStore, steward: str, **fields: Any) -> dict[str, Any]:

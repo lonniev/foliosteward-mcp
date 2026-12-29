@@ -196,3 +196,91 @@ export async function listDevices(propertyId: string): Promise<Page<LiveDevice>>
 export async function listDeviceAlerts(propertyId: string): Promise<Page<LiveAlert>> {
   return page<LiveAlert>("list_device_alerts", { property_id: propertyId });
 }
+
+export interface LiveProperty {
+  id: string;
+  office_id: string;
+  estate_id?: string;
+  name: string;
+  address?: string;
+  town?: string;
+  county?: string;
+  state?: string;
+  parcel_id?: string;
+  acreage?: number | null;
+  land_use?: string;
+  assessed_total?: number | null;
+  assessed_year?: number | null;
+  deed_book?: string;
+  deed_page?: string;
+  owner_name?: string;
+  geometry?: { type: string; coordinates: number[][][] } | null;
+  provenance?: { source_name: string; source_url: string; record_id: string; retrieved_at: string }[];
+  field_sources?: Record<string, { source_name: string; retrieved_at: string }>;
+  goodearth_plot_id?: string;
+}
+
+export interface ParcelLookup {
+  success: boolean;
+  status: string;
+  message: string;
+  total: number;
+  limit: number;
+  offset: number;
+  rows: Array<{
+    candidate_id: string;
+    source_id: string;
+    source_name: string;
+    source_url: string;
+    record_id: string;
+    parcel_id: string;
+    address: string;
+    town: string;
+    county: string;
+    state: string;
+    acreage: number | null;
+    land_use: string;
+    assessed_land: number | null;
+    assessed_improvements: number | null;
+    assessed_total: number | null;
+    assessed_year: number | null;
+    deed_book: string;
+    deed_page: string;
+    owner: string;
+    geometry: { type: string; coordinates: number[][][] } | null;
+    retrieved_at: string;
+    provenance: { source_name: string; source_url: string; record_id: string; retrieved_at: string }[];
+  }>;
+}
+
+export async function listProperties(officeId = "all"): Promise<Page<LiveProperty>> {
+  return page<LiveProperty>("list_properties", { office_id: officeId });
+}
+
+export async function lookupParcel(description: string, limit = 20, offset = 0): Promise<ParcelLookup> {
+  return refuse(await callTool<ParcelLookup>("lookup_parcel", { description, limit, offset }), "lookup_parcel");
+}
+
+export async function savePropertyFromParcel(args: {
+  office_id: string;
+  source_id: string;
+  record_id: string;
+  estate_id?: string;
+  name?: string;
+  property_id?: string;
+}): Promise<{ success: boolean; property: LiveProperty; goodearth_offer?: { message: string } | null }> {
+  return refuse(
+    await callTool<{ success: boolean; property: LiveProperty; goodearth_offer?: { message: string } | null }>(
+      "save_property_from_parcel",
+      args,
+    ),
+    "save_property_from_parcel",
+  );
+}
+
+export async function createGoodEarthPlot(propertyId: string): Promise<{ success: boolean; plot_id: string }> {
+  return refuse(
+    await callTool<{ success: boolean; plot_id: string }>("create_goodearth_plot", { property_id: propertyId }),
+    "create_goodearth_plot",
+  );
+}

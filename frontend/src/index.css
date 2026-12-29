@@ -780,6 +780,68 @@ textarea.field {
   resize: vertical;
 }
 
+.parcel-outline {
+  width: 100%;
+  max-width: 18rem;
+  height: auto;
+  background-color: var(--card-2);
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+}
+
+.parcel-outline path {
+  fill: color-mix(in srgb, var(--sage) 22%, transparent);
+  stroke: var(--sage);
+  stroke-width: 1.5;
+}
+
+[data-theme="dark"] .parcel-outline path {
+  stroke: var(--bronze);
+  fill: color-mix(in srgb, var(--bronze) 22%, transparent);
+}
+
+.review-grid {
+  display: grid;
+  gap: 0.75rem;
+  grid-template-columns: 1fr;
+}
+
+@media (min-width: 48rem) {
+  .review-grid {
+    grid-template-columns: minmax(0, 1.2fr) minmax(12rem, 0.8fr);
+    align-items: start;
+  }
+}
+
+.record-dl {
+  display: grid;
+  gap: 0.35rem 0.75rem;
+  margin: 0.55rem 0 0;
+}
+
+.record-dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  align-items: baseline;
+}
+
+.record-dl dt {
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.record-dl dd {
+  margin: 0;
+  text-align: right;
+}
+
+.record-dl .num,
+.record-dl .mono {
+  font-variant-numeric: tabular-nums;
+}
+
 .linkish {
   padding: 0;
   border: 0;
