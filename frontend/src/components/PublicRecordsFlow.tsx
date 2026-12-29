@@ -10,8 +10,10 @@ import {
   savePropertyFromParcel,
   saveUserDrawnBoundary,
   FolioError,
+  savedPropertyFromLive,
 } from "../lib/mcp.ts";
 import { useOffice } from "../office.tsx";
+import { PeerConnect } from "./PeerConnect.tsx";
 
 type Step = "describe" | "pick" | "review" | "saved" | "map";
 
@@ -31,8 +33,10 @@ function parcelFault(err: unknown): "funding" | "connect" | "unavailable" | "oth
 
 export function PublicRecordsFlow({
   onSaved,
+  onPrefill,
 }: {
   onSaved: (row: SavedParcelProperty) => void;
+  onPrefill?: (candidate: ParcelCandidate) => void;
 }) {
   const { scope, offices } = useOffice();
   const [step, setStep] = useState<Step>("describe");
@@ -60,7 +64,7 @@ export function PublicRecordsFlow({
     setRows([]);
     setLocated(null);
     try {
-      const answer = await lookupParcel(description);
+      const answer = await lookupParcel(description, officeId());
       setRows(
         (answer.rows ?? []).map((row) => ({
           ...row,
@@ -101,29 +105,7 @@ export function PublicRecordsFlow({
         record_id: picked.record_id,
         name: name.trim() || picked.address || picked.parcel_id,
       });
-      const prop = answer.property;
-      const row: SavedParcelProperty = {
-        id: prop.id,
-        officeId: prop.office_id,
-        estate: "",
-        name: prop.name,
-        address: prop.address || "",
-        town: prop.town || "",
-        county: prop.county || "",
-        state: prop.state || "",
-        parcel_id: prop.parcel_id || "",
-        acreage: prop.acreage ?? null,
-        land_use: prop.land_use || "",
-        assessed_total: prop.assessed_total ?? null,
-        assessed_year: prop.assessed_year ?? null,
-        deed_book: prop.deed_book || "",
-        deed_page: prop.deed_page || "",
-        owner_name: prop.owner_name || "",
-        geometry: (prop.geometry as SavedParcelProperty["geometry"]) ?? null,
-        provenance: prop.provenance ?? [],
-        field_sources: prop.field_sources ?? {},
-        goodearth_plot_id: prop.goodearth_plot_id || "",
-      };
+      const row = savedPropertyFromLive(answer.property);
       setSaved(row);
       onSaved(row);
       setStep("saved");
@@ -146,29 +128,7 @@ export function PublicRecordsFlow({
         geometry,
         address: located || description,
       });
-      const prop = answer.property;
-      const row: SavedParcelProperty = {
-        id: prop.id,
-        officeId: prop.office_id,
-        estate: "",
-        name: prop.name,
-        address: prop.address || "",
-        town: prop.town || "",
-        county: prop.county || "",
-        state: prop.state || "",
-        parcel_id: "",
-        acreage: null,
-        land_use: "",
-        assessed_total: null,
-        assessed_year: null,
-        deed_book: "",
-        deed_page: "",
-        owner_name: "",
-        geometry: prop.geometry?.type === "Polygon" ? (prop.geometry as SavedParcelProperty["geometry"]) : null,
-        provenance: prop.provenance ?? [],
-        field_sources: {},
-        goodearth_plot_id: "",
-      };
+      const row = savedPropertyFromLive(answer.property);
       setSaved(row);
       onSaved(row);
       setStep("saved");
@@ -197,16 +157,20 @@ export function PublicRecordsFlow({
 
   return (
     <section className="card" style={{ padding: "0.9rem" }} aria-labelledby="public-records-heading">
-      <div className="kicker">Public records</div>
+      <div className="kicker">Optional</div>
       <h2 id="public-records-heading" className="display" style={{ fontSize: "1.15rem", margin: "0.15rem 0 0.55rem" }}>
-        Add a property
+        Public records
       </h2>
       <p className="muted" style={{ marginTop: 0 }}>
-        Look up a parcel, or mark the boundary on the map.
+        Look up a parcel to fill in a property, or mark the boundary on the map.
       </p>
       {message ? <p className="muted" role="status">{message}</p> : null}
       {fault === "funding" ? <p role="alert">Needs funding.</p> : null}
-      {fault === "connect" ? <p role="alert">Connect GoodEarth.</p> : null}
+      {fault === "connect" ? (
+        <div role="alert">
+          <PeerConnect peer="goodearth" officeId={officeId()} onConnected={() => void lookup()} />
+        </div>
+      ) : null}
       {fault === "unavailable" ? <p role="alert">Parcel service not available. Try later.</p> : null}
       {fault === "other" ? <p role="alert">Parcel service not available. Try later.</p> : null}
       {located ? <p className="muted">Address: {located}</p> : null}
@@ -322,7 +286,20 @@ export function PublicRecordsFlow({
               <div><dt>Source</dt><dd>{picked.source_name}</dd></div>
             </dl>
             <div className="nav-row" style={{ marginTop: "0.7rem" }}>
-              <button type="button" className="chip chip-accent" onClick={() => void save()} disabled={busy}>
+              {onPrefill ? (
+                <button
+                  type="button"
+                  className="chip chip-accent"
+                  onClick={() => {
+                    onPrefill(picked);
+                    setStep("describe");
+                    setPicked(null);
+                  }}
+                >
+                  Use these details
+                </button>
+              ) : null}
+              <button type="button" className="chip" onClick={() => void save()} disabled={busy}>
                 Save
               </button>
               <button type="button" className="chip" onClick={() => setStep("pick")}>

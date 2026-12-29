@@ -7,5 +7,5 @@ description: Surface every cover that expires inside ninety days.
 
 - List renewals by days remaining
 - Match each cover to an asset
-- Flag amounts above the seneschal cap
+- Flag amounts above the steward cap
 - Queue Watch consent where needed

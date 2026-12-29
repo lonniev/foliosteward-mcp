@@ -6,13 +6,13 @@ export const DEMO_PLAYBOOKS: Playbook[] = [
     id: "onboard",
     title: "Onboard a New Estate",
     summary: "Capture the folio, seats, and first care calendar.",
-    steps: ["Name the principal and seneschal", "Register each asset class", "Load insurance and warranties", "Set spend thresholds"],
+    steps: ["Name the principal and steward", "Register each asset class", "Load insurance and warranties", "Set spend thresholds"],
   },
   {
     id: "renewal",
     title: "90-Day Renewal & Warranty Audit",
     summary: "Surface every cover that expires inside ninety days.",
-    steps: ["List renewals by days remaining", "Match each cover to an asset", "Flag amounts above the seneschal cap", "Queue Watch consent where needed"],
+    steps: ["List renewals by days remaining", "Match each cover to an asset", "Flag amounts above the steward cap", "Queue Watch consent where needed"],
   },
   {
     id: "grounds",

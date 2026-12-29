@@ -1,0 +1,11 @@
+- The Steward page is headed "Tasks" instead of "Seneschal Workbench", and "Seneschal" is gone from the site, README, agent guide, and playbooks.
+- The Steward tabs now read "Steward's Crew" and "Family Members", each with an (i) that says what it holds. The staff "Dispatch" list is now "Assignments", and the "Dispatched" status shows as "Assigned".
+- The Property tab opens with an "Add a property" form for any property, with or without a public record. Public-record lookup is optional and can fill in that form, keeping the parcel outline.
+- `save_property` accepts acreage, land use, listed value, Grand List year, and deed book and page, and checks the numbers.
+- The Profile page uses the shared AccountPage layout as it ships, with padded cards and a Sign out card, like the other Tollbooth front ends.
+- A new Steward "Services" tab lets the principal or steward link a family office to its GoodEarth operator and HomeData agent by NIP-05 alias or npub (`get_office_services`, `save_office_services`). Each link shows a live status light from the new `check_office_services`, with a Connect button when your npub is not yet connected there.
+- Properties are placed on the map with GoodEarth: `save_property` locates a property that has an address, or a parcel id and town, and the new `locate_property` does it on demand. The property card shows "Located via GoodEarth", the coordinates, and a small aerial map with a pin.
+- Parcel lookup, parcels, plots, and geolocation use the office's linked GoodEarth, found through the DPYC registry; blank means the public GoodEarth.
+- A property lights up with its HomeData home: the new `property_home_status` shows whether the agent is live, when it last published, and device and sensor counts read through the caller's HomeData connection (`homedata_connect`, `homedata_connect_finish`).
+- The HomeKit bridge ingest (`authorize_home_bridge`, `ingest_device_snapshot`, `list_devices`, `list_device_alerts`) is retired in favour of HomeData, along with the Devices panel.
+- Saving a user-drawn boundary no longer sends a column the property table does not have.

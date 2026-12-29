@@ -17,23 +17,6 @@ _SECRET_VALUE = re.compile(
     re.IGNORECASE,
 )
 
-FORBIDDEN_DEVICE_TYPES = frozenset({"camera", "nvr", "doorbell_camera"})
-SAFE_STATE_KEYS = frozenset({
-    "on",
-    "open",
-    "locked",
-    "reachable",
-    "battery",
-    "battery_low",
-    "leak",
-    "motion",
-    "temperature",
-    "humidity",
-    "contact",
-    "occupancy_detected",
-})
-
-
 def looks_secret(key: str, value: str = "") -> bool:
     return bool(_SECRET_KEY.search(key or "") or _SECRET_VALUE.search(value or ""))
 
@@ -64,19 +47,3 @@ def redact_mapping(data: dict[str, Any]) -> dict[str, Any]:
             clean[key] = value
     return clean
 
-
-def safe_device_state(raw: Any) -> dict[str, Any]:
-    if raw in (None, ""):
-        return {}
-    if not isinstance(raw, dict):
-        raise GuardrailError("device state must be an object")
-    out: dict[str, Any] = {}
-    for key, value in raw.items():
-        name = str(key)
-        if looks_secret(name, str(value)):
-            continue
-        if name not in SAFE_STATE_KEYS:
-            continue
-        if isinstance(value, (str, int, float, bool)) or value is None:
-            out[name] = value
-    return out

@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
+import { IMAGERY, IMAGERY_ATTRIBUTION } from "../lib/places.ts";
 
 export type DrawMode = "pin" | "draw";
 
@@ -10,7 +11,6 @@ export interface BoundaryValue {
   ring: [number, number][];
 }
 
-const IMAGERY = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}";
 
 export function boundaryGeometry(value: BoundaryValue): { type: string; coordinates: unknown } | null {
   if (value.mode === "pin" && value.pin) {
@@ -48,7 +48,7 @@ export function BoundaryMap({
     const start = centre ?? [-73.1, 44.0];
     const map = L.map(host.current, { scrollWheelZoom: false }).setView([start[1], start[0]], centre ? 16 : 7);
     L.tileLayer(IMAGERY, {
-      attribution: "Imagery © Esri",
+      attribution: IMAGERY_ATTRIBUTION,
       maxZoom: 19,
     }).addTo(map);
     layer.current = L.layerGroup().addTo(map);

@@ -1,12 +1,4 @@
-interface PolygonGeom {
-  type?: string;
-  coordinates?: number[][][];
-}
-
-function ringsOf(geometry: PolygonGeom | null | undefined): number[][][] {
-  if (!geometry || geometry.type !== "Polygon" || !Array.isArray(geometry.coordinates)) return [];
-  return geometry.coordinates.filter((ring) => Array.isArray(ring) && ring.length >= 4);
-}
+import { polygonRings, type PolygonGeom } from "../lib/places.ts";
 
 export function ParcelOutline({
   geometry,
@@ -15,7 +7,7 @@ export function ParcelOutline({
   geometry: PolygonGeom | null | undefined;
   label?: string;
 }) {
-  const rings = ringsOf(geometry);
+  const rings = polygonRings(geometry);
   if (!rings.length) {
     return <p className="muted">No parcel outline on this property yet.</p>;
   }

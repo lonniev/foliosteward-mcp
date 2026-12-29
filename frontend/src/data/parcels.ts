@@ -1,3 +1,5 @@
+import type { PropertyLocation } from "../lib/mcp.ts";
+
 export interface ParcelGeometry {
   type: "Polygon";
   coordinates: number[][][];
@@ -49,4 +51,5 @@ export interface SavedParcelProperty {
   provenance: ParcelCandidate["provenance"];
   field_sources: Record<string, { source_name: string; retrieved_at: string }>;
   goodearth_plot_id: string;
+  location: PropertyLocation | null;
 }
