@@ -9,6 +9,7 @@ export interface StoredInvoice {
 
 const PREFIX = "foliosteward:invoice:";
 const DISMISS_PREFIX = "foliosteward:invoice-dismissed:";
+const DISMISS_FALLBACK = "foliosteward:invoice-dismissed";
 
 export function invoiceStorageKey(npub: string): string {
   return `${PREFIX}${npub}`;
@@ -43,11 +44,20 @@ export function forgetInvoice(npub: string, id: string): StoredInvoice[] {
   return next;
 }
 
-export function readDismissed(npub: string): string[] {
-  if (!npub) return [];
+function parseIds(raw: string | null): string[] {
   try {
-    const parsed = JSON.parse(localStorage.getItem(`${DISMISS_PREFIX}${npub}`) ?? "[]") as string[];
+    const parsed = JSON.parse(raw ?? "[]") as string[];
     return Array.isArray(parsed) ? parsed.filter((id) => typeof id === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+export function readDismissed(npub: string): string[] {
+  try {
+    const scoped = npub ? parseIds(localStorage.getItem(`${DISMISS_PREFIX}${npub}`)) : [];
+    const fallback = parseIds(localStorage.getItem(DISMISS_FALLBACK));
+    return [...new Set([...scoped, ...fallback])];
   } catch {
     return [];
   }
@@ -55,8 +65,13 @@ export function readDismissed(npub: string): string[] {
 
 export function dismissInvoice(npub: string, id: string): string[] {
   const next = [...new Set([...readDismissed(npub), id])];
-  localStorage.setItem(`${DISMISS_PREFIX}${npub}`, JSON.stringify(next));
-  forgetInvoice(npub, id);
+  try {
+    localStorage.setItem(DISMISS_FALLBACK, JSON.stringify(next));
+    if (npub) localStorage.setItem(`${DISMISS_PREFIX}${npub}`, JSON.stringify(next));
+  } catch {
+    /* a visitor who blocks site data still hides the invoice for this visit */
+  }
+  if (npub) forgetInvoice(npub, id);
   return next;
 }
 

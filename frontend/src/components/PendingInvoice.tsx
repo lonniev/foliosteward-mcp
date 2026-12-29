@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { checkPayment, formatSats, getStoredNpub, payLink } from "@tollbooth-dpyc/web";
 import { InvoiceQr, useBalance } from "@tollbooth-dpyc/web/react";
 import {
@@ -14,6 +14,28 @@ import {
 
 function walletInvoiceOpen(): boolean {
   return Boolean(document.querySelector(".tb-wallet-invoice"));
+}
+
+function pendingNoteLabel(count: number): string {
+  return count === 1 ? "1 invoice awaiting payment" : `${count} invoices awaiting payment`;
+}
+
+function rewritePendingNote(note: Element, count: number) {
+  const label = pendingNoteLabel(count);
+  const walker = document.createTreeWalker(note, NodeFilter.SHOW_TEXT);
+  let node = walker.nextNode();
+  while (node) {
+    if (/awaiting payment/i.test(node.textContent ?? "")) {
+      if (node.textContent !== label) node.textContent = label;
+      return;
+    }
+    node = walker.nextNode();
+  }
+}
+
+function invoiceLabel(invoice: StoredInvoice): string {
+  if (invoice.sats) return `${formatSats(invoice.sats)} sats awaiting payment.`;
+  return `Invoice ${invoice.id} awaiting payment.`;
 }
 
 async function requestBody(input: RequestInfo | URL, init?: RequestInit): Promise<string> {
@@ -38,6 +60,7 @@ export function PendingInvoice() {
   const [status, setStatus] = useState<string | null>(null);
   const [checking, setChecking] = useState(false);
   const [copied, setCopied] = useState(false);
+  const pendingRef = useRef<StoredInvoice[]>([]);
 
   useEffect(() => {
     setStored(readStoredInvoices(npub));
@@ -69,31 +92,6 @@ export function PendingInvoice() {
     };
   }, [npub, refresh]);
 
-  useEffect(() => {
-    const sync = () => {
-      setNativeOpen(walletInvoiceOpen());
-      document.querySelectorAll(".tb-wallet-balance .tb-wallet-note").forEach((note) => {
-        if (/awaiting payment/i.test(note.textContent ?? "")) note.setAttribute("data-pending-invoice", "true");
-        else note.removeAttribute("data-pending-invoice");
-      });
-    };
-    sync();
-    const observer = new MutationObserver(sync);
-    observer.observe(document.body, { childList: true, subtree: true });
-    return () => observer.disconnect();
-  }, []);
-
-  useEffect(() => {
-    const onClick = (event: MouseEvent) => {
-      const note = (event.target as HTMLElement | null)?.closest(".tb-wallet-note");
-      if (!note || !/awaiting payment/i.test(note.textContent ?? "")) return;
-      const first = pending[0];
-      if (first) setOpenId(first.id);
-    };
-    document.addEventListener("click", onClick);
-    return () => document.removeEventListener("click", onClick);
-  });
-
   const pendingIds = bal?.pending_invoice_ids ?? [];
   const pending = useMemo(() => {
     const known = stored.filter(
@@ -107,6 +105,60 @@ export function PendingInvoice() {
     }
     return [...known, ...extras];
   }, [bal?.pending_invoices, dismissed, pendingIds, stored]);
+  pendingRef.current = pending;
+
+  useEffect(() => {
+    const openFirst = () => {
+      const first = pendingRef.current[0];
+      if (first) setOpenId(first.id);
+    };
+    const sync = () => {
+      setNativeOpen(walletInvoiceOpen());
+      const live = pendingRef.current.length > 0;
+      document.querySelectorAll(".tb-wallet-balance .tb-wallet-note").forEach((note) => {
+        const pendingNote = /awaiting payment/i.test(note.textContent ?? "");
+        if (!pendingNote) {
+          note.removeAttribute("data-pending-invoice");
+          note.removeAttribute("hidden");
+          note.removeAttribute("role");
+          note.removeAttribute("tabindex");
+          return;
+        }
+        if (!live) {
+          note.setAttribute("hidden", "");
+          note.removeAttribute("data-pending-invoice");
+          return;
+        }
+        note.removeAttribute("hidden");
+        note.setAttribute("data-pending-invoice", "true");
+        rewritePendingNote(note, pendingRef.current.length);
+        note.setAttribute("role", "button");
+        note.setAttribute("tabindex", "0");
+        (note as HTMLElement).onclick = openFirst;
+        (note as HTMLElement).onkeydown = (event) => {
+          if (event.key === "Enter" || event.key === " ") {
+            event.preventDefault();
+            openFirst();
+          }
+        };
+      });
+    };
+    sync();
+    const observer = new MutationObserver(sync);
+    observer.observe(document.body, { childList: true, subtree: true });
+    return () => observer.disconnect();
+  }, [pending.length]);
+
+  useEffect(() => {
+    const live = pending.length > 0;
+    document.querySelectorAll(".tb-wallet-balance .tb-wallet-note").forEach((note) => {
+      if (!/awaiting payment/i.test(note.textContent ?? "")) return;
+      if (live) {
+        note.removeAttribute("hidden");
+        rewritePendingNote(note, pending.length);
+      } else note.setAttribute("hidden", "");
+    });
+  }, [pending.length]);
 
   const open = pending.find((row) => row.id === openId) ?? null;
 
@@ -169,11 +221,14 @@ export function PendingInvoice() {
         .filter((invoice) => invoice.id !== openId)
         .map((invoice) => (
           <div key={invoice.id} className="pending-invoice-row">
-            <p>
-              {invoice.sats ? `${formatSats(invoice.sats)} sats awaiting payment.` : "An invoice is awaiting payment."}
-            </p>
+            <button type="button" className="pending-invoice-open" onClick={() => setOpenId(invoice.id)}>
+              {invoiceLabel(invoice)}
+            </button>
             <div className="pending-invoice-actions">
               <button type="button" className="chip chip-accent" onClick={() => setOpenId(invoice.id)}>
+                Pay
+              </button>
+              <button type="button" className="chip" onClick={() => setOpenId(invoice.id)}>
                 View
               </button>
               <button type="button" className="chip" onClick={() => dismiss(invoice.id)}>
@@ -205,8 +260,11 @@ export function PendingInvoice() {
             <button type="button" className="chip" disabled={checking} onClick={() => setOpenId(open.id)}>
               {checking ? "Checking…" : "Check now"}
             </button>
-            <button type="button" className="chip" onClick={() => dismiss(open.id)}>
+            <button type="button" className="chip" onClick={() => setOpenId(null)}>
               Cancel
+            </button>
+            <button type="button" className="chip" onClick={() => dismiss(open.id)}>
+              Dismiss
             </button>
           </div>
           <p className="muted" aria-live="polite">

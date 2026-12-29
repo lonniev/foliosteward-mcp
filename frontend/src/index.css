@@ -955,8 +955,23 @@ table.data th.num {
   gap: 0.4rem;
 }
 
+.pending-invoice-open {
+  justify-self: start;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+
 .tb-wallet-balance .tb-wallet-note[data-pending-invoice] {
   cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
 }
 
 .tb-wallet-hero {

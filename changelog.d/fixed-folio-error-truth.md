@@ -1,4 +1,4 @@
 - A signed-in folio refusal now says what happened: empty credits point to Buy credits on Tollbooth, a missing proof asks for Profile sign-in, and only a transport failure says the folio cannot be reached.
 - Tollbooth top-up tiles use estate names through the shared Wallet decorator, the signed-in header keeps Family Office on one compact row, and the shared Debug log is on so a refused call shows its error code.
 - Wallet balance figures sit centered in their tiles, and the Open in wallet primary link keeps a readable label on the sage fill in Light and Dark.
-- A pending top-up invoice can be reopened from Tollbooth to pay or dismiss it after the shared Wallet leaves the invoice view.
+- A pending top-up invoice can be reopened from Tollbooth to pay it after the shared Wallet leaves the invoice view. Cancel returns to that pending invoice; Dismiss hides the reminder.

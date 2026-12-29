@@ -1,5 +1,13 @@
-import { describe, expect, it } from "vitest";
-import { invoiceFromPurchase, purchaseFromMcpBody, requestLooksLikePurchase } from "./pendingInvoice.ts";
+import { beforeEach, describe, expect, it } from "vitest";
+import {
+  dismissInvoice,
+  invoiceFromPurchase,
+  purchaseFromMcpBody,
+  readDismissed,
+  readStoredInvoices,
+  rememberInvoice,
+  requestLooksLikePurchase,
+} from "./pendingInvoice.ts";
 
 describe("pending invoices", () => {
   it("reads a purchase_credits answer from a JSON MCP body", () => {
@@ -42,5 +50,33 @@ describe("pending invoices", () => {
     expect(invoiceFromPurchase({ balance_api_sats: 0, pending_invoices: 1 })).toBeNull();
     expect(requestLooksLikePurchase('{"method":"tools/call","params":{"name":"foliosteward_purchase_credits"}}')).toBe(true);
     expect(requestLooksLikePurchase('{"method":"tools/call","params":{"name":"foliosteward_check_balance"}}')).toBe(false);
+  });
+
+  describe("browser storage", () => {
+    const npub = "npub1pendinginvoice";
+
+    beforeEach(() => {
+      localStorage.clear();
+    });
+
+    it("keeps a created invoice so it can be reopened", () => {
+      rememberInvoice(npub, { id: "inv-9", bolt11: "lnbc1keep", checkoutLink: null, sats: 500 });
+      expect(readStoredInvoices(npub)).toEqual([{ id: "inv-9", bolt11: "lnbc1keep", checkoutLink: null, sats: 500 }]);
+    });
+
+    it("dismiss hides the invoice without forgetting other patrons", () => {
+      rememberInvoice(npub, { id: "inv-9", bolt11: "lnbc1keep", checkoutLink: null, sats: 500 });
+      rememberInvoice("npub1other", { id: "inv-8", bolt11: "lnbc1other", checkoutLink: null, sats: 100 });
+      expect(dismissInvoice(npub, "inv-9")).toEqual(["inv-9"]);
+      expect(readStoredInvoices(npub)).toEqual([]);
+      expect(readDismissed(npub)).toEqual(["inv-9"]);
+      expect(readStoredInvoices("npub1other")).toHaveLength(1);
+    });
+
+    it("still hides a dismissed invoice after reload when the npub key is missing", () => {
+      expect(dismissInvoice("", "inv-9")).toEqual(["inv-9"]);
+      expect(readDismissed("")).toEqual(["inv-9"]);
+      expect(readDismissed(npub)).toEqual(["inv-9"]);
+    });
   });
 });
