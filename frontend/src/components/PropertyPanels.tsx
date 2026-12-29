@@ -1,5 +1,5 @@
 import { useAppShell } from "@tollbooth-dpyc/web/react";
-import { FolioNotice, FolioSource, folioKind } from "./FolioNotice.tsx";
+import { EmptyState, FolioNotice, FolioSource, folioKind } from "./FolioNotice.tsx";
 import {
   listDeviceAlerts,
   listDevices,
@@ -9,23 +9,6 @@ import {
   type WeatherReading,
 } from "../lib/mcp.ts";
 import { useFolioLoad } from "../lib/useFolioLoad.ts";
-
-const SAMPLE_WEATHER: WeatherReading[] = [
-  { sensor_kind: "air_temperature", quantity: 6.2, unit: "°C", observed_at: "2026-12-28T08:00:00Z" },
-  { sensor_kind: "relative_humidity", quantity: 81, unit: "%", observed_at: "2026-12-28T08:00:00Z" },
-  { sensor_kind: "wind_speed", quantity: 3.4, unit: "m/s", observed_at: "2026-12-28T08:00:00Z" },
-];
-
-const SAMPLE_DEVICES: LiveDevice[] = [
-  { id: "dev-hall", property_id: "houses", accessory: "Hall contact", room: "Hall", device_type: "contact", reachable: true, state: { open: false, battery: 88 }, last_seen: "2026-12-28T08:00:00Z" },
-  { id: "dev-cellar", property_id: "houses", accessory: "Cellar leak", room: "Cellar", device_type: "leak", reachable: true, state: { leak: false, battery: 12 }, last_seen: "2026-12-28T07:40:00Z" },
-  { id: "dev-gate", property_id: "houses", accessory: "North gate", room: "Drive", device_type: "contact", reachable: false, state: { open: true }, last_seen: "2026-12-27T22:10:00Z" },
-];
-
-const SAMPLE_ALERTS: LiveAlert[] = [
-  { device_id: "dev-cellar", accessory: "Cellar leak", room: "Cellar", reasons: ["low_battery"], last_seen: "2026-12-28T07:40:00Z" },
-  { device_id: "dev-gate", accessory: "North gate", room: "Drive", reasons: ["offline", "open"], last_seen: "2026-12-27T22:10:00Z" },
-];
 
 function readingLabel(kind: string): string {
   return kind.replaceAll("_", " ");
@@ -46,12 +29,12 @@ export function PropertyPanels({ propertyId, propertyName }: { propertyId: strin
     return { devices: devicePage.rows, alerts: alertPage.rows };
   });
 
-  const weather = weatherLoad.data?.readings ?? SAMPLE_WEATHER;
-  const station = weatherLoad.data?.station ?? "Sample mast";
-  const devices = deviceLoad.data?.devices ?? SAMPLE_DEVICES;
-  const alerts = deviceLoad.data?.alerts ?? SAMPLE_ALERTS;
-  const weatherKind = folioKind(live, weatherLoad.data != null, weatherLoad.failed, weatherLoad.loading);
-  const deviceKind = folioKind(live, deviceLoad.data != null, deviceLoad.failed, deviceLoad.loading);
+  const weather: WeatherReading[] = weatherLoad.data?.readings ?? [];
+  const station = weatherLoad.data?.station ?? "FieldData";
+  const devices: LiveDevice[] = deviceLoad.data?.devices ?? [];
+  const alerts: LiveAlert[] = deviceLoad.data?.alerts ?? [];
+  const weatherKind = folioKind(weatherLoad.data != null, weatherLoad.failed, weatherLoad.loading, weather.length);
+  const deviceKind = folioKind(deviceLoad.data != null, deviceLoad.failed, deviceLoad.loading, devices.length);
 
   return (
     <div className="two panel-pair" style={{ marginTop: "0.9rem" }}>
@@ -65,8 +48,8 @@ export function PropertyPanels({ propertyId, propertyName }: { propertyId: strin
         </p>
         <FolioSource kind={weatherKind} noun="weather" />
         {weatherLoad.failed ? <FolioNotice fault={weatherLoad.fault} onRetry={weatherLoad.retry} /> : null}
-        {weather.length === 0 ? (
-          weatherLoad.failed ? null : <p className="muted">No current readings for this property yet.</p>
+        {weatherLoad.failed ? null : weather.length === 0 && weatherLoad.data ? (
+          <EmptyState title="No current readings for this property yet." />
         ) : (
           <div className="weather-grid">
             {weather.map((reading) => (
@@ -92,22 +75,26 @@ export function PropertyPanels({ propertyId, propertyName }: { propertyId: strin
         </p>
         <FolioSource kind={deviceKind} noun="device list" />
         {deviceLoad.failed ? <FolioNotice fault={deviceLoad.fault} onRetry={deviceLoad.retry} /> : null}
-        <div className="stack">
-          {devices.map((device) => (
-            <article key={device.id} className="consent">
-              <div className="meta-row">
-                <strong>{device.accessory}</strong>
-                <span className={device.reachable === false ? "badge badge-warn" : "badge badge-ok"}>
-                  {device.reachable === false ? "Offline" : "Reachable"}
-                </span>
-              </div>
-              <div className="muted">
-                {device.room || "Unassigned"} · {device.device_type}
-              </div>
-            </article>
-          ))}
-        </div>
-        {alerts.length ? (
+        {deviceLoad.failed ? null : devices.length === 0 && deviceLoad.data ? (
+          <EmptyState title="No devices on this property yet." />
+        ) : (
+          <div className="stack">
+            {devices.map((device) => (
+              <article key={device.id} className="consent">
+                <div className="meta-row">
+                  <strong>{device.accessory}</strong>
+                  <span className={device.reachable === false ? "badge badge-warn" : "badge badge-ok"}>
+                    {device.reachable === false ? "Offline" : "Reachable"}
+                  </span>
+                </div>
+                <div className="muted">
+                  {device.room || "Unassigned"} · {device.device_type}
+                </div>
+              </article>
+            ))}
+          </div>
+        )}
+        {deviceLoad.failed ? null : alerts.length ? (
           <div className="stack" style={{ marginTop: "0.7rem" }}>
             <div className="kicker">Alerts</div>
             {alerts.map((alert) => (
@@ -117,9 +104,9 @@ export function PropertyPanels({ propertyId, propertyName }: { propertyId: strin
               </div>
             ))}
           </div>
-        ) : deviceLoad.failed ? null : (
+        ) : deviceLoad.data ? (
           <p className="muted">No device alerts.</p>
-        )}
+        ) : null}
       </section>
     </div>
   );

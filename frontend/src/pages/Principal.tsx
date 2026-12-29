@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useAppShell } from "@tollbooth-dpyc/web/react";
-import { FolioNotice, FolioSource, folioKind } from "../components/FolioNotice.tsx";
+import { EmptyState, FolioNotice, FolioSource, folioKind } from "../components/FolioNotice.tsx";
 import { PropertyPanels } from "../components/PropertyPanels.tsx";
-import { ASSETS, gbp, memberById, type Asset } from "../data/sample.ts";
-import { listAssets, type LiveAsset } from "../lib/mcp.ts";
+import { gbp, type Asset } from "../data/folio.ts";
+import { listAssets, saveFamilyOffice, type LiveAsset } from "../lib/mcp.ts";
 import { useFolioLoad } from "../lib/useFolioLoad.ts";
 import { OfficeBadge, useOffice } from "../office.tsx";
 
@@ -20,7 +20,7 @@ const CATEGORY_LABEL: Record<string, string> = {
 function liveToAsset(row: LiveAsset): Asset {
   return {
     id: row.id,
-    officeId: (row.office_id as Asset["officeId"]) || "ashcombe",
+    officeId: row.office_id,
     category: CATEGORY_LABEL[row.category] ?? row.category,
     name: row.name,
     photo: row.image_ref || "/images/houses.jpg",
@@ -28,48 +28,16 @@ function liveToAsset(row: LiveAsset): Asset {
     readinessTone: "ok",
     valuationGbp: 0,
     ytdCareGbp: 0,
-    ytdBudgetGbp: 1,
+    ytdBudgetGbp: 0,
     nextRenewal: "",
     stewardNote: "Live folio record.",
-    decisionMakerId: "principal",
+    decisionMakerId: "",
     milestones: [],
     consents: [],
   };
 }
 
-function CareBars({ assets }: { assets: Asset[] }) {
-  return (
-    <section className="card panel" style={{ padding: "0.9rem 1rem" }}>
-      <h2 className="display" style={{ fontSize: "1.15rem", margin: "0 0 0.7rem" }}>
-        YTD Care vs Budget
-      </h2>
-      <div className="stack">
-        {assets.map((asset) => {
-          const pct = Math.min(100, Math.round((asset.ytdCareGbp / asset.ytdBudgetGbp) * 100));
-          const over = asset.ytdCareGbp > asset.ytdBudgetGbp;
-          return (
-            <div key={asset.id}>
-              <div className="meta-row">
-                <span>
-                  {asset.name} <OfficeBadge officeId={asset.officeId} />
-                </span>
-                <span className="num">
-                  {gbp(asset.ytdCareGbp)} / {gbp(asset.ytdBudgetGbp)}
-                </span>
-              </div>
-              <div className="bar-track" aria-hidden>
-                <div className={over ? "bar-fill bar-fill-over" : "bar-fill"} style={{ width: `${pct}%` }} />
-              </div>
-            </div>
-          );
-        })}
-      </div>
-    </section>
-  );
-}
-
 function Spotlight({ asset, onClose }: { asset: Asset; onClose: () => void }) {
-  const maker = memberById(asset.decisionMakerId);
   const ref = useRef<HTMLElement>(null);
   useEffect(() => {
     ref.current?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -93,26 +61,30 @@ function Spotlight({ asset, onClose }: { asset: Asset; onClose: () => void }) {
           <p className="muted" style={{ margin: 0 }}>
             {asset.stewardNote}
           </p>
-          <div className="meta-row">
-            <span className="muted">Next renewal</span>
-            <time className="num" dateTime={asset.nextRenewal}>
-              {asset.nextRenewal}
-            </time>
-          </div>
+          {asset.nextRenewal ? (
+            <div className="meta-row">
+              <span className="muted">Next renewal</span>
+              <time className="num" dateTime={asset.nextRenewal}>
+                {asset.nextRenewal}
+              </time>
+            </div>
+          ) : null}
           <div className="meta-row">
             <span className="muted">Decision-maker</span>
-            <Link to="/rolodex">{maker?.name ?? "Rolodex"}</Link>
+            <Link to="/rolodex">Rolodex</Link>
           </div>
-          <div>
-            <div className="kicker">Care milestones</div>
-            <ul style={{ margin: "0.35rem 0 0", paddingLeft: "1.1rem" }}>
-              {asset.milestones.map((m) => (
-                <li key={m.label}>
-                  {m.label} · <time className="num">{m.when}</time> · {m.state}
-                </li>
-              ))}
-            </ul>
-          </div>
+          {asset.milestones.length ? (
+            <div>
+              <div className="kicker">Care milestones</div>
+              <ul style={{ margin: "0.35rem 0 0", paddingLeft: "1.1rem" }}>
+                {asset.milestones.map((m) => (
+                  <li key={m.label}>
+                    {m.label} · <time className="num">{m.when}</time> · {m.state}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
           {asset.consents.map((c) => (
             <article key={c.title} className="consent">
               <div className="kicker">{c.rail} signed consent</div>
@@ -130,18 +102,64 @@ function Spotlight({ asset, onClose }: { asset: Asset; onClose: () => void }) {
   );
 }
 
+function CreateOffice({ onCreated }: { onCreated: () => void }) {
+  const [name, setName] = useState("");
+  const [place, setPlace] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function save() {
+    const trimmed = name.trim();
+    if (!trimmed) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await saveFamilyOffice({ name: trimmed, short: trimmed, place: place.trim() });
+      onCreated();
+    } catch {
+      setError("The family office could not be saved.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="card form-card" aria-label="Create a family office">
+      <h2 className="display" style={{ fontSize: "1.15rem", margin: "0 0 0.7rem" }}>
+        Create a family office
+      </h2>
+      <div className="form-grid">
+        <label>
+          Name
+          <input className="field" value={name} onChange={(e) => setName(e.target.value)} />
+        </label>
+        <label>
+          Place
+          <input className="field" value={place} onChange={(e) => setPlace(e.target.value)} />
+        </label>
+      </div>
+      {error ? <p className="muted">{error}</p> : null}
+      <div className="nav-row" style={{ marginTop: "0.7rem" }}>
+        <button type="button" className="chip chip-accent" onClick={() => void save()} disabled={busy}>
+          Save family office
+        </button>
+      </div>
+    </section>
+  );
+}
+
 export default function Principal() {
-  const { matches, crossOffice, scope } = useOffice();
+  const { matches, crossOffice, scope, offices, officesFailed, officesFault, retryOffices } = useOffice();
   const { session } = useAppShell();
   const [selected, setSelected] = useState<Asset | null>(null);
+  const [creating, setCreating] = useState(false);
   const folio = useFolioLoad(session.signedIn, scope, async () => {
     const page = await listAssets(scope === "all" ? "all" : scope);
     return page.rows.map(liveToAsset);
   });
 
-  const source = folio.data ?? ASSETS;
-  const cards = useMemo(() => source.filter((asset) => matches(asset.officeId)), [matches, source]);
-  const kind = folioKind(session.signedIn, folio.data != null, folio.failed, folio.loading);
+  const cards = useMemo(() => (folio.data ?? []).filter((asset) => matches(asset.officeId)), [matches, folio.data]);
+  const kind = folioKind(folio.data != null, folio.failed, folio.loading, cards.length);
 
   useEffect(() => {
     if (selected && !cards.some((asset) => asset.id === selected.id)) setSelected(null);
@@ -155,38 +173,59 @@ export default function Principal() {
           {crossOffice ? "Cross-Families View" : "Visual Gallery"}
         </h1>
         <FolioSource kind={kind} />
-        {folio.failed ? <FolioNotice fault={folio.fault} onRetry={folio.retry} /> : null}
+        {folio.failed ? (
+          <FolioNotice fault={folio.fault} onRetry={folio.retry} />
+        ) : officesFailed ? (
+          <FolioNotice fault={officesFault} onRetry={retryOffices} />
+        ) : null}
       </div>
-      <div className="gallery">
-        {cards.map((asset) => (
-          <button
-            key={asset.id}
-            type="button"
-            className="asset-card"
-            onClick={() => setSelected(asset)}
-            aria-pressed={selected?.id === asset.id}
-          >
-            <img className="asset-photo" src={asset.photo} alt="" width={1152} height={864} />
-            <div className="asset-body">
-              <div className="meta-row">
-                <div className="kicker">{asset.category}</div>
-                <OfficeBadge officeId={asset.officeId} />
+      {folio.failed ? null : cards.length === 0 && folio.data ? (
+        offices.length === 0 ? (
+          <>
+            <EmptyState title="No family office on this folio yet." action={{ label: "Create a family office", onClick: () => setCreating(true) }} />
+            {creating ? (
+              <CreateOffice
+                onCreated={() => {
+                  setCreating(false);
+                  retryOffices();
+                  folio.retry();
+                }}
+              />
+            ) : null}
+          </>
+        ) : (
+          <EmptyState
+            title="No properties on this folio yet."
+            action={{ label: "Add from public records", to: "/steward" }}
+          />
+        )
+      ) : (
+        <div className="gallery">
+          {cards.map((asset) => (
+            <button
+              key={asset.id}
+              type="button"
+              className="asset-card"
+              onClick={() => setSelected(asset)}
+              aria-pressed={selected?.id === asset.id}
+            >
+              <img className="asset-photo" src={asset.photo} alt="" width={1152} height={864} />
+              <div className="asset-body">
+                <div className="meta-row">
+                  <div className="kicker">{asset.category}</div>
+                  <OfficeBadge officeId={asset.officeId} />
+                </div>
+                <div className="asset-name">{asset.name}</div>
+                <div className="meta-row">
+                  <span className={asset.readinessTone === "ok" ? "badge badge-ok" : "badge badge-warn"}>{asset.readiness}</span>
+                  {asset.valuationGbp ? <span className="num">{gbp(asset.valuationGbp)}</span> : null}
+                </div>
               </div>
-              <div className="asset-name">{asset.name}</div>
-              <div className="meta-row">
-                <span className={asset.readinessTone === "ok" ? "badge badge-ok" : "badge badge-warn"}>{asset.readiness}</span>
-                <span className="num">{gbp(asset.valuationGbp)}</span>
-              </div>
-              <div className="meta-row">
-                <span className="muted">YTD care</span>
-                <span className="num">{gbp(asset.ytdCareGbp)}</span>
-              </div>
-            </div>
-          </button>
-        ))}
-      </div>
+            </button>
+          ))}
+        </div>
+      )}
       {selected ? <Spotlight asset={selected} onClose={() => setSelected(null)} /> : null}
-      <CareBars assets={cards} />
     </div>
   );
 }

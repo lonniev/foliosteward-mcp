@@ -1,8 +1,7 @@
 import { useState } from "react";
-import { useAppShell } from "@tollbooth-dpyc/web/react";
 import { FolioNotice, FolioSource } from "./FolioNotice.tsx";
 import { ParcelOutline } from "./ParcelOutline.tsx";
-import { SAMPLE_ADDISON, sampleLookup, type ParcelCandidate, type SavedParcelProperty } from "../data/parcels.ts";
+import { type ParcelCandidate, type SavedParcelProperty } from "../data/parcels.ts";
 import {
   classifyFolioFault,
   createGoodEarthPlot,
@@ -25,7 +24,6 @@ export function PublicRecordsFlow({
 }: {
   onSaved: (row: SavedParcelProperty) => void;
 }) {
-  const { session } = useAppShell();
   const { scope, offices } = useOffice();
   const [step, setStep] = useState<Step>("describe");
   const [description, setDescription] = useState("4029 Case Street, Middlebury, VT");
@@ -38,7 +36,6 @@ export function PublicRecordsFlow({
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const [fault, setFault] = useState<FolioFault | null>(null);
-  const [sampleRows, setSampleRows] = useState(false);
   const [retryAction, setRetryAction] = useState<"lookup" | "save" | "plot" | null>(null);
 
   async function lookup() {
@@ -46,15 +43,8 @@ export function PublicRecordsFlow({
     setMessage(null);
     setFailed(false);
     setFault(null);
+    setRows([]);
     try {
-      if (!session.signedIn) {
-        const sample = sampleLookup(description);
-        setRows(sample.rows);
-        setSampleRows(true);
-        setMessage(sample.message);
-        setStep(sample.rows.length ? "pick" : "describe");
-        return;
-      }
       const answer = await lookupParcel(description);
       setRows(
         (answer.rows ?? []).map((row) => ({
@@ -62,52 +52,16 @@ export function PublicRecordsFlow({
           geometry: row.geometry?.type === "Polygon" ? { type: "Polygon", coordinates: row.geometry.coordinates } : null,
         })),
       );
-      setSampleRows(false);
       setMessage(answer.message ?? null);
       setStep((answer.rows ?? []).length ? "pick" : "describe");
     } catch (err: unknown) {
-      const sample = sampleLookup(description);
-      setRows(sample.rows);
-      setSampleRows(true);
       setFailed(true);
       setFault(classifyFolioFault(err));
       setRetryAction("lookup");
-      setStep(sample.rows.length ? "pick" : "describe");
+      setStep("describe");
     } finally {
       setBusy(false);
     }
-  }
-
-  function saveSample(officeId: string) {
-    if (!picked) return;
-    const row: SavedParcelProperty = {
-      id: "sample-addison",
-      officeId,
-      estate,
-      name: name.trim() || picked.address || picked.parcel_id,
-      address: picked.address,
-      town: picked.town,
-      county: picked.county,
-      state: picked.state,
-      parcel_id: picked.parcel_id,
-      acreage: picked.acreage,
-      land_use: picked.land_use,
-      assessed_total: picked.assessed_total,
-      assessed_year: picked.assessed_year,
-      deed_book: picked.deed_book,
-      deed_page: picked.deed_page,
-      owner_name: picked.owner,
-      geometry: picked.geometry,
-      provenance: picked.provenance,
-      field_sources: {
-        parcel_id: { source_name: picked.source_name, retrieved_at: picked.retrieved_at },
-        assessed_total: { source_name: picked.source_name, retrieved_at: picked.retrieved_at },
-      },
-      goodearth_plot_id: "",
-    };
-    setSaved(row);
-    onSaved(row);
-    setStep("saved");
   }
 
   async function save() {
@@ -118,10 +72,6 @@ export function PublicRecordsFlow({
     setFault(null);
     try {
       const officeId = scope === "all" ? (offices[0]?.id ?? "") : scope;
-      if (!session.signedIn) {
-        saveSample(officeId);
-        return;
-      }
       const answer = await savePropertyFromParcel({
         office_id: officeId === "all" ? "" : officeId,
         source_id: picked.source_id,
@@ -155,11 +105,9 @@ export function PublicRecordsFlow({
       onSaved(row);
       setStep("saved");
     } catch (err: unknown) {
-      const officeId = scope === "all" ? (offices[0]?.id ?? "") : scope;
       setFailed(true);
       setFault(classifyFolioFault(err));
       setRetryAction("save");
-      saveSample(officeId);
     } finally {
       setBusy(false);
     }
@@ -172,12 +120,6 @@ export function PublicRecordsFlow({
     setFailed(false);
     setFault(null);
     try {
-      if (!session.signedIn) {
-        const next = { ...saved, goodearth_plot_id: "sample-plot" };
-        setSaved(next);
-        onSaved(next);
-        return;
-      }
       const answer = await createGoodEarthPlot(saved.id);
       const next = { ...saved, goodearth_plot_id: answer.plot_id };
       setSaved(next);
@@ -186,9 +128,6 @@ export function PublicRecordsFlow({
       setFailed(true);
       setFault(classifyFolioFault(err));
       setRetryAction("plot");
-      const next = { ...saved, goodearth_plot_id: "sample-plot" };
-      setSaved(next);
-      onSaved(next);
     } finally {
       setBusy(false);
     }
@@ -218,13 +157,7 @@ export function PublicRecordsFlow({
           }}
         />
       ) : null}
-      {rows.length || failed ? (
-        sampleRows || !session.signedIn ? (
-          <FolioSource kind="sample" noun="parcel record" />
-        ) : (
-          <FolioSource kind="live" noun="parcel record" />
-        )
-      ) : null}
+      {rows.length ? <FolioSource kind="live" noun="parcel record" /> : null}
 
       {step === "describe" || step === "pick" ? (
         <div className="form-grid">
@@ -342,7 +275,7 @@ export function PublicRecordsFlow({
               </div>
             )}
           </div>
-          <ParcelOutline geometry={saved.geometry ?? SAMPLE_ADDISON.geometry} label="Saved parcel outline" />
+          <ParcelOutline geometry={saved.geometry} label="Saved parcel outline" />
         </div>
       ) : null}
     </section>

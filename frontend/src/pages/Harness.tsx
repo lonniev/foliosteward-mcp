@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useAppShell } from "@tollbooth-dpyc/web/react";
-import { PLAYBOOKS } from "../data/sample.ts";
-import { FolioNotice, FolioSource, folioKind } from "../components/FolioNotice.tsx";
+import { DEMO_PLAYBOOKS } from "../data/demoPlaybooks.ts";
+import { EmptyState, FolioNotice, FolioSource, folioKind } from "../components/FolioNotice.tsx";
 import { listPlaybooks } from "../lib/mcp.ts";
 import { useFolioLoad } from "../lib/useFolioLoad.ts";
 
@@ -10,7 +10,7 @@ const HARNESSES = ["Claude", "Cursor", "ChatGPT", "Custom agent"] as const;
 export default function Harness() {
   const { session } = useAppShell();
   const [harness, setHarness] = useState<(typeof HARNESSES)[number]>("Claude");
-  const [playbookId, setPlaybookId] = useState(PLAYBOOKS[0].id);
+  const [playbookId, setPlaybookId] = useState("");
   const folio = useFolioLoad(session.signedIn, "playbooks", async () => {
     const page = await listPlaybooks();
     return page.rows.map((row) => ({
@@ -20,12 +20,12 @@ export default function Harness() {
       steps: row.steps,
     }));
   });
-  const playbooks = folio.data?.length ? folio.data : PLAYBOOKS;
-  const playbook = playbooks.find((p) => p.id === playbookId) ?? playbooks[0] ?? PLAYBOOKS[0];
+  const playbooks = session.signedIn ? (folio.data ?? []) : DEMO_PLAYBOOKS;
+  const playbook = playbooks.find((p) => p.id === playbookId) ?? playbooks[0];
 
   useEffect(() => {
-    if (folio.data?.[0]) setPlaybookId(folio.data[0].id);
-  }, [folio.data]);
+    if (playbooks[0]) setPlaybookId(playbooks[0].id);
+  }, [playbooks]);
 
   return (
     <div className="page stack">
@@ -84,7 +84,7 @@ export default function Harness() {
           {harness} reads the same SKILL.md playbooks.
         </p>
         <FolioSource
-          kind={folioKind(session.signedIn, Boolean(folio.data?.length), folio.failed, folio.loading)}
+          kind={session.signedIn ? folioKind(folio.data != null, folio.failed, folio.loading, playbooks.length) : "demo"}
           noun="playbook catalog"
         />
         {folio.failed ? <FolioNotice fault={folio.fault} onRetry={folio.retry} /> : null}
@@ -94,30 +94,38 @@ export default function Harness() {
         <h2 className="display" style={{ fontSize: "1.15rem", margin: "0 0 0.7rem" }}>
           Try a Playbook
         </h2>
-        <div className="nav-row" style={{ marginBottom: "0.8rem" }}>
-          {playbooks.map((p) => (
-            <button
-              key={p.id}
-              type="button"
-              className={playbookId === p.id ? "chip chip-on" : "chip"}
-              onClick={() => setPlaybookId(p.id)}
-            >
-              {p.title}
-            </button>
-          ))}
-        </div>
-        <article className="playbook" style={{ padding: "0.85rem" }} aria-live="polite">
-          <div className="kicker">{harness}</div>
-          <h3 className="display" style={{ fontSize: "1.2rem", margin: "0.15rem 0" }}>
-            {playbook.title}
-          </h3>
-          <p className="muted">{playbook.summary}</p>
-          <ol>
-            {playbook.steps.map((step) => (
-              <li key={step}>{step}</li>
-            ))}
-          </ol>
-        </article>
+        {session.signedIn && folio.failed ? null : playbooks.length === 0 ? (
+          <EmptyState title="No playbooks on this folio yet." />
+        ) : (
+          <>
+            <div className="nav-row" style={{ marginBottom: "0.8rem" }}>
+              {playbooks.map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  className={playbookId === p.id ? "chip chip-on" : "chip"}
+                  onClick={() => setPlaybookId(p.id)}
+                >
+                  {p.title}
+                </button>
+              ))}
+            </div>
+            {playbook ? (
+              <article className="playbook" style={{ padding: "0.85rem" }} aria-live="polite">
+                <div className="kicker">{harness}</div>
+                <h3 className="display" style={{ fontSize: "1.2rem", margin: "0.15rem 0" }}>
+                  {playbook.title}
+                </h3>
+                <p className="muted">{playbook.summary}</p>
+                <ol>
+                  {playbook.steps.map((step) => (
+                    <li key={step}>{step}</li>
+                  ))}
+                </ol>
+              </article>
+            ) : null}
+          </>
+        )}
       </section>
     </div>
   );

@@ -28,7 +28,7 @@ export default function Tollbooth() {
 
   return (
     <div className="page stack">
-      {error ? <FolioNotice fault={classifyFolioFault(new Error(error))} onRetry={() => void refresh()} sample={false} /> : null}
+      {error ? <FolioNotice fault={classifyFolioFault(new Error(error))} onRetry={() => void refresh()} /> : null}
       <PendingInvoice />
       <div className={error ? "wallet-hide-raw-error" : undefined}>
         <Wallet decorateTile={decorateTile} />

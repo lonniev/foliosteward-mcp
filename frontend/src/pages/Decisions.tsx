@@ -1,17 +1,16 @@
 import { useEffect, useMemo, useState } from "react";
 import { useAppShell } from "@tollbooth-dpyc/web/react";
-import { formatStamp, loadDecisions, loadRolodex, newId, nowIso, saveDecisions } from "../data/store.ts";
-import { FolioNotice, FolioSource, folioKind } from "../components/FolioNotice.tsx";
-import { listDecisions as listLiveDecisions } from "../lib/mcp.ts";
+import { formatStamp, newId, nowIso } from "../data/store.ts";
+import { EmptyState, FolioNotice, FolioSource, folioKind } from "../components/FolioNotice.tsx";
+import { listDecisions as listLiveDecisions, listRolodex as listLiveRolodex } from "../lib/mcp.ts";
 import { useFolioLoad } from "../lib/useFolioLoad.ts";
 import {
-  SAMPLE_SENESCHAL_NPUB,
   type Decision,
   type DecisionStatus,
   type DeliveryPath,
   type OfficeId,
   type RolodexEntry,
-} from "../data/sample.ts";
+} from "../data/folio.ts";
 import { OfficeBadge, useOffice } from "../office.tsx";
 
 const STATUSES: Array<DecisionStatus | "All"> = ["All", "Pending", "Approved", "Declined", "Deferred", "Withdrawn"];
@@ -26,7 +25,7 @@ function emptyDraft(rolodex: RolodexEntry[], officeId: OfficeId): Decision {
     question: "",
     options: ["Approve", "Decline", "Defer"],
     deciderId: rolodex[0]?.id ?? "",
-    requesterNpub: SAMPLE_SENESCHAL_NPUB,
+    requesterNpub: "",
     urgency: "Medium",
     due: "",
     delivery: "Secure Courier",
@@ -44,15 +43,15 @@ const LIVE_STATUS: Record<string, DecisionStatus> = {
 };
 
 export default function Decisions() {
-  const { matches, scope, crossOffice } = useOffice();
+  const { matches, scope, crossOffice, offices } = useOffice();
   const { session } = useAppShell();
-  const [rolodex] = useState<RolodexEntry[]>(() => loadRolodex());
-  const [rows, setRows] = useState<Decision[]>(() => loadDecisions());
+  const [rolodex, setRolodex] = useState<RolodexEntry[]>([]);
+  const [rows, setRows] = useState<Decision[]>([]);
   const folio = useFolioLoad(session.signedIn, scope, async () => {
     const page = await listLiveDecisions(scope === "all" ? "all" : scope);
     return page.rows.map((row) => ({
       id: row.id,
-      officeId: (row.office_id as OfficeId) || "ashcombe",
+      officeId: row.office_id,
       title: row.title,
       matter: row.matter || "",
       question: row.question,
@@ -71,9 +70,28 @@ export default function Decisions() {
     }));
   });
 
+  const rolodexLoad = useFolioLoad(session.signedIn, scope, async () => {
+    const page = await listLiveRolodex(scope === "all" ? "all" : scope);
+    return page.rows.map((row) => ({
+      id: row.id,
+      officeId: row.office_id,
+      category: "Family" as const,
+      name: row.name,
+      role: row.role || "",
+      npub: row.npub,
+      nip05: row.nip05,
+      notes: row.notes,
+      customFields: row.custom_fields ?? [],
+    }));
+  });
+
   useEffect(() => {
-    setRows(folio.data ?? loadDecisions());
+    setRows(folio.data ?? []);
   }, [folio.data]);
+
+  useEffect(() => {
+    setRolodex(rolodexLoad.data ?? []);
+  }, [rolodexLoad.data]);
   const [status, setStatus] = useState<(typeof STATUSES)[number]>("All");
   const [deciderId, setDeciderId] = useState("All");
   const [requester, setRequester] = useState("All");
@@ -95,7 +113,6 @@ export default function Decisions() {
 
   function persist(next: Decision[]) {
     setRows(next);
-    saveDecisions(next);
   }
 
   function nameOf(id: string): string {
@@ -169,10 +186,19 @@ export default function Decisions() {
           <h1 className="display" style={{ fontSize: "1.85rem", margin: "0.15rem 0 0.25rem" }}>
             {crossOffice ? "Cross-Families View" : "Consents"}
           </h1>
-          <FolioSource kind={folioKind(session.signedIn, folio.data != null, folio.failed, folio.loading)} noun="decision ledger" />
+          <FolioSource kind={folioKind(folio.data != null, folio.failed, folio.loading, rows.length)} noun="decision ledger" />
           {folio.failed ? <FolioNotice fault={folio.fault} onRetry={folio.retry} /> : null}
         </div>
-        <button type="button" className="chip chip-accent" onClick={() => setDraft(emptyDraft(rolodex.filter((e) => matches(e.officeId)), scope === "all" ? "ashcombe" : scope))}>
+        <button
+          type="button"
+          className="chip chip-accent"
+          onClick={() =>
+            setDraft({
+              ...emptyDraft(rolodex.filter((e) => matches(e.officeId)), scope === "all" ? (offices[0]?.id ?? "") : scope),
+              requesterNpub: session.npub ?? "",
+            })
+          }
+        >
           New
         </button>
       </div>
@@ -314,6 +340,9 @@ export default function Decisions() {
             </select>
           </label>
         </div>
+        {folio.failed ? null : visible.length === 0 && folio.data ? (
+          <EmptyState title="No decisions on this folio yet." action={{ label: "New decision", onClick: () => setDraft({ ...emptyDraft(rolodex.filter((e) => matches(e.officeId)), scope === "all" ? (offices[0]?.id ?? "") : scope), requesterNpub: session.npub ?? "" }) }} />
+        ) : (
         <div className="table-wrap">
           <table className="data data-compact">
             <thead>
@@ -348,6 +377,7 @@ export default function Decisions() {
             </tbody>
           </table>
         </div>
+        )}
       </section>
 
       {inspect ? (

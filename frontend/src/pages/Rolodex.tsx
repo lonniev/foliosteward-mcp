@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { useAppShell } from "@tollbooth-dpyc/web/react";
-import { loadRolodex, newId, saveRolodex } from "../data/store.ts";
-import { FAMILY, type CustomField, type OfficeId, type RolodexCategory, type RolodexEntry } from "../data/sample.ts";
-import { FolioNotice, FolioSource, folioKind } from "../components/FolioNotice.tsx";
+import { newId } from "../data/store.ts";
+import { type CustomField, type OfficeId, type RolodexCategory, type RolodexEntry } from "../data/folio.ts";
+import { EmptyState, FolioNotice, FolioSource, folioKind } from "../components/FolioNotice.tsx";
 import { listRolodex as listLiveRolodex } from "../lib/mcp.ts";
 import { useFolioLoad } from "../lib/useFolioLoad.ts";
 import { OfficeBadge, useOffice } from "../office.tsx";
@@ -21,7 +21,7 @@ const CATS: Array<RolodexCategory | "All"> = ["All", "Accountants", "Legal", "Ba
 
 const EMPTY: RolodexEntry = {
   id: "",
-  officeId: "ashcombe",
+  officeId: "",
   category: "Accountants",
   name: "",
   role: "",
@@ -36,16 +36,16 @@ function cloneEntry(entry: RolodexEntry): RolodexEntry {
 }
 
 export default function Rolodex() {
-  const { matches, scope, crossOffice } = useOffice();
+  const { matches, scope, crossOffice, offices } = useOffice();
   const { session } = useAppShell();
-  const [entries, setEntries] = useState<RolodexEntry[]>(() => loadRolodex());
+  const [entries, setEntries] = useState<RolodexEntry[]>([]);
   const [category, setCategory] = useState<(typeof CATS)[number]>("All");
   const [draft, setDraft] = useState<RolodexEntry | null>(null);
   const folio = useFolioLoad(session.signedIn, scope, async () => {
     const page = await listLiveRolodex(scope === "all" ? "all" : scope);
     return page.rows.map((row) => ({
       id: row.id,
-      officeId: (row.office_id as OfficeId) || "ashcombe",
+      officeId: row.office_id,
       category: LIVE_CATEGORY[row.category] ?? "Family",
       name: row.name,
       role: row.role || "",
@@ -57,22 +57,24 @@ export default function Rolodex() {
   });
 
   useEffect(() => {
-    setEntries(folio.data ?? loadRolodex());
+    setEntries(folio.data ?? []);
   }, [folio.data]);
 
   const visible = useMemo(
     () => entries.filter((e) => matches(e.officeId) && (category === "All" || e.category === category)),
     [category, entries, matches],
   );
-  const family = FAMILY.filter((m) => matches(m.officeId));
-
   function persist(next: RolodexEntry[]) {
     setEntries(next);
-    saveRolodex(next);
   }
 
   function startAdd() {
-    setDraft({ ...EMPTY, id: newId("r"), officeId: (scope === "all" ? "ashcombe" : scope) as OfficeId, customFields: [] });
+    setDraft({
+      ...EMPTY,
+      id: newId("r"),
+      officeId: (scope === "all" ? (offices[0]?.id ?? "") : scope) as OfficeId,
+      customFields: [],
+    });
   }
 
   function startEdit(entry: RolodexEntry) {
@@ -121,7 +123,7 @@ export default function Rolodex() {
           <h1 className="display" style={{ fontSize: "1.85rem", margin: "0.15rem 0 0.25rem" }}>
             {crossOffice ? "Cross-Families View" : "Family Governance"}
           </h1>
-          <FolioSource kind={folioKind(session.signedIn, folio.data != null, folio.failed, folio.loading)} noun="Nostr directory" />
+          <FolioSource kind={folioKind(folio.data != null, folio.failed, folio.loading, entries.length)} noun="Nostr directory" />
           {folio.failed ? <FolioNotice fault={folio.fault} onRetry={folio.retry} /> : null}
         </div>
         <button type="button" className="chip chip-accent" onClick={startAdd}>
@@ -229,6 +231,9 @@ export default function Rolodex() {
             </button>
           ))}
         </div>
+        {folio.failed ? null : visible.length === 0 && folio.data ? (
+          <EmptyState title="No Rolodex entries yet." action={{ label: "Add a Rolodex entry", onClick: startAdd }} />
+        ) : (
         <div className="two">
           {visible.map((entry) => (
             <article key={entry.id} className="advisor" style={{ padding: "0.75rem 0.85rem" }}>
@@ -259,36 +264,14 @@ export default function Rolodex() {
             </article>
           ))}
         </div>
+        )}
       </section>
 
       <section className="card" style={{ padding: "0.9rem" }}>
         <h2 className="display" style={{ fontSize: "1.15rem", margin: "0 0 0.7rem" }}>
           Family, POA & Authority
         </h2>
-        <div className="table-wrap">
-          <table className="data">
-            <thead>
-              <tr>
-                <th>Member</th>
-                <th>Seat</th>
-                <th>POA</th>
-                <th>Status</th>
-                <th>Authority</th>
-              </tr>
-            </thead>
-            <tbody>
-              {family.map((m) => (
-                <tr key={m.id}>
-                  <td>{m.name}</td>
-                  <td>{m.seat}</td>
-                  <td>{m.poa}</td>
-                  <td>{m.poaStatus}</td>
-                  <td style={{ whiteSpace: "normal" }}>{m.authority}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <EmptyState title="Family authority records are not on this folio yet." />
       </section>
     </div>
   );

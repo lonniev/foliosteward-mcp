@@ -1,7 +1,7 @@
 import { createContext, useContext, useMemo, useState, type ReactNode } from "react";
 import { useAppShell } from "@tollbooth-dpyc/web/react";
-import { FAMILY_OFFICES, type FamilyOffice, type OfficeId } from "./data/sample.ts";
-import { listOffices } from "./lib/mcp.ts";
+import type { FamilyOffice, OfficeId } from "./data/folio.ts";
+import { listOffices, type FolioFault } from "./lib/mcp.ts";
 import { useFolioLoad } from "./lib/useFolioLoad.ts";
 
 export const ALL_OFFICES = "all" as const;
@@ -16,6 +16,10 @@ interface OfficeContextValue {
   officeName: (officeId: OfficeId | string | undefined) => string;
   crossOffice: boolean;
   offices: FamilyOffice[];
+  officesReady: boolean;
+  officesFailed: boolean;
+  officesFault: FolioFault | null;
+  retryOffices: () => void;
 }
 
 const OfficeContext = createContext<OfficeContextValue | null>(null);
@@ -44,7 +48,7 @@ export function OfficeProvider({ children }: { children: ReactNode }) {
       place: row.place,
     }));
   });
-  const offices = folio.data ?? FAMILY_OFFICES;
+  const offices = session.signedIn ? (folio.data ?? []) : [];
 
   const value = useMemo<OfficeContextValue>(() => {
     function setScope(next: OfficeScope) {
@@ -58,8 +62,12 @@ export function OfficeProvider({ children }: { children: ReactNode }) {
       officeName: (officeId) => offices.find((office) => office.id === officeId)?.short ?? "Office",
       crossOffice: scope === ALL_OFFICES,
       offices,
+      officesReady: !session.signedIn || folio.data != null,
+      officesFailed: session.signedIn && folio.failed,
+      officesFault: folio.fault,
+      retryOffices: folio.retry,
     };
-  }, [scope, offices]);
+  }, [scope, offices, session.signedIn, folio.data, folio.failed, folio.fault, folio.retry]);
 
   return <OfficeContext.Provider value={value}>{children}</OfficeContext.Provider>;
 }

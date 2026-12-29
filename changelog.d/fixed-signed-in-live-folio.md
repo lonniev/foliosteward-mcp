@@ -1,0 +1,1 @@
+- A signed-in patron now sees only live folio records. Empty collections show the next action, a refused or failed call shows the honest error with no sample rows behind it, and panels without a live source say they are not yet available.
