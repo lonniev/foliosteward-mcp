@@ -40,6 +40,10 @@ CONNECT_FIRST = (
 class GoodEarthError(FolioError):
     """GoodEarth could not answer. Never carries a token."""
 
+    def __init__(self, message: str, *, code: str = "goodearth_unavailable") -> None:
+        super().__init__(message)
+        self.code = code
+
 
 class GoodEarthNotConnected(GoodEarthError):
     """This patron has no working connection to GoodEarth."""
@@ -230,7 +234,8 @@ class GoodEarth:
         if answer.get("error_code") == "proof_required":
             raise GoodEarthNotConnected(CONNECT_FIRST)
         if answer.get("success") is False:
-            raise GoodEarthError(str(answer.get("error") or "GoodEarth refused that request."))
+            code = str(answer.get("error_code") or "goodearth_refused")
+            raise GoodEarthError(str(answer.get("error") or "GoodEarth refused that request."), code=code)
         return answer
 
 
@@ -240,7 +245,10 @@ class MemoryGoodEarth:
     def __init__(self) -> None:
         self.connected: set[str] = set()
         self.unreachable = False
+        self.unfunded = False
         self.plots: list[dict[str, Any]] = []
+        self.calls: list[tuple[str, str, dict[str, Any]]] = []
+        self.parcel: dict[str, Any] | None = None
 
     async def connect(self, npub: str) -> dict[str, Any]:
         if self.unreachable:
@@ -257,6 +265,31 @@ class MemoryGoodEarth:
             raise GoodEarthError("GoodEarth could not be reached. Try again shortly.")
         if npub not in self.connected:
             raise GoodEarthNotConnected(CONNECT_FIRST)
+        payload = dict(args or {})
+        self.calls.append((npub, tool, payload))
+        if self.unfunded:
+            raise GoodEarthError("Insufficient balance.", code="insufficient_balance")
+        if tool == "parcel_outline":
+            if self.parcel is None:
+                return {
+                    "success": True, "status": "not_found", "message": "No public parcel matched.",
+                    "total": 0, "limit": int(payload.get("page_size") or 20), "offset": 0, "rows": [],
+                }
+            row = dict(self.parcel)
+            text = " ".join(str(payload.get(key) or "") for key in ("description", "parcel_id", "address")).upper()
+            hay = f"{row.get('parcel_id', '')} {row.get('record_id', '')} {row.get('address', '')}".upper()
+            if text and not any(bit and bit in hay for bit in text.replace(",", " ").split()):
+                return {
+                    "success": True, "status": "not_found", "message": "No public parcel matched.",
+                    "total": 0, "limit": int(payload.get("page_size") or 20), "offset": 0, "rows": [],
+                }
+            size = int(payload.get("page_size") or 20)
+            page = int(payload.get("page") or 0)
+            return {
+                "success": True, "status": "ok", "message": "One public parcel matches.",
+                "total": 1, "limit": size, "offset": page * size, "page": page, "page_size": size,
+                "rows": [row],
+            }
         if tool == "block_save":
             payload = args or {}
             plot_id = payload.get("block") or f"blk-{len(self.plots) + 1}"

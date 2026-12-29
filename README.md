@@ -41,7 +41,7 @@ FolioSteward never returns alarm codes, gate PINs, camera feeds, or resident sch
 
 ## Public records
 
-A steward can add a property from a free-text description: street address, SPAN or parcel id, or owner plus town. `foliosteward_lookup_parcel` geocodes with the US Census geocoder, then queries a statewide public ArcGIS parcel source. Vermont uses VCGI statewide parcels (SPAN, town, acreage, Grand List values and year) and joins VT Property Transfers for deed book and page. Addison County towns are covered by that statewide layer. `foliosteward_save_property_from_parcel` stores the chosen candidate, geometry, and provenance. Refresh updates record fields and leaves steward-entered values in place. After save, FolioSteward offers a GoodEarth plot; `foliosteward_create_goodearth_plot` runs only when the steward asks.
+A steward can add a property from a free-text description: street address, SPAN or parcel id, or owner plus town. `foliosteward_lookup_parcel` asks GoodEarth `parcel_outline` as the steward, and GoodEarth debits that steward's GoodEarth balance. `foliosteward_save_property_from_parcel` stores the chosen candidate, geometry, and provenance. Refresh updates record fields and leaves steward-entered values in place. If GoodEarth cannot answer, `foliosteward_locate_address` still geocodes the address with the US Census geocoder, and `foliosteward_save_user_drawn_boundary` saves a pin or a drawn boundary labeled user-drawn. After save, FolioSteward offers a GoodEarth plot; `foliosteward_create_goodearth_plot` runs only when the steward asks.
 
 ## FieldData weather
 
