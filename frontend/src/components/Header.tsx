@@ -1,15 +1,13 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { avatarFor } from "@tollbooth-dpyc/web";
 import {
-  Avatar,
+  ProfileSettings,
   SiteNav,
   matchesPath,
   useAppShell,
   type SiteNavClassNames,
 } from "@tollbooth-dpyc/web/react";
 import { OfficeSelector } from "../office.tsx";
-import { ProfileSettings } from "./ProfileSettings.tsx";
 
 const PAGES = [
   { href: "/", label: "Principal", end: true },
@@ -34,7 +32,29 @@ const NAV_CLASSES: SiteNavClassNames = {
   menuItem: "site-menu-item",
   menuItemActive: "site-menu-item chip-on",
   end: "header-end",
+  account: "profile-menu",
+  accountButton: "profile-avatar",
+  accountMenu: "site-menu right-0 profile-menu-panel",
+  accountHeader: "profile-menu-head",
+  accountHeading: "kicker",
+  accountNpub: "mono profile-npub",
+  accountLink: "site-menu-item",
+  accountSettings: "profile-menu-settings",
+  signOut: "site-menu-item profile-signout",
 };
+
+const SETTINGS = (
+  <ProfileSettings
+    fallback="system"
+    classNames={{
+      root: "profile-settings",
+      heading: "kicker",
+      row: "profile-setting",
+      theme: { root: "theme-toggle theme-toggle-compact", chip: "chip", active: "chip chip-on" },
+      textSize: { root: "text-size-toggle", chip: "chip", active: "chip chip-on" },
+    }}
+  />
+);
 
 function usePhoneNav() {
   const [phone, setPhone] = useState(
@@ -59,79 +79,6 @@ function Brand({ to }: { to: string }) {
   );
 }
 
-function ProfileMenu({
-  npub,
-  links,
-  signOut,
-}: {
-  npub?: string;
-  links: { href: string; label: string }[];
-  signOut?: () => void;
-}) {
-  const [open, setOpen] = useState(false);
-  const rootRef = useRef<HTMLDivElement>(null);
-  const menuId = useId();
-
-  useEffect(() => {
-    if (!open) return;
-    function onPointer(event: MouseEvent) {
-      if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
-    }
-    function onKey(event: KeyboardEvent) {
-      if (event.key === "Escape") setOpen(false);
-    }
-    document.addEventListener("mousedown", onPointer);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("mousedown", onPointer);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [open]);
-
-  return (
-    <div className="profile-menu" ref={rootRef}>
-      <button
-        type="button"
-        className="profile-avatar"
-        aria-label="Profile"
-        aria-expanded={open}
-        aria-controls={menuId}
-        onClick={() => setOpen((value) => !value)}
-      >
-        <Avatar value={npub ? avatarFor(npub) : undefined} size={32} />
-      </button>
-      {open ? (
-        <div id={menuId} className="site-menu right-0 profile-menu-panel" role="menu">
-          {npub ? (
-            <div className="profile-menu-head">
-              <div className="kicker">Profile</div>
-              <div className="mono profile-npub">{npub}</div>
-            </div>
-          ) : null}
-          {links.map((link) => (
-            <Link key={link.href} to={link.href} className="site-menu-item" role="menuitem" onClick={() => setOpen(false)}>
-              {link.label}
-            </Link>
-          ))}
-          <ProfileSettings />
-          {signOut ? (
-            <button
-              type="button"
-              className="site-menu-item profile-signout"
-              onClick={() => {
-                setOpen(false);
-                signOut();
-              }}
-            >
-              Sign out
-            </button>
-          ) : null}
-        </div>
-      ) : null}
-    </div>
-  );
-}
-
 export default function Header() {
   const { session } = useAppShell();
   const { pathname } = useLocation();
@@ -145,7 +92,11 @@ export default function Header() {
           items={[{ href: "/", label: "Welcome", end: true }]}
           isActive={(href, item) => matchesPath(pathname, href, item.end)}
           renderLink={({ href, ...props }) => <Link to={href} {...props} />}
-          trailing={<ProfileMenu links={[{ href: "/signin", label: "Sign in" }]} />}
+          account={{
+            label: "Profile",
+            links: [{ href: "/signin", label: "Sign in" }],
+            settings: SETTINGS,
+          }}
           collapse="(max-width: 767px)"
           classNames={NAV_CLASSES}
         />
@@ -160,35 +111,24 @@ export default function Header() {
         items={[...PAGES]}
         isActive={(href, item) => matchesPath(pathname, href, item.end)}
         renderLink={({ href, ...props }) => <Link to={href} {...props} />}
-        trailing={
-          phone ? undefined : (
-            <>
-              <OfficeSelector />
-              <ProfileMenu
-                npub={session.npub}
-                links={[
-                  { href: "/profile", label: "Profile" },
-                  { href: "/tollbooth", label: "Tollbooth" },
-                ]}
-                signOut={session.signOut}
-              />
-            </>
-          )
-        }
+        trailing={phone ? undefined : <OfficeSelector />}
+        account={{
+          npub: session.npub,
+          label: "Profile",
+          links: [
+            { href: "/profile", label: "Profile" },
+            { href: "/tollbooth", label: "Tollbooth" },
+          ],
+          settings: SETTINGS,
+          onSignOut: session.signOut,
+          signOutLabel: "Sign out",
+        }}
         collapse="(max-width: 1319px)"
         classNames={NAV_CLASSES}
       />
       {phone ? (
         <div className="header-tools">
           <OfficeSelector />
-          <ProfileMenu
-            npub={session.npub}
-            links={[
-              { href: "/profile", label: "Profile" },
-              { href: "/tollbooth", label: "Tollbooth" },
-            ]}
-            signOut={session.signOut}
-          />
         </div>
       ) : null}
     </header>

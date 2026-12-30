@@ -25,7 +25,7 @@ describe("theme", () => {
     expect(document.documentElement.getAttribute("data-theme")).toBe("dark");
     expect(screen.queryByRole("radio", { name: /light/i })).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Profile" }));
-    expect(screen.getByText("Settings")).toBeInTheDocument();
+    expect(screen.getByText("Appearance")).toBeInTheDocument();
     expect(screen.getByRole("radio", { name: /^dark$/i })).toHaveAttribute("aria-checked", "true");
     await user.click(screen.getByRole("radio", { name: /light/i }));
     expect(document.documentElement.getAttribute("data-theme")).toBe("light");
@@ -62,7 +62,7 @@ describe("site access", () => {
     const user = userEvent.setup();
     render(<App />);
     await user.click(screen.getByRole("button", { name: "Profile" }));
-    await user.click(screen.getByRole("menuitem", { name: "Sign in" }));
+    await user.click(screen.getAllByRole("link", { name: "Sign in" }).find((link) => link.classList.contains("site-menu-item"))!);
     expect(screen.getByRole("heading", { name: "Sign in to FolioSteward" })).toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/NpubGate/);
 
@@ -131,7 +131,7 @@ describe("navigation", () => {
     expect(screen.queryByRole("radio", { name: /^light$/i })).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Profile" }));
     expect(screen.getByRole("button", { name: "Sign out" })).toBeInTheDocument();
-    expect(screen.getByText("Settings")).toBeInTheDocument();
+    expect(screen.getByText("Appearance")).toBeInTheDocument();
     expect(screen.getByRole("radio", { name: /^light$/i })).toBeInTheDocument();
     expect(screen.getByRole("radio", { name: /^dark$/i })).toBeInTheDocument();
     expect(screen.getByRole("radio", { name: /standard/i })).toBeInTheDocument();
