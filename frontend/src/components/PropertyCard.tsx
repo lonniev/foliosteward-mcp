@@ -8,6 +8,7 @@ import { LocationMap } from "./LocationMap.tsx";
 import { ParcelOutline } from "./ParcelOutline.tsx";
 import { PeerConnect } from "./PeerConnect.tsx";
 import { PropertySite } from "./PropertySite.tsx";
+import { PropertyWeather } from "./PropertyWeather.tsx";
 import { ResidenceCard } from "./ResidenceCard.tsx";
 import { SubjectFacts } from "./SubjectFacts.tsx";
 
@@ -129,7 +130,8 @@ export function PropertyCard({
           monthly_carrying_cost_usd: row.monthly_carrying_cost_usd,
         }}
       />
-      <PropertySite propertyId={row.id} officeId={row.officeId} />
+      <PropertyWeather propertyId={row.id} propertyName={row.name} />
+      <PropertySite propertyId={row.id} officeId={row.officeId} plotId={row.goodearth_plot_id} />
       <ResidenceCard propertyId={row.id} homeId={row.homedata_home_id} canLink={canLocate} />
       <CommissionsPanel officeId={row.officeId} kind="property" id={row.id} name={row.name} />
       <HomeDataBadge propertyId={row.id} />

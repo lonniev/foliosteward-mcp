@@ -48,6 +48,7 @@ export const en = {
   "jurisdiction.fl": "Florida",
   "jurisdiction.va": "Virginia",
   "jurisdiction.vt": "Vermont",
+  "link.folio": "Folio",
   "link.steward": "Steward",
   "link.principal": "Principal",
   "link.sources": "Sources",

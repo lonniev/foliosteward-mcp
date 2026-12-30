@@ -3,8 +3,7 @@ import { AppShell, useAppShell } from "@tollbooth-dpyc/web/react";
 import type { ReactNode } from "react";
 import { OfficeProvider } from "./office.tsx";
 import Header from "./components/Header.tsx";
-import Principal from "./pages/Principal.tsx";
-import Steward from "./pages/Steward.tsx";
+import Folio from "./pages/Folio.tsx";
 import People from "./pages/People.tsx";
 import Harness from "./pages/Harness.tsx";
 import Decisions from "./pages/Decisions.tsx";
@@ -29,20 +28,13 @@ function Site() {
         <Header />
         <main style={{ flex: 1, backgroundColor: "var(--page)", color: "var(--ink)" }}>
           <Routes>
-            <Route index element={session.signedIn ? <Principal /> : <Welcome />} />
+            <Route index element={session.signedIn ? <Folio /> : <Welcome />} />
             <Route path="welcome" element={<Welcome />} />
             <Route
               path="signin"
               element={session.signedIn ? <Navigate to="/" replace /> : <SignIn gate={gate} />}
             />
-            <Route
-              path="steward"
-              element={
-                <Guard>
-                  <Steward />
-                </Guard>
-              }
-            />
+            <Route path="steward" element={<Guard><Navigate to="/?lens=steward" replace /></Guard>} />
             <Route
               path="people"
               element={

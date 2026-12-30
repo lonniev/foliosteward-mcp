@@ -1,0 +1,3 @@
+- Signed-in FolioSteward now has one Folio page. Principal and Steward are lenses on that page, `/steward` opens the Steward lens, and saved properties stay visible in both lenses.
+- The Steward lens keeps Add a property collapsed until the right-aligned Add a property button opens it, and Cancel or a successful save closes it again.
+- A property card reads the property's own GoodEarth plot and HomeData home. Blank office service links no longer hide those connections, a missing HomeData `home_status` falls back to the latest snapshot, and credit or unpriced errors stay distinct from a peer that is actually down.

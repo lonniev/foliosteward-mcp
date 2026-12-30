@@ -4,7 +4,17 @@ import type { Quote } from "@tollbooth-dpyc/web";
 import { useAppShell } from "@tollbooth-dpyc/web/react";
 import { EmptyState } from "./FolioNotice.tsx";
 import { PeerConnect } from "./PeerConnect.tsx";
-import { FolioError, humanError, linkResidenceHome, listMyHomes, residenceStatus } from "../lib/mcp.ts";
+import {
+  FOLIO_UNFUNDED,
+  FolioError,
+  humanError,
+  linkResidenceHome,
+  listMyHomes,
+  propertyHomeStatus,
+  residenceStatus,
+  type PropertyHome,
+  type ResidenceStatus,
+} from "../lib/mcp.ts";
 import { useFolioLoad } from "../lib/useFolioLoad.ts";
 import { seenAt } from "../lib/places.ts";
 
@@ -14,6 +24,29 @@ const QUOTES: Quote[] = [
 ];
 
 const PAGE = 20;
+
+function fromHomeStatus(home: PropertyHome, homeId: string): ResidenceStatus {
+  const summary = home.summary;
+  return {
+    success: true,
+    linked: true,
+    home: summary?.home || "Residence",
+    home_id: homeId,
+    publishing: home.presence?.state === "live" ? "live" : home.presence?.state === "quiet" ? "late" : "silent",
+    publishing_label: home.presence?.state === "live" ? "Live" : home.presence?.state === "quiet" ? "Stale" : "Silent",
+    last_snapshot_at: home.presence?.last_seen || summary?.taken_at || "",
+    summary: summary
+      ? {
+          devices: summary.devices,
+          reachable: summary.reachable,
+          unreachable: summary.unreachable,
+          battery_low: summary.low_battery,
+        }
+      : undefined,
+    error: home.summary_message,
+    error_code: home.summary_error,
+  };
+}
 
 /** HomeData home_status for a residence linked by home.id. */
 export function ResidenceCard({
@@ -30,9 +63,16 @@ export function ResidenceCard({
   const { session } = useAppShell();
   const key = propertyId || assetId || "";
   const [offset, setOffset] = useState(0);
-  const load = useFolioLoad(session.signedIn && Boolean(key), `${key}:${homeId || ""}`, () =>
-    residenceStatus({ property_id: propertyId, asset_id: assetId }),
-  );
+  const load = useFolioLoad(session.signedIn && Boolean(key), `${key}:${homeId || ""}`, async () => {
+    try {
+      return await residenceStatus({ property_id: propertyId, asset_id: assetId });
+    } catch (err) {
+      if (!propertyId || !homeId) throw err;
+      const home = await propertyHomeStatus(propertyId);
+      if (home.linked) return fromHomeStatus(home, homeId);
+      throw err;
+    }
+  }, "HomeData could not be read.");
   const homes = useFolioLoad(session.signedIn && canLink && !homeId, `homes:${key}:${offset}`, () => listMyHomes(PAGE, offset));
   const [note, setNote] = useState("");
   const homeRows = (homes.data?.rows ?? homes.data?.homes ?? []).filter((home) => home.home_id);
@@ -53,17 +93,59 @@ export function ResidenceCard({
     return <QuoteScroller quotes={QUOTES} heading="Reading the home…" spinner />;
   }
   if (load.failed) {
-    return <p className="muted">HomeData is not available. Try later.</p>;
+    const cleaned = load.message.replace(/^HomeData could not be read\.\s*/, "");
+    const connect = /connect homedata/i.test(cleaned) || /connect homedata/i.test(load.message);
+    const text =
+      load.fault === "unfunded"
+        ? FOLIO_UNFUNDED
+        : connect
+          ? "Connect HomeData."
+          : /no price yet|pricing model/i.test(cleaned)
+            ? "HomeData could not be read because that call has no price yet."
+            : /not available|try later/i.test(cleaned)
+              ? "HomeData is not available. Try later."
+              : cleaned && !/^\s*[\{\[]/.test(cleaned)
+                ? cleaned
+                : "HomeData could not be read just now.";
+    return (
+      <div className="stack" style={{ marginTop: "0.7rem" }}>
+        {homeId ? <p className="muted">HomeData home {homeId} is linked.</p> : null}
+        <p className="muted" role="alert">
+          {text}
+        </p>
+        {connect ? <PeerConnect peer="homedata" onConnected={load.retry} /> : null}
+      </div>
+    );
   }
   const status = load.data;
   if (!status) return null;
+  if (status.error_code === "insufficient_balance") {
+    return (
+      <div className="stack" style={{ marginTop: "0.7rem" }}>
+        {homeId || status.home_id ? <p className="muted">HomeData home {homeId || status.home_id} is linked.</p> : null}
+        <p className="muted" role="alert">Not enough credits for this folio call.</p>
+      </div>
+    );
+  }
   if (status.error_code === "homedata_unavailable" || status.error === "HomeData is not available. Try later.") {
-    return <p className="muted">HomeData is not available. Try later.</p>;
+    return (
+      <div className="stack" style={{ marginTop: "0.7rem" }}>
+        {homeId || status.home_id ? <p className="muted">HomeData home {homeId || status.home_id} is linked.</p> : null}
+        <p className="muted">HomeData is not available. Try later.</p>
+      </div>
+    );
   }
   if (status.error_code === "homedata_connect") {
     return <PeerConnect peer="homedata" onConnected={load.retry} />;
   }
   if (!status.linked) {
+    if (homeId) {
+      return (
+        <section aria-label="Residence" className="stack" style={{ marginTop: "0.7rem" }}>
+          <p className="muted">HomeData home {homeId} is linked.</p>
+        </section>
+      );
+    }
     return (
       <section aria-label="Residence" className="stack" style={{ marginTop: "0.7rem" }}>
         <EmptyState scene="manor" title="No home is linked to this residence yet." />
@@ -86,7 +168,7 @@ export function ResidenceCard({
               </label>
             )}
             {total > PAGE ? (
-              <div className="nav-row">
+              <div className="card-actions">
                 <button type="button" className="chip" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - PAGE))}>
                   Previous
                 </button>

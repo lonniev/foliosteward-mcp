@@ -3,6 +3,7 @@ import { InfoTip } from "@tollbooth-dpyc/web/react";
 import type { ParcelCandidate, SavedParcelProperty } from "../data/parcels.ts";
 import { saveProperty, savePropertyFromParcel, savedPropertyFromLive, type ManualProperty } from "../lib/mcp.ts";
 import { locateNote } from "../lib/places.ts";
+import { CardActions } from "./CardActions.tsx";
 import { useOffice } from "../office.tsx";
 
 type TextKey = "name" | "address" | "town" | "county" | "state" | "owner_name" | "parcel_id" | "land_use" | "deed_book" | "deed_page";
@@ -64,9 +65,11 @@ function parseNumber(value: string, label: string): number | undefined {
 export function ManualPropertyForm({
   prefill,
   onSaved,
+  onCancel,
 }: {
   prefill: ParcelCandidate | null;
   onSaved: (row: SavedParcelProperty) => void;
+  onCancel?: () => void;
 }) {
   const { scope, offices } = useOffice();
   const [draft, setDraft] = useState<Draft>(EMPTY);
@@ -172,16 +175,21 @@ export function ManualPropertyForm({
           </label>
         ))}
       </div>
-      <div className="nav-row" style={{ marginTop: "0.7rem" }}>
-        <button type="button" className="chip chip-accent" onClick={() => void save()} disabled={busy}>
-          Save property
-        </button>
+      <CardActions>
+        {onCancel ? (
+          <button type="button" className="chip" onClick={onCancel}>
+            Cancel
+          </button>
+        ) : null}
         {source ? (
           <button type="button" className="chip" onClick={() => { setDraft(EMPTY); setSource(null); setNote(""); }}>
             Clear
           </button>
         ) : null}
-      </div>
+        <button type="button" className="chip chip-accent" onClick={() => void save()} disabled={busy}>
+          Save property
+        </button>
+      </CardActions>
       {note ? <p className="muted" role="status">{note}</p> : null}
       {problem ? <p role="alert">{problem}</p> : null}
     </section>

@@ -3,9 +3,11 @@ import { Link } from "react-router-dom";
 import { useAppShell } from "@tollbooth-dpyc/web/react";
 import { EmptyState, FolioNotice } from "../components/FolioNotice.tsx";
 import { PageHeader } from "../components/PageHeader.tsx";
+import { PropertyCard } from "../components/PropertyCard.tsx";
 import { PropertyWeather } from "../components/PropertyWeather.tsx";
 import { gbp, usd, type Asset } from "../data/folio.ts";
-import { listAssets, saveFamilyOffice, type LiveAsset } from "../lib/mcp.ts";
+import type { SavedParcelProperty } from "../data/parcels.ts";
+import { listAssets, listProperties, saveFamilyOffice, savedPropertyFromLive, type LiveAsset } from "../lib/mcp.ts";
 import { useFolioLoad } from "../lib/useFolioLoad.ts";
 import { CommissionsPanel } from "../components/CommissionsPanel.tsx";
 import { ResidenceCard } from "../components/ResidenceCard.tsx";
@@ -171,19 +173,23 @@ function CreateOffice({ onCreated }: { onCreated: () => void }) {
   );
 }
 
-export default function Principal() {
+export default function Principal({ hideHeader = false }: { hideHeader?: boolean }) {
   const { matches, scope, offices, officesFailed, officesFault, retryOffices } = useOffice();
   const { session } = useAppShell();
   const [selected, setSelected] = useState<Asset | null>(null);
   const [liveRows, setLiveRows] = useState<LiveAsset[]>([]);
+  const [properties, setProperties] = useState<SavedParcelProperty[]>([]);
   const [creating, setCreating] = useState(false);
   const folio = useFolioLoad(session.signedIn, scope, async () => {
-    const page = await listAssets(scope === "all" ? "all" : scope);
+    const officeId = scope === "all" ? "all" : scope;
+    const [page, propertyPage] = await Promise.all([listAssets(officeId), listProperties(officeId)]);
     setLiveRows(page.rows);
+    setProperties(propertyPage.rows.map(savedPropertyFromLive));
     return page.rows.map(liveToAsset);
   });
 
   const cards = useMemo(() => (folio.data ?? []).filter((asset) => matches(asset.officeId)), [matches, folio.data]);
+  const visibleProperties = properties.filter((row) => matches(row.officeId));
   const loadFailed = folio.failed || officesFailed;
 
   useEffect(() => {
@@ -191,16 +197,16 @@ export default function Principal() {
   }, [cards, selected]);
 
   return (
-    <div className="page stack">
+    <div className={hideHeader ? "stack" : "page stack"}>
       <div>
-        <PageHeader title="Principal" />
+        {hideHeader ? null : <PageHeader title="Folio" />}
         {folio.failed ? (
           <FolioNotice fault={folio.fault} onRetry={folio.retry} />
         ) : officesFailed ? (
           <FolioNotice fault={officesFault} onRetry={retryOffices} />
         ) : null}
       </div>
-      {loadFailed ? null : cards.length === 0 && folio.data ? (
+      {loadFailed ? null : cards.length === 0 && visibleProperties.length === 0 && folio.data ? (
         offices.length === 0 ? (
           <>
             <EmptyState scene="manor" title="No family office on this folio yet." action={{ label: "Create a family office", onClick: () => setCreating(true) }} />
@@ -217,35 +223,59 @@ export default function Principal() {
         ) : (
           <EmptyState
             scene="manor"
-            title="No properties on this folio yet."
-            action={{ label: "Add from public records", to: "/steward" }}
+            title="No properties or assets on this folio yet."
+            action={{ label: "Add a property", to: "/?lens=steward" }}
           />
         )
       ) : (
-        <div className="gallery">
-          {cards.map((asset) => (
-            <button
-              key={asset.id}
-              type="button"
-              className="asset-card"
-              onClick={() => setSelected(asset)}
-              aria-pressed={selected?.id === asset.id}
-            >
-              <img className="asset-photo" src={asset.photo} alt="" width={1152} height={864} />
-              <div className="asset-body">
-                <div className="meta-row">
-                  <div className="kicker">{asset.category}</div>
-                  <OfficeBadge officeId={asset.officeId} />
-                </div>
-                <div className="asset-name">{asset.name}</div>
-                <div className="meta-row">
-                  <span className={asset.readinessTone === "ok" ? "badge badge-ok" : "badge badge-warn"}>{asset.readiness}</span>
-                  {asset.valuationGbp ? <span className="num">{usd(asset.valuationGbp)}</span> : null}
-                </div>
-              </div>
-            </button>
-          ))}
-        </div>
+        <>
+        {visibleProperties.length ? (
+          <section className="stack" aria-label="Properties">
+            <div className="kicker">Properties</div>
+            {visibleProperties.map((row) => (
+              <PropertyCard
+                key={row.id}
+                row={row}
+                canLocate={false}
+                onChange={(next) => setProperties((current) => current.map((item) => (item.id === next.id ? next : item)))}
+              />
+            ))}
+          </section>
+        ) : folio.data && offices.length > 0 ? (
+          <EmptyState scene="manor" title="No properties on this folio yet." />
+        ) : null}
+        {cards.length ? (
+          <>
+            <div className="kicker">Assets</div>
+            <div className="gallery">
+              {cards.map((asset) => (
+                <button
+                  key={asset.id}
+                  type="button"
+                  className="asset-card"
+                  onClick={() => setSelected(asset)}
+                  aria-pressed={selected?.id === asset.id}
+                >
+                  <img className="asset-photo" src={asset.photo} alt="" width={1152} height={864} />
+                  <div className="asset-body">
+                    <div className="meta-row">
+                      <div className="kicker">{asset.category}</div>
+                      <OfficeBadge officeId={asset.officeId} />
+                    </div>
+                    <div className="asset-name">{asset.name}</div>
+                    <div className="meta-row">
+                      <span className={asset.readinessTone === "ok" ? "badge badge-ok" : "badge badge-warn"}>{asset.readiness}</span>
+                      {asset.valuationGbp ? <span className="num">{usd(asset.valuationGbp)}</span> : null}
+                    </div>
+                  </div>
+                </button>
+              ))}
+            </div>
+          </>
+        ) : folio.data && visibleProperties.length > 0 ? (
+          <EmptyState scene="manor" title="No assets on this folio yet." />
+        ) : null}
+        </>
       )}
       {selected ? (
         <Spotlight asset={selected} live={liveRows.find((row) => row.id === selected.id)} onClose={() => setSelected(null)} />

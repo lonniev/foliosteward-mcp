@@ -50,6 +50,7 @@ export const zh: Record<FolioKey, string> = {
   "jurisdiction.fl": "佛罗里达",
   "jurisdiction.va": "弗吉尼亚",
   "jurisdiction.vt": "佛蒙特",
+  "link.folio": "簿册",
   "link.steward": "管家",
   "link.principal": "委托人",
   "link.sources": "来源",

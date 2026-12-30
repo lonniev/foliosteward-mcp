@@ -60,8 +60,8 @@ beforeEach(() => {
 });
 
 const PAGES = [
-  ["/", "Principal"],
-  ["/steward", "Steward"],
+  ["/", "Folio"],
+  ["/steward", "Folio"],
   ["/people", "People"],
   ["/decisions", "Decisions"],
   ["/reporting", "Reporting"],

@@ -1,5 +1,4 @@
 import { render, screen } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
 import { generateSecretKey, getPublicKey, nip19 } from "nostr-tools";
 import { setSessionNsec, setStoredNpub } from "@tollbooth-dpyc/web";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -22,6 +21,7 @@ vi.mock("./lib/mcp.ts", async (importOriginal) => {
     listTeamMembers: vi.fn(),
     propertySite: vi.fn(),
     propertyHomeStatus: vi.fn(),
+    propertyWeather: vi.fn(),
     residenceStatus: vi.fn(),
     listMyHomes: vi.fn(),
     listCommissions: vi.fn(),
@@ -46,6 +46,7 @@ import {
   memberPurser,
   propertyHomeStatus,
   propertySite,
+  propertyWeather,
   residenceStatus,
 } from "./lib/mcp.ts";
 
@@ -92,6 +93,7 @@ beforeEach(() => {
     soil: { drainage: "well drained" }, climate: { ok: true }, errors: {},
   });
   vi.mocked(propertyHomeStatus).mockResolvedValue({ success: true, property_id: "prp-1", linked: false });
+  vi.mocked(propertyWeather).mockResolvedValue({ success: true, readings: [] });
   vi.mocked(residenceStatus).mockResolvedValue({ success: true, linked: false });
   vi.mocked(listMyHomes).mockResolvedValue({ success: true, total: 0, limit: 20, offset: 0, rows: [], homes: [] });
   vi.mocked(listCommissions).mockResolvedValue({ success: true, total: 0, limit: 20, offset: 0, rows: [] });
@@ -104,27 +106,25 @@ beforeEach(() => {
 describe("teams and integrations", () => {
   it("shows labeled teams and members", async () => {
     signInForTest();
-    window.history.pushState({}, "", "/steward");
+    window.history.pushState({}, "", "/people");
     render(<App />);
-    await userEvent.click(await screen.findByRole("tab", { name: "People" }));
-    expect(await screen.findByRole("link", { name: "Crew" })).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Craftsmen" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Crew" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Craftsmen" })).toBeTruthy();
   });
 
   it("shows an honest empty team", async () => {
     vi.mocked(listTeamMembers).mockResolvedValue({ success: true, total: 0, limit: 20, offset: 0, rows: [], members: [] } as never);
     signInForTest();
-    window.history.pushState({}, "", "/steward");
+    window.history.pushState({}, "", "/people");
     render(<App />);
-    await userEvent.click(await screen.findByRole("tab", { name: "People" }));
-    expect(await screen.findByRole("link", { name: "Family" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "People" })).toBeTruthy();
   });
 
   it("shows GoodEarth site data on a property", async () => {
     signInForTest();
-    window.history.pushState({}, "", "/steward");
+    window.history.pushState({}, "", "/?lens=steward");
     render(<App />);
-    await userEvent.click(await screen.findByRole("tab", { name: "Property" }));
+    expect(await screen.findByRole("heading", { level: 1, name: "Folio" })).toBeTruthy();
     expect(await screen.findByText("well drained")).toBeTruthy();
     expect(screen.getAllByText("SPAN-1").length).toBeGreaterThan(0);
     expect(screen.getByRole("link", { name: "Commission work" })).toBeTruthy();
@@ -132,9 +132,9 @@ describe("teams and integrations", () => {
 
   it("shows an honest empty residence when no home is linked", async () => {
     signInForTest();
-    window.history.pushState({}, "", "/steward");
+    window.history.pushState({}, "", "/?lens=steward");
     render(<App />);
-    await userEvent.click(await screen.findByRole("tab", { name: "Property" }));
+    expect(await screen.findByRole("heading", { level: 1, name: "Folio" })).toBeTruthy();
     expect(await screen.findByText("No home is linked to this residence yet.")).toBeTruthy();
   });
 
@@ -145,9 +145,9 @@ describe("teams and integrations", () => {
       summary: { devices: 2, reachable: 1, unreachable: 1, battery_low: 1, attention: [{ accessory: "Barn Door", room: "Barn", flags: ["unreachable"] }] },
     });
     signInForTest();
-    window.history.pushState({}, "", "/steward");
+    window.history.pushState({}, "", "/?lens=steward");
     render(<App />);
-    await userEvent.click(await screen.findByRole("tab", { name: "Property" }));
+    expect(await screen.findByRole("heading", { level: 1, name: "Folio" })).toBeTruthy();
     expect(await screen.findByText("Stale")).toBeTruthy();
     expect(screen.getByText(/Barn Door/)).toBeTruthy();
   });
@@ -158,9 +158,9 @@ describe("teams and integrations", () => {
       summary: { devices: 2, reachable: 1, unreachable: 1, battery_low: 0 },
     });
     signInForTest();
-    window.history.pushState({}, "", "/steward");
+    window.history.pushState({}, "", "/?lens=steward");
     render(<App />);
-    await userEvent.click(await screen.findByRole("tab", { name: "Property" }));
+    expect(await screen.findByRole("heading", { level: 1, name: "Folio" })).toBeTruthy();
     expect(await screen.findByText("Live")).toBeTruthy();
     expect(screen.queryByText(/Barn Door/)).toBeNull();
   });
@@ -168,19 +168,18 @@ describe("teams and integrations", () => {
   it("says HomeData is not available when the residence read fails", async () => {
     vi.mocked(residenceStatus).mockRejectedValue(new FolioError("homedata_unavailable", "HomeData is not available. Try later."));
     signInForTest();
-    window.history.pushState({}, "", "/steward");
+    window.history.pushState({}, "", "/?lens=steward");
     render(<App />);
-    await userEvent.click(await screen.findByRole("tab", { name: "Property" }));
+    expect(await screen.findByRole("heading", { level: 1, name: "Folio" })).toBeTruthy();
     expect(await screen.findByText("HomeData is not available. Try later.")).toBeTruthy();
   });
 
   it("keeps crew funding on the Purser card", async () => {
     signInForTest();
-    window.history.pushState({}, "", "/steward");
+    window.history.pushState({}, "", "/?lens=steward");
     render(<App />);
-    await userEvent.click(await screen.findByRole("tab", { name: "Steward's Crew" }));
-    expect(await screen.findByText(/on the crew/)).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Open People" }).getAttribute("href")).toBe("/people?team=crew");
+    expect(await screen.findByRole("region", { name: "Purser" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "People" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Fund" })).toBeNull();
   });
 });

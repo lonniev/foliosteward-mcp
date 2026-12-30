@@ -246,13 +246,13 @@ async def expense_register(
         missing.append(_missing(
             "expense.no_orders",
             "No work orders in this month.",
-            "/steward", "Steward",
+            "/?lens=steward", "Folio",
         ))
     elif any(row["amount"] is None for row in rows):
         missing.append(_missing(
             "expense.no_amount",
             "One or more work orders have no amount.",
-            "/steward", "Steward",
+            "/?lens=steward", "Folio",
         ))
     questions = ["Which work orders should the CPA treat as repairs, and which as improvements?"]
     columns = ["work_order_id", "entity", "property", "task", "status", "due", "amount", "repair_or_improvement"]
@@ -297,14 +297,14 @@ async def vendor_roster(
     questions = ["Which vendors does the CPA treat as reportable for Form 1099-NEC?"]
     missing = []
     if not rows:
-        missing.append(_missing("vendor.none", "No vendors on this folio.", "/steward", "Steward"))
+        missing.append(_missing("vendor.none", "No vendors on this folio.", "/?lens=steward", "Folio"))
     else:
         if any(not row["w9_status"] for row in rows):
-            missing.append(_missing("vendor.no_w9", "One or more vendors have no W-9 status.", "/steward", "Steward"))
+            missing.append(_missing("vendor.no_w9", "One or more vendors have no W-9 status.", "/?lens=steward", "Folio"))
         if any(not row["entity_type"] for row in rows):
-            missing.append(_missing("vendor.no_entity", "One or more vendors have no entity type.", "/steward", "Steward"))
+            missing.append(_missing("vendor.no_entity", "One or more vendors have no entity type.", "/?lens=steward", "Folio"))
         if any(row["payment_count"] == 0 for row in rows):
-            missing.append(_missing("vendor.no_payments", "One or more vendors have no payments this year.", "/steward", "Steward"))
+            missing.append(_missing("vendor.no_payments", "One or more vendors have no payments this year.", "/?lens=steward", "Folio"))
     columns = ["vendor_id", "name", "craft", "w9_status", "entity_type", "payments_sats", "payment_count", "year"]
     return _finish(
         report="vendor_roster", title="Vendor W-9 and payment roster", rows=rows,
@@ -340,12 +340,12 @@ async def payroll_summary(
     questions = ["Which employees does the CPA report on Schedule H, and in which states?"]
     missing = []
     if not rows:
-        missing.append(_missing("payroll.none", "No staff on this folio.", "/steward", "Steward"))
+        missing.append(_missing("payroll.none", "No staff on this folio.", "/?lens=steward", "Folio"))
     else:
         if any(row["wages"] is None for row in rows):
-            missing.append(_missing("payroll.no_wages", "One or more staff records have no wages.", "/steward", "Steward"))
+            missing.append(_missing("payroll.no_wages", "One or more staff records have no wages.", "/?lens=steward", "Folio"))
         if any(not row["work_location"] for row in rows):
-            missing.append(_missing("payroll.no_location", "One or more staff records have no work location.", "/steward", "Steward"))
+            missing.append(_missing("payroll.no_location", "One or more staff records have no work location.", "/?lens=steward", "Folio"))
     columns = ["staff_id", "name", "role", "status", "work_location", "wages", "employer_entity", "year"]
     return _finish(
         report="payroll_summary", title="Household payroll summary", rows=rows,
@@ -407,9 +407,9 @@ async def asset_inventory(
     questions = ["Does the owner of record match the trust, LLC, or individual counsel expects?"]
     missing = []
     if not rows:
-        missing.append(_missing("assets.none", "No properties or assets on this folio.", "/steward", "Steward"))
+        missing.append(_missing("assets.none", "No properties or assets on this folio.", "/?lens=steward", "Folio"))
     elif any(row["kind"] == "property" and not row["owner"] for row in rows):
-        missing.append(_missing("assets.no_owner", "One or more properties have no owner of record.", "/steward", "Steward"))
+        missing.append(_missing("assets.no_owner", "One or more properties have no owner of record.", "/?lens=steward", "Folio"))
     columns = [
         "kind", "id", "name", "owner", "state", "county", "parcel_id", "deed", "assessed_total",
         "estimated_value_usd", "valuation_source", "valuation_as_of", "net_monthly_cash_flow_usd",
@@ -525,7 +525,7 @@ async def tax_package(
     payroll_page = list(payroll["rows"])
     missing = []
     if not rows:
-        missing.append(_missing("tax.no_properties", "No properties on this folio.", "/steward", "Steward"))
+        missing.append(_missing("tax.no_properties", "No properties on this folio.", "/?lens=steward", "Folio"))
     missing.extend(vendor_missing)
     missing.extend(payroll.get("missing") or [])
     return _finish(
@@ -594,7 +594,7 @@ async def deadline_calendar(
         missing.append(_missing(
             "deadlines.no_property",
             "No property is saved. The calendar shows the federal baseline.",
-            "/steward", "Steward",
+            "/?lens=steward", "Folio",
         ))
     if coverage:
         missing.append(_missing(
