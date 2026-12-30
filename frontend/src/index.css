@@ -824,8 +824,107 @@ table.data th.date {
   width: 100%;
 }
 
+.welcome-page {
+  overflow-x: clip;
+}
+
 .welcome-hero {
-  padding: 1.15rem 1.1rem 1.25rem;
+  display: grid;
+  gap: 0.95rem;
+  padding: 0.9rem;
+  overflow: hidden;
+}
+
+.welcome-hero-copy {
+  display: grid;
+  align-content: center;
+  gap: 0.85rem;
+  min-width: 0;
+  padding: 0.15rem 0.15rem 0.1rem;
+}
+
+.welcome-hero-copy h1 {
+  font-size: 1.85rem;
+}
+
+.welcome-lede {
+  margin: 0;
+  max-width: 36rem;
+}
+
+.welcome-actions {
+  margin: 0;
+}
+
+.welcome-hero-figure,
+.welcome-shot {
+  margin: 0;
+  min-width: 0;
+  overflow: hidden;
+  background-color: var(--card);
+}
+
+.welcome-hero-figure {
+  display: grid;
+  gap: 0;
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+  background-color: var(--page-2);
+}
+
+.welcome-hero-photo,
+.welcome-shot img {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  object-fit: cover;
+  background-color: var(--page-2);
+}
+
+.welcome-hero-photo {
+  aspect-ratio: 4 / 3;
+  object-position: 68% 42%;
+}
+
+.welcome-hero-figure figcaption,
+.welcome-shot figcaption {
+  padding: 0.45rem 0.7rem 0.55rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--sage);
+  background-color: var(--card);
+}
+
+[data-theme="dark"] .welcome-hero-figure figcaption,
+[data-theme="dark"] .welcome-shot figcaption {
+  color: var(--bronze);
+}
+
+.welcome-showcase {
+  display: grid;
+  gap: 0.75rem;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  min-width: 0;
+}
+
+.welcome-shot {
+  border: 1px solid var(--line);
+  border-radius: 0.875rem;
+}
+
+.welcome-shot img {
+  aspect-ratio: 4 / 3;
+}
+
+.welcome-shot:last-child {
+  grid-column: 1 / -1;
+}
+
+.welcome-shot:last-child img {
+  aspect-ratio: 16 / 9;
 }
 
 .welcome-grid {
@@ -834,9 +933,69 @@ table.data th.date {
   grid-template-columns: 1fr;
 }
 
+.welcome-card {
+  padding: 0.95rem 1rem;
+}
+
+.welcome-card h2 {
+  font-size: 1.15rem;
+  margin: 0 0 0.4rem;
+}
+
+.welcome-card p {
+  margin: 0;
+}
+
 @media (min-width: 40rem) {
   .welcome-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .welcome-showcase {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+
+  .welcome-shot:last-child {
+    grid-column: auto;
+  }
+
+  .welcome-shot:last-child img {
+    aspect-ratio: 4 / 3;
+  }
+}
+
+@media (min-width: 48rem) {
+  .welcome-hero {
+    grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr);
+    align-items: stretch;
+    padding: 1rem;
+  }
+
+  .welcome-hero-copy {
+    padding: 0.55rem 0.55rem 0.45rem 0.25rem;
+  }
+
+  .welcome-hero-copy h1 {
+    font-size: 2.15rem;
+  }
+
+  .welcome-hero-figure {
+    grid-template-rows: minmax(0, 1fr) auto;
+    min-height: 100%;
+  }
+
+  .welcome-hero-photo {
+    height: 100%;
+    min-height: 16.5rem;
+    max-height: 20rem;
+    aspect-ratio: auto;
+  }
+}
+
+@media (min-width: 64rem) {
+  .welcome-hero-photo {
+    min-height: 18rem;
+    max-height: 22rem;
   }
 }
 

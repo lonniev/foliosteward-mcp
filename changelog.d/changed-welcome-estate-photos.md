@@ -1,0 +1,1 @@
+- The Welcome page shows the six estate photographs: a manor house beside the headline and Sign in / Playbooks, then yachts, planes, autos, golf, and falconry with short labels. The page does not pretend to be live signed-in account data.
