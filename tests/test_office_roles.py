@@ -49,8 +49,8 @@ def groups(monkeypatch):
     async def _collected(*_args, **_kwargs):
         return ApprovalReply(payload={"confirm": "ok"}, patron_sig="ab" * 64, patron_event_id="seal-1", popped=1)
 
-    monkeypatch.setattr("tollbooth.tools.groups.send_approval_request", _sent)
-    monkeypatch.setattr("tollbooth.tools.groups.collect_signed_approval", _collected)
+    monkeypatch.setattr("tollbooth.tools.teams.send_approval_request", _sent)
+    monkeypatch.setattr("tollbooth.tools.teams.collect_signed_approval", _collected)
     yield memory
 
 
@@ -77,12 +77,13 @@ def _npub() -> str:
 
 
 async def test_folio_group_policy_names_the_four_office_roles():
-    policy = server.runtime.group_policy
+    policy = server.runtime.team_policy
     assert policy is not None
     assert policy.roles == ("principal", "steward", "staff", "advisor")
     assert policy.owner_role == "principal"
-    assert policy.invite_roles == ("principal", "steward")
-    assert policy.remove_roles == ("principal", "steward")
+    assert policy.roles_with("manage") == ("principal", "steward")
+    assert policy.caps_for("staff") == ("act", "view")
+    assert policy.caps_for("advisor") == ("view",)
 
 
 async def test_group_tools_are_registered_and_save_member_is_absent():

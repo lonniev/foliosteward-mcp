@@ -50,8 +50,8 @@ def groups(monkeypatch):
     async def _collected(*_args, **_kwargs):
         return ApprovalReply(payload={"confirm": "ok"}, patron_sig="ab" * 64, patron_event_id="seal-1", popped=1)
 
-    monkeypatch.setattr("tollbooth.tools.groups.send_approval_request", _sent)
-    monkeypatch.setattr("tollbooth.tools.groups.collect_signed_approval", _collected)
+    monkeypatch.setattr("tollbooth.tools.teams.send_approval_request", _sent)
+    monkeypatch.setattr("tollbooth.tools.teams.collect_signed_approval", _collected)
     yield memory
 
 
@@ -65,16 +65,75 @@ async def _office(store, owner: str) -> str:
 
 
 def test_role_capabilities_map_manage_act_view_fund():
-    assert teams.capabilities_for("principal") == ["manage", "act", "view", "fund"]
-    assert teams.capabilities_for("steward") == ["manage", "act", "view", "fund"]
-    assert teams.capabilities_for("staff") == ["act", "view"]
-    assert teams.capabilities_for("advisor") == ["view"]
+    assert list(teams.FOLIO_TEAM_POLICY.caps_for("principal")) == ["manage", "act", "view", "fund"]
+    assert list(teams.FOLIO_TEAM_POLICY.caps_for("steward")) == ["manage", "act", "view", "fund"]
+    assert list(teams.FOLIO_TEAM_POLICY.caps_for("staff")) == ["act", "view"]
+    assert list(teams.FOLIO_TEAM_POLICY.caps_for("advisor")) == ["view"]
+
+
+async def test_list_teams_members_roles_and_purser_funding_stay_put(store, groups, purser):
+    """Pin the office team listing, member roles, and Purser fund read."""
+    owner = _npub()
+    crew = _npub()
+    office_id = await _office(store, owner)
+    await teams.seat_member(server.runtime, office_id, owner, "crew", crew, role="staff")
+
+    listed = []
+    for label in teams.TEAM_LABELS:
+        group = await teams.get_team(server.runtime, office_id, label)
+        page = await teams.list_members(server.runtime, office_id, label, limit=100, offset=0)
+        listed.append({
+            "team_id": teams.team_id(office_id, label),
+            "office_id": office_id,
+            "label": label,
+            "name": (group or {}).get("name") or label,
+            "member_count": int(page.get("total") or 0),
+        })
+    assert [row["label"] for row in listed] == ["crew", "family", "craftsmen", "advisors"]
+    assert listed[0]["team_id"] == f"{office_id}:crew"
+    assert listed[0]["member_count"] == 2
+    assert listed[1]["member_count"] == 1
+
+    crew_page = await teams.list_members(server.runtime, office_id, "crew")
+    by_npub = {row["member_npub"]: row for row in crew_page["members"]}
+    member = by_npub[crew]
+    assert member["role"] == "staff"
+    assert member["status"] == "active"
+    assert member["capabilities"] == ["act", "view"]
+    assert member["team_id"] == f"{office_id}:crew"
+    assert member["label"] == "crew"
+    assert by_npub[owner]["role"] == "principal"
+    assert by_npub[owner]["capabilities"] == ["manage", "act", "view", "fund"]
+
+    family = await teams.list_members(server.runtime, office_id, "family")
+    assert family["members"][0]["member_npub"] == owner
+    assert family["members"][0]["role"] == "principal"
+    assert family["members"][0]["capabilities"] == ["manage", "act", "view", "fund"]
+
+    purser.connected.add(owner)
+    purser.orgs = [{
+        "org_id": "org-1",
+        "name": "Ashcombe",
+        "members": [{"staff_npub": crew, "label": "Lee"}],
+        "projects": [{"name": "Household"}],
+        "operators": [],
+        "organization": {"org_id": "org-1", "name": "Ashcombe"},
+    }]
+    funded = await domain.member_purser(purser, owner, crew)
+    assert funded["success"] is True
+    assert funded["member_npub"] == crew
+    assert funded["sponsored"] is True
+    assert funded["moves_sats"] is False
+    assert funded["org_id"] == "org-1"
+    assert "purser.tollbooth-dpyc.com/people?open=" in funded["href"]
+    assert all(call[1] != "record_funding" for call in purser.calls)
 
 
 def test_teams_adapter_is_the_only_group_rename_surface():
     source = Path(teams.__file__).read_text(encoding="utf-8")
-    assert "create_owned_group" in source
-    assert "team_id" in source
+    assert "create_owned_team" in source
+    assert "FOLIO_TEAM_POLICY" in source
+    assert "create_owned_group" not in source
 
 
 async def test_saving_an_office_creates_labeled_teams(store, groups):
@@ -357,6 +416,83 @@ async def test_commissions_filter_by_ref_and_seat_craftsmen(store, groups, taskb
     assert member is not None
     assert member["status"] == "active"
     assert any(call[1] == "list_tasks" and call[2].get("ref") == ref for call in taskbooth.calls)
+
+
+async def test_commissions_verify_a_taskbooth_hosted_team(store, groups, taskbooth):
+    owner = _npub()
+    craftsman = _npub()
+    stranger = _npub()
+    taskbooth.connected.add(owner)
+    office_id = await _office(store, owner)
+    prop = (await domain.save_property(store, owner, office_id=office_id, name="Farmhouse"))["property"]
+    ref = format_ref("property", office_id, prop["id"])
+    hosted = taskbooth.host_member("crew-span", craftsman)
+    taskbooth.tasks = [
+        {"task_id": "t1", "title": "Barn roof", "refs": [ref], "performer": craftsman, "team_ref": hosted},
+        {"task_id": "t2", "title": "Fence", "refs": [ref], "performer": stranger, "team_ref": hosted},
+    ]
+
+    async def _seat(oid: str, steward: str, npub: str):
+        return await teams.seat_member(server.runtime, oid, steward, "craftsmen", npub)
+
+    async def _check(team_ref: str, member_npub: str):
+        from tollbooth.team_check import verify_team_capability
+
+        from foliosteward_mcp.taskbooth import team_cache
+
+        async def fetch(team: str, member: str, nonce: str):
+            return await taskbooth.check_member(team, member, nonce, aud=server.runtime.operator_npub())
+
+        return await verify_team_capability(
+            team_ref=team_ref, member_npub=member_npub, capability="view",
+            aud=server.runtime.operator_npub(), fetch=fetch, cache=team_cache(), home_label="TaskBooth",
+        )
+
+    listed = await domain.list_commissions(
+        store, taskbooth, owner, owner, office_id=office_id, kind="property", record_id=prop["id"],
+        seat=_seat, check=_check,
+    )
+    assert listed["success"]
+    seated = {row["member_npub"] for row in listed["craftsmen"]}
+    assert craftsman in seated
+    assert stranger not in seated
+    assert any(call[1] == "check_team_member" for call in taskbooth.calls)
+
+
+async def test_taskbooth_team_check_degrades_when_the_peer_is_down(store, groups, taskbooth):
+    owner = _npub()
+    craftsman = _npub()
+    taskbooth.connected.add(owner)
+    office_id = await _office(store, owner)
+    prop = (await domain.save_property(store, owner, office_id=office_id, name="Farmhouse"))["property"]
+    ref = format_ref("property", office_id, prop["id"])
+    hosted = taskbooth.host_member("crew-span", craftsman)
+    taskbooth.tasks = [
+        {"task_id": "t1", "title": "Barn roof", "refs": [ref], "performer": craftsman, "team_ref": hosted},
+    ]
+    taskbooth.check_down = True
+
+    async def _check(team_ref: str, member_npub: str):
+        from tollbooth.team_check import verify_team_capability
+
+        from foliosteward_mcp.taskbooth import team_cache
+
+        async def fetch(team: str, member: str, nonce: str):
+            return await taskbooth.check_member(team, member, nonce, aud=server.runtime.operator_npub())
+
+        return await verify_team_capability(
+            team_ref=team_ref, member_npub=member_npub, capability="view",
+            aud=server.runtime.operator_npub(), fetch=fetch, cache=team_cache(), home_label="TaskBooth",
+        )
+
+    listed = await domain.list_commissions(
+        store, taskbooth, owner, owner, office_id=office_id, kind="property", record_id=prop["id"],
+        check=_check,
+    )
+    assert listed["success"] is True
+    assert listed["rows"][0]["title"] == "Barn roof"
+    assert listed["team_checks"][0]["success"] is False
+    assert "try later" in listed["team_checks"][0]["error"]
 
 
 async def test_commissions_when_taskbooth_is_down(store, groups, taskbooth):

@@ -1,0 +1,1 @@
+- Office teams use the tollbooth-dpyc 0.153.0 team model: TeamPolicy capabilities, signed memberships, craftsmen expiry of 90 days, and team refs. TaskBooth-hosted team membership is checked with the SDK verifier, and a down peer still says try later.
