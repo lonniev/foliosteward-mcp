@@ -1,0 +1,49 @@
+{
+  "operator_npub": "npub1sw909sec8vedxgvlj23fnyqkhkqq0f0mnqygyr80uhjywuav87pq399cm7",
+  "operator_pubkey": "838af2c3383b32d3219f92a2999016bd8007a5fb9808820cefe5e44773ac3f82",
+  "patron_npub": "npub15zu2cv3ezknn66sznq834ceh7drd4y8j4w6v7evggggm5xtzu5yshd2mlw",
+  "office_id": "off-1",
+  "doc_id": "doc-1",
+  "method": "PUT",
+  "r2_key": "npub15zu2cv3ezknn66sznq834ceh7drd4y8j4w6v7evggggm5xtzu5yshd2mlw/off-1/doc-1/deed.pdf",
+  "exp": 1800000300,
+  "ticket": "eyJpZCI6IjI5YjIwNjQ1YjFjMjQ0MjliZmViZjcyOTdjMzdmYzZjNThjNDVhMzNhOGRmNTNmNmI0NjcwOTA3ODNlOGMzZjMiLCJwdWJrZXkiOiI4MzhhZjJjMzM4M2IzMmQzMjE5ZjkyYTI5OTkwMTZiZDgwMDdhNWZiOTgwODgyMGNlZmU1ZTQ0NzczYWMzZjgyIiwiY3JlYXRlZF9hdCI6MTgwMDAwMDAwMCwia2luZCI6MjQyNDIsInRhZ3MiOltbIm9mZmljZV9pZCIsIm9mZi0xIl0sWyJkb2NfaWQiLCJkb2MtMSJdLFsicGF0cm9uX25wdWIiLCJucHViMTV6dTJjdjNlemtubjY2c3pucTgzNGNlaDdkcmQ0eThqNHc2djdldmdnZ2dtNXh0enU1eXNoZDJtbHciXSxbInIyX2tleSIsIm5wdWIxNXp1MmN2M2V6a25uNjZzem5xODM0Y2VoN2RyZDR5OGo0dzZ2N2V2Z2dnZ201eHR6dTV5c2hkMm1sdy9vZmYtMS9kb2MtMS9kZWVkLnBkZiJdLFsibWV0aG9kIiwiUFVUIl0sWyJleHAiLCIxODAwMDAwMzAwIl0sWyJjcmVhdGVkX2F0IiwiMTgwMDAwMDAwMCJdXSwiY29udGVudCI6IiIsInNpZyI6IjJiMDgwNjgyYzc5MDUyY2VkYmU3YzQzNWQwZTMzOWM4MjlhYTA3NjVkMGFhZjdlMTdhMTQ0MDllNGNiY2Q2Yzc1ZGExZmQ0YzU5MGE5YjljNWFhZDZiYTgzYWVlZjVlYjZjZWUyNDQ2MzNkYWZjOTIwNWFhYjJkMWI2OTgyNTJlIn0",
+  "event": {
+    "id": "29b20645b1c24429bfebf7297c37fc6c58c45a33a8df53f6b467090783e8c3f3",
+    "pubkey": "838af2c3383b32d3219f92a2999016bd8007a5fb9808820cefe5e44773ac3f82",
+    "created_at": 1800000000,
+    "kind": 24242,
+    "tags": [
+      [
+        "office_id",
+        "off-1"
+      ],
+      [
+        "doc_id",
+        "doc-1"
+      ],
+      [
+        "patron_npub",
+        "npub15zu2cv3ezknn66sznq834ceh7drd4y8j4w6v7evggggm5xtzu5yshd2mlw"
+      ],
+      [
+        "r2_key",
+        "npub15zu2cv3ezknn66sznq834ceh7drd4y8j4w6v7evggggm5xtzu5yshd2mlw/off-1/doc-1/deed.pdf"
+      ],
+      [
+        "method",
+        "PUT"
+      ],
+      [
+        "exp",
+        "1800000300"
+      ],
+      [
+        "created_at",
+        "1800000000"
+      ]
+    ],
+    "content": "",
+    "sig": "2b080682c79052cedbe7c435d0e339c829aa0765d0aaf7e17a14409e4cbcd6c75da1fd4c590a9b9c5aad6ba83aeef5eb6cee244633dafc9205aab2d1b698252e"
+  }
+}

@@ -39,7 +39,7 @@ A steward npub may manage several family offices. Each office holds estates, pro
 
 FolioSteward never returns alarm codes, gate PINs, camera feeds, or resident schedules. Every call is logged against the calling npub.
 
-The Vault keeps document metadata in Neon and file bytes in Cloudflare R2. The same files appear in folders and as attachments on a property, asset, person, work order, or expense. External `file_url` records still work when R2 is not configured.
+The Vault keeps document metadata in Neon and file bytes in Cloudflare R2. Horizon mints short-lived Operator-signed Nostr tickets with the same `TOLLBOOTH_NOSTR_OPERATOR_NSEC` keypair; Pages Functions verify those tickets against the Operator public key and store each object under `<patron_npub>/<office_id>/...`. The same files appear in folders and as attachments on a property, asset, person, work order, or expense. External `file_url` records still work when R2 is not configured.
 
 Covered records carry a `ref`. Offices use `folio://office/<office_id>`. Estates, properties, zones, assets, staff, vendors, work orders, and dispatches use `folio://office/<office_id>/<kind>/<id>`. `foliosteward_get_by_ref` resolves a ref with the same permission checks as that record's get path. Vendor payments are recorded with `foliosteward_record_vendor_payment`; the same `payment_hash` is stored once.
 

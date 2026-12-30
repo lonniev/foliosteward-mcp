@@ -1,7 +1,16 @@
+import { resolveOperatorIdentity } from "./_operator.js";
 import { plain } from "./_ticket.js";
 
 export async function onRequestGet({ env }) {
-  const ready = Boolean(env?.VAULT_BUCKET) && Boolean(env?.VAULT_SIGNING_SECRET);
+  let ready = Boolean(env?.VAULT_BUCKET);
+  if (ready) {
+    try {
+      const operator = await resolveOperatorIdentity(env);
+      ready = Boolean(operator?.operator_pubkey);
+    } catch {
+      ready = false;
+    }
+  }
   return new Response(ready ? "File storage is ready." : "File storage is not ready yet.", {
     status: ready ? 200 : 503,
     headers: {

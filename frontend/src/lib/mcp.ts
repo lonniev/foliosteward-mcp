@@ -1119,10 +1119,12 @@ export interface VaultTicket {
   method: string;
   office_id: string;
   doc_id: string;
+  patron_npub?: string;
   r2_key: string;
   exp: number;
   ticket: string;
   url: string;
+  operator_npub?: string;
   vault_ready?: boolean;
   error?: string;
   error_code?: string;

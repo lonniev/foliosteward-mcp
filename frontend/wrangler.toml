@@ -5,3 +5,9 @@ compatibility_date = "2026-01-01"
 [[r2_buckets]]
 binding = "VAULT_BUCKET"
 bucket_name = "foliosteward-vault"
+
+# Optional pin for the FolioSteward Operator npub that signs vault tickets.
+# When unset, Pages Functions discover it from the MCP well-known metadata.
+# [vars]
+# OPERATOR_NPUB = "npub1..."
+# MCP_ORIGIN = "https://foliosteward-mcp.fastmcp.app"

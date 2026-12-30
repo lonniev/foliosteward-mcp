@@ -23,7 +23,6 @@ class Settings(BaseSettings):
     constraints_enabled: bool = False
     constraints_config: str | None = None
     tollbooth_nostr_relays: str | None = None
-    vault_signing_secret: str | None = None
     vault_public_url: str = "https://foliosteward.tollbooth-dpyc.com"
 
     model_config = {"env_prefix": "", "env_file": ".env"}

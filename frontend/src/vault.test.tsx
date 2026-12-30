@@ -6,35 +6,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App.tsx";
 import { folderForRecord } from "./lib/vault.ts";
 
-async function hmacHex(secret: string, payload: string): Promise<string> {
-  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-  const signed = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(payload));
-  return [...new Uint8Array(signed)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
-}
-
-async function verifyTicket(input: {
-  secret: string;
-  method: string;
-  officeId: string;
-  docId: string;
-  r2Key: string;
-  exp: number;
-  signature: string;
-  now?: number;
-}) {
-  const now = input.now ?? Math.floor(Date.now() / 1000);
-  if (input.exp < now) return { ok: false, status: 401 };
-  const expected = await hmacHex(input.secret, ["v1", input.method, input.officeId, input.docId, input.r2Key, String(input.exp)].join("\n"));
-  return { ok: expected === input.signature, status: expected === input.signature ? 200 : 401 };
-}
-
-function parseVaultPath(pathname: string) {
-  const parts = pathname.replace(/^\/api\/vault\/?/, "").split("/").filter(Boolean);
-  if (parts.length !== 3 || parts.some((part) => part.includes(".."))) return null;
-  const [officeId, docId, filename] = parts;
-  return { officeId, docId, filename, r2Key: `${officeId}/${docId}/${filename}` };
-}
-
 vi.mock("./lib/mcp.ts", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./lib/mcp.ts")>();
   return {
@@ -146,30 +117,6 @@ beforeEach(() => {
       title: "Note",
       category: "other",
     },
-  });
-});
-
-describe("vault tickets", () => {
-  it("accepts a matching ticket and rejects expiry, method, and scope changes", async () => {
-    const secret = "vault-test-secret";
-    const exp = Math.floor(Date.now() / 1000) + 120;
-    const signature = await hmacHex(secret, ["v1", "PUT", "off-1", "doc-1", "off-1/doc-1/deed.pdf", String(exp)].join("\n"));
-    await expect(verifyTicket({
-      secret, method: "PUT", officeId: "off-1", docId: "doc-1", r2Key: "off-1/doc-1/deed.pdf", exp, signature,
-    })).resolves.toMatchObject({ ok: true });
-    await expect(verifyTicket({
-      secret, method: "PUT", officeId: "off-1", docId: "doc-1", r2Key: "off-1/doc-1/deed.pdf", exp, signature, now: exp + 5,
-    })).resolves.toMatchObject({ ok: false, status: 401 });
-    await expect(verifyTicket({
-      secret, method: "GET", officeId: "off-1", docId: "doc-1", r2Key: "off-1/doc-1/deed.pdf", exp, signature,
-    })).resolves.toMatchObject({ ok: false });
-    await expect(verifyTicket({
-      secret, method: "PUT", officeId: "off-2", docId: "doc-1", r2Key: "off-1/doc-1/deed.pdf", exp, signature,
-    })).resolves.toMatchObject({ ok: false });
-    expect(parseVaultPath("/api/vault/off-1/doc-1/deed.pdf")).toEqual({
-      officeId: "off-1", docId: "doc-1", filename: "deed.pdf", r2Key: "off-1/doc-1/deed.pdf",
-    });
-    expect(parseVaultPath("/api/vault/off-1/../secret")).toBeNull();
   });
 });
 
