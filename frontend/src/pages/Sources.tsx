@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useAppShell, useT } from "@tollbooth-dpyc/web/react";
-import { FolioNotice, FolioSource } from "../components/FolioNotice.tsx";
+import { FolioNotice } from "../components/FolioNotice.tsx";
+import { PageHeader } from "../components/PageHeader.tsx";
 import { FOLIO_NS } from "../i18n/register.ts";
 import { listObligations, type ObligationRow } from "../lib/mcp.ts";
 import { useFolioLoad } from "../lib/useFolioLoad.ts";
@@ -39,13 +40,9 @@ export default function Sources() {
   return (
     <div className="page stack">
       <div>
-        <div className="kicker">{t("kicker.reporting")}</div>
-        <h1 className="display" style={{ fontSize: "1.85rem", margin: "0.15rem 0 0.25rem" }}>
-          {t("heading.sources")}
-        </h1>
+        <PageHeader title="Sources" />
       </div>
 
-      {sources.loading ? <FolioSource kind="loading" noun="sources" /> : null}
       {sources.failed ? <FolioNotice fault={sources.fault} onRetry={sources.retry} /> : null}
 
       <section className="card report-controls">

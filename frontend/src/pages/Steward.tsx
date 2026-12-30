@@ -8,7 +8,8 @@ import {
   type StaffStatus,
 } from "../data/folio.ts";
 import { newId } from "../data/store.ts";
-import { EmptyState, FolioNotice, FolioSource, folioKind } from "../components/FolioNotice.tsx";
+import { EmptyState, FolioNotice } from "../components/FolioNotice.tsx";
+import { PageHeader } from "../components/PageHeader.tsx";
 import { PublicRecordsFlow } from "../components/PublicRecordsFlow.tsx";
 import { PropertyCard } from "../components/PropertyCard.tsx";
 import type { ParcelCandidate, SavedParcelProperty } from "../data/parcels.ts";
@@ -186,12 +187,8 @@ export default function Steward() {
   return (
     <div className="page stack">
       <div>
-        <div className="kicker">Steward</div>
-        <h1 className="display" style={{ fontSize: "1.85rem", margin: "0.15rem 0 0.25rem" }}>
-          {crossOffice ? "Cross-Families View" : "Tasks"}
-        </h1>
-        <FolioSource kind={folioKind(folio.data != null, folio.failed, folio.loading, (folio.data?.queue.length ?? 0) + staff.length)} noun="operations queue" />
-        {folio.failed ? <FolioNotice fault={folio.fault} onRetry={folio.retry} scene="oak" /> : null}
+        <PageHeader title="Steward" />
+        {folio.failed ? <FolioNotice fault={folio.fault} onRetry={folio.retry} /> : null}
       </div>
 
       <div className="nav-row" role="tablist" aria-label="Steward sections">
@@ -273,7 +270,7 @@ export default function Steward() {
             <h2 className="display" style={{ fontSize: "1.15rem", margin: "0 0 0.7rem" }}>
               Upcoming Renewals & Warranties
             </h2>
-            <EmptyState scene="yacht" scale="panel" title="Renewals and warranties are not on this folio yet." />
+            <EmptyState scene="yacht" title="Renewals and warranties are not on this folio yet." />
           </section>
 
           <div className="two">

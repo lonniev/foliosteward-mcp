@@ -62,7 +62,7 @@ describe("office roles", () => {
     render(<App />);
     expect(await screen.findByRole("option", { name: "Ashcombe · Principal" })).toBeInTheDocument();
     expect(document.querySelector(".office-role")).toHaveTextContent("Principal");
-    expect(screen.getByRole("heading", { name: "Visual Gallery" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Principal" })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Teams" })).not.toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Family Members" })).not.toBeInTheDocument();
     await user.click(within(screen.getByRole("navigation", { name: "Main" })).getByRole("link", { name: "People" }));

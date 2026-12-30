@@ -122,7 +122,7 @@ describe("reporting pages", () => {
   it("sends a stranger away from Sources", () => {
     window.history.pushState({}, "", "/sources");
     render(<App />);
-    expect(screen.getByRole("heading", { name: "FolioSteward" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Welcome" })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Sources" })).not.toBeInTheDocument();
   });
 

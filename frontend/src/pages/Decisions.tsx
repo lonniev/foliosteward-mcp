@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { useAppShell } from "@tollbooth-dpyc/web/react";
 import { formatStamp, newId, nowIso } from "../data/store.ts";
-import { EmptyState, FolioNotice, FolioSource, folioKind } from "../components/FolioNotice.tsx";
+import { EmptyState, FolioNotice } from "../components/FolioNotice.tsx";
+import { PageHeader } from "../components/PageHeader.tsx";
 import { listDecisions as listLiveDecisions, listRolodex as listLiveRolodex } from "../lib/mcp.ts";
 import { useFolioLoad } from "../lib/useFolioLoad.ts";
 import {
@@ -180,28 +181,24 @@ export default function Decisions() {
 
   return (
     <div className="page stack">
-      <div className="meta-row">
-        <div>
-          <div className="kicker">Decisions</div>
-          <h1 className="display" style={{ fontSize: "1.85rem", margin: "0.15rem 0 0.25rem" }}>
-            {crossOffice ? "Cross-Families View" : "Consents"}
-          </h1>
-          <FolioSource kind={folioKind(folio.data != null, folio.failed, folio.loading, rows.length)} noun="decision ledger" />
-          {folio.failed ? <FolioNotice fault={folio.fault} onRetry={folio.retry} scene="falconer" /> : null}
-        </div>
-        <button
-          type="button"
-          className="chip chip-accent"
-          onClick={() =>
-            setDraft({
-              ...emptyDraft(rolodex.filter((e) => matches(e.officeId)), scope === "all" ? (offices[0]?.id ?? "") : scope),
-              requesterNpub: session.npub ?? "",
-            })
-          }
-        >
-          New
-        </button>
-      </div>
+      <PageHeader
+        title="Decisions"
+        action={(
+          <button
+            type="button"
+            className="chip chip-accent"
+            onClick={() =>
+              setDraft({
+                ...emptyDraft(rolodex.filter((e) => matches(e.officeId)), scope === "all" ? (offices[0]?.id ?? "") : scope),
+                requesterNpub: session.npub ?? "",
+              })
+            }
+          >
+            New
+          </button>
+        )}
+      />
+      {folio.failed ? <FolioNotice fault={folio.fault} onRetry={folio.retry} /> : null}
 
       {draft ? (
         <section className="card form-card" aria-label={rows.some((r) => r.id === draft.id) ? "Edit decision" : "New decision"}>

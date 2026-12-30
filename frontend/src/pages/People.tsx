@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useAppShell } from "@tollbooth-dpyc/web/react";
 import { EmptyState, FolioNotice } from "../components/FolioNotice.tsx";
+import { PageHeader } from "../components/PageHeader.tsx";
 import { MembersPanel } from "../components/MembersPanel.tsx";
 import { listPeople, savePerson, setPersonTeam, type LivePerson } from "../lib/mcp.ts";
 import { useFolioLoad } from "../lib/useFolioLoad.ts";
@@ -96,16 +97,14 @@ export default function People() {
 
   return (
     <div className="page stack">
-      <div className="meta-row">
-        <h1 className="display" style={{ fontSize: "1.45rem", margin: 0 }}>
-          People
-        </h1>
-        {manage ? (
+      <PageHeader
+        title="People"
+        action={manage ? (
           <button type="button" className="chip chip-accent" onClick={() => setDraft({ ...EMPTY, officeId })}>
             Add
           </button>
         ) : null}
-      </div>
+      />
 
       <div className="nav-row" role="group" aria-label="Team">
         {TEAMS.map((item) => (

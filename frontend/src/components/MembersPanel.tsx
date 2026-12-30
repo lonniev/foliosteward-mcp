@@ -150,7 +150,7 @@ export function MembersPanel() {
             Invite
           </button>
           {members.data && members.data.members.length === 0 ? (
-            <EmptyState scene="manor" scale="panel" title="No other members in this office yet." />
+            <EmptyState scene="manor" title="No other members in this office yet." />
           ) : null}
           {members.data?.members.map((member) => (
             <article key={member.member_npub} className="advisor" style={{ padding: "0.75rem 0.85rem", marginTop: "0.6rem" }}>

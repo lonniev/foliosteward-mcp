@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useAppShell, useT } from "@tollbooth-dpyc/web/react";
 import { EmptyState, FolioNotice, FolioSource } from "../components/FolioNotice.tsx";
+import { PageHeader } from "../components/PageHeader.tsx";
 import { FOLIO_NS } from "../i18n/register.ts";
 import { listProperties, runReport, type LiveProperty, type ReportResult, type ReportSection } from "../lib/mcp.ts";
 import {
@@ -149,14 +150,10 @@ export default function Reporting({
   return (
     <div className="page stack">
       <div>
-        <div className="kicker">{t("kicker.office")}</div>
-        <h1 className="display" style={{ fontSize: "1.85rem", margin: "0.15rem 0 0.25rem" }}>
-          {pageHeading}
-        </h1>
+        <PageHeader title={pageHeading} />
       </div>
 
       {officesFailed ? <FolioNotice fault={officesFault} onRetry={retryOffices} /> : null}
-      {!officesFailed && !officesReady ? <FolioSource kind="loading" noun="offices" /> : null}
       {!officesFailed && officesReady && !officeId ? (
         <EmptyState
           title={offices.length ? t("office.choose") : t("office.none")}

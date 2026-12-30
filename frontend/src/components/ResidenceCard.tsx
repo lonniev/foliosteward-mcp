@@ -66,7 +66,7 @@ export function ResidenceCard({
   if (!status.linked) {
     return (
       <section aria-label="Residence" className="stack" style={{ marginTop: "0.7rem" }}>
-        <EmptyState scene="manor" scale="panel" title="No home is linked to this residence yet." />
+        <EmptyState scene="manor" title="No home is linked to this residence yet." />
         {canLink ? (
           <>
             {homeRows.length === 0 && homes.data ? (
@@ -107,7 +107,7 @@ export function ResidenceCard({
   if (status.access === "none" || status.error_code === "homedata_no_access") {
     return (
       <section aria-label="Residence" className="stack" style={{ marginTop: "0.7rem" }}>
-        <EmptyState scene="manor" scale="panel" title="This npub cannot read that home." />
+        <EmptyState scene="manor" title="This npub cannot read that home." />
         <p className="muted">{status.error || "Ask an owner to add you in the HomeData app."}</p>
       </section>
     );

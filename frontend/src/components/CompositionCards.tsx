@@ -30,7 +30,7 @@ export function CommissionMarketCard({ targets, loaded }: { targets: CommissionT
         Invite-only specialists. Lightning escrow milestones. No public directory.
       </p>
       {targets.length === 0 ? (
-        loaded ? <EmptyState scene="falconer" scale="panel" title="Nothing on this folio to commission yet." /> : null
+        loaded ? <EmptyState scene="falconer" title="Nothing on this folio to commission yet." /> : null
       ) : (
         <ul style={listStyle}>
           {targets.map((target) => (
@@ -76,7 +76,7 @@ export function PurserCard({ crew, loaded }: { crew: CrewMember[]; loaded: boole
         Sponsor a crew member's Tollbooth tool use, so Purser pays for their MCP calls.
       </p>
       {crew.length === 0 ? (
-        loaded ? <EmptyState scene="coach" scale="panel" title="No crew on this folio to fund yet." /> : null
+        loaded ? <EmptyState scene="coach" title="No crew on this folio to fund yet." /> : null
       ) : (
         <ul style={listStyle}>
           {crew.map((member) => {

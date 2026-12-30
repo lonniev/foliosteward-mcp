@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useAppShell } from "@tollbooth-dpyc/web/react";
-import { EmptyState, FolioNotice, FolioSource, folioKind } from "../components/FolioNotice.tsx";
+import { EmptyState, FolioNotice } from "../components/FolioNotice.tsx";
+import { PageHeader } from "../components/PageHeader.tsx";
 import { PropertyWeather } from "../components/PropertyWeather.tsx";
 import { gbp, type Asset } from "../data/folio.ts";
 import { listAssets, saveFamilyOffice, type LiveAsset } from "../lib/mcp.ts";
@@ -155,7 +156,7 @@ function CreateOffice({ onCreated }: { onCreated: () => void }) {
 }
 
 export default function Principal() {
-  const { matches, crossOffice, scope, offices, officesFailed, officesFault, retryOffices } = useOffice();
+  const { matches, scope, offices, officesFailed, officesFault, retryOffices } = useOffice();
   const { session } = useAppShell();
   const [selected, setSelected] = useState<Asset | null>(null);
   const [creating, setCreating] = useState(false);
@@ -165,7 +166,6 @@ export default function Principal() {
   });
 
   const cards = useMemo(() => (folio.data ?? []).filter((asset) => matches(asset.officeId)), [matches, folio.data]);
-  const kind = folioKind(folio.data != null, folio.failed, folio.loading, cards.length);
 
   useEffect(() => {
     if (selected && !cards.some((asset) => asset.id === selected.id)) setSelected(null);
@@ -174,15 +174,11 @@ export default function Principal() {
   return (
     <div className="page stack">
       <div>
-        <div className="kicker">Principal</div>
-        <h1 className="display" style={{ fontSize: "1.85rem", margin: "0.15rem 0 0.25rem" }}>
-          {crossOffice ? "Cross-Families View" : "Visual Gallery"}
-        </h1>
-        <FolioSource kind={kind} />
+        <PageHeader title="Principal" />
         {folio.failed ? (
-          <FolioNotice fault={folio.fault} onRetry={folio.retry} scene="manor" />
+          <FolioNotice fault={folio.fault} onRetry={folio.retry} />
         ) : officesFailed ? (
-          <FolioNotice fault={officesFault} onRetry={retryOffices} scene="manor" />
+          <FolioNotice fault={officesFault} onRetry={retryOffices} />
         ) : null}
       </div>
       {folio.failed ? null : cards.length === 0 && folio.data ? (

@@ -319,27 +319,14 @@ table,
   background-color: var(--page-2);
 }
 
-.empty-state.panel .estate-scene {
-  height: 8.25rem;
+.empty-state.compact {
+  grid-template-columns: 5.5rem 1fr;
+  align-items: center;
 }
 
-@media (min-width: 40rem) {
-  .estate-scene,
-  .folio-notice.has-scene .estate-scene,
-  .empty-state.hero .estate-scene {
-    height: 14.25rem;
-  }
-
-  .empty-state.panel .estate-scene {
-    height: 9.5rem;
-  }
-}
-
-@media (min-width: 64rem) {
-  .folio-notice.has-scene .estate-scene,
-  .empty-state.hero .estate-scene {
-    height: 16.5rem;
-  }
+.empty-state.compact .estate-scene {
+  width: 5.5rem;
+  height: 5.5rem;
 }
 
 .wallet-hide-raw-error .tb-wallet-balance .tb-wallet-error {

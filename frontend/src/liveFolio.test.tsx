@@ -136,7 +136,7 @@ function expectDecorativeScene(src: string) {
 async function expectNoSample(path: string) {
   window.history.pushState({}, "", path);
   const { unmount } = render(<App />);
-  expect(await screen.findByRole("heading", { name: /Cross-Families View|Visual Gallery|Bring-Your-Own-AI|Family Governance|Consents|Tasks|People/ })).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { level: 1, name: /Principal|Steward|People|Decisions|Harness/ })).toBeInTheDocument();
   expect(document.body.textContent).not.toMatch(SAMPLE);
   unmount();
 }
@@ -150,7 +150,7 @@ describe("signed-in folio truth", () => {
     expect(await screen.findByText("No family office on this folio yet.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Create a family office" })).toBeInTheDocument();
     expectDecorativeScene("/images/houses.jpg");
-    expect(document.querySelector(".empty-state.hero")).not.toBeNull();
+    expect(document.querySelector(".empty-state.compact")).not.toBeNull();
     expect(document.body.textContent).not.toMatch(SAMPLE);
 
     await user.click(screen.getByRole("link", { name: "Steward" }));
@@ -166,7 +166,7 @@ describe("signed-in folio truth", () => {
     await user.click(screen.getByRole("link", { name: "People" }));
     expect(await screen.findByText("No people on this folio yet.")).toBeInTheDocument();
     expectDecorativeScene("/images/falconry.jpg");
-    expect(document.querySelector(".empty-state.hero img.estate-scene")).toHaveAttribute("src", "/images/falconry.jpg");
+    expect(document.querySelector(".empty-state.compact img.estate-scene")).toHaveAttribute("src", "/images/falconry.jpg");
     expect(document.body.textContent).not.toMatch(SAMPLE);
 
     await user.click(screen.getByRole("link", { name: "Decisions" }));
@@ -204,7 +204,7 @@ describe("signed-in folio truth", () => {
     render(<App />);
     expect((await screen.findAllByText(/Not enough credits for this folio call/)).length).toBeGreaterThan(0);
     expect(screen.getAllByRole("link", { name: "Buy credits" }).length).toBeGreaterThan(0);
-    expectDecorativeScene("/images/houses.jpg");
+    expect(document.querySelector(".folio-notice img.estate-scene")).toBeNull();
     expect(document.body.textContent).not.toMatch(SAMPLE);
     expect(document.body.textContent).not.toMatch(/Showing sample data/);
   });
