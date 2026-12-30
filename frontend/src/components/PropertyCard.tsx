@@ -9,6 +9,7 @@ import { ParcelOutline } from "./ParcelOutline.tsx";
 import { PeerConnect } from "./PeerConnect.tsx";
 import { PropertySite } from "./PropertySite.tsx";
 import { ResidenceCard } from "./ResidenceCard.tsx";
+import { SubjectFacts } from "./SubjectFacts.tsx";
 
 /** A saved property: its record, where GoodEarth put it, and its HomeData home. */
 export function PropertyCard({
@@ -104,6 +105,18 @@ export function PropertyCard({
           ) : null}
         </div>
       </div>
+      <SubjectFacts
+        officeId={row.officeId}
+        kind="property"
+        id={row.id}
+        economics={{
+          estimated_value_usd: row.estimated_value_usd,
+          valuation_source: row.valuation_source,
+          valuation_as_of: row.valuation_as_of,
+          monthly_income_usd: row.monthly_income_usd,
+          monthly_carrying_cost_usd: row.monthly_carrying_cost_usd,
+        }}
+      />
       <PropertySite propertyId={row.id} officeId={row.officeId} />
       <ResidenceCard propertyId={row.id} homeId={row.homedata_home_id} canLink={canLocate} />
       <CommissionsPanel officeId={row.officeId} kind="property" id={row.id} name={row.name} />

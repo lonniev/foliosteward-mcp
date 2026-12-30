@@ -66,6 +66,9 @@ async def test_collection_tools_accept_limit_and_offset():
         "foliosteward_list_parcel_sources",
         "foliosteward_lookup_parcel",
         "foliosteward_list_obligations",
+        "foliosteward_list_valuations",
+        "foliosteward_list_stakeholders",
+        "foliosteward_list_bookings",
         "foliosteward_report_expense_register",
         "foliosteward_report_deadline_calendar",
     ):

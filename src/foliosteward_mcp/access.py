@@ -36,6 +36,9 @@ READ_ROLES: dict[str, tuple[str, ...]] = {
     "rolodex": ("principal", "steward", "advisor"),
     "governance": ("principal", "steward", "advisor"),
     "decisions": ("principal", "steward", "advisor"),
+    "valuations": ("principal", "steward", "staff"),
+    "stakeholders": ("principal", "steward", "staff"),
+    "bookings": ("principal", "steward", "staff"),
 }
 
 
@@ -269,6 +272,8 @@ async def get_record(runtime: Any, folio: FolioStore, kind: str, npub: str, row_
     stamped = await _with_history(folio, owner, kind, row)
     if kind == "staff":
         stamped = await teams.resolve_staff_membership(runtime, office_id, stamped)
+    if kind in {"properties", "assets"}:
+        stamped = await domain.attach_subject_picture(folio, owner, kind, stamped)
     return {"success": True, "row": {**stamped, "your_roles": roles}, "your_roles": roles}
 
 

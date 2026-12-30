@@ -12,6 +12,7 @@ import re
 from datetime import date
 from typing import Any
 
+from foliosteward_mcp.domain import net_monthly_cash_flow
 from foliosteward_mcp.errors import FolioError
 from foliosteward_mcp.obligations.catalog import ADVISOR_PRINCIPLE, calendar_for
 from foliosteward_mcp.payments import all_payments, payments_for_vendor
@@ -90,6 +91,10 @@ def _money(value: str) -> float | None:
         return float(text)
     except ValueError:
         return None
+
+
+def _net_cash_flow(row: dict[str, Any]) -> float | None:
+    return net_monthly_cash_flow(row)
 
 
 async def _all_rows(store: FolioStore, kind: str, steward: str, office_id: str) -> list[dict[str, Any]]:
@@ -370,6 +375,10 @@ async def asset_inventory(
             "parcel_id": prop.get("parcel_id") or "",
             "deed": " ".join(part for part in (prop.get("deed_book") or "", prop.get("deed_page") or "") if part),
             "assessed_total": prop.get("assessed_total"),
+            "estimated_value_usd": prop.get("estimated_value_usd"),
+            "valuation_source": prop.get("valuation_source") or "",
+            "valuation_as_of": prop.get("valuation_as_of") or "",
+            "net_monthly_cash_flow_usd": _net_cash_flow(prop),
         })
     for asset in assets:
         if property_id and asset.get("property_id") != property_id:
@@ -387,6 +396,10 @@ async def asset_inventory(
             "assessed_total": None,
             "category": asset.get("category") or "",
             "property_id": asset.get("property_id") or "",
+            "estimated_value_usd": asset.get("estimated_value_usd"),
+            "valuation_source": asset.get("valuation_source") or "",
+            "valuation_as_of": asset.get("valuation_as_of") or "",
+            "net_monthly_cash_flow_usd": _net_cash_flow(asset),
         })
     gaps = []
     if any(row["kind"] == "property" and not row["owner"] for row in rows):
@@ -397,7 +410,10 @@ async def asset_inventory(
         missing.append(_missing("assets.none", "No properties or assets on this folio.", "/steward", "Steward"))
     elif any(row["kind"] == "property" and not row["owner"] for row in rows):
         missing.append(_missing("assets.no_owner", "One or more properties have no owner of record.", "/steward", "Steward"))
-    columns = ["kind", "id", "name", "owner", "state", "county", "parcel_id", "deed", "assessed_total"]
+    columns = [
+        "kind", "id", "name", "owner", "state", "county", "parcel_id", "deed", "assessed_total",
+        "estimated_value_usd", "valuation_source", "valuation_as_of", "net_monthly_cash_flow_usd",
+    ]
     return _finish(
         report="asset_inventory", title="Asset and title inventory by owner", rows=rows,
         columns=columns, gaps=gaps, questions=questions, fmt=fmt, limit=limit, offset=offset,

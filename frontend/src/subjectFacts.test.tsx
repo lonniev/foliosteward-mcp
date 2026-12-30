@@ -1,0 +1,102 @@
+import { render, screen } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { PropertyCard } from "./components/PropertyCard.tsx";
+import { SubjectFacts } from "./components/SubjectFacts.tsx";
+import { FolioError } from "./lib/mcp.ts";
+import type { SavedParcelProperty } from "./data/parcels.ts";
+
+vi.mock("./lib/mcp.ts", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./lib/mcp.ts")>();
+  return {
+    ...actual,
+    listStakeholders: vi.fn(),
+    listBookings: vi.fn(),
+    listValuations: vi.fn(),
+    locateProperty: vi.fn(),
+  };
+});
+
+vi.mock("./components/PropertySite.tsx", () => ({ PropertySite: () => null }));
+vi.mock("./components/ResidenceCard.tsx", () => ({ ResidenceCard: () => null }));
+vi.mock("./components/CommissionsPanel.tsx", () => ({ CommissionsPanel: () => null }));
+vi.mock("./components/HomeDataBadge.tsx", () => ({ HomeDataBadge: () => null }));
+vi.mock("./components/ParcelOutline.tsx", () => ({ ParcelOutline: () => null }));
+vi.mock("./components/LocationMap.tsx", () => ({ LocationMap: () => null }));
+
+import { listBookings, listStakeholders, listValuations } from "./lib/mcp.ts";
+
+const emptyPage = () => ({ success: true, total: 0, limit: 20, offset: 0, rows: [] });
+
+const property = (extra: Partial<SavedParcelProperty> = {}): SavedParcelProperty => ({
+  id: "prp-1",
+  officeId: "of1",
+  estate: "",
+  name: "North pasture barn",
+  address: "12 Town Hill Rd",
+  town: "Middlebury",
+  county: "Addison County",
+  state: "VT",
+  parcel_id: "VT-1",
+  acreage: 12.5,
+  land_use: "Barn",
+  assessed_total: 234200,
+  assessed_year: 2025,
+  deed_book: "318",
+  deed_page: "44",
+  owner_name: "VanZandt Family",
+  geometry: null,
+  provenance: [],
+  field_sources: {},
+  goodearth_plot_id: "",
+  location: null,
+  homedata_home_id: "",
+  ...extra,
+});
+
+beforeEach(() => {
+  vi.mocked(listStakeholders).mockReset();
+  vi.mocked(listBookings).mockReset();
+  vi.mocked(listValuations).mockReset();
+});
+
+describe("subject facts", () => {
+  it("shows value, cash flow, stakeholders, and upcoming stays", async () => {
+    vi.mocked(listStakeholders).mockResolvedValue({
+      ...emptyPage(),
+      total: 1,
+      rows: [{ id: "stk-1", office_id: "of1", subject_ref: "folio://office/of1/property/prp-1", name: "Ada Owner", role: "owner", ownership_pct: 60, status: "active" }],
+    });
+    vi.mocked(listBookings).mockResolvedValue({
+      ...emptyPage(),
+      total: 1,
+      rows: [{ id: "bkg-1", office_id: "of1", subject_ref: "folio://office/of1/property/prp-1", starts_on: "2027-06-01", ends_on: "2027-06-10", holder_name: "Family", kind: "family_stay", status: "confirmed" }],
+    });
+    vi.mocked(listValuations).mockResolvedValue({ ...emptyPage(), total: 2, rows: [] });
+    render(
+      <SubjectFacts
+        officeId="of1"
+        kind="property"
+        id="prp-1"
+        economics={{ estimated_value_usd: 1250000, monthly_income_usd: 4200, monthly_carrying_cost_usd: 1800 }}
+      />,
+    );
+    expect(await screen.findByText("Ada Owner · owner")).toBeInTheDocument();
+    expect(screen.getByText("$1,250,000")).toBeInTheDocument();
+    expect(screen.getByText("$2,400")).toBeInTheDocument();
+    expect(screen.getByText("Family · family stay")).toBeInTheDocument();
+    expect(screen.getByText("2027-06-01 – 2027-06-10")).toBeInTheDocument();
+    expect(screen.getByText("60%")).toBeInTheDocument();
+  });
+
+  it("keeps the property card when the new tools have no price yet", async () => {
+    const unpriced = new FolioError("tool_not_priced", "Tool 'foliosteward_list_stakeholders' is not yet in the pricing model.");
+    vi.mocked(listStakeholders).mockRejectedValue(unpriced);
+    vi.mocked(listBookings).mockRejectedValue(unpriced);
+    vi.mocked(listValuations).mockRejectedValue(unpriced);
+    render(<PropertyCard row={property({ estimated_value_usd: 500000 })} canLocate={false} onChange={() => undefined} />);
+    expect(await screen.findByRole("heading", { name: "North pasture barn" })).toBeInTheDocument();
+    expect(screen.getByText("$500,000")).toBeInTheDocument();
+    expect(screen.queryByText("Stakeholders")).not.toBeInTheDocument();
+    expect(screen.queryByText(/Can't reach/)).not.toBeInTheDocument();
+  });
+});

@@ -1337,6 +1337,25 @@ textarea.field {
   font-variant-numeric: tabular-nums;
 }
 
+.subject-facts {
+  display: grid;
+  gap: 0.65rem;
+  margin-top: 0.75rem;
+}
+
+.fact-list {
+  list-style: none;
+  margin: 0.35rem 0 0;
+  padding: 0;
+  display: grid;
+  gap: 0.3rem;
+}
+
+.subject-facts .meta-row .num {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
 .linkish {
   padding: 0;
   border: 0;

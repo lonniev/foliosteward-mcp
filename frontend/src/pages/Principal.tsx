@@ -4,11 +4,12 @@ import { useAppShell } from "@tollbooth-dpyc/web/react";
 import { EmptyState, FolioNotice } from "../components/FolioNotice.tsx";
 import { PageHeader } from "../components/PageHeader.tsx";
 import { PropertyWeather } from "../components/PropertyWeather.tsx";
-import { gbp, type Asset } from "../data/folio.ts";
+import { gbp, usd, type Asset } from "../data/folio.ts";
 import { listAssets, saveFamilyOffice, type LiveAsset } from "../lib/mcp.ts";
 import { useFolioLoad } from "../lib/useFolioLoad.ts";
 import { CommissionsPanel } from "../components/CommissionsPanel.tsx";
 import { ResidenceCard } from "../components/ResidenceCard.tsx";
+import { SubjectFacts } from "../components/SubjectFacts.tsx";
 import { OfficeBadge, useOffice } from "../office.tsx";
 
 const CATEGORY_LABEL: Record<string, string> = {
@@ -18,6 +19,9 @@ const CATEGORY_LABEL: Record<string, string> = {
   auto: "Autos",
   golf: "Golf Courses",
   falconry: "Falconries",
+  fine_art: "Fine art",
+  boat: "Boats",
+  real_estate: "Real estate",
 };
 
 function liveToAsset(row: LiveAsset): Asset {
@@ -29,7 +33,7 @@ function liveToAsset(row: LiveAsset): Asset {
     photo: row.image_ref || "/images/houses.jpg",
     readiness: "Live",
     readinessTone: "ok",
-    valuationGbp: 0,
+    valuationGbp: row.estimated_value_usd ?? 0,
     ytdCareGbp: 0,
     ytdBudgetGbp: 0,
     nextRenewal: "",
@@ -40,7 +44,7 @@ function liveToAsset(row: LiveAsset): Asset {
   };
 }
 
-function Spotlight({ asset, onClose }: { asset: Asset; onClose: () => void }) {
+function Spotlight({ asset, live, onClose }: { asset: Asset; live?: LiveAsset; onClose: () => void }) {
   const ref = useRef<HTMLElement>(null);
   useEffect(() => {
     ref.current?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -100,6 +104,18 @@ function Spotlight({ asset, onClose }: { asset: Asset; onClose: () => void }) {
           ))}
         </div>
       </div>
+      <SubjectFacts
+        officeId={asset.officeId}
+        kind="asset"
+        id={asset.id}
+        economics={{
+          estimated_value_usd: live?.estimated_value_usd,
+          valuation_source: live?.valuation_source,
+          valuation_as_of: live?.valuation_as_of,
+          monthly_income_usd: live?.monthly_income_usd,
+          monthly_carrying_cost_usd: live?.monthly_carrying_cost_usd,
+        }}
+      />
       <PropertyWeather propertyId={asset.id} propertyName={asset.name} />
       {asset.category === "Houses & Estates" || asset.category === "house" ? (
         <ResidenceCard assetId={asset.id} canLink />
@@ -159,9 +175,11 @@ export default function Principal() {
   const { matches, scope, offices, officesFailed, officesFault, retryOffices } = useOffice();
   const { session } = useAppShell();
   const [selected, setSelected] = useState<Asset | null>(null);
+  const [liveRows, setLiveRows] = useState<LiveAsset[]>([]);
   const [creating, setCreating] = useState(false);
   const folio = useFolioLoad(session.signedIn, scope, async () => {
     const page = await listAssets(scope === "all" ? "all" : scope);
+    setLiveRows(page.rows);
     return page.rows.map(liveToAsset);
   });
 
@@ -222,14 +240,16 @@ export default function Principal() {
                 <div className="asset-name">{asset.name}</div>
                 <div className="meta-row">
                   <span className={asset.readinessTone === "ok" ? "badge badge-ok" : "badge badge-warn"}>{asset.readiness}</span>
-                  {asset.valuationGbp ? <span className="num">{gbp(asset.valuationGbp)}</span> : null}
+                  {asset.valuationGbp ? <span className="num">{usd(asset.valuationGbp)}</span> : null}
                 </div>
               </div>
             </button>
           ))}
         </div>
       )}
-      {selected ? <Spotlight asset={selected} onClose={() => setSelected(null)} /> : null}
+      {selected ? (
+        <Spotlight asset={selected} live={liveRows.find((row) => row.id === selected.id)} onClose={() => setSelected(null)} />
+      ) : null}
     </div>
   );
 }

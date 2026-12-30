@@ -35,6 +35,9 @@ TABLES = {
     "vendor_payments": "foliosteward_vendor_payments",
     "office_services": "foliosteward_office_services",
     "obligations": "foliosteward_obligations",
+    "valuations": "foliosteward_valuations",
+    "stakeholders": "foliosteward_stakeholders",
+    "bookings": "foliosteward_bookings",
     "call_log": "foliosteward_call_log",
 }
 
@@ -61,6 +64,8 @@ _DDL = [
         geometry JSONB, provenance JSONB, field_sources JSONB, steward_fields JSONB,
         source_id TEXT, record_id TEXT, goodearth_plot_id TEXT, location JSONB,
         homedata_home_id TEXT,
+        estimated_value_usd DOUBLE PRECISION, valuation_source TEXT, valuation_as_of TEXT,
+        monthly_income_usd DOUBLE PRECISION, monthly_carrying_cost_usd DOUBLE PRECISION,
         created_at TIMESTAMPTZ DEFAULT NOW(), updated_at TIMESTAMPTZ DEFAULT NOW(),
         PRIMARY KEY (steward_npub, id))""",
     """CREATE TABLE IF NOT EXISTS foliosteward_zones (
@@ -72,6 +77,8 @@ _DDL = [
         id TEXT NOT NULL, steward_npub TEXT NOT NULL, office_id TEXT NOT NULL,
         property_id TEXT, category TEXT NOT NULL, name TEXT NOT NULL,
         image_ref TEXT, payload JSONB, homedata_home_id TEXT,
+        estimated_value_usd DOUBLE PRECISION, valuation_source TEXT, valuation_as_of TEXT,
+        monthly_income_usd DOUBLE PRECISION, monthly_carrying_cost_usd DOUBLE PRECISION,
         created_at TIMESTAMPTZ DEFAULT NOW(),
         updated_at TIMESTAMPTZ DEFAULT NOW(),
         PRIMARY KEY (steward_npub, id))""",
@@ -143,6 +150,26 @@ _DDL = [
         seed BOOLEAN DEFAULT FALSE,
         created_at TIMESTAMPTZ DEFAULT NOW(), updated_at TIMESTAMPTZ DEFAULT NOW(),
         PRIMARY KEY (steward_npub, id))""",
+    """CREATE TABLE IF NOT EXISTS foliosteward_valuations (
+        id TEXT NOT NULL, steward_npub TEXT NOT NULL, office_id TEXT NOT NULL,
+        subject_ref TEXT NOT NULL, value_usd DOUBLE PRECISION NOT NULL, kind TEXT NOT NULL,
+        source TEXT, as_of TEXT, notes TEXT,
+        created_at TIMESTAMPTZ DEFAULT NOW(), updated_at TIMESTAMPTZ DEFAULT NOW(),
+        PRIMARY KEY (steward_npub, id))""",
+    """CREATE TABLE IF NOT EXISTS foliosteward_stakeholders (
+        id TEXT NOT NULL, steward_npub TEXT NOT NULL, office_id TEXT NOT NULL,
+        subject_ref TEXT NOT NULL, person_id TEXT, name TEXT NOT NULL, npub TEXT,
+        role TEXT NOT NULL, ownership_pct DOUBLE PRECISION,
+        status TEXT NOT NULL DEFAULT 'active', notes TEXT,
+        created_at TIMESTAMPTZ DEFAULT NOW(), updated_at TIMESTAMPTZ DEFAULT NOW(),
+        PRIMARY KEY (steward_npub, id))""",
+    """CREATE TABLE IF NOT EXISTS foliosteward_bookings (
+        id TEXT NOT NULL, steward_npub TEXT NOT NULL, office_id TEXT NOT NULL,
+        subject_ref TEXT NOT NULL, starts_on TEXT NOT NULL, ends_on TEXT NOT NULL,
+        holder_person_id TEXT, holder_name TEXT NOT NULL, kind TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'confirmed', notes TEXT,
+        created_at TIMESTAMPTZ DEFAULT NOW(), updated_at TIMESTAMPTZ DEFAULT NOW(),
+        PRIMARY KEY (steward_npub, id))""",
     """CREATE TABLE IF NOT EXISTS foliosteward_call_log (
         id TEXT NOT NULL, steward_npub TEXT NOT NULL, tool TEXT NOT NULL,
         office_id TEXT, created_at TIMESTAMPTZ DEFAULT NOW(),
@@ -159,6 +186,9 @@ _INDEXES = [
     "CREATE INDEX IF NOT EXISTS fs_call_log_npub_idx ON foliosteward_call_log (steward_npub, created_at)",
     "CREATE INDEX IF NOT EXISTS fs_vendor_payments_office_idx ON foliosteward_vendor_payments (steward_npub, office_id, vendor_id)",
     "CREATE UNIQUE INDEX IF NOT EXISTS fs_vendor_payments_hash_idx ON foliosteward_vendor_payments (steward_npub, office_id, payment_hash)",
+    "CREATE INDEX IF NOT EXISTS fs_valuations_subject_idx ON foliosteward_valuations (steward_npub, office_id, subject_ref)",
+    "CREATE INDEX IF NOT EXISTS fs_stakeholders_subject_idx ON foliosteward_stakeholders (steward_npub, office_id, subject_ref)",
+    "CREATE INDEX IF NOT EXISTS fs_bookings_subject_idx ON foliosteward_bookings (steward_npub, office_id, subject_ref)",
 ]
 
 _PROPERTY_COLUMNS = [
@@ -190,6 +220,16 @@ _PROPERTY_COLUMNS = [
     "ALTER TABLE foliosteward_staff ADD COLUMN IF NOT EXISTS team_id TEXT",
     "ALTER TABLE foliosteward_staff ADD COLUMN IF NOT EXISTS member_npub TEXT",
     "ALTER TABLE foliosteward_assets ADD COLUMN IF NOT EXISTS homedata_home_id TEXT",
+    "ALTER TABLE foliosteward_properties ADD COLUMN IF NOT EXISTS estimated_value_usd DOUBLE PRECISION",
+    "ALTER TABLE foliosteward_properties ADD COLUMN IF NOT EXISTS valuation_source TEXT",
+    "ALTER TABLE foliosteward_properties ADD COLUMN IF NOT EXISTS valuation_as_of TEXT",
+    "ALTER TABLE foliosteward_properties ADD COLUMN IF NOT EXISTS monthly_income_usd DOUBLE PRECISION",
+    "ALTER TABLE foliosteward_properties ADD COLUMN IF NOT EXISTS monthly_carrying_cost_usd DOUBLE PRECISION",
+    "ALTER TABLE foliosteward_assets ADD COLUMN IF NOT EXISTS estimated_value_usd DOUBLE PRECISION",
+    "ALTER TABLE foliosteward_assets ADD COLUMN IF NOT EXISTS valuation_source TEXT",
+    "ALTER TABLE foliosteward_assets ADD COLUMN IF NOT EXISTS valuation_as_of TEXT",
+    "ALTER TABLE foliosteward_assets ADD COLUMN IF NOT EXISTS monthly_income_usd DOUBLE PRECISION",
+    "ALTER TABLE foliosteward_assets ADD COLUMN IF NOT EXISTS monthly_carrying_cost_usd DOUBLE PRECISION",
 ]
 
 
@@ -373,6 +413,7 @@ class NeonStore:
                 if key not in {
                     "category", "status", "property_id", "estate_id", "staff_id", "priority",
                     "jurisdiction_code", "obligation_type", "review", "vendor_id",
+                    "subject_ref", "kind", "role",
                 }:
                     raise FolioError(f"cannot filter by {key}")
                 args.append(value)
