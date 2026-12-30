@@ -11,7 +11,7 @@ from typing import Any
 from tollbooth.groups import GroupPolicy, attach_your_roles
 from tollbooth.tools.groups import create_owned_group
 
-from foliosteward_mcp import domain, payments
+from foliosteward_mcp import domain, payments, teams
 from foliosteward_mcp.errors import FolioError, NotFound
 from foliosteward_mcp.refs import parse_ref, stamp, stamp_payload
 from foliosteward_mcp.store import FolioStore
@@ -72,9 +72,12 @@ async def ensure_office_group(runtime: Any, office_id: str, owner_npub: str, nam
     existing = await store.get(office_id)
     if existing is not None:
         return existing
-    return await create_owned_group(
+    created = await create_owned_group(
         runtime, owner_npub, name or office_id, "family_office", group_id=office_id,
     )
+    await teams.ensure_office_teams(runtime, office_id, owner_npub, name or office_id)
+    await teams.seat_member(runtime, office_id, owner_npub, "family", owner_npub, role="principal")
+    return created
 
 
 async def bootstrap_owned_offices(runtime: Any, folio: FolioStore, npub: str) -> None:
@@ -225,6 +228,8 @@ async def list_collection(
         decorated = []
         for row in page["rows"]:
             item = await _with_history(folio, owner, kind, row)
+            if kind == "staff":
+                item = await teams.resolve_staff_membership(runtime, office_id, item)
             decorated.append({**item, "your_roles": roles})
         page["rows"] = decorated
         page["your_roles"] = roles
@@ -240,6 +245,8 @@ async def list_collection(
         rows = await _office_rows(folio, kind, owner, office["id"], filters)
         for row in rows:
             item = await _with_history(folio, owner, kind, row)
+            if kind == "staff":
+                item = await teams.resolve_staff_membership(runtime, office["id"], item)
             gathered.append({**item, "your_roles": roles})
     size, skip = page_bounds(limit, offset)
     return {
@@ -265,6 +272,8 @@ async def get_record(runtime: Any, folio: FolioStore, kind: str, npub: str, row_
     owner = await office_owner(runtime, folio, office_id, npub)
     roles = await roles_in(runtime, npub, office_id)
     stamped = await _with_history(folio, owner, kind, row)
+    if kind == "staff":
+        stamped = await teams.resolve_staff_membership(runtime, office_id, stamped)
     return {"success": True, "row": {**stamped, "your_roles": roles}, "your_roles": roles}
 
 

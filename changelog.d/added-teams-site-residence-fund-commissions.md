@@ -1,0 +1,1 @@
+- An office keeps labeled teams for crew, family, craftsmen, and advisors. Staff rows point at crew membership. Property cards show GoodEarth site data, a residence HomeData `home_status` keyed by `home.id`, and commissions for the folio ref. Fund reads a member's Purser sponsorship and opens Purser. FolioSteward never moves sats. The Residence card depends on HomeData-mcp #12.

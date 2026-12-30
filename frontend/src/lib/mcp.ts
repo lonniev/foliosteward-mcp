@@ -317,6 +317,7 @@ export interface LiveProperty {
   field_sources?: Record<string, { source_name: string; retrieved_at: string }>;
   goodearth_plot_id?: string;
   location?: PropertyLocation | null;
+  homedata_home_id?: string;
 }
 
 /** Where a property is: from GoodEarth, or drawn on the map. */
@@ -454,6 +455,7 @@ export function savedPropertyFromLive(prop: LiveProperty): SavedParcelProperty {
     field_sources: prop.field_sources ?? {},
     goodearth_plot_id: prop.goodearth_plot_id || "",
     location: prop.location ?? null,
+    homedata_home_id: prop.homedata_home_id || "",
   };
 }
 
@@ -579,7 +581,7 @@ export async function checkOfficeServices(officeId: string): Promise<ServicesChe
   return refuse(await callTool<ServicesCheck>("check_office_services", { office_id: officeId }), "check_office_services");
 }
 
-export type PeerService = "goodearth" | "homedata";
+export type PeerService = "goodearth" | "homedata" | "purser" | "taskbooth";
 
 /** GoodEarth connects through the office's linked GoodEarth; HomeData has one reader. */
 function peerArgs(peer: PeerService, officeId: string): Record<string, string> {
@@ -648,4 +650,130 @@ export async function runReport(
   args: Record<string, unknown>,
 ): Promise<ReportResult> {
   return refuse(await callTool<ReportResult>(tool, { limit: 50, offset: 0, format: "json", ...args }), tool);
+}
+
+export interface LiveTeam {
+  team_id: string;
+  office_id: string;
+  label: string;
+  name: string;
+  member_count: number;
+}
+
+export interface LiveTeamMember {
+  member_npub: string;
+  role: string;
+  status: string;
+  team_id?: string;
+  label?: string;
+  capabilities?: string[];
+  expires_at?: number;
+}
+
+export async function listTeams(officeId: string): Promise<Page<LiveTeam>> {
+  return refuse(await callTool<Page<LiveTeam>>("list_teams", { office_id: officeId }), "list_teams");
+}
+
+export async function listTeamMembers(officeId: string, label: string, offset = 0): Promise<Page<LiveTeamMember> & { members?: LiveTeamMember[] }> {
+  return refuse(
+    await callTool<Page<LiveTeamMember> & { members?: LiveTeamMember[] }>("list_team_members", { office_id: officeId, label, limit: 20, offset }),
+    "list_team_members",
+  );
+}
+
+export interface PropertySite {
+  success: boolean;
+  property_id: string;
+  ref: string;
+  parcel: Record<string, unknown> | null;
+  terrain: Record<string, unknown> | null;
+  soil: Record<string, unknown> | null;
+  climate: Record<string, unknown> | null;
+  plot_id?: string;
+  site_note?: string;
+  errors?: Record<string, string>;
+  error?: string;
+  error_code?: string;
+}
+
+export async function propertySite(propertyId: string): Promise<PropertySite> {
+  return refuse(await callTool<PropertySite>("property_site", { property_id: propertyId }), "property_site");
+}
+
+export interface HomePick {
+  home_id?: string;
+  home?: string;
+  agent_npub?: string;
+  label?: string;
+  role?: string;
+  key?: string;
+  publishing?: string;
+}
+
+export async function listMyHomes(limit = 20, offset = 0): Promise<Page<HomePick> & { homes?: HomePick[] }> {
+  return refuse(await callTool<Page<HomePick> & { homes?: HomePick[] }>("list_my_homes", { limit, offset }), "list_my_homes");
+}
+
+export async function linkResidenceHome(args: { home_id: string; property_id?: string; asset_id?: string }): Promise<{ success: boolean }> {
+  return refuse(await callTool<{ success: boolean }>("link_residence_home", args), "link_residence_home");
+}
+
+export interface ResidenceStatus {
+  success: boolean;
+  linked: boolean;
+  ref?: string;
+  home?: string;
+  home_id?: string;
+  role?: string;
+  access?: string;
+  publishing?: string;
+  publishing_label?: string;
+  last_snapshot_at?: string;
+  summary?: {
+    devices: number;
+    reachable: number;
+    unreachable: number;
+    battery_low: number;
+    ranges?: Record<string, { min: number; max: number; unit: string; sensors: number }>;
+    states?: Record<string, { active: number; sensors: number }>;
+    attention?: { accessory: string; room: string; flags: string[] }[];
+  };
+  error?: string;
+  error_code?: string;
+}
+
+export async function residenceStatus(args: { property_id?: string; asset_id?: string }): Promise<ResidenceStatus> {
+  return refuse(await callTool<ResidenceStatus>("residence_status", args), "residence_status");
+}
+
+export interface MemberPurser {
+  success: boolean;
+  member_npub: string;
+  href: string;
+  sponsored?: boolean;
+  org_name?: string;
+  label?: string;
+  projects?: string[];
+  moves_sats?: boolean;
+  error?: string;
+  error_code?: string;
+}
+
+export async function memberPurser(memberNpub: string): Promise<MemberPurser> {
+  return refuse(await callTool<MemberPurser>("member_purser", { member_npub: memberNpub }), "member_purser");
+}
+
+export interface CommissionRow {
+  task_id?: string;
+  id?: string;
+  title?: string;
+  status?: string;
+  refs?: string[];
+}
+
+export async function listCommissions(officeId: string, kind: "property" | "asset", recordId: string): Promise<Page<CommissionRow> & { ref?: string }> {
+  return refuse(
+    await callTool<Page<CommissionRow> & { ref?: string }>("list_commissions", { office_id: officeId, kind, record_id: recordId, limit: 20, offset: 0 }),
+    "list_commissions",
+  );
 }

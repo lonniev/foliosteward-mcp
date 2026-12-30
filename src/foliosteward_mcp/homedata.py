@@ -1,14 +1,15 @@
 """FolioSteward reads a home's HomeData as a peer.
 
-The HomeData app on a Mac in the house gift-wraps snapshots to the HomeData
-MCP's reader npub; FolioSteward never opens a wrap itself. It asks HomeData:
-``agent_status`` (free, no identity) for when the agent last published, and
-``latest_snapshot`` (metered, owners only) as the calling patron for the
-devices and readings, which it boils down to counts and ranges.
+The HomeData app gift-wraps snapshots to the HomeData MCP's reader npub;
+FolioSteward never opens a wrap itself. The Residence card asks HomeData
+``home_status`` (metered, owners and readers) keyed by ``home.id``, and
+``my_homes`` (free) for the link picker. ``latest_snapshot`` stays for the
+older property badge only.
 """
 
 from __future__ import annotations
 
+import time
 from datetime import UTC, datetime
 from typing import Any
 
@@ -18,10 +19,18 @@ MCP_URL = "https://homedata-mcp.fastmcp.app/mcp"
 CONNECT_FIRST = (
     "Connect HomeData first: FolioSteward sends one Nostr message to approve reading your home's sensors."
 )
+UNAVAILABLE = "HomeData is not available. Try later."
+NO_ACCESS = "This npub is not an owner or a reader of that home."
 #: How far back latest_snapshot looks: everything the relays still hold.
 WITHIN_HOURS = 120
+#: home_status is a badge read; cache it per caller for a few minutes.
+STATUS_CACHE_SECONDS = 180
+PUBLISHING_LABEL = {"live": "Live", "late": "Stale", "silent": "Silent"}
+_STATUS_CACHE: dict[tuple[str, str], tuple[float, dict[str, Any]]] = {}
 #: With no typical gap yet, an agent heard from inside this long is live.
 _LIVE_FLOOR_SECONDS = 3600
+#: Camera and lock accessories stay off the residence card.
+_BLOCKED_ACCESSORY = ("camera", "lock", "alarm", "garage door")
 
 
 class HomeDataError(PeerError):
@@ -71,6 +80,39 @@ def _number(value: Any) -> float | None:
     return float(value)
 
 
+def _blocked_device(device: dict[str, Any]) -> bool:
+    name = f"{device.get('accessory') or ''} {device.get('room') or ''}".lower()
+    return any(bit in name for bit in _BLOCKED_ACCESSORY)
+
+
+def residence_view(snapshot: dict[str, Any]) -> dict[str, Any]:
+    """Rooms and devices from one snapshot, for a home owner. No cameras, locks, or alarm codes."""
+    devices = [d for d in snapshot.get("devices") or [] if isinstance(d, dict) and not _blocked_device(d)]
+    rooms: dict[str, list[dict[str, Any]]] = {}
+    shown = []
+    for device in devices:
+        room = str(device.get("room") or "Unassigned")
+        item = {
+            "name": str(device.get("accessory") or device.get("name") or "Device"),
+            "room": room,
+            "reachable": device.get("reachable") is not False,
+            "low_battery": bool(isinstance(device.get("battery"), dict) and device["battery"].get("low")),
+        }
+        rooms.setdefault(room, []).append(item)
+        shown.append(item)
+    home = snapshot.get("home")
+    home_name = home.get("name") if isinstance(home, dict) else str(home or "")
+    home_id = str(snapshot.get("home_id") or (home.get("id") if isinstance(home, dict) else "") or "")
+    return {
+        "home": str(home_name or ""),
+        "home_id": home_id,
+        "taken_at": str(snapshot.get("taken_at") or ""),
+        "devices": shown,
+        "rooms": [{"name": name, "devices": items} for name, items in rooms.items()],
+        "summary": summarize_snapshot(snapshot),
+    }
+
+
 def summarize_snapshot(snapshot: dict[str, Any]) -> dict[str, Any]:
     """Counts and ranges from one snapshot. No device names, rooms or owners leave here."""
     devices = [d for d in snapshot.get("devices") or [] if isinstance(d, dict)]
@@ -117,6 +159,58 @@ def _seconds_since(stamp: str, now: datetime) -> float | None:
     return (now - when).total_seconds()
 
 
+def reset_status_cache() -> None:
+    _STATUS_CACHE.clear()
+
+
+def publishing_label(value: str) -> str:
+    return PUBLISHING_LABEL.get(str(value or ""), "Silent")
+
+
+def present_home_status(answer: dict[str, Any]) -> dict[str, Any]:
+    """Residence view of home_status. Attention (device names) stays owner-only."""
+    role = str(answer.get("role") or "")
+    summary = dict(answer.get("summary") or {})
+    if role != "owner":
+        summary.pop("attention", None)
+    publishing = str(answer.get("publishing") or "silent")
+    return {
+        "key": str(answer.get("key") or answer.get("home_id") or ""),
+        "home_id": str(answer.get("home_id") or ""),
+        "home": str(answer.get("home") or ""),
+        "role": role,
+        "last_snapshot_at": str(answer.get("last_snapshot_at") or ""),
+        "typical_gap_seconds": answer.get("typical_gap_seconds"),
+        "publishing": publishing,
+        "publishing_label": publishing_label(publishing),
+        "agents": [dict(row) for row in answer.get("agents") or [] if isinstance(row, dict)],
+        "summary": summary,
+    }
+
+
+def is_no_access(exc: HomeDataError) -> bool:
+    text = str(exc).lower()
+    return any(bit in text for bit in ("not an owner", "not a reader", "owner or a reader", "no snapshot"))
+
+
+def is_missing_tool(exc: HomeDataError) -> bool:
+    text = str(exc).lower()
+    return any(bit in text for bit in ("unknown tool", "not found", "no tool", "home_status"))
+
+
+async def cached_home_status(homedata: Any, caller: str, home_id: str) -> dict[str, Any]:
+    """home_status for one caller and home.id, reused for a few minutes."""
+    key = (caller, home_id)
+    now = time.time()
+    hit = _STATUS_CACHE.get(key)
+    if hit and hit[0] > now:
+        return dict(hit[1])
+    answer = await homedata.call(caller, "home_status", {"home_id": home_id})
+    presented = present_home_status(answer)
+    _STATUS_CACHE[key] = (now + STATUS_CACHE_SECONDS, presented)
+    return dict(presented)
+
+
 def agent_presence(status: dict[str, Any], now: datetime | None = None) -> dict[str, Any]:
     """HomeData's agent_status as a badge: live, quiet (publishing, but late), or silent."""
     newest = str(status.get("newest_at") or "")
@@ -146,6 +240,10 @@ class MemoryHomeData:
         self.unreachable = False
         self.status: dict[str, Any] = {"relays": [], "snapshots": 0, "times": [], "typical_gap_seconds": None}
         self.snapshot: dict[str, Any] | None = None
+        self.homes: list[dict[str, Any]] = []
+        self.home_status_by_id: dict[str, dict[str, Any]] = {}
+        self.readers: set[str] = set()
+        self.missing_home_status = False
         self.calls: list[tuple[str, str, dict[str, Any]]] = []
 
     async def is_connected(self, npub: str) -> bool:
@@ -174,7 +272,38 @@ class MemoryHomeData:
             raise HomeDataError(HOMEDATA.unreachable)
         if npub not in self.connected:
             raise HomeDataNotConnected(CONNECT_FIRST)
-        self.calls.append((npub, tool, dict(args or {})))
+        payload = dict(args or {})
+        self.calls.append((npub, tool, payload))
+        if tool == "my_homes":
+            homes = [dict(home) for home in self.homes]
+            limit = max(1, min(int(payload.get("limit") or 20), 50))
+            offset = max(0, int(payload.get("offset") or 0))
+            page = homes[offset : offset + limit]
+            return {"success": True, "homes": page, "total": len(homes), "limit": limit, "offset": offset}
+        if tool == "home_status":
+            if self.missing_home_status:
+                raise HomeDataError("unknown tool homedata_home_status", code="homedata_unavailable")
+            home_id = str(payload.get("home_id") or "")
+            if not home_id:
+                raise HomeDataError("home_id is required", code="homedata_refused")
+            if npub in self.owners:
+                role = "owner"
+            elif npub in self.readers:
+                role = "reader"
+            else:
+                raise HomeDataError(
+                    "this npub is not an owner or a reader of that home; add it in the HomeData app",
+                    code="homedata_refused",
+                )
+            row = dict(self.home_status_by_id.get(home_id) or {})
+            if not row:
+                raise HomeDataError("no snapshot from this home in that time", code="homedata_refused")
+            row["role"] = role
+            summary = dict(row.get("summary") or {})
+            if role != "owner":
+                summary.pop("attention", None)
+            row["summary"] = summary
+            return row
         if tool == "latest_snapshot":
             if npub not in self.owners:
                 raise HomeDataError(
@@ -183,5 +312,15 @@ class MemoryHomeData:
                 )
             if self.snapshot is None:
                 raise HomeDataError("no snapshot from this home in that time", code="homedata_refused")
+            home_id = str(payload.get("home_id") or "")
+            agent_npub = str(payload.get("agent_npub") or "")
+            snap_home = self.snapshot.get("home")
+            snap_id = str(self.snapshot.get("home_id") or (snap_home.get("id") if isinstance(snap_home, dict) else "") or "")
+            if home_id and snap_id and home_id != snap_id:
+                raise HomeDataError("no snapshot from this home in that time", code="homedata_refused")
+            if not home_id and agent_npub and self.homes:
+                known = {str(h.get("agent_npub") or "") for h in self.homes}
+                if agent_npub not in known and known:
+                    raise HomeDataError("no snapshot from this home in that time", code="homedata_refused")
             return dict(self.snapshot)
         return {"success": True}

@@ -84,3 +84,27 @@ class MemoryGroupStore:
         row["envelope"] = envelope
         row["expires_at"] = int(expires_at)
         return True
+
+    async def list_members(
+        self, group_id: str, *, limit: int = DEFAULT_PAGE, offset: int = 0, status: str = "active",
+    ) -> dict[str, Any]:
+        size, skip = page_bounds(limit, offset)
+        now = int(time.time())
+        rows = []
+        for (gid, _npub), member in self.members.items():
+            if gid != group_id or member["status"] != status:
+                continue
+            if status == "active" and member["expires_at"] <= now:
+                continue
+            rows.append({
+                "member_npub": member["member_npub"],
+                "role": member["role"],
+                "status": member["status"],
+                "invited_by": member["invited_by"],
+                "expires_at": member["expires_at"],
+            })
+        rows.sort(key=lambda row: row["member_npub"])
+        return {"members": rows[skip : skip + size], "total": len(rows), "limit": size, "offset": skip}
+
+    async def remove_member(self, group_id: str, member_npub: str) -> bool:
+        return self.members.pop((group_id, member_npub), None) is not None

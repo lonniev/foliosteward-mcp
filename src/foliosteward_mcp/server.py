@@ -30,7 +30,7 @@ from tollbooth.tool_identity import (
     ToolIdentity,
 )
 
-from foliosteward_mcp import __version__, access, catalog, domain, payments, reporting
+from foliosteward_mcp import __version__, access, catalog, domain, payments, reporting, teams
 from foliosteward_mcp.courier import get_courier
 from foliosteward_mcp.errors import FolioError
 from foliosteward_mcp.fielddata import FIELDDATA
@@ -40,8 +40,10 @@ from foliosteward_mcp.goodearth import goodearth_peer
 from foliosteward_mcp.homedata import HOMEDATA
 from foliosteward_mcp.obligations import catalog as obligations
 from foliosteward_mcp.peer import Peer, PeerMcp
+from foliosteward_mcp.purser import PURSER
 from foliosteward_mcp.services import goodearth_endpoint
 from foliosteward_mcp.store import get_store
+from foliosteward_mcp.taskbooth import TASKBOOTH
 
 logger = logging.getLogger(__name__)
 
@@ -160,6 +162,18 @@ RECORD_OBLIGATION_UUID = "1259f3d1-86e0-48ca-837b-d495c7f81604"
 UPDATE_OBLIGATION_UUID = "236a04e2-97f1-49db-948c-e5a6d8092715"
 GET_BY_REF_UUID = "347b15f3-a802-4aec-a59d-f6b7e91a3826"
 RECORD_VENDOR_PAYMENT_UUID = "458c2604-b913-4bfd-b60e-07c8f02b4937"
+LIST_TEAMS_UUID = "569d3715-c024-4c0e-c71f-18d9f13c5a48"
+LIST_TEAM_MEMBERS_UUID = "67ae4826-d135-4d1f-d820-29e0a24d6b59"
+PROPERTY_SITE_UUID = "78bf5937-e246-4e20-e931-3af1b35e7c6a"
+LIST_MY_HOMES_UUID = "89c06a48-f357-4f31-f042-4b02c46f8d7b"
+LINK_RESIDENCE_HOME_UUID = "9ad17b59-0468-4042-a153-5c13d5709e8c"
+RESIDENCE_STATUS_UUID = "abe28c6a-1579-4153-b264-6d24e681af9d"
+MEMBER_PURSER_UUID = "bcf39d7b-268a-4264-c375-7e35f792b0ae"
+LIST_COMMISSIONS_UUID = "cd04ae8c-379b-4375-d486-8f4608a3c1bf"
+PURSER_CONNECT_UUID = "de15bf9d-48ac-4486-e597-9057b9b4d2c0"
+PURSER_CONNECT_FINISH_UUID = "ef26c0ae-59bd-4597-f6a8-a168c0c5e3d1"
+TASKBOOTH_CONNECT_UUID = "f037d1bf-6ace-46a8-a7b9-b279d1d6f4e2"
+TASKBOOTH_CONNECT_FINISH_UUID = "0148e2c1-7bdf-47b9-b8ca-c38ae2e705f3"
 
 
 def _identity(tool_id: str, capability: str, category: str, title: str, behavior: Any, intent: str) -> ToolIdentity:
@@ -242,6 +256,18 @@ _DOMAIN_TOOLS = [
     _identity(UPDATE_OBLIGATION_UUID, "update_obligation", "write", "Update obligation", WRITES, "Update a recorded obligation"),
     _identity(GET_BY_REF_UUID, "get_by_ref", "read", "Get by folio ref", READS, "Resolve a folio URI with the record's own permission checks"),
     _identity(RECORD_VENDOR_PAYMENT_UUID, "record_vendor_payment", "write", "Record vendor payment", WRITES, "Record a vendor payment receipt, idempotent on payment_hash"),
+    _identity(LIST_TEAMS_UUID, "list_teams", "read", "List teams", READS, "Labeled teams for a family office"),
+    _identity(LIST_TEAM_MEMBERS_UUID, "list_team_members", "read", "List team members", READS, "Members of one labeled team"),
+    _identity(PROPERTY_SITE_UUID, "property_site", "read", "Property site", READS_REMOTE, "GoodEarth parcel, terrain, soil, and climate for a property"),
+    _identity(LIST_MY_HOMES_UUID, "list_my_homes", "read", "List my homes", READS_REMOTE, "HomeData homes the caller owns, for a residence link picker"),
+    _identity(LINK_RESIDENCE_HOME_UUID, "link_residence_home", "write", "Link residence home", WRITES, "Link a residence to a HomeData home_id"),
+    _identity(RESIDENCE_STATUS_UUID, "residence_status", "read", "Residence status", READS_REMOTE, "HomeData rooms and devices for a linked residence"),
+    _identity(MEMBER_PURSER_UUID, "member_purser", "read", "Member Purser", READS_REMOTE, "A team member's Purser sponsorship; FolioSteward never moves sats"),
+    _identity(LIST_COMMISSIONS_UUID, "list_commissions", "read", "List commissions", READS_REMOTE, "TaskBooth commissions for a property or asset ref"),
+    _identity(PURSER_CONNECT_UUID, "purser_connect", "write", "Connect Purser", WRITES_REMOTE, "Start the Purser npub proof"),
+    _identity(PURSER_CONNECT_FINISH_UUID, "purser_connect_finish", "write", "Finish Purser connect", WRITES_REMOTE, "Collect the Purser npub proof reply"),
+    _identity(TASKBOOTH_CONNECT_UUID, "taskbooth_connect", "write", "Connect TaskBooth", WRITES_REMOTE, "Start the TaskBooth npub proof"),
+    _identity(TASKBOOTH_CONNECT_FINISH_UUID, "taskbooth_connect_finish", "write", "Finish TaskBooth connect", WRITES_REMOTE, "Collect the TaskBooth npub proof reply"),
 ]
 
 TOOL_REGISTRY: dict[str, ToolIdentity] = {ti.tool_id: ti for ti in _DOMAIN_TOOLS}
@@ -294,6 +320,8 @@ except Exception as exc:  # noqa: BLE001
 _fielddata_override: Any = None
 _goodearth_override: Any = None
 _homedata_override: Any = None
+_purser_override: Any = None
+_taskbooth_override: Any = None
 
 
 def configure_fielddata(client: Any) -> None:
@@ -309,6 +337,16 @@ def configure_goodearth(client: Any) -> None:
 def configure_homedata(client: Any) -> None:
     global _homedata_override
     _homedata_override = client
+
+
+def configure_purser(client: Any) -> None:
+    global _purser_override
+    _purser_override = client
+
+
+def configure_taskbooth(client: Any) -> None:
+    global _taskbooth_override
+    _taskbooth_override = client
 
 
 def _peer_client(peer: Peer, service: str) -> PeerMcp:
@@ -332,6 +370,14 @@ def _fielddata() -> Any:
 
 def _homedata() -> Any:
     return _homedata_override or _peer_client(HOMEDATA, "homedata-connection")
+
+
+def _purser() -> Any:
+    return _purser_override or _peer_client(PURSER, "purser-connection")
+
+
+def _taskbooth() -> Any:
+    return _taskbooth_override or _peer_client(TASKBOOTH, "taskbooth-connection")
 
 
 def _goodearth(mcp_url: str = GOODEARTH_MCP_URL) -> Any:
@@ -768,10 +814,14 @@ async def save_staff(
     """Create or update a staff member."""
     store = await _ready(npub, "save_staff", office_id)
     owner = await access.owner_for_office_write(runtime, store, npub, office_id)
+    crew_id = teams.team_id(office_id, "crew")
+    await teams.seat_member(runtime, office_id, owner, "crew", staff_npub, role="staff")
     saved = await domain.save_staff(
         store, owner, office_id=office_id, name=name, staff_npub=staff_npub, role=role,
         status=status, notes=notes, custom_fields=custom_fields, staff_id=staff_id,
+        team_id=crew_id, member_npub=staff_npub,
     )
+    saved["staff"] = await teams.resolve_staff_membership(runtime, office_id, saved["staff"])
     return await access.with_roles(runtime, npub, office_id, saved)
 
 
@@ -1414,6 +1464,165 @@ async def update_obligation(
         applies_to=applies_to, cadence=cadence, rule=rule, source_url=source_url, as_of=as_of,
         roll_rule=roll_rule, source_title=source_title, review=review, notes=notes, source_year=source_year,
     )
+
+
+@tool
+@runtime.paid_tool(LIST_TEAMS_UUID)
+async def list_teams(office_id: str, npub: PatronNpub = "") -> dict[str, Any]:
+    """Labeled teams for one family office: crew, family, craftsmen, advisors."""
+    store = await _ready(npub, "list_teams", office_id)
+    owner = await access.office_owner(runtime, store, office_id, npub)
+    await access.require_office_role(runtime, npub, office_id, *access.read_roles("staff"))
+    await teams.ensure_office_teams(runtime, office_id, owner)
+    rows = []
+    for label in teams.TEAM_LABELS:
+        group = await teams.get_team(runtime, office_id, label)
+        page = await teams.list_members(runtime, office_id, label, limit=100, offset=0)
+        rows.append({
+            "team_id": teams.team_id(office_id, label),
+            "office_id": office_id,
+            "label": label,
+            "name": (group or {}).get("name") or label,
+            "member_count": int(page.get("total") or 0),
+        })
+    return await access.with_roles(runtime, npub, office_id, {"success": True, "rows": rows, "total": len(rows)})
+
+
+@tool
+@runtime.paid_tool(LIST_TEAM_MEMBERS_UUID)
+async def list_team_members(
+    office_id: str, label: str, status: str = "active", limit: int = 20, offset: int = 0, npub: PatronNpub = "",
+) -> dict[str, Any]:
+    """Members of one labeled team, with Folio capabilities."""
+    store = await _ready(npub, "list_team_members", office_id)
+    owner = await access.office_owner(runtime, store, office_id, npub)
+    allowed = access.read_roles("rolodex") if label == "advisors" else access.read_roles("staff")
+    await access.require_office_role(runtime, npub, office_id, *allowed)
+    await teams.ensure_team(runtime, office_id, owner, label)
+    page = await teams.list_members(runtime, office_id, label, status=status, limit=limit, offset=offset)
+    return await access.with_roles(runtime, npub, office_id, {"success": True, **page, "rows": page.get("members") or []})
+
+
+@tool
+@runtime.paid_tool(PROPERTY_SITE_UUID)
+async def property_site(property_id: str, npub: PatronNpub = "") -> dict[str, Any]:
+    """GoodEarth parcel, terrain, soil, and climate for a property, keyed by its folio ref and parcel."""
+    store = await _ready(npub, "property_site")
+    try:
+        owner, office_id = await access.owner_for_record(runtime, store, "properties", npub, property_id, write=False)
+        site = await domain.property_site(store, await server_office_goodearth(store, owner, office_id), owner, property_id, npub)
+    except FolioError as exc:
+        return {"success": False, "error": str(exc), "error_code": getattr(exc, "code", "") or "goodearth_unavailable"}
+    return await access.with_roles(runtime, npub, office_id, site)
+
+
+async def server_office_goodearth(store: Any, owner: str, office_id: str) -> Any:
+    return await _office_goodearth(store, owner, office_id)
+
+
+@tool
+@runtime.paid_tool(LIST_MY_HOMES_UUID)
+async def list_my_homes(limit: int = 20, offset: int = 0, npub: PatronNpub = "") -> dict[str, Any]:
+    """One page of HomeData homes this caller owns or reads, for linking a residence."""
+    await _ready(npub, "list_my_homes")
+    return await domain.list_my_homes(_homedata(), npub, limit=limit, offset=offset)
+
+
+@tool
+@runtime.paid_tool(LINK_RESIDENCE_HOME_UUID)
+async def link_residence_home(
+    home_id: str, property_id: str = "", asset_id: str = "", npub: PatronNpub = "",
+) -> dict[str, Any]:
+    """Link a residence to a HomeData home.id. Blank home_id clears the link."""
+    store = await _ready(npub, "link_residence_home")
+    kind = "properties" if property_id else "assets"
+    row_id = property_id or asset_id
+    owner, office_id = await access.owner_for_record(runtime, store, kind, npub, row_id, write=True)
+    saved = await domain.link_residence_home(store, owner, property_id=property_id, asset_id=asset_id, home_id=home_id)
+    return await access.with_roles(runtime, npub, office_id, saved)
+
+
+@tool
+@runtime.paid_tool(RESIDENCE_STATUS_UUID)
+async def residence_status(property_id: str = "", asset_id: str = "", npub: PatronNpub = "") -> dict[str, Any]:
+    """Latest HomeData snapshot for a linked residence: rooms, devices, and taken_at."""
+    store = await _ready(npub, "residence_status")
+    try:
+        kind = "properties" if property_id else "assets"
+        row_id = property_id or asset_id
+        owner, office_id = await access.owner_for_record(runtime, store, kind, npub, row_id, write=False)
+        status = await domain.residence_status(
+            store, _homedata(), owner, npub, property_id=property_id, asset_id=asset_id,
+        )
+    except FolioError as exc:
+        return {"success": False, "error": str(exc) or "HomeData is not available. Try later.", "error_code": getattr(exc, "code", "") or "homedata_unavailable"}
+    if status.get("success") is False:
+        return status
+    return await access.with_roles(runtime, npub, office_id, status)
+
+
+@tool
+@runtime.paid_tool(MEMBER_PURSER_UUID)
+async def member_purser(member_npub: str, npub: PatronNpub = "") -> dict[str, Any]:
+    """A team member's Purser sponsorship. FolioSteward never moves sats."""
+    await _ready(npub, "member_purser")
+    return await domain.member_purser(_purser(), npub, member_npub)
+
+
+@tool
+@runtime.paid_tool(LIST_COMMISSIONS_UUID)
+async def list_commissions(
+    office_id: str, kind: str, record_id: str, limit: int = 20, offset: int = 0, npub: PatronNpub = "",
+) -> dict[str, Any]:
+    """TaskBooth commissions for a property or asset ref. Craftsmen join the time-boxed team."""
+    store = await _ready(npub, "list_commissions", office_id)
+    owner = await access.office_owner(runtime, store, office_id, npub)
+    await access.require_office_role(runtime, npub, office_id, *access.read_roles("properties"))
+
+    async def _seat(oid: str, steward: str, craftsman: str) -> dict[str, Any]:
+        return await teams.seat_member(runtime, oid, steward, "craftsmen", craftsman)
+
+    listed = await domain.list_commissions(
+        store, _taskbooth(), owner, npub, office_id=office_id, kind=kind, record_id=record_id,
+        seat=_seat, limit=limit, offset=offset,
+    )
+    if listed.get("success") is False:
+        return listed
+    return await access.with_roles(runtime, npub, office_id, listed)
+
+
+@tool
+@runtime.paid_tool(PURSER_CONNECT_UUID)
+async def purser_connect(npub: PatronNpub = "") -> dict[str, Any]:
+    """Send the Nostr message that lets FolioSteward read Purser as you."""
+    await _ready(npub, "purser_connect")
+    return {"success": True, **await _purser().connect(npub)}
+
+
+@tool
+@runtime.paid_tool(PURSER_CONNECT_FINISH_UUID)
+async def purser_connect_finish(phrase: str, npub: PatronNpub = "") -> dict[str, Any]:
+    """Collect your reply to the Purser message. Call it once, after you have replied."""
+    await _ready(npub, "purser_connect_finish")
+    await _purser().finish_connect(npub, phrase)
+    return {"success": True}
+
+
+@tool
+@runtime.paid_tool(TASKBOOTH_CONNECT_UUID)
+async def taskbooth_connect(npub: PatronNpub = "") -> dict[str, Any]:
+    """Send the Nostr message that lets FolioSteward read TaskBooth as you."""
+    await _ready(npub, "taskbooth_connect")
+    return {"success": True, **await _taskbooth().connect(npub)}
+
+
+@tool
+@runtime.paid_tool(TASKBOOTH_CONNECT_FINISH_UUID)
+async def taskbooth_connect_finish(phrase: str, npub: PatronNpub = "") -> dict[str, Any]:
+    """Collect your reply to the TaskBooth message. Call it once, after you have replied."""
+    await _ready(npub, "taskbooth_connect_finish")
+    await _taskbooth().finish_connect(npub, phrase)
+    return {"success": True}
 
 
 def main() -> None:

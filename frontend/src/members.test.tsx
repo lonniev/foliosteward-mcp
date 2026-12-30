@@ -14,10 +14,12 @@ vi.mock("./lib/mcp.ts", async (importOriginal) => {
     listOfficeMembers: vi.fn(),
     listPendingOfficeInvites: vi.fn(),
     inviteOfficeMember: vi.fn(),
+    listTeams: vi.fn(),
+    listTeamMembers: vi.fn(),
   };
 });
 
-import { inviteOfficeMember, listAssets, listOfficeMembers, listOffices, listPendingOfficeInvites } from "./lib/mcp.ts";
+import { inviteOfficeMember, listAssets, listOfficeMembers, listOffices, listPendingOfficeInvites, listTeamMembers, listTeams } from "./lib/mcp.ts";
 
 function signInForTest() {
   const secret = generateSecretKey();
@@ -45,6 +47,8 @@ beforeEach(() => {
     offset: 0,
     rows: [{ id: "off-ash", name: "Ashcombe", short: "Ashcombe", principal: "Owner", place: "Cotswolds", your_roles: ["principal"] }],
   });
+  vi.mocked(listTeams).mockResolvedValue({ success: true, total: 0, limit: 20, offset: 0, rows: [] });
+  vi.mocked(listTeamMembers).mockResolvedValue({ success: true, total: 0, limit: 20, offset: 0, rows: [], members: [] });
 });
 
 describe("office roles", () => {

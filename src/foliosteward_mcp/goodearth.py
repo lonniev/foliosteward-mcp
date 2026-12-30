@@ -49,6 +49,9 @@ class MemoryGoodEarth:
         self.calls: list[tuple[str, str, dict[str, Any]]] = []
         self.parcel: dict[str, Any] | None = None
         self.geocode: dict[str, Any] | None = None
+        self.terrain: dict[str, Any] | None = None
+        self.soil: dict[str, Any] | None = None
+        self.climate: dict[str, Any] | None = None
 
     async def connect(self, npub: str) -> dict[str, Any]:
         if self.unreachable:
@@ -111,4 +114,10 @@ class MemoryGoodEarth:
             }
             self.plots.append(row)
             return {"success": True, "block": row, "block_id": plot_id}
+        if tool == "terrain_view":
+            return dict(self.terrain or {"success": True, "elevation_m": {"min": 120, "max": 148}, "source": "test"})
+        if tool == "soil_profile":
+            return dict(self.soil or {"success": True, "coverage": "surveyed", "drainage": "well drained"})
+        if tool == "almanac":
+            return dict(self.climate or {"success": True, "temperature": {"now": 4.2, "unit": "°C"}})
         return {"success": True}

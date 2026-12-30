@@ -28,6 +28,12 @@ vi.mock("./lib/mcp.ts", async (importOriginal) => {
     acceptOfficeInvite: vi.fn(),
     declineOfficeInvite: vi.fn(),
     removeOfficeMember: vi.fn(),
+    propertySite: vi.fn(),
+    residenceStatus: vi.fn(),
+    listMyHomes: vi.fn(),
+    listCommissions: vi.fn(),
+    listTeams: vi.fn(),
+    listTeamMembers: vi.fn(),
   };
 });
 
@@ -45,6 +51,12 @@ import {
   listPendingOfficeInvites,
   propertyHomeStatus,
   propertyWeather,
+  propertySite,
+  residenceStatus,
+  listMyHomes,
+  listCommissions,
+  listTeams,
+  listTeamMembers,
 } from "./lib/mcp.ts";
 
 const SAMPLE = /Bibury Stone Manor|SY Halcyon|G-COTW Light Jet|Rancho San Mateo|Villa Aurelia|Ashcombe|San Mateo|Aurelia Trust|Slate ridge inspection|Family-office CPA|Sample folio|Sample offices|Sample operations|Sample weather|Sample device|4029 CASE STREET|Hall contact|Cellar leak/i;
@@ -89,6 +101,14 @@ function emptyAll() {
   vi.mocked(listWorkOrders).mockResolvedValue(emptyPage());
   vi.mocked(listProperties).mockResolvedValue(emptyPage());
   vi.mocked(listPlaybooks).mockResolvedValue(emptyPage());
+  vi.mocked(propertySite).mockResolvedValue({
+    success: true, property_id: "prp-1", ref: "", parcel: null, terrain: null, soil: null, climate: null, errors: {},
+  });
+  vi.mocked(residenceStatus).mockResolvedValue({ success: true, linked: false });
+  vi.mocked(listMyHomes).mockResolvedValue({ ...emptyPage(), homes: [] });
+  vi.mocked(listCommissions).mockResolvedValue(emptyPage());
+  vi.mocked(listTeams).mockResolvedValue(emptyPage());
+  vi.mocked(listTeamMembers).mockResolvedValue({ ...emptyPage(), members: [] });
   vi.mocked(propertyWeather).mockResolvedValue({ success: true, readings: [] });
   vi.mocked(propertyHomeStatus).mockResolvedValue({ success: true, property_id: "", linked: false });
   vi.mocked(listOfficeMembers).mockResolvedValue({ success: true, members: [], total: 0, limit: 20, offset: 0, your_roles: ["principal"] });

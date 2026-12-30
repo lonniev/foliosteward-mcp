@@ -52,4 +52,5 @@ export interface SavedParcelProperty {
   field_sources: Record<string, { source_name: string; retrieved_at: string }>;
   goodearth_plot_id: string;
   location: PropertyLocation | null;
+  homedata_home_id: string;
 }
