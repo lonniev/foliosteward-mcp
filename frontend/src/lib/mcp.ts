@@ -264,7 +264,14 @@ export async function removeOfficeMember(officeId: string, memberNpub: string, s
 }
 
 export async function listPendingOfficeInvites(offset = 0): Promise<Page<PendingInvite>> {
-  return refuse(await callTool<Page<PendingInvite>>("list_pending_office_invites", { limit: 20, offset }), "list_pending_office_invites");
+  const listed = await refuse(
+    await callTool<{ success: boolean; invites?: PendingInvite[]; total: number; limit: number; offset: number }>(
+      "list_my_group_invites",
+      { limit: 20, offset },
+    ),
+    "list_my_group_invites",
+  );
+  return { ...listed, rows: listed.invites ?? [] };
 }
 
 export async function saveFamilyOffice(args: {
@@ -745,14 +752,39 @@ export interface LiveTeamMember {
 }
 
 export async function listTeams(officeId: string): Promise<Page<LiveTeam>> {
-  return refuse(await callTool<Page<LiveTeam>>("list_teams", { office_id: officeId }), "list_teams");
+  const listed = await refuse(
+    await callTool<{
+      success: boolean;
+      teams?: Array<{ team_id: string; kind?: string; name?: string; member_count?: number }>;
+      total: number;
+      limit: number;
+      offset: number;
+    }>("list_teams", { group_id: officeId, limit: 100 }),
+    "list_teams",
+  );
+  const rows = (listed.teams ?? []).map((team) => ({
+    team_id: team.team_id,
+    office_id: officeId,
+    label: team.kind || "",
+    name: team.name || team.kind || "",
+    member_count: team.member_count ?? 0,
+  }));
+  return { success: true, total: listed.total, limit: listed.limit, offset: listed.offset, rows };
 }
 
 export async function listTeamMembers(officeId: string, label: string, offset = 0): Promise<Page<LiveTeamMember> & { members?: LiveTeamMember[] }> {
-  return refuse(
-    await callTool<Page<LiveTeamMember> & { members?: LiveTeamMember[] }>("list_team_members", { office_id: officeId, label, limit: 20, offset }),
+  const listed = await refuse(
+    await callTool<{
+      success: boolean;
+      members?: LiveTeamMember[];
+      total: number;
+      limit: number;
+      offset: number;
+    }>("list_team_members", { group_id: officeId, kind: label, limit: 20, offset }),
     "list_team_members",
   );
+  const members = listed.members ?? [];
+  return { success: true, total: listed.total, limit: listed.limit, offset: listed.offset, rows: members, members };
 }
 
 export interface PropertySite {

@@ -99,7 +99,7 @@ async def test_group_tools_are_registered_and_save_member_is_absent():
         "remove_group_member",
         "list_group_members",
         "dissolve_group",
-        "list_pending_office_invites",
+        "list_my_group_invites",
     ):
         assert f"foliosteward_{capability}" in names
     assert "foliosteward_save_member" not in names

@@ -24,6 +24,25 @@ async def test_domain_tools_carry_the_foliosteward_prefix():
     assert "foliosteward_request_npub_proof" in names
 
 
+async def test_team_listing_is_the_sdk_tool():
+    """FolioSteward does not register a second list_teams or list_team_members."""
+    from tollbooth.tool_identity import LIST_TEAM_MEMBERS_UUID, LIST_TEAMS_UUID
+
+    tools = await server.mcp.list_tools()
+    by_name = {tool.name: tool for tool in tools}
+    assert "foliosteward_list_teams" in by_name
+    assert "foliosteward_list_team_members" in by_name
+    assert "foliosteward_list_pending_office_invites" not in by_name
+    assert "foliosteward_list_my_group_invites" in by_name
+    teams_tool = by_name["foliosteward_list_teams"]
+    assert "belong to" in (teams_tool.description or "")
+    registry = server.runtime._tool_registry
+    assert LIST_TEAMS_UUID in registry
+    assert LIST_TEAM_MEMBERS_UUID in registry
+    assert "569d3715-c024-4c0e-c71f-18d9f13c5a48" not in registry
+    assert "67ae4826-d135-4d1f-d820-29e0a24d6b59" not in registry
+
+
 async def test_collection_tools_accept_limit_and_offset():
     tools = await server.mcp.list_tools()
     for name in (
