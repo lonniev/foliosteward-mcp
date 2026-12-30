@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   classifyFolioFault,
   FolioError,
+  folioFailureMessage,
   FOLIO_PROOF,
   FOLIO_UNFUNDED,
   FOLIO_UNREACHABLE,
@@ -15,9 +16,12 @@ describe("mcp errors", () => {
       "The folio could not answer just now.",
     );
     expect(humanError({ error: "nope" })).toBe(FOLIO_UNREACHABLE);
-    expect(classifyFolioFault(new Error("foliosteward_list_assets: Streamable HTTP error: Error POSTing to endpoint:"))).toBe(
+    expect(classifyFolioFault(new Error("Streamable HTTP error: Error POSTing to endpoint:"))).toBe(
       "unreachable",
     );
+    expect(
+      classifyFolioFault(new FolioError("tool_not_priced", "Tool 'foliosteward_list_people' is not yet in the pricing model.")),
+    ).toBe("refused");
     expect(humanError(new Error('{"error":"boom"}'))).toBe(FOLIO_UNREACHABLE);
     expect(humanError(new Error("preview: Horizon MCP is not connected"))).toBe(FOLIO_UNREACHABLE);
   });
@@ -37,5 +41,15 @@ describe("mcp errors", () => {
     expect(classifyFolioFault(new FolioError("npub_invalid", "npub is required."))).toBe("proof");
     expect(classifyFolioFault(new ProofRequiredError("Sign-in required."))).toBe("proof");
     expect(humanError(new FolioError("proof_required", "proof is required"))).toBe(FOLIO_PROOF);
+  });
+
+  it("names an unpriced tool instead of calling the folio unreachable", () => {
+    const err = new FolioError(
+      "tool_not_priced",
+      "Tool 'foliosteward_list_people' is not yet in the pricing model. Add it to the pricing model before use.",
+    );
+    expect(folioFailureMessage(err, "People could not be loaded.")).toMatch(/no price yet/);
+    expect(folioFailureMessage(err, "People could not be loaded.")).toMatch(/pricing model/);
+    expect(folioFailureMessage(err, "People could not be loaded.")).not.toMatch(/Can't reach/);
   });
 });

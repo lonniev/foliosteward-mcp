@@ -30,18 +30,18 @@ export function FolioSource({ kind, noun = "folio" }: { kind: FolioKind; noun?: 
 export function FolioNotice({
   fault = "unreachable",
   onRetry,
-  scene,
+  message,
 }: {
   fault?: FolioFault | null;
   onRetry: () => void;
   scene?: EstateScene;
+  message?: string;
 }) {
   const kind = fault ?? "unreachable";
   return (
-    <div className={scene ? "folio-notice has-scene" : "folio-notice"} role="alert">
-      {scene ? <EstateScenePhoto scene={scene} /> : null}
+    <div className="folio-notice" role="alert">
       <div className="folio-notice-copy">
-        <p>{folioFaultCopy(kind)}</p>
+        <p>{message || folioFaultCopy(kind)}</p>
         {kind === "unfunded" ? (
           <Link to="/tollbooth" className="chip chip-accent">
             Buy credits
@@ -70,7 +70,6 @@ export function EmptyState({
   title,
   action,
   scene,
-  scale = "hero",
 }: {
   title: string;
   action?: { label: string; to?: string; onClick?: () => void };
@@ -78,7 +77,7 @@ export function EmptyState({
   scale?: "hero" | "panel";
 }) {
   return (
-    <div className={`empty-state has-scene ${scale}`}>
+    <div className="empty-state has-scene compact">
       <EstateScenePhoto scene={scene} />
       <div className="empty-copy">
         <p>{title}</p>

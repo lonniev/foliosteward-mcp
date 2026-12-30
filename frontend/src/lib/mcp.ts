@@ -164,7 +164,7 @@ export const FOLIO_WARMING = "The folio is warming up. Try again shortly.";
 export const FOLIO_REFUSED = "The folio could not answer just now.";
 
 const RAW_ERROR =
-  /streamable http|error posting|foliosteward_|failed to fetch|load failed|networkerror|fetch failed|econnrefused|preview: horizon|mcp error|^\s*[\{\[]/i;
+  /streamable http|error posting|failed to fetch|load failed|networkerror|fetch failed|econnrefused|preview: horizon|mcp error|^\s*[\{\[]/i;
 
 const PROOF_CODES = new Set(["proof_required", "proof_invalid", "npub_invalid", "npub_missing"]);
 const FUNDED_CODES = new Set(["insufficient_balance", "payment_required", "needs_funding"]);
@@ -192,6 +192,22 @@ export function folioFaultCopy(fault: FolioFault): string {
 
 export function humanError(err: unknown): string {
   return folioFaultCopy(classifyFolioFault(err));
+}
+
+/** A plain sentence for a failed folio call: what failed, and what to do. */
+export function folioFailureMessage(err: unknown, action: string): string {
+  const fault = classifyFolioFault(err);
+  if (fault === "unreachable") return `${action} The folio could not be reached. Retry in a moment.`;
+  if (fault === "unfunded") return `${action} This account does not have enough credits. Buy credits, then retry.`;
+  if (fault === "proof") return `${action} Sign in again from the Profile menu, then retry.`;
+  if (fault === "warming") return `${action} The folio is still starting. Retry in a few seconds.`;
+  if (err instanceof FolioError && err.code === "tool_not_priced") {
+    return `${action} That call has no price yet. The operator needs to add it to the pricing model, then retry.`;
+  }
+  if (err instanceof FolioError && err.message && !RAW_ERROR.test(err.message)) {
+    return `${action} ${err.message}`;
+  }
+  return `${action} The folio refused the call. Retry, and if it keeps failing tell the operator.`;
 }
 
 async function page<T>(tool: string, args: Record<string, unknown> = {}): Promise<Page<T>> {

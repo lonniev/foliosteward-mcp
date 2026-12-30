@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
 import { useAppShell } from "@tollbooth-dpyc/web/react";
+import { PageHeader } from "../components/PageHeader.tsx";
 
 const CARDS = [
   {
@@ -25,10 +26,7 @@ export default function Welcome() {
   return (
     <div className="page stack">
       <section className="card welcome-hero">
-        <div className="kicker">Welcome</div>
-        <h1 className="display" style={{ fontSize: "2rem", margin: "0.2rem 0 0.45rem" }}>
-          FolioSteward
-        </h1>
+        <PageHeader title="Welcome" />
         <p className="muted" style={{ margin: 0, maxWidth: "40rem" }}>
           Sovereign estate operations for a principal and the steward who keeps the folio. Sign in with
           your Nostr identity when you are ready to open the live record.

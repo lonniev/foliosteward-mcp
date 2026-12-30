@@ -380,7 +380,7 @@ describe("steward labels", () => {
     signInForTest();
     window.history.pushState({}, "", "/steward");
     render(<App />);
-    expect(await screen.findByRole("heading", { level: 1, name: "Tasks" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 1, name: "Steward" })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Steward's Crew" })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "People" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "About Steward's Crew" })).toBeInTheDocument();

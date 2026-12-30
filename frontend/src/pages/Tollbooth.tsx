@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { Wallet, useBalance } from "@tollbooth-dpyc/web/react";
 import { FolioNotice } from "../components/FolioNotice.tsx";
+import { PageHeader } from "../components/PageHeader.tsx";
 import { PendingInvoice } from "../components/PendingInvoice.tsx";
 import { classifyFolioFault, FOLIO_UNREACHABLE, humanError } from "../lib/mcp.ts";
 import { decorateTile } from "../lib/tiles.tsx";
@@ -28,6 +29,7 @@ export default function Tollbooth() {
 
   return (
     <div className="page stack">
+      <PageHeader title="Tollbooth" />
       {error ? <FolioNotice fault={classifyFolioFault(new Error(error))} onRetry={() => void refresh()} /> : null}
       <PendingInvoice />
       <div className={error ? "wallet-hide-raw-error" : undefined}>

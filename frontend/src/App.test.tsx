@@ -51,7 +51,7 @@ describe("theme", () => {
 describe("site access", () => {
   it("lands strangers on the Welcome page", () => {
     render(<App />);
-    expect(screen.getByRole("heading", { name: "FolioSteward" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Welcome" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Sign in" })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Cross-Families View" })).not.toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/NpubGate/);
@@ -68,19 +68,19 @@ describe("site access", () => {
 
     await user.click(screen.getByRole("button", { name: "Generate a new key" }));
     await user.click(screen.getByRole("button", { name: "Sign in" }));
-    expect(screen.getByRole("heading", { name: "Cross-Families View" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Principal" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Profile" })).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Profile" }));
     await user.click(screen.getByRole("button", { name: "Sign out" }));
-    expect(screen.getByRole("heading", { name: "FolioSteward" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Welcome" })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Cross-Families View" })).not.toBeInTheDocument();
   });
 
   it("sends a stranger who opens the wallet back to Welcome", async () => {
     window.history.pushState({}, "", "/tollbooth");
     render(<App />);
-    expect(screen.getByRole("heading", { name: "FolioSteward" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Welcome" })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Patron Sign-in" })).not.toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Wallet" })).not.toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/NpubGate/);
@@ -93,16 +93,16 @@ describe("navigation", () => {
     const user = userEvent.setup();
     render(<App />);
     const nav = screen.getByRole("navigation", { name: "Main" });
-    expect(screen.getByRole("heading", { name: "Cross-Families View" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Principal" })).toBeInTheDocument();
 
     await user.click(within(nav).getByRole("link", { name: "Steward" }));
-    expect(screen.getByRole("heading", { name: "Cross-Families View" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Steward" })).toBeInTheDocument();
 
     await user.click(within(nav).getByRole("link", { name: "People" }));
-    expect(screen.getByRole("heading", { name: "Cross-Families View" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "People" })).toBeInTheDocument();
 
     await user.click(within(nav).getByRole("link", { name: "Decisions" }));
-    expect(screen.getByRole("heading", { name: "Cross-Families View" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Decisions" })).toBeInTheDocument();
 
     await user.click(within(nav).getByRole("link", { name: "Reporting" }));
     expect(screen.getByRole("heading", { name: "Reporting" })).toBeInTheDocument();
@@ -114,13 +114,13 @@ describe("navigation", () => {
     expect(screen.getByRole("heading", { name: "Sources" })).toBeInTheDocument();
 
     await user.click(within(nav).getByRole("link", { name: "Harness" }));
-    expect(screen.getByRole("heading", { name: "Bring-Your-Own-AI" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "Harness" })).toBeInTheDocument();
 
     await user.click(within(nav).getByRole("link", { name: "Tollbooth" }));
-    expect(screen.getByRole("heading", { name: "Wallet" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Tollbooth" })).toBeInTheDocument();
 
     await user.click(within(nav).getByRole("link", { name: "Principal" }));
-    expect(screen.getByRole("heading", { name: "Cross-Families View" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Principal" })).toBeInTheDocument();
   });
 
   it("keeps the family-office select in the signed-in header and theme controls in Profile", async () => {
@@ -231,7 +231,8 @@ describe("folio error UX", () => {
     expect(document.body.textContent).not.toMatch(RAW_FOLIO_ERROR);
 
     await user.click(screen.getByRole("link", { name: "People" }));
-    expect((await screen.findAllByText(/Can't reach the folio right now/)).length).toBeGreaterThan(0);
+    expect(await screen.findByRole("alert")).toHaveTextContent("People could not be loaded.");
+    expect(screen.queryByText("Can't reach the folio right now.")).not.toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(SAMPLE);
     expect(document.body.textContent).not.toMatch(RAW_FOLIO_ERROR);
 

@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { useAppShell } from "@tollbooth-dpyc/web/react";
 import { DEMO_PLAYBOOKS } from "../data/demoPlaybooks.ts";
-import { EmptyState, FolioNotice, FolioSource, folioKind } from "../components/FolioNotice.tsx";
+import { EmptyState, FolioNotice } from "../components/FolioNotice.tsx";
+import { PageHeader } from "../components/PageHeader.tsx";
 import { listPlaybooks } from "../lib/mcp.ts";
 import { useFolioLoad } from "../lib/useFolioLoad.ts";
 
@@ -30,13 +31,15 @@ export default function Harness() {
   return (
     <div className="page stack">
       <div>
-        <div className="kicker">Your AI Harness</div>
-        <h1 className="display" style={{ fontSize: "1.85rem", margin: "0.15rem 0 0.25rem" }}>
-          Bring-Your-Own-AI
-        </h1>
+        <PageHeader title="Harness" />
         <p className="muted" style={{ margin: 0 }}>
           One canonical playbook catalog. Claude, Cursor, ChatGPT, and custom agents read the same three FastMCP layers.
         </p>
+        {session.signedIn ? null : (
+          <p className="muted" style={{ margin: "0.35rem 0 0" }}>
+            Demo playbook catalog for visitors. Sign in to open the live folio.
+          </p>
+        )}
       </div>
 
       <section className="three">
@@ -83,11 +86,7 @@ export default function Harness() {
         <p className="muted" style={{ margin: "0.7rem 0 0" }}>
           {harness} reads the same SKILL.md playbooks.
         </p>
-        <FolioSource
-          kind={session.signedIn ? folioKind(folio.data != null, folio.failed, folio.loading, playbooks.length) : "demo"}
-          noun="playbook catalog"
-        />
-        {folio.failed ? <FolioNotice fault={folio.fault} onRetry={folio.retry} scene="jet" /> : null}
+        {folio.failed ? <FolioNotice fault={folio.fault} onRetry={folio.retry} /> : null}
       </section>
 
       <section className="card" style={{ padding: "0.9rem" }}>

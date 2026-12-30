@@ -42,7 +42,7 @@ export function CommissionsPanel({
         )
       ) : null}
       {load.data && (load.data.rows ?? []).length === 0 ? (
-        <EmptyState scene="falconer" scale="panel" title="No commissions for this record yet." />
+        <EmptyState scene="falconer" title="No commissions for this record yet." />
       ) : null}
       {(load.data?.rows ?? []).map((row) => (
         <div key={row.task_id || row.id || row.title} className="meta-row">
