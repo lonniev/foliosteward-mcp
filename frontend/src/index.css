@@ -1351,11 +1351,9 @@ textarea.field {
   gap: 0.3rem;
 }
 
-@media (max-width: 24.375rem) {
-  .subject-facts .meta-row,
-  .subject-facts .record-dl > div {
-    flex-wrap: wrap;
-  }
+.subject-facts .meta-row .num {
+  flex: 0 0 auto;
+  white-space: nowrap;
 }
 
 .linkish {
