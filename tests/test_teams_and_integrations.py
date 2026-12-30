@@ -71,6 +71,64 @@ def test_role_capabilities_map_manage_act_view_fund():
     assert teams.capabilities_for("advisor") == ["view"]
 
 
+async def test_list_teams_members_roles_and_purser_funding_stay_put(store, groups, purser):
+    """Pin the office team listing, member roles, and Purser fund read."""
+    owner = _npub()
+    crew = _npub()
+    office_id = await _office(store, owner)
+    await teams.seat_member(server.runtime, office_id, owner, "crew", crew, role="staff")
+
+    listed = []
+    for label in teams.TEAM_LABELS:
+        group = await teams.get_team(server.runtime, office_id, label)
+        page = await teams.list_members(server.runtime, office_id, label, limit=100, offset=0)
+        listed.append({
+            "team_id": teams.team_id(office_id, label),
+            "office_id": office_id,
+            "label": label,
+            "name": (group or {}).get("name") or label,
+            "member_count": int(page.get("total") or 0),
+        })
+    assert [row["label"] for row in listed] == ["crew", "family", "craftsmen", "advisors"]
+    assert listed[0]["team_id"] == f"{office_id}:crew"
+    assert listed[0]["member_count"] == 2
+    assert listed[1]["member_count"] == 1
+
+    crew_page = await teams.list_members(server.runtime, office_id, "crew")
+    by_npub = {row["member_npub"]: row for row in crew_page["members"]}
+    member = by_npub[crew]
+    assert member["role"] == "staff"
+    assert member["status"] == "active"
+    assert member["capabilities"] == ["act", "view"]
+    assert member["team_id"] == f"{office_id}:crew"
+    assert member["label"] == "crew"
+    assert by_npub[owner]["role"] == "principal"
+    assert by_npub[owner]["capabilities"] == ["manage", "act", "view", "fund"]
+
+    family = await teams.list_members(server.runtime, office_id, "family")
+    assert family["members"][0]["member_npub"] == owner
+    assert family["members"][0]["role"] == "principal"
+    assert family["members"][0]["capabilities"] == ["manage", "act", "view", "fund"]
+
+    purser.connected.add(owner)
+    purser.orgs = [{
+        "org_id": "org-1",
+        "name": "Ashcombe",
+        "members": [{"staff_npub": crew, "label": "Lee"}],
+        "projects": [{"name": "Household"}],
+        "operators": [],
+        "organization": {"org_id": "org-1", "name": "Ashcombe"},
+    }]
+    funded = await domain.member_purser(purser, owner, crew)
+    assert funded["success"] is True
+    assert funded["member_npub"] == crew
+    assert funded["sponsored"] is True
+    assert funded["moves_sats"] is False
+    assert funded["org_id"] == "org-1"
+    assert "purser.tollbooth-dpyc.com/people?open=" in funded["href"]
+    assert all(call[1] != "record_funding" for call in purser.calls)
+
+
 def test_teams_adapter_is_the_only_group_rename_surface():
     source = Path(teams.__file__).read_text(encoding="utf-8")
     assert "create_owned_group" in source
