@@ -1,0 +1,1 @@
+- Office team listing uses the SDK `list_teams` and `list_team_members` tools with the office group as the scope. FolioSteward no longer registers its own tools of those names. Pending office invites use `list_my_group_invites`.

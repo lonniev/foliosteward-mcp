@@ -143,7 +143,6 @@ REFRESH_PROPERTY_RECORD_UUID = "4d2a8f70-1b93-4c56-a0e8-7d5c3b9f1a26"
 GOODEARTH_CONNECT_UUID = "6f0c2e18-8a47-4d91-b3e5-2a7d9c4f0b18"
 GOODEARTH_CONNECT_FINISH_UUID = "1b9e5d73-4c20-4a8f-9e16-5d8a2c7f0b34"
 CREATE_GOODEARTH_PLOT_UUID = "8c3a1f56-2d70-4e9b-a814-6f0d5c2e9a47"
-LIST_PENDING_OFFICE_INVITES_UUID = "3f6a1c80-9d24-4b17-8e55-2a7c0d9f4b16"
 LOCATE_ADDRESS_UUID = "c4a81e27-6b50-4d19-9f3a-7e2c1b8d5a40"
 SAVE_USER_DRAWN_BOUNDARY_UUID = "a19d6f04-2c83-4e71-b5a8-0d7e4c9f1b26"
 GET_OFFICE_SERVICES_UUID = "be31f9c2-4054-4ce2-941e-c22962cb42cd"
@@ -166,8 +165,6 @@ RECORD_OBLIGATION_UUID = "1259f3d1-86e0-48ca-837b-d495c7f81604"
 UPDATE_OBLIGATION_UUID = "236a04e2-97f1-49db-948c-e5a6d8092715"
 GET_BY_REF_UUID = "347b15f3-a802-4aec-a59d-f6b7e91a3826"
 RECORD_VENDOR_PAYMENT_UUID = "458c2604-b913-4bfd-b60e-07c8f02b4937"
-LIST_TEAMS_UUID = "569d3715-c024-4c0e-c71f-18d9f13c5a48"
-LIST_TEAM_MEMBERS_UUID = "67ae4826-d135-4d1f-d820-29e0a24d6b59"
 LIST_PEOPLE_UUID = "a1c4e8b0-2d75-4f19-9c3a-6b8e0d4f1a27"
 SAVE_PERSON_UUID = "b2d5f9c1-3e86-402a-8d4b-7c9f1e502b38"
 SET_PERSON_TEAM_UUID = "c3e60ad2-4f97-413b-9e5c-8d0a2f613c49"
@@ -240,7 +237,6 @@ _DOMAIN_TOOLS = [
     _identity(GOODEARTH_CONNECT_UUID, "goodearth_connect", "write", "Connect GoodEarth", WRITES_REMOTE, "Start the GoodEarth npub proof"),
     _identity(GOODEARTH_CONNECT_FINISH_UUID, "goodearth_connect_finish", "write", "Finish GoodEarth connect", WRITES_REMOTE, "Collect the GoodEarth npub proof reply"),
     _identity(CREATE_GOODEARTH_PLOT_UUID, "create_goodearth_plot", "write", "Create GoodEarth plot", WRITES_REMOTE, "Save a GoodEarth plot from a property boundary"),
-    _identity(LIST_PENDING_OFFICE_INVITES_UUID, "list_pending_office_invites", "free", "List pending office invites", READS, "Paginated office invites waiting for this npub"),
     _identity(LOCATE_ADDRESS_UUID, "locate_address", "read", "Locate address", READS_REMOTE, "Geocode a street address with the US Census geocoder"),
     _identity(SAVE_USER_DRAWN_BOUNDARY_UUID, "save_user_drawn_boundary", "write", "Save user-drawn boundary", WRITES, "Save a pin or drawn boundary labeled user-drawn"),
     _identity(GET_OFFICE_SERVICES_UUID, "get_office_services", "read", "Get connected services", READS, "Read the GoodEarth and HomeData services linked to a family office"),
@@ -263,8 +259,6 @@ _DOMAIN_TOOLS = [
     _identity(UPDATE_OBLIGATION_UUID, "update_obligation", "write", "Update obligation", WRITES, "Update a recorded obligation"),
     _identity(GET_BY_REF_UUID, "get_by_ref", "read", "Get by folio ref", READS, "Resolve a folio URI with the record's own permission checks"),
     _identity(RECORD_VENDOR_PAYMENT_UUID, "record_vendor_payment", "write", "Record vendor payment", WRITES, "Record a vendor payment receipt, idempotent on payment_hash"),
-    _identity(LIST_TEAMS_UUID, "list_teams", "read", "List teams", READS, "Labeled teams for a family office"),
-    _identity(LIST_TEAM_MEMBERS_UUID, "list_team_members", "read", "List team members", READS, "Members of one labeled team"),
     _identity(LIST_PEOPLE_UUID, "list_people", "read", "List people", READS, "People for a family office, with team seats"),
     _identity(SAVE_PERSON_UUID, "save_person", "write", "Save person", WRITES, "Create or update a person; npub is optional"),
     _identity(SET_PERSON_TEAM_UUID, "set_person_team", "write", "Set person team", WRITES, "Add or remove a person from a labeled team"),
@@ -1298,15 +1292,6 @@ async def homedata_connect_finish(phrase: str, npub: PatronNpub = "") -> dict[st
 
 
 @tool
-async def list_pending_office_invites(limit: int = 20, offset: int = 0, npub: PatronNpub = "") -> dict[str, Any]:
-    """List office invites waiting for this npub. Free. Accept or decline with the group tools."""
-    if refused := await runtime.require_caller_proof(npub):
-        return refused
-    await _ready(npub, "list_pending_office_invites")
-    return await access.list_pending_invites(runtime, npub, limit=limit, offset=offset)
-
-
-@tool
 @runtime.paid_tool(REPORT_EXPENSE_REGISTER_UUID)
 async def report_expense_register(
     office_id: str, year: int = 0, month: int = 0, property_id: str = "", format: str = "json",
@@ -1536,44 +1521,6 @@ async def update_obligation(
         applies_to=applies_to, cadence=cadence, rule=rule, source_url=source_url, as_of=as_of,
         roll_rule=roll_rule, source_title=source_title, review=review, notes=notes, source_year=source_year,
     )
-
-
-@tool
-@runtime.paid_tool(LIST_TEAMS_UUID)
-async def list_teams(office_id: str, npub: PatronNpub = "") -> dict[str, Any]:
-    """Labeled teams for one family office: crew, family, craftsmen, advisors."""
-    store = await _ready(npub, "list_teams", office_id)
-    owner = await access.office_owner(runtime, store, office_id, npub)
-    await access.require_office_role(runtime, npub, office_id, *access.read_roles("staff"))
-    await teams.ensure_office_teams(runtime, office_id, owner)
-    rows = []
-    for label in teams.TEAM_LABELS:
-        group = await teams.get_team(runtime, office_id, label)
-        page = await teams.list_members(runtime, office_id, label, limit=100, offset=0)
-        rows.append({
-            "team_id": teams.team_id(office_id, label),
-            "office_id": office_id,
-            "label": label,
-            "name": (group or {}).get("name") or label,
-            "member_count": int(page.get("total") or 0),
-            "team_ref": teams.team_ref_for(runtime, office_id, label),
-        })
-    return await access.with_roles(runtime, npub, office_id, {"success": True, "rows": rows, "total": len(rows)})
-
-
-@tool
-@runtime.paid_tool(LIST_TEAM_MEMBERS_UUID)
-async def list_team_members(
-    office_id: str, label: str, status: str = "active", limit: int = 20, offset: int = 0, npub: PatronNpub = "",
-) -> dict[str, Any]:
-    """Members of one labeled team, with Folio capabilities."""
-    store = await _ready(npub, "list_team_members", office_id)
-    owner = await access.office_owner(runtime, store, office_id, npub)
-    allowed = access.read_roles("rolodex") if label == "advisors" else access.read_roles("staff")
-    await access.require_office_role(runtime, npub, office_id, *allowed)
-    await teams.ensure_team(runtime, office_id, owner, label)
-    page = await teams.list_members(runtime, office_id, label, status=status, limit=limit, offset=offset)
-    return await access.with_roles(runtime, npub, office_id, {"success": True, **page, "rows": page.get("members") or []})
 
 
 @tool
