@@ -105,6 +105,18 @@ export function PropertyCard({
           ) : null}
         </div>
       </div>
+      {row.boundary_description ? (
+        <div className="property-note">
+          <div className="kicker">Boundary</div>
+          <p>{row.boundary_description}</p>
+        </div>
+      ) : null}
+      {row.notes ? (
+        <div className="property-note">
+          <div className="kicker">Notes</div>
+          <p>{row.notes}</p>
+        </div>
+      ) : null}
       <SubjectFacts
         officeId={row.officeId}
         kind="property"

@@ -46,6 +46,10 @@ class MemoryGoodEarth:
         self.unreachable = False
         self.unfunded = False
         self.plots: list[dict[str, Any]] = []
+        self.plot_stations: dict[str, dict[str, str]] = {}
+        self.plot_readings: list[dict[str, Any]] = [
+            {"sensor_kind": "air_temperature", "quantity": 5.1, "unit": "°C", "observed_at": "2026-12-28T08:00:00Z"},
+        ]
         self.calls: list[tuple[str, str, dict[str, Any]]] = []
         self.parcel: dict[str, Any] | None = None
         self.geocode: dict[str, Any] | None = None
@@ -114,6 +118,50 @@ class MemoryGoodEarth:
             }
             self.plots.append(row)
             return {"success": True, "block": row, "block_id": plot_id}
+        if tool == "block_list":
+            return {"success": True, "blocks": list(self.plots), "total": len(self.plots)}
+        if tool == "plot_station":
+            block = str(payload.get("block") or "")
+            plot = next(
+                (row for row in self.plots if row.get("block_id") == block or row.get("name") == block),
+                None,
+            )
+            if plot is None:
+                raise GoodEarthError("No plot answers to that name.")
+            station = self.plot_stations.get(str(plot.get("block_id") or "")) or {}
+            station_id = str(payload.get("station_id") if payload.get("station_id") is not None else station.get("station_id") or "")
+            if payload.get("station_id") is not None:
+                if station_id:
+                    self.plot_stations[str(plot.get("block_id") or "")] = {
+                        "station_id": station_id,
+                        "name": str(payload.get("name") or station_id),
+                    }
+                else:
+                    self.plot_stations.pop(str(plot.get("block_id") or ""), None)
+                station = self.plot_stations.get(str(plot.get("block_id") or "")) or {}
+            return {
+                "success": True,
+                "block": plot.get("block_id"),
+                "station_id": station.get("station_id") or "",
+                "name": station.get("name") or "",
+            }
+        if tool == "plot_conditions":
+            block = str(payload.get("block") or "")
+            plot = next(
+                (row for row in self.plots if row.get("block_id") == block or row.get("name") == block),
+                None,
+            )
+            if plot is None:
+                raise GoodEarthError("No plot answers to that name.")
+            station = self.plot_stations.get(str(plot.get("block_id") or "")) or {}
+            return {
+                "success": True,
+                "block": plot.get("block_id"),
+                "station_id": station.get("station_id") or "",
+                "station_name": station.get("name") or "",
+                "readings": list(self.plot_readings),
+                "observed_at": "2026-12-28T08:00:00Z",
+            }
         if tool == "terrain_view":
             return dict(self.terrain or {"success": True, "elevation_m": {"min": 120, "max": 148}, "source": "test"})
         if tool == "soil_profile":

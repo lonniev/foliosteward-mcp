@@ -46,6 +46,7 @@ from foliosteward_mcp.store import get_store
 from foliosteward_mcp.taskbooth import TASKBOOTH
 from foliosteward_mcp.taskbooth import check_hosted_member as taskbooth_check
 from foliosteward_mcp.taskbooth import team_cache as taskbooth_cache
+from foliosteward_mcp.validate import optional_npub
 
 logger = logging.getLogger(__name__)
 
@@ -184,6 +185,9 @@ LIST_STAKEHOLDERS_UUID = "ea52dba4-11dd-5a4b-b151-af49ffff0f6a"
 SAVE_STAKEHOLDER_UUID = "7e6aede0-bb12-531c-a71e-05adb8572276"
 LIST_BOOKINGS_UUID = "ccbad465-67d5-536d-bc4a-43e3efa5c0f1"
 SAVE_BOOKING_UUID = "0de7bb2a-f72e-5354-9ecf-561dc45d06ec"
+DELETE_PROPERTY_UUID = "f4134fe4-8b53-51da-a7d2-fe16326f10c4"
+LIST_GOODEARTH_PLOTS_UUID = "f54a7c2c-6578-5d19-b585-7b8486b13556"
+LINK_GOODEARTH_PLOT_UUID = "646b8d9e-aaa6-5c8b-8e53-10e61d80854e"
 
 
 def _identity(tool_id: str, capability: str, category: str, title: str, behavior: Any, intent: str) -> ToolIdentity:
@@ -284,6 +288,9 @@ _DOMAIN_TOOLS = [
     _identity(SAVE_STAKEHOLDER_UUID, "save_stakeholder", "write", "Save stakeholder", WRITES, "Create or update a stakeholder on a property or asset"),
     _identity(LIST_BOOKINGS_UUID, "list_bookings", "read", "List bookings", READS, "Paginated availability bookings for a property or asset"),
     _identity(SAVE_BOOKING_UUID, "save_booking", "write", "Save booking", WRITES, "Create or update an availability booking"),
+    _identity(DELETE_PROPERTY_UUID, "delete_property", "write", "Delete property", DELETES, "Delete a property and the child rows keyed by it"),
+    _identity(LIST_GOODEARTH_PLOTS_UUID, "list_goodearth_plots", "read", "List GoodEarth plots", READS_REMOTE, "GoodEarth plots the caller has saved, for linking an existing plot"),
+    _identity(LINK_GOODEARTH_PLOT_UUID, "link_goodearth_plot", "write", "Link GoodEarth plot", WRITES_REMOTE, "Link a property to an existing GoodEarth plot"),
 ]
 
 TOOL_REGISTRY: dict[str, ToolIdentity] = {ti.tool_id: ti for ti in _DOMAIN_TOOLS}
@@ -609,10 +616,12 @@ async def save_property(
     property_id: str = "", address: str = "", town: str = "", county: str = "",
     state: str = "", parcel_id: str = "", owner_name: str = "",
     acreage: float | None = None, land_use: str = "", assessed_total: float | None = None,
+    assessed_land: float | None = None, assessed_improvements: float | None = None,
     assessed_year: int | None = None, deed_book: str = "", deed_page: str = "",
     estimated_value_usd: float | None = None, valuation_source: str = "",
     valuation_as_of: str = "", monthly_income_usd: float | None = None,
     monthly_carrying_cost_usd: float | None = None,
+    boundary_description: str = "", notes: str = "",
     npub: PatronNpub = "",
 ) -> dict[str, Any]:
     """Create or update a property by hand. No public record is needed.
@@ -623,10 +632,12 @@ async def save_property(
 
     image_ref is a photo path or URL, never a camera feed. Steward-entered
     details (address, town, county, state, parcel_id, owner_name, acreage,
-    land_use, assessed_total, assessed_year, deed_book, deed_page) are kept on
-    refresh. Optional economics (estimated_value_usd, valuation_source,
+    land_use, assessed_land, assessed_improvements, assessed_total,
+    assessed_year, deed_book, deed_page, boundary_description, notes) are kept
+    on refresh. Optional economics (estimated_value_usd, valuation_source,
     valuation_as_of, monthly_income_usd, monthly_carrying_cost_usd) stay
-    unchanged when omitted on update.
+    unchanged when omitted on update. Blank boundary_description or notes
+    leave the stored text as it is.
     """
     store = await _ready(npub, "save_property", office_id)
     owner = await access.owner_for_office_write(runtime, store, npub, office_id)
@@ -635,10 +646,12 @@ async def save_property(
             "address": address, "town": town, "county": county, "state": state,
             "parcel_id": parcel_id, "owner_name": owner_name,
             "acreage": acreage, "land_use": land_use, "assessed_total": assessed_total,
+            "assessed_land": assessed_land, "assessed_improvements": assessed_improvements,
             "assessed_year": assessed_year, "deed_book": deed_book, "deed_page": deed_page,
             "estimated_value_usd": estimated_value_usd, "valuation_source": valuation_source,
             "valuation_as_of": valuation_as_of, "monthly_income_usd": monthly_income_usd,
             "monthly_carrying_cost_usd": monthly_carrying_cost_usd,
+            "boundary_description": boundary_description, "notes": notes,
         }.items() if value not in (None, "")
     }
     saved = await domain.save_property(
@@ -659,6 +672,16 @@ async def get_property(property_id: str, npub: PatronNpub = "") -> dict[str, Any
     """Read one property, with economics, stakeholders, and upcoming bookings."""
     store = await _ready(npub, "get_property")
     return await access.get_record(runtime, store, "properties", npub, property_id)
+
+
+@tool
+@runtime.paid_tool(DELETE_PROPERTY_UUID)
+async def delete_property(property_id: str, npub: PatronNpub = "") -> dict[str, Any]:
+    """Delete a property. Zones, valuations, stakeholders, and bookings for that property go with it. Assets stay, unlinked."""
+    store = await _ready(npub, "delete_property")
+    owner, office_id = await access.owner_for_record(runtime, store, "properties", npub, property_id, write=True)
+    deleted = await domain.delete_property(store, owner, property_id)
+    return await access.with_roles(runtime, npub, office_id, deleted)
 
 
 @tool
@@ -843,7 +866,7 @@ async def save_booking(
 async def list_rolodex(
     office_id: str = "all", category: str = "", limit: int = 20, offset: int = 0, npub: PatronNpub = "",
 ) -> dict[str, Any]:
-    """Paginated Nostr rolodex. Categories include accountant, lawyer, bank, family_poa, decision_maker, clergy, vendor."""
+    """Paginated Nostr rolodex. Categories include accountant, lawyer, bank, family_poa, decision_maker, clergy, vendor, owner, family."""
     store = await _ready(npub, "list_rolodex", office_id)
     filters = {"category": category} if category else None
     return await access.list_collection(runtime, store, "rolodex", npub, office_id=office_id, limit=limit, offset=offset, filters=filters)
@@ -1188,9 +1211,20 @@ async def property_weather(property_id: str, npub: PatronNpub = "") -> dict[str,
     store = await _ready(npub, "property_weather")
     try:
         owner, office_id = await access.owner_for_record(runtime, store, "properties", npub, property_id, write=False)
-        return await access.with_roles(runtime, npub, office_id, await domain.property_weather(store, _fielddata(), owner, property_id))
+        goodearth = await _office_goodearth(store, owner, office_id)
+        weather = await domain.property_weather(
+            store, _fielddata(), owner, property_id, goodearth=goodearth, caller=npub,
+        )
+        return await access.with_roles(runtime, npub, office_id, weather)
     except FolioError as exc:
-        return {"success": False, "error": str(exc), "error_code": "fielddata_unavailable"}
+        code = str(getattr(exc, "code", "") or "")
+        if not code:
+            text = str(exc)
+            if "GoodEarth" in text or "Connect GoodEarth" in text:
+                code = "goodearth_connect" if "Connect GoodEarth" in text else "goodearth_unavailable"
+            else:
+                code = "fielddata_unavailable"
+        return {"success": False, "error": str(exc), "error_code": code}
 
 
 @tool
@@ -1238,19 +1272,36 @@ async def lookup_parcel(
 @runtime.paid_tool(SAVE_PROPERTY_FROM_PARCEL_UUID)
 async def save_property_from_parcel(
     office_id: str, source_id: str, record_id: str, estate_id: str = "",
-    name: str = "", property_id: str = "", npub: PatronNpub = "",
+    name: str = "", property_id: str = "",
+    estimated_value_usd: float | None = None, valuation_source: str = "",
+    valuation_as_of: str = "", monthly_income_usd: float | None = None,
+    monthly_carrying_cost_usd: float | None = None,
+    assessed_land: float | None = None, assessed_improvements: float | None = None,
+    boundary_description: str = "", notes: str = "",
+    npub: PatronNpub = "",
 ) -> dict[str, Any]:
     """Create or update a property from a chosen public parcel candidate.
 
     Stores geometry and provenance. After saving, goodearth_offer asks whether
     to create a GoodEarth plot; that plot is never created automatically.
+    Optional economics, assessed_land, assessed_improvements,
+    boundary_description, and notes stay unchanged when omitted on update.
     """
     store = await _ready(npub, "save_property_from_parcel", office_id)
     owner = await access.owner_for_office_write(runtime, store, npub, office_id)
+    extra = {
+        key: value for key, value in {
+            "estimated_value_usd": estimated_value_usd, "valuation_source": valuation_source,
+            "valuation_as_of": valuation_as_of, "monthly_income_usd": monthly_income_usd,
+            "monthly_carrying_cost_usd": monthly_carrying_cost_usd,
+            "assessed_land": assessed_land, "assessed_improvements": assessed_improvements,
+            "boundary_description": boundary_description, "notes": notes,
+        }.items() if value not in (None, "")
+    }
     try:
         saved = await domain.save_property_from_parcel(
             store, owner, await _office_goodearth(store, owner, office_id), npub, office_id=office_id, source_id=source_id, record_id=record_id,
-            estate_id=estate_id, name=name, property_id=property_id,
+            estate_id=estate_id, name=name, property_id=property_id, **extra,
         )
     except FolioError as exc:
         return _parcel_fault(exc)
@@ -1302,6 +1353,46 @@ async def create_goodearth_plot(property_id: str, npub: PatronNpub = "") -> dict
         return await access.with_roles(runtime, npub, office_id, await domain.create_goodearth_plot(store, goodearth, owner, property_id))
     except FolioError as exc:
         return {"success": False, "error": str(exc), "error_code": "goodearth_unavailable"}
+
+
+@tool
+@runtime.paid_tool(LIST_GOODEARTH_PLOTS_UUID)
+async def list_goodearth_plots(
+    office_id: str = "", limit: int = 20, offset: int = 0, npub: PatronNpub = "",
+) -> dict[str, Any]:
+    """One page of GoodEarth plots this caller has saved, for linking an existing plot to a property."""
+    store = await _ready(npub, "list_goodearth_plots", office_id)
+    try:
+        goodearth = await _caller_goodearth(store, npub, office_id)
+    except FolioError as exc:
+        return {"success": False, "error": str(exc), "error_code": getattr(exc, "code", "") or "goodearth_unavailable"}
+    return await domain.list_goodearth_plots(goodearth, npub, limit=limit, offset=offset)
+
+
+@tool
+@runtime.paid_tool(LINK_GOODEARTH_PLOT_UUID)
+async def link_goodearth_plot(
+    office_id: str, property_id: str, goodearth_plot_id: str, npub: PatronNpub = "",
+) -> dict[str, Any]:
+    """Link a property to an existing GoodEarth plot. Blank goodearth_plot_id clears the link.
+
+    When the plot already names a FieldData station, that station is stored on
+    the property. Missing station metadata never stops the link.
+    """
+    store = await _ready(npub, "link_goodearth_plot", office_id)
+    owner = await access.owner_for_office_write(runtime, store, npub, office_id)
+    try:
+        goodearth = await _office_goodearth(store, owner, office_id)
+        saved = await domain.link_goodearth_plot(
+            store, goodearth, owner, npub,
+            office_id=office_id, property_id=property_id, goodearth_plot_id=goodearth_plot_id,
+        )
+    except FolioError as exc:
+        code = str(getattr(exc, "code", "") or "")
+        if code in {"goodearth_connect", "goodearth_unavailable"} or "GoodEarth" in str(exc):
+            return {"success": False, "error": str(exc), "error_code": code or "goodearth_unavailable"}
+        raise
+    return await access.with_roles(runtime, npub, office_id, saved)
 
 
 @tool
@@ -1695,12 +1786,13 @@ async def save_person(
     office_id: str, name: str, category: str = "vendor", role: str = "", contact_npub: str = "",
     nip05: str = "", notes: str = "", custom_fields: str = "", entry_id: str = "", npub: PatronNpub = "",
 ) -> dict[str, Any]:
-    """Create or update a person. A blank npub grants no sign-in."""
+    """Create or update a person. A blank npub grants no sign-in. Categories include owner and family."""
     store = await _ready(npub, "save_person", office_id)
     owner = await access.owner_for_office_write(runtime, store, npub, office_id)
     saved = await people.save_person(
         store, owner, office_id=office_id, name=name, category=category, role=role,
-        contact_npub=contact_npub, nip05=nip05, notes=notes, custom_fields=custom_fields, entry_id=entry_id,
+        contact_npub=optional_npub(contact_npub, field="contact npub"), nip05=nip05, notes=notes,
+        custom_fields=custom_fields, entry_id=entry_id,
     )
     return await access.with_roles(runtime, npub, office_id, saved)
 
@@ -1710,10 +1802,12 @@ async def save_person(
 async def set_person_team(
     office_id: str, member_npub: str, team: str, present: bool = True, npub: PatronNpub = "",
 ) -> dict[str, Any]:
-    """Add or remove a person from crew, family, craftsmen, or advisors."""
+    """Add or remove a person from crew, family, craftsmen, or advisors. A signed seat needs an npub."""
     store = await _ready(npub, "set_person_team", office_id)
     owner = await access.owner_for_office_write(runtime, store, npub, office_id)
-    saved = await people.set_team(runtime, office_id, owner, member_npub, team, present=present)
+    saved = await people.set_team(
+        runtime, office_id, owner, optional_npub(member_npub, field="member npub"), team, present=present,
+    )
     return await access.with_roles(runtime, npub, office_id, saved)
 
 

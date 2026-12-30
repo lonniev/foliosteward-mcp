@@ -58,4 +58,8 @@ export interface SavedParcelProperty {
   valuation_as_of?: string;
   monthly_income_usd?: number | null;
   monthly_carrying_cost_usd?: number | null;
+  boundary_description?: string;
+  notes?: string;
+  assessed_land?: number | null;
+  assessed_improvements?: number | null;
 }

@@ -16,6 +16,18 @@ const TEAMS = [
   { id: "craftsmen", label: "Craftsmen" },
 ] as const;
 
+const CATEGORIES = [
+  { id: "owner", label: "Owner" },
+  { id: "family", label: "Family" },
+  { id: "family_poa", label: "Family POA" },
+  { id: "decision_maker", label: "Decision maker" },
+  { id: "accountant", label: "Accountant" },
+  { id: "lawyer", label: "Lawyer" },
+  { id: "bank", label: "Bank" },
+  { id: "clergy", label: "Clergy" },
+  { id: "vendor", label: "Vendor" },
+] as const;
+
 const EMPTY = {
   id: "",
   officeId: "",
@@ -84,7 +96,7 @@ export default function People() {
 
   async function toggleTeam(person: LivePerson, label: string) {
     if (!person.npub) {
-      setNote("A team seat needs an npub.");
+      setNote("A Nostr key (npub) is required before assigning a signed team seat.");
       return;
     }
     try {
@@ -129,6 +141,14 @@ export default function People() {
             <label>
               Role
               <input className="field" value={draft.role} onChange={(e) => setDraft({ ...draft, role: e.target.value })} />
+            </label>
+            <label>
+              Category
+              <select className="field" value={draft.category || "vendor"} onChange={(e) => setDraft({ ...draft, category: e.target.value })}>
+                {CATEGORIES.map((item) => (
+                  <option key={item.id} value={item.id}>{item.label}</option>
+                ))}
+              </select>
             </label>
             <label>
               npub
@@ -197,7 +217,7 @@ export default function People() {
                   </button>
                 ) : null}
               </div>
-              <div className="muted">{person.role}</div>
+              <div className="muted">{[person.role, person.category].filter(Boolean).join(" · ")}</div>
               {person.email ? <div className="muted">{person.email}</div> : null}
               {person.phone ? <div className="muted">{person.phone}</div> : null}
               {person.npub ? <div className="mono" style={{ fontSize: "0.75rem", overflowWrap: "anywhere" }}>{person.npub}</div> : <div className="muted">No sign-in</div>}

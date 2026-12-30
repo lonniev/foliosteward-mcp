@@ -231,7 +231,7 @@ async def set_team(
         raise FolioError(f"team must be one of {', '.join(TEAM_LABELS)}")
     member_npub = optional_npub(member_npub, field="member npub")
     if not member_npub:
-        raise FolioError("A team seat needs an npub.")
+        raise FolioError("A Nostr key (npub) is required before assigning a signed team seat.")
     if present:
         member = await teams.seat_member(runtime, office_id, owner, label, member_npub)
         return {"success": True, "member": member}
