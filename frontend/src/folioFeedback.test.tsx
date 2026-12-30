@@ -192,8 +192,8 @@ describe("manual property creation", () => {
   it("saves a property by hand with no public record", async () => {
     vi.mocked(saveProperty).mockResolvedValue(savedProperty() as never);
     await openPropertyTab();
-    await userEvent.click(await screen.findByRole("button", { name: "Add a property" }));
-    await screen.findByRole("heading", { name: /Add a property/ });
+    await userEvent.click(await screen.findByRole("button", { name: "Add property" }));
+    await screen.findByRole("heading", { name: /Add property/ });
     await userEvent.type(screen.getByLabelText("Name"), "North pasture barn");
     await userEvent.type(screen.getByLabelText("Address"), "12 Town Hill Rd");
     await userEvent.type(screen.getByLabelText("Acres"), "12.5");
@@ -204,12 +204,12 @@ describe("manual property creation", () => {
     });
     expect(savePropertyFromParcel).not.toHaveBeenCalled();
     expect(await screen.findByRole("status")).toHaveTextContent("Saved North pasture barn.");
-    expect(screen.queryByRole("heading", { name: /Add a property/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: /Add property/ })).not.toBeInTheDocument();
   });
 
   it("asks for a name and refuses a bad acreage before calling the folio", async () => {
     await openPropertyTab();
-    await userEvent.click(await screen.findByRole("button", { name: "Add a property" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Add property" }));
     await userEvent.click(screen.getByRole("button", { name: "Save property" }));
     expect(screen.getByRole("alert")).toHaveTextContent("Give the property a name.");
     await userEvent.type(screen.getByLabelText("Name"), "Cabin");
@@ -232,7 +232,7 @@ describe("manual property creation", () => {
     vi.mocked(saveProperty).mockResolvedValue(savedProperty({ id: "prp-9", name: "Case Street house" }) as never);
     vi.mocked(listProperties).mockResolvedValue(emptyPage() as never);
     await openPropertyTab();
-    await userEvent.click(await screen.findByRole("button", { name: "Add a property" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Add property" }));
     await userEvent.type(screen.getByLabelText("Description"), "4029 Case Street");
     await userEvent.click(screen.getByRole("button", { name: "Look up" }));
     await userEvent.click(await screen.findByRole("button", { name: "Pick" }));
@@ -245,7 +245,8 @@ describe("manual property creation", () => {
     await userEvent.click(screen.getByRole("button", { name: "Save property" }));
     expect(savePropertyFromParcel).toHaveBeenCalledWith({ office_id: "of1", source_id: "vt-addison", record_id: "r1", name: "Case Street house" });
     expect(saveProperty).toHaveBeenCalledWith(expect.objectContaining({ property_id: "prp-9", name: "Case Street house", parcel_id: "387-120-11531" }));
-    expect(await screen.findByRole("heading", { name: "Case Street house" })).toBeInTheDocument();
+    expect(await screen.findByRole("cell", { name: "Case Street house" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "View" }));
     expect(screen.getByLabelText("Case Street house parcel outline")).toBeInTheDocument();
   });
 });
@@ -343,6 +344,8 @@ describe("property geolocation and HomeData", () => {
     vi.mocked(listProperties).mockResolvedValue({ ...emptyPage(), total: 1, rows: [savedProperty({ location: located }).property] } as never);
     vi.mocked(propertyHomeStatus).mockResolvedValue(liveHome());
     await openPropertyTab();
+    expect(await screen.findByRole("cell", { name: "North pasture barn" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "View" }));
     expect(await screen.findByText("Located via GoodEarth")).toBeInTheDocument();
     expect(screen.getByRole("img", { name: "North pasture barn on the map" })).toBeInTheDocument();
     expect(screen.getByText("44.00333, -73.12346")).toBeInTheDocument();
@@ -360,6 +363,8 @@ describe("property geolocation and HomeData", () => {
       liveHome({ summary: null, summary_error: "homedata_refused", summary_message: "this npub is not an owner of that home" }),
     );
     await openPropertyTab();
+    expect(await screen.findByRole("cell", { name: "North pasture barn" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "View" }));
     expect(await screen.findByText(/Add your npub to the home's owners in the HomeData app/)).toBeInTheDocument();
   });
 
@@ -371,6 +376,8 @@ describe("property geolocation and HomeData", () => {
     vi.mocked(peerConnect).mockResolvedValue({ success: true, phrase: "folio-phrase", relay: "wss://relay.example" });
     vi.mocked(peerConnectFinish).mockResolvedValue({ success: true });
     await openPropertyTab();
+    expect(await screen.findByRole("cell", { name: "North pasture barn" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "View" }));
     expect(await screen.findByText("Not on the map yet.")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Locate" }));
     await userEvent.click(await screen.findByRole("button", { name: "Connect GoodEarth" }));
@@ -384,6 +391,8 @@ describe("property geolocation and HomeData", () => {
     vi.mocked(listOffices).mockResolvedValue(office("advisor") as never);
     vi.mocked(listProperties).mockResolvedValue({ ...emptyPage(), total: 1, rows: [savedProperty().property] } as never);
     await openPropertyTab();
+    expect(await screen.findByRole("cell", { name: "North pasture barn" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "View" }));
     expect(await screen.findByText("Not on the map yet.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Locate" })).toBeNull();
   });
@@ -391,7 +400,7 @@ describe("property geolocation and HomeData", () => {
   it("says when a saved property was located", async () => {
     vi.mocked(saveProperty).mockResolvedValue({ ...savedProperty({ location: located }), locate: { success: true, status: "located" } } as never);
     await openPropertyTab();
-    await userEvent.click(await screen.findByRole("button", { name: "Add a property" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Add property" }));
     await userEvent.type(await screen.findByLabelText("Name"), "North pasture barn");
     await userEvent.click(screen.getByRole("button", { name: "Save property" }));
     expect(await screen.findByRole("status")).toHaveTextContent("Saved North pasture barn.");
@@ -408,9 +417,9 @@ describe("steward labels", () => {
     expect(document.body.textContent).not.toMatch(/seneschal|sensechal/i);
     expect(await screen.findByRole("heading", { name: /Assignments/ })).toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/dispatch/i);
-    expect(screen.queryByRole("heading", { name: /Add a property/ })).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Add a property" }));
-    expect(await screen.findByRole("heading", { name: /Add a property/ })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: /Add property/ })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Add property" }));
+    expect(await screen.findByRole("heading", { name: /Add property/ })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Public records" })).toBeInTheDocument();
     expect(await screen.findByRole("heading", { name: /Connected services/ })).toBeInTheDocument();
   });

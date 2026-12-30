@@ -26,6 +26,8 @@ import {
 } from "../lib/reporting.ts";
 import { useFolioLoad } from "../lib/useFolioLoad.ts";
 import { useOffice } from "../office.tsx";
+import { FolioGhost } from "../components/FolioGhost.tsx";
+import { useLens } from "../lens.tsx";
 
 function download(name: string, text: string, type: string) {
   const blob = new Blob([text], { type });
@@ -86,6 +88,7 @@ export default function Reporting() {
   const t = useT(FOLIO_NS);
   const { session } = useAppShell();
   const { scope, crossOffice, offices, officesFailed, officesFault, officesReady, retryOffices } = useOffice();
+  const { lens } = useLens();
   const officeId = crossOffice ? "" : scope;
   const now = new Date();
   const [params, setParams] = useSearchParams();
@@ -191,12 +194,17 @@ export default function Reporting() {
   }
 
   return (
-    <div className="page stack">
+    <div className="page stack" data-lens={lens}>
       <div>
         <PageHeader title={t("heading.reporting")} />
       </div>
 
-      {officesFailed ? <FolioNotice fault={officesFault} onRetry={retryOffices} /> : null}
+      {officesFailed ? (
+        <>
+          <FolioNotice fault={officesFault} onRetry={retryOffices} />
+          <FolioGhost lens={lens} />
+        </>
+      ) : null}
       {!officesFailed && officesReady && !officeId ? (
         <EmptyState
           title={offices.length ? t("office.choose") : t("office.none")}
@@ -299,8 +307,18 @@ export default function Reporting() {
           </section>
 
           {preview.loading ? <FolioSource kind="loading" noun="report" /> : null}
-          {properties.failed ? <FolioNotice fault={properties.fault} onRetry={properties.retry} /> : null}
-          {preview.failed ? <FolioNotice fault={preview.fault} onRetry={preview.retry} /> : null}
+          {properties.failed ? (
+            <>
+              <FolioNotice fault={properties.fault} onRetry={properties.retry} />
+              <FolioGhost lens={lens} />
+            </>
+          ) : null}
+          {preview.failed ? (
+            <>
+              <FolioNotice fault={preview.fault} onRetry={preview.retry} />
+              <FolioGhost lens={lens} />
+            </>
+          ) : null}
           {exportFault ? <FolioNotice fault="unreachable" onRetry={() => generate("csv")} /> : null}
 
           {result?.missing?.length ? (

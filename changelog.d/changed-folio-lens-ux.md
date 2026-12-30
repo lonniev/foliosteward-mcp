@@ -1,0 +1,3 @@
+- Principal and Steward now sit in the top bar beside the family office and Profile, persist across signed-in pages, and follow `?lens=` when it is present.
+- An unfunded folio keeps the Buy credits callout and shows a muted wireframe of the page instead of a blank cream field.
+- The Principal lens shows properties and assets as trophy cards that open Spotlight; the Steward lens lists them in a searchable, paginated table with Add and Edit dialogs.

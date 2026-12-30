@@ -62,17 +62,39 @@ function parseNumber(value: string, label: string): number | undefined {
 }
 
 /** The first-class way to add a property: by hand, with or without a public record. */
+function draftFromSaved(row: SavedParcelProperty): Draft {
+  const text = (value: string | null | undefined) => value ?? "";
+  const num = (value: number | null | undefined) => (value == null ? "" : String(value));
+  return {
+    name: row.name,
+    address: text(row.address),
+    town: text(row.town),
+    county: text(row.county),
+    state: text(row.state),
+    owner_name: text(row.owner_name),
+    parcel_id: text(row.parcel_id),
+    land_use: text(row.land_use),
+    deed_book: text(row.deed_book),
+    deed_page: text(row.deed_page),
+    acreage: num(row.acreage),
+    assessed_total: num(row.assessed_total),
+    assessed_year: num(row.assessed_year),
+  };
+}
+
 export function ManualPropertyForm({
   prefill,
+  initial,
   onSaved,
   onCancel,
 }: {
   prefill: ParcelCandidate | null;
+  initial?: SavedParcelProperty | null;
   onSaved: (row: SavedParcelProperty) => void;
   onCancel?: () => void;
 }) {
   const { scope, offices } = useOffice();
-  const [draft, setDraft] = useState<Draft>(EMPTY);
+  const [draft, setDraft] = useState<Draft>(() => (initial ? draftFromSaved(initial) : EMPTY));
   const [source, setSource] = useState<ParcelCandidate | null>(null);
   const [seenPrefill, setSeenPrefill] = useState<ParcelCandidate | null>(null);
   const [busy, setBusy] = useState(false);
@@ -133,6 +155,7 @@ export function ManualPropertyForm({
       }
       const args: ManualProperty & { property_id?: string } = { office_id: officeId, name, ...numbers };
       if (propertyId) args.property_id = propertyId;
+      else if (initial?.id) args.property_id = initial.id;
       for (const { key } of TEXT_FIELDS) {
         const value = draft[key].trim();
         if (value) args[key] = value;
@@ -154,7 +177,7 @@ export function ManualPropertyForm({
     <section className="card" style={{ padding: "0.9rem" }} aria-labelledby="manual-property-heading">
       <div className="kicker">Property</div>
       <h2 id="manual-property-heading" className="display" style={{ fontSize: "1.15rem", margin: "0.15rem 0 0.55rem" }}>
-        Add a property
+        {initial ? "Edit property" : "Add property"}
         <InfoTip label="About adding a property" text="Add any property by hand. A public record is optional: look one up below to fill in these details." />
       </h2>
       <div className="form-grid">

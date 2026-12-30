@@ -61,7 +61,7 @@ describe("office roles", () => {
     const user = userEvent.setup();
     render(<App />);
     expect(await screen.findByRole("option", { name: "Ashcombe · Principal" })).toBeInTheDocument();
-    expect(document.querySelector(".office-role")).toHaveTextContent("Principal");
+    expect(screen.getByRole("group", { name: "Folio lens" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Folio" })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Teams" })).not.toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Family Members" })).not.toBeInTheDocument();

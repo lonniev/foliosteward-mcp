@@ -15,6 +15,8 @@ import {
 } from "../lib/vault.ts";
 import { useFolioLoad } from "../lib/useFolioLoad.ts";
 import { canManageMembers, useOffice } from "../office.tsx";
+import { FolioGhost } from "../components/FolioGhost.tsx";
+import { useLens } from "../lens.tsx";
 
 const DEFAULT_FOLDERS = ["/Properties", "/Insurance", "/Vendors/COIs", "/Tax & CPA"];
 
@@ -36,6 +38,7 @@ function childFolders(folders: string[], current: string): string[] {
 export default function Vault() {
   const { session } = useAppShell();
   const { scope, officeRole } = useOffice();
+  const { lens } = useLens();
   const officeId = scope === "all" ? "" : scope;
   const canWrite = officeId ? canManageMembers(officeRole(officeId)) : false;
   const [folder, setFolder] = useState("/");
@@ -147,7 +150,7 @@ export default function Vault() {
   }
 
   return (
-    <div className="page stack">
+    <div className="page stack" data-lens={lens}>
       <PageHeader
         title="Vault"
         action={canWrite ? (
@@ -226,7 +229,12 @@ export default function Vault() {
             </div>
           ) : null}
           {fault ? <p className="muted" role="alert">{fault}</p> : null}
-          {load.failed ? <FolioNotice fault={load.fault} message={load.message} onRetry={load.retry} /> : null}
+          {load.failed ? (
+            <>
+              <FolioNotice fault={load.fault} message={load.message} onRetry={load.retry} />
+              <FolioGhost lens={lens} />
+            </>
+          ) : null}
           {!load.failed && visible.length === 0 && load.data ? (
             <EmptyState scene="manor" title={expiring ? "No files expiring soon." : "No files in this folder yet."} />
           ) : null}

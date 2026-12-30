@@ -8,6 +8,7 @@ import {
   type SiteNavClassNames,
 } from "@tollbooth-dpyc/web/react";
 import { OfficeSelector, useOffice } from "../office.tsx";
+import { LensToggle } from "../lens.tsx";
 
 const PAGES = [
   { href: "/", label: "Folio", end: true },
@@ -125,7 +126,14 @@ export default function Header() {
         items={[...PAGES]}
         isActive={(href, item) => matchesPath(pathname, href, item.end)}
         renderLink={({ href, ...props }) => <Link to={href} {...props} />}
-        trailing={phone ? undefined : <OfficeSelector />}
+        trailing={
+          phone ? undefined : (
+            <div className="header-trailing">
+              <OfficeSelector />
+              <LensToggle />
+            </div>
+          )
+        }
         account={{
           npub: session.npub,
           label: "Profile",
@@ -143,6 +151,7 @@ export default function Header() {
       {phone ? (
         <div className="header-tools">
           <OfficeSelector />
+          <LensToggle />
         </div>
       ) : null}
     </header>
