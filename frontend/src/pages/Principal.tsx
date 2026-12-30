@@ -146,7 +146,7 @@ function CreateOffice({ onCreated }: { onCreated: () => void }) {
         </label>
       </div>
       {error ? <p className="muted">{error}</p> : null}
-      <div className="nav-row" style={{ marginTop: "0.7rem" }}>
+      <div className="card-actions" style={{ marginTop: "0.7rem" }}>
         <button type="button" className="chip chip-accent" onClick={() => void save()} disabled={busy}>
           Save family office
         </button>

@@ -291,7 +291,7 @@ export default function Decisions() {
               </select>
             </label>
           </div>
-          <div className="nav-row" style={{ marginTop: "0.8rem" }}>
+          <div className="card-actions" style={{ marginTop: "0.8rem" }}>
             <button type="button" className="chip chip-accent" onClick={saveDraft}>
               Save
             </button>
@@ -428,7 +428,7 @@ export default function Decisions() {
                 Response note
                 <input className="field" value={responseNote} onChange={(e) => setResponseNote(e.target.value)} />
               </label>
-              <div className="nav-row">
+              <div className="card-actions">
                 <button type="button" className="chip chip-accent" onClick={() => respond("Approve")}>
                   Approve
                 </button>

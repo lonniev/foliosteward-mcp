@@ -27,7 +27,7 @@ export const ja: Record<FolioKey, string> = {
   "action.markdown": "Markdown",
   "action.previous": "前へ",
   "action.next": "次へ",
-  "prompt.label": "エージェントに頼む",
+  "prompt.label": "Prompt for your Agents",
   "questions": "確認事項",
   "note.advice": "これらのページはフォリオの記録をまとめます。税務・法律の助言ではありません。",
   "count.of": "{{shown}} / {{total}}",

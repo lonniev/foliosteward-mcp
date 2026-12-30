@@ -363,7 +363,7 @@ export default function Steward() {
                     <input className="field" type="date" value={dispatchDraft.due} onChange={(e) => setDispatchDraft({ ...dispatchDraft, due: e.target.value })} />
                   </label>
                 </div>
-                <div className="nav-row" style={{ marginTop: "0.7rem" }}>
+                <div className="card-actions" style={{ marginTop: "0.7rem" }}>
                   <button type="button" className="chip chip-accent" onClick={saveDispatchDraft}>
                     Save
                   </button>

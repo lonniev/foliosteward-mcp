@@ -27,7 +27,7 @@ export const hi: Record<FolioKey, string> = {
   "action.markdown": "Markdown",
   "action.previous": "पिछला",
   "action.next": "अगला",
-  "prompt.label": "अपने एजेंट से पूछें",
+  "prompt.label": "Prompt for your Agents",
   "questions": "प्रश्न",
   "note.advice": "ये पृष्ठ फोलियो रिकॉर्ड जोड़ते हैं। ये कर या कानूनी सलाह नहीं हैं।",
   "count.of": "{{shown}} / {{total}}",

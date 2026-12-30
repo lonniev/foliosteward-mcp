@@ -39,8 +39,115 @@ export function propertyPlace(row: LiveProperty | undefined, fallback = "all pro
   return row.name || fallback;
 }
 
-export function agentPrompt(reportLabel: string, period: string, place: string): string {
-  return `Generate for me the ${reportLabel} data for ${period} for ${place}`;
+const MONTHS = [
+  "January", "February", "March", "April", "May", "June",
+  "July", "August", "September", "October", "November", "December",
+];
+
+const STATE_NAMES: Record<string, string> = {
+  AL: "Alabama", AK: "Alaska", AZ: "Arizona", AR: "Arkansas", CA: "California",
+  CO: "Colorado", CT: "Connecticut", DE: "Delaware", FL: "Florida", GA: "Georgia",
+  HI: "Hawaii", ID: "Idaho", IL: "Illinois", IN: "Indiana", IA: "Iowa",
+  KS: "Kansas", KY: "Kentucky", LA: "Louisiana", ME: "Maine", MD: "Maryland",
+  MA: "Massachusetts", MI: "Michigan", MN: "Minnesota", MS: "Mississippi", MO: "Missouri",
+  MT: "Montana", NE: "Nebraska", NV: "Nevada", NH: "New Hampshire", NJ: "New Jersey",
+  NM: "New Mexico", NY: "New York", NC: "North Carolina", ND: "North Dakota", OH: "Ohio",
+  OK: "Oklahoma", OR: "Oregon", PA: "Pennsylvania", RI: "Rhode Island", SC: "South Carolina",
+  SD: "South Dakota", TN: "Tennessee", TX: "Texas", UT: "Utah", VT: "Vermont",
+  VA: "Virginia", WA: "Washington", WV: "West Virginia", WI: "Wisconsin", WY: "Wyoming",
+  DC: "District of Columbia",
+};
+
+const REPORT_FIELDS: Record<ReportId, { title: string; deliverable: string; outputs: string }> = {
+  report_expense_register: {
+    title: "Expense Report",
+    deliverable: "an expense register by category and vendor",
+    outputs: "an Excel spreadsheet and a readable PDF report with formatted tables and charts",
+  },
+  report_tax_package: {
+    title: "Tax package",
+    deliverable: "inputs for the preparer, noting that this is not tax advice",
+    outputs: "an Excel workbook of the inputs and a readable PDF summary",
+  },
+  report_vendor_roster: {
+    title: "Vendor roster",
+    deliverable: "a vendor roster with W-9 and 1099 status",
+    outputs: "an Excel spreadsheet and a readable PDF report with formatted tables",
+  },
+  report_payroll_summary: {
+    title: "Payroll summary",
+    deliverable: "a payroll summary by worker and period, with household-employer filings",
+    outputs: "an Excel spreadsheet and a readable PDF report with formatted tables",
+  },
+  report_asset_inventory: {
+    title: "Asset inventory",
+    deliverable: "an asset inventory with valuations",
+    outputs: "an Excel spreadsheet and a readable PDF report with formatted tables and charts",
+  },
+  report_insurance_schedule: {
+    title: "Insurance schedule",
+    deliverable: "a policy schedule with renewal dates",
+    outputs: "an Excel spreadsheet and a readable PDF report with formatted tables",
+  },
+  report_deadline_calendar: {
+    title: "Deadline calendar",
+    deliverable: "a calendar of filings and due dates, with an .ics calendar file as an option",
+    outputs: "an Excel spreadsheet, a readable PDF report with formatted tables, and an .ics file",
+  },
+};
+
+export function humanPeriod(report: ReportId, year: number, month: number): string {
+  const chosen = REPORTS.find((item) => item.id === report) ?? REPORTS[0];
+  if (report === "report_tax_package") return `tax year ${year}`;
+  if (chosen.needsMonth) return `${MONTHS[month - 1] ?? month} ${year}`;
+  if (chosen.needsYear) return String(year);
+  return String(year);
+}
+
+function recordedState(row: LiveProperty): string {
+  const direct = (row.state || "").trim();
+  if (direct) return STATE_NAMES[direct.toUpperCase()] ?? direct;
+  const address = (row.address || "").trim();
+  const match = address.match(/,\s*([A-Za-z]{2})\s*$/);
+  if (!match) return "";
+  return STATE_NAMES[match[1].toUpperCase()] ?? "";
+}
+
+export function jurisdictionPhrase(properties: LiveProperty[], selected?: LiveProperty): string {
+  const rows = selected ? [selected] : properties;
+  const states = [...new Set(rows.map(recordedState).filter(Boolean))];
+  if (states.length === 0) return "";
+  if (states.length === 1) {
+    const county = (selected?.county || "").trim();
+    const place = county ? `${county}, ${states[0]}` : states[0];
+    return ` suitable for the expectations of ${place}`;
+  }
+  return ` suitable for the expectations of ${states.join(", ")}`;
+}
+
+export function agentPrompt(opts: {
+  report: ReportId;
+  officeName: string;
+  properties: LiveProperty[];
+  propertyId: string;
+  year: number;
+  month: number;
+}): string {
+  const fields = REPORT_FIELDS[opts.report];
+  const selected = opts.properties.find((row) => row.id === opts.propertyId);
+  const scope = selected
+    ? (selected.name || propertyPlace(selected))
+    : `all properties of ${opts.officeName}`;
+  const period = humanPeriod(opts.report, opts.year, opts.month);
+  const jurisdiction = jurisdictionPhrase(opts.properties, selected);
+  const address = selected ? propertyPlace(selected, selected.name) : `all properties of ${opts.officeName}`;
+  const toolPeriod = periodLabel(opts.year, opts.month);
+  return (
+    `You are the steward of the assets of ${opts.officeName} and you are connected to the FolioSteward MCP. ` +
+    `You are prompted now to generate a ${fields.title} for ${scope} for the timeframe ${period}${jurisdiction}. ` +
+    `Generate ${fields.deliverable} as ${fields.outputs}. ` +
+    `Call foliosteward_${opts.report} with period ${toolPeriod} and address ${address}.`
+  );
 }
 
 export function columnClass(column: string): string | undefined {
