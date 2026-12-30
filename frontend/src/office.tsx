@@ -99,8 +99,7 @@ export function OfficeBadge({ officeId }: { officeId: OfficeId | string | undefi
 }
 
 export function OfficeSelector() {
-  const { scope, setScope, offices, officeRole } = useOffice();
-  const role = scope === ALL_OFFICES ? "" : officeRole(scope);
+  const { scope, setScope, offices } = useOffice();
   return (
     <label className="office-select">
       <span className="kicker">Family Office</span>
@@ -117,7 +116,6 @@ export function OfficeSelector() {
           </option>
         ))}
       </select>
-      {role ? <span className="office-role">{roleLabel(role)}</span> : null}
     </label>
   );
 }

@@ -7,6 +7,8 @@ import { MembersPanel } from "../components/MembersPanel.tsx";
 import { listPeople, savePerson, setPersonTeam, type LivePerson } from "../lib/mcp.ts";
 import { useFolioLoad } from "../lib/useFolioLoad.ts";
 import { OfficeBadge, canManageMembers, useOffice } from "../office.tsx";
+import { FolioGhost } from "../components/FolioGhost.tsx";
+import { useLens } from "../lens.tsx";
 import { AttachmentsPanel } from "../components/AttachmentsPanel.tsx";
 import { folioRecordRef } from "../lib/mcp.ts";
 
@@ -44,6 +46,7 @@ const EMPTY = {
 
 export default function People() {
   const { scope, offices, officeRole } = useOffice();
+  const { lens } = useLens();
   const { session } = useAppShell();
   const [params, setParams] = useSearchParams();
   const team = params.get("team") ?? "";
@@ -110,7 +113,7 @@ export default function People() {
   }
 
   return (
-    <div className="page stack">
+    <div className="page stack" data-lens={lens}>
       <PageHeader
         title="People"
         action={manage ? (
@@ -183,7 +186,10 @@ export default function People() {
       {note ? <p className="muted" role="status">{note}</p> : null}
 
       {folio.failed ? (
-        <FolioNotice fault={folio.fault} message={folio.message} onRetry={folio.retry} />
+        <>
+          <FolioNotice fault={folio.fault} message={folio.message} onRetry={folio.retry} />
+          <FolioGhost lens={lens} />
+        </>
       ) : visible.length === 0 && folio.data ? (
         <EmptyState
           scene="falconer"

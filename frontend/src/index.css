@@ -1881,3 +1881,194 @@ textarea.field {
   }
 }
 
+.header-trailing {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 0;
+}
+
+.header-tools .lens-toggle,
+.header-trailing .lens-toggle {
+  flex: 0 0 auto;
+}
+
+.lens-toggle {
+  flex-wrap: nowrap;
+}
+
+.trophy-gallery {
+  display: grid;
+  gap: 0.7rem;
+  min-width: 0;
+}
+
+.trophy-carousel {
+  display: flex;
+  gap: 0.875rem;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  padding-bottom: 0.25rem;
+  min-width: 0;
+}
+
+.trophy-card {
+  display: grid;
+  flex: 0 0 min(18.5rem, 86%);
+  overflow: hidden;
+  padding: 0;
+  text-align: left;
+  cursor: pointer;
+  background-color: var(--card);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  scroll-snap-align: start;
+}
+
+.trophy-card:hover,
+.trophy-card:focus-visible {
+  border-color: var(--sage);
+}
+
+.trophy-photo,
+.ghost-photo {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  background-color: var(--page-2);
+}
+
+.trophy-body {
+  display: grid;
+  gap: 0.4rem;
+  padding: 0.75rem 0.85rem 0.9rem;
+}
+
+.trophy-name {
+  font-family: var(--font-display);
+  font-size: 1.15rem;
+  font-weight: 600;
+}
+
+.trophy-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.35rem;
+  margin: 0;
+}
+
+.trophy-stats div {
+  display: grid;
+  gap: 0.1rem;
+  justify-items: end;
+  text-align: right;
+}
+
+.trophy-stats dt {
+  font-size: 0.68rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.trophy-stats dd {
+  margin: 0;
+}
+
+@media (min-width: 64rem) {
+  .trophy-card {
+    flex-basis: calc((100% - 1.75rem) / 3);
+  }
+}
+
+.folio-ghost {
+  pointer-events: none;
+  opacity: 0.42;
+  user-select: none;
+}
+
+.ghost-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-bottom: 0.7rem;
+}
+
+.ghost-bar,
+.ghost-chip,
+.ghost-search {
+  display: block;
+  height: 0.7rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--line) 80%, var(--card-2));
+}
+
+.ghost-bar {
+  width: 70%;
+}
+
+.ghost-bar.short {
+  width: 42%;
+}
+
+.ghost-search {
+  width: min(16rem, 100%);
+  height: 2rem;
+  border-radius: 0.5rem;
+}
+
+.ghost-chip {
+  width: 3.2rem;
+  height: 1.6rem;
+}
+
+.ghost-photo {
+  min-height: 8rem;
+}
+
+.folio-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  background: color-mix(in srgb, var(--ink) 35%, transparent);
+}
+
+.folio-modal {
+  width: min(42rem, 100%);
+  max-height: min(90dvh, 52rem);
+  overflow: auto;
+  padding: 0.9rem;
+}
+
+.workbench-panel {
+  padding: 0.9rem;
+}
+
+.workbench-panel > summary {
+  cursor: pointer;
+  list-style: none;
+}
+
+.workbench-panel > summary::-webkit-details-marker {
+  display: none;
+}
+
+@media (max-width: 47.99rem) {
+  .header-tools {
+    gap: 0.35rem;
+  }
+
+  .header-tools .lens-toggle .chip {
+    padding-inline: 0.5rem;
+  }
+
+  .header-tools .office-select .kicker {
+    display: none;
+  }
+}
+

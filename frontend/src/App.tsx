@@ -2,6 +2,7 @@ import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { AppShell, useAppShell } from "@tollbooth-dpyc/web/react";
 import type { ReactNode } from "react";
 import { OfficeProvider } from "./office.tsx";
+import { LensProvider } from "./lens.tsx";
 import Header from "./components/Header.tsx";
 import Folio from "./pages/Folio.tsx";
 import People from "./pages/People.tsx";
@@ -26,6 +27,7 @@ function Site() {
   return (
     <BrowserRouter>
       <OfficeProvider>
+        <LensProvider>
         <Header />
         <main style={{ flex: 1, backgroundColor: "var(--page)", color: "var(--ink)" }}>
           <Routes>
@@ -109,6 +111,7 @@ function Site() {
         <footer className="site-footer">
           FolioSteward v{__APP_VERSION__} · {__BUILD_COMMIT__}
         </footer>
+        </LensProvider>
       </OfficeProvider>
     </BrowserRouter>
   );

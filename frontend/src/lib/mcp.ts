@@ -291,8 +291,27 @@ export async function saveFamilyOffice(args: {
   );
 }
 
-export async function listAssets(officeId = "all"): Promise<Page<LiveAsset>> {
-  return page<LiveAsset>("list_assets", { office_id: officeId });
+export async function listAssets(
+  officeId = "all",
+  opts: { limit?: number; offset?: number; category?: string } = {},
+): Promise<Page<LiveAsset>> {
+  return page<LiveAsset>("list_assets", { office_id: officeId, ...opts });
+}
+
+export async function saveAsset(args: {
+  office_id: string;
+  category: string;
+  name: string;
+  property_id?: string;
+  image_ref?: string;
+  asset_id?: string;
+  estimated_value_usd?: number;
+  valuation_source?: string;
+  valuation_as_of?: string;
+  monthly_income_usd?: number;
+  monthly_carrying_cost_usd?: number;
+}): Promise<{ success: boolean; asset: LiveAsset }> {
+  return refuse(await callTool<{ success: boolean; asset: LiveAsset }>("save_asset", { ...args }), "save_asset");
 }
 
 export async function listRolodex(officeId = "all"): Promise<Page<LiveRolodex>> {
@@ -368,6 +387,7 @@ export interface LiveProperty {
   office_id: string;
   estate_id?: string;
   name: string;
+  image_ref?: string;
   address?: string;
   town?: string;
   county?: string;
@@ -448,8 +468,15 @@ export interface ParcelLookup {
   }>;
 }
 
-export async function listProperties(officeId = "all"): Promise<Page<LiveProperty>> {
-  return page<LiveProperty>("list_properties", { office_id: officeId });
+export async function listProperties(
+  officeId = "all",
+  opts: { limit?: number; offset?: number } = {},
+): Promise<Page<LiveProperty>> {
+  return page<LiveProperty>("list_properties", { office_id: officeId, ...opts });
+}
+
+export async function deleteProperty(propertyId: string): Promise<{ success: boolean }> {
+  return refuse(await callTool<{ success: boolean }>("delete_property", { property_id: propertyId }), "delete_property");
 }
 
 export async function lookupParcel(description: string, officeId = "", limit = 20, offset = 0): Promise<ParcelLookup> {
@@ -542,6 +569,7 @@ export function savedPropertyFromLive(prop: LiveProperty): SavedParcelProperty {
     notes: prop.notes || "",
     assessed_land: prop.assessed_land ?? null,
     assessed_improvements: prop.assessed_improvements ?? null,
+    image_ref: prop.image_ref || "",
   };
 }
 

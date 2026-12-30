@@ -1,4 +1,5 @@
 import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { generateSecretKey, getPublicKey, nip19 } from "nostr-tools";
 import { setSessionNsec, setStoredNpub } from "@tollbooth-dpyc/web";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -150,6 +151,8 @@ async function openFolio(lens: "principal" | "steward" = "steward") {
 describe("property peer status", () => {
   it("shows a linked GoodEarth plot and HomeData home when office services are blank", async () => {
     await openFolio("steward");
+    expect(await screen.findByRole("cell", { name: "Primary Residence" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "View" }));
     expect(await screen.findByRole("heading", { name: "Primary Residence" })).toBeInTheDocument();
     expect(screen.getByText(PLOT_ID)).toBeInTheDocument();
     expect(await screen.findByText(`GoodEarth plot ${PLOT_ID}`)).toBeInTheDocument();
@@ -164,8 +167,10 @@ describe("property peer status", () => {
 
   it("shows the same linked property on the Principal lens", async () => {
     await openFolio("principal");
-    expect(await screen.findByRole("heading", { name: "Primary Residence" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Primary Residence" })).toBeInTheDocument();
     expect(screen.queryByText("No properties on this folio yet.")).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Primary Residence" }));
+    expect(await screen.findByRole("heading", { name: "Primary Residence" })).toBeInTheDocument();
     expect(await screen.findByText(`GoodEarth plot ${PLOT_ID}`)).toBeInTheDocument();
     expect(await screen.findByText("Live")).toBeInTheDocument();
   });
@@ -182,6 +187,8 @@ describe("property peer status", () => {
     vi.mocked(residenceStatus).mockResolvedValue({ success: true, linked: false });
     vi.mocked(propertyHomeStatus).mockResolvedValue({ success: true, property_id: "prp-1", linked: false });
     await openFolio("steward");
+    expect(await screen.findByRole("cell", { name: "Farmhouse" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "View" }));
     expect(await screen.findByText("No home is linked to this residence yet.")).toBeInTheDocument();
     expect(screen.getByText("Save a GoodEarth plot to read terrain, soil, and climate for this ground.")).toBeInTheDocument();
   });
@@ -197,6 +204,8 @@ describe("property peer status", () => {
       new FolioError("insufficient_balance", "Insufficient balance: 0 sats available, 5 required."),
     );
     await openFolio("steward");
+    expect(await screen.findByRole("cell", { name: "Primary Residence" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "View" }));
     expect(await screen.findByText(`GoodEarth plot ${PLOT_ID} is linked.`)).toBeInTheDocument();
     expect(screen.getByText(`HomeData home ${HOME_ID} is linked.`)).toBeInTheDocument();
     expect(screen.getAllByText("Not enough credits for this folio call.").length).toBeGreaterThan(0);
@@ -210,6 +219,8 @@ describe("property peer status", () => {
     vi.mocked(residenceStatus).mockRejectedValue(new FolioError("homedata_unavailable", "HomeData is not available. Try later."));
     vi.mocked(propertyHomeStatus).mockRejectedValue(new FolioError("homedata_unavailable", "HomeData is not available. Try later."));
     await openFolio("steward");
+    expect(await screen.findByRole("cell", { name: "Primary Residence" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "View" }));
     expect(await screen.findByText(`GoodEarth plot ${PLOT_ID} is linked.`)).toBeInTheDocument();
     expect(screen.getByText("GoodEarth is not available. Try later.")).toBeInTheDocument();
     expect(screen.getByText(`HomeData home ${HOME_ID} is linked.`)).toBeInTheDocument();

@@ -13,6 +13,8 @@ import {
   type RolodexEntry,
 } from "../data/folio.ts";
 import { OfficeBadge, useOffice } from "../office.tsx";
+import { FolioGhost } from "../components/FolioGhost.tsx";
+import { useLens } from "../lens.tsx";
 
 const STATUSES: Array<DecisionStatus | "All"> = ["All", "Pending", "Approved", "Declined", "Deferred", "Withdrawn"];
 const DELIVERIES: DeliveryPath[] = ["Secure Courier", "Pricing Studio Watch"];
@@ -45,6 +47,7 @@ const LIVE_STATUS: Record<string, DecisionStatus> = {
 
 export default function Decisions() {
   const { matches, scope, crossOffice, offices } = useOffice();
+  const { lens } = useLens();
   const { session } = useAppShell();
   const [rolodex, setRolodex] = useState<RolodexEntry[]>([]);
   const [rows, setRows] = useState<Decision[]>([]);
@@ -180,7 +183,7 @@ export default function Decisions() {
   }
 
   return (
-    <div className="page stack">
+    <div className="page stack" data-lens={lens}>
       <PageHeader
         title="Decisions"
         action={(
@@ -198,7 +201,12 @@ export default function Decisions() {
           </button>
         )}
       />
-      {folio.failed ? <FolioNotice fault={folio.fault} onRetry={folio.retry} /> : null}
+      {folio.failed ? (
+        <>
+          <FolioNotice fault={folio.fault} onRetry={folio.retry} />
+          <FolioGhost lens={lens} />
+        </>
+      ) : null}
 
       {draft ? (
         <section className="card form-card" aria-label={rows.some((r) => r.id === draft.id) ? "Edit decision" : "New decision"}>
