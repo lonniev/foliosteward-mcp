@@ -8,6 +8,7 @@ import {
 } from "@tollbooth-dpyc/web";
 import { ErrorBoundary } from "@tollbooth-dpyc/web/react";
 import App from "./App.tsx";
+import "./i18n/register.ts";
 import "./index.css";
 
 configureTollbooth({

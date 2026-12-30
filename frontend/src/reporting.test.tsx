@@ -24,6 +24,29 @@ function signInForTest() {
   setStoredNpub(nip19.npubEncode(getPublicKey(secret)));
 }
 
+const expensePackage = {
+  success: true,
+  report: "expense_register",
+  title: "Monthly expense register",
+  principle: "FolioSteward prepares inputs and flags questions.",
+  format: "json",
+  total: 0,
+  limit: 50,
+  offset: 0,
+  columns: ["work_order_id", "entity", "property", "task", "status", "due", "amount", "repair_or_improvement"],
+  rows: [],
+  sections: [{
+    id: "expense_register",
+    title: "Monthly expense register",
+    columns: ["work_order_id", "entity", "property", "task", "status", "due", "amount", "repair_or_improvement"],
+    rows: [],
+    total: 0,
+  }],
+  gaps: [],
+    missing: [{ code: "expense.no_orders", text: "No work orders in this month.", href: "/steward", link: "Steward" }],
+  questions: [],
+};
+
 beforeEach(() => {
   localStorage.clear();
   window.history.pushState({}, "", "/");
@@ -52,19 +75,46 @@ beforeEach(() => {
       as_of: "2026-12-29",
     }],
   });
-  vi.mocked(listProperties).mockResolvedValue({ success: true, total: 0, limit: 20, offset: 0, rows: [] });
-  vi.mocked(runReport).mockResolvedValue({
+  vi.mocked(listProperties).mockResolvedValue({
     success: true,
-    report: "deadline_calendar",
-    title: "Jurisdiction deadline calendar",
-    principle: "FolioSteward prepares inputs and flags questions.",
-    format: "json",
     total: 1,
-    limit: 50,
+    limit: 20,
     offset: 0,
-    rows: [{ due: "2026-04-30", title: "Quarterly unemployment wage report", jurisdiction: "VT", status: "verified" }],
-    gaps: [],
-    questions: ["Which of these dates apply?"],
+    rows: [{
+      id: "prp-1",
+      office_id: "off-1",
+      name: "Middlebury",
+      address: "14 Main Street",
+      town: "Middlebury",
+      state: "VT",
+    }],
+  });
+  vi.mocked(runReport).mockImplementation(async (tool: string) => {
+    if (tool === "report_deadline_calendar") {
+      return {
+        success: true,
+        report: "deadline_calendar",
+        title: "Jurisdiction deadline calendar",
+        principle: "FolioSteward prepares inputs and flags questions.",
+        format: "json",
+        total: 1,
+        limit: 50,
+        offset: 0,
+        columns: ["due", "title", "jurisdiction", "property", "state", "county", "recipient", "status"],
+        rows: [{ due: "2026-04-30", title: "Quarterly unemployment wage report", jurisdiction: "VT", status: "verified" }],
+        sections: [{
+          id: "deadline_calendar",
+          title: "Jurisdiction deadline calendar",
+          columns: ["due", "title", "jurisdiction", "property", "state", "county", "recipient", "status"],
+          rows: [{ due: "2026-04-30", title: "Quarterly unemployment wage report", jurisdiction: "VT", status: "verified" }],
+          total: 1,
+        }],
+        gaps: [],
+        missing: [],
+        questions: ["Which of these dates apply?"],
+      };
+    }
+    return expensePackage;
   });
 });
 
@@ -83,8 +133,27 @@ describe("reporting pages", () => {
     expect(await screen.findByRole("heading", { name: "Sources" })).toBeInTheDocument();
     expect(await screen.findByText("New hire report")).toBeInTheDocument();
     expect(screen.getByText("Unverified")).toBeInTheDocument();
-    expect(screen.getByText("2026-12-29").className).toMatch(/num/);
+    expect(screen.getByText("2026-12-29").className).toMatch(/date/);
     expect(document.body.textContent).not.toMatch(/NpubGate|Sample folio|Bibury/);
+    expect(screen.queryByText(/CPA and counsel/)).not.toBeInTheDocument();
+  });
+
+  it("shows the Sources table structure when the catalog view is empty", async () => {
+    signInForTest();
+    vi.mocked(listObligations).mockResolvedValue({
+      success: true,
+      total: 0,
+      limit: 50,
+      offset: 0,
+      rows: [],
+    });
+    window.history.pushState({}, "", "/sources");
+    render(<App />);
+    expect(await screen.findByRole("columnheader", { name: "Obligation" })).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Place" })).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Review" })).toBeInTheDocument();
+    expect(screen.queryByText("No obligations in this view.")).not.toBeInTheDocument();
+    expect(screen.queryByText("No sources yet.")).not.toBeInTheDocument();
   });
 
   it("does not call a failed office load an empty folio", async () => {
@@ -96,6 +165,33 @@ describe("reporting pages", () => {
     expect(screen.queryByText("No family office yet.")).not.toBeInTheDocument();
   });
 
+  it("previews the Prepare package and a copyable agent prompt", async () => {
+    signInForTest();
+    const user = userEvent.setup();
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+    window.history.pushState({}, "", "/reporting");
+    render(<App />);
+    expect(await screen.findByRole("heading", { name: "Reporting" })).toBeInTheDocument();
+    expect(screen.queryByText(/Prepare inputs for your CPA/)).not.toBeInTheDocument();
+    expect(await screen.findByText("Choose one family office to prepare a report.")).toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText("Principal / Family Office"), "off-1");
+    expect(await screen.findByRole("columnheader", { name: "Work order" })).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Amount" }).className).toMatch(/num/);
+    expect(screen.getByRole("columnheader", { name: "Due" }).className).toMatch(/date/);
+    expect(screen.queryByText("No report yet.")).not.toBeInTheDocument();
+    expect(screen.queryByText("Nothing on the folio for this report.")).not.toBeInTheDocument();
+    expect(screen.getByText(/No work orders in this month/)).toBeInTheDocument();
+    expect(screen.getAllByRole("link", { name: "Steward" }).some((link) => link.getAttribute("href") === "/steward" && !link.className.includes("chip"))).toBe(true);
+    await user.selectOptions(screen.getByLabelText("Property"), "prp-1");
+    const prompt = await screen.findByText(/Generate for me the Expenses data for \d{2}\/\d{2} for 14 Main Street, Middlebury, VT/);
+    expect(prompt).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Copy" }));
+    expect(writeText).toHaveBeenCalledWith(prompt.textContent);
+    expect(document.body.textContent).not.toMatch(/\{"success"/);
+    expect(document.body.textContent).not.toMatch(/NpubGate|Sample folio|Bibury/);
+  });
+
   it("asks for one office, then previews a deadline report", async () => {
     signInForTest();
     const user = userEvent.setup();
@@ -104,8 +200,8 @@ describe("reporting pages", () => {
     expect(await screen.findByRole("heading", { name: "Deadlines" })).toBeInTheDocument();
     expect(await screen.findByText("Choose one family office to prepare a report.")).toBeInTheDocument();
     await user.selectOptions(screen.getByLabelText("Principal / Family Office"), "off-1");
-    await user.click(await screen.findByRole("button", { name: "Prepare" }));
     expect(await screen.findByText("Quarterly unemployment wage report")).toBeInTheDocument();
+    expect(screen.queryByText("No report yet.")).not.toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/\{"success"/);
   });
 });

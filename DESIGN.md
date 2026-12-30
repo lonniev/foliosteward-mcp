@@ -15,7 +15,7 @@ Every covered record the tools return carries `ref`. `foliosteward_get_by_ref(re
 
 # Reporting design (PR A)
 
-FolioSteward prepares inputs and flags questions. The CPA and counsel decide tax and legal treatment.
+Report tools assemble folio records into a data package. These pages are not tax or legal advice.
 
 The product is one generic obligation model. State modules are seed data in that model, not separate code paths. An agent uses the same tools for any jurisdiction.
 

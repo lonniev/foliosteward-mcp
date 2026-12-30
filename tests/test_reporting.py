@@ -259,3 +259,48 @@ async def test_deadline_calendar_flags_a_state_without_obligations(store, stewar
     assert "no obligations recorded for NY yet" in calendar["flag"]
     assert "jurisdiction-obligations" in calendar["flag"]
     assert all(row["jurisdiction"] == "US" or row["review"] in {"gap", "unverified", "needs_review", "none_found"} for row in calendar["rows"])
+
+
+async def test_empty_expense_register_still_returns_package_columns(store, steward):
+    _key, npub = steward
+    office = await domain.save_office(store, npub, name="Hill House")
+    report = await reporting.expense_register(
+        store, npub, office_id=office["office"]["id"], year=2026, month=4,
+    )
+    assert report["total"] == 0
+    assert report["columns"] == [
+        "work_order_id", "entity", "property", "task", "status", "due", "amount", "repair_or_improvement",
+    ]
+    assert report["sections"][0]["columns"] == report["columns"]
+    assert report["rows"] == []
+    assert any(item["href"] == "/steward" for item in report["missing"])
+    assert all("Sample" not in item["text"] for item in report["missing"])
+
+
+async def test_preview_package_reuses_prepare_and_accepts_period_and_address(store, folio):
+    npub, office_id, property_id = folio
+    await domain.save_property(
+        store, npub, office_id=office_id, property_id=property_id, name="Middlebury",
+        address="14 Main Street", town="Middlebury", state="VT", county="Addison",
+        parcel_id="VT-1", owner_name="Hill Trust", deed_book="12", deed_page="4",
+    )
+    prepared = await reporting.expense_register(
+        store, npub, office_id=office_id, year=2026, month=3, property_id=property_id,
+    )
+    preview = await reporting.preview_package(
+        store, npub, report="Expenses", office_id=office_id, period="03/26", address="14 Main Street",
+    )
+    assert preview["columns"] == prepared["columns"]
+    assert preview["rows"] == prepared["rows"]
+    assert preview["rows"][0]["task"] == "Gutter repair"
+    tax = await reporting.preview_package(
+        store, npub, report="Tax package", office_id=office_id, period="12/26", address="14 Main Street, Middlebury, VT",
+    )
+    assert [section["id"] for section in tax["sections"]] == ["property_tax", "form_1099", "payroll"]
+    assert tax["sections"][1]["rows"][0]["w9_status"] == "on_file"
+
+
+def test_period_parser_reads_mm_yy():
+    assert reporting.parse_period("03/26") == (2026, 3)
+    assert reporting.parse_period("12/2026") == (2026, 12)
+    assert reporting.resolve_year_month(period="03/26", need_month=True) == (2026, 3)

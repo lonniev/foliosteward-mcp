@@ -15,6 +15,7 @@ import Tollbooth from "./pages/Tollbooth.tsx";
 import Welcome from "./pages/Welcome.tsx";
 import SignIn from "./pages/SignIn.tsx";
 import Profile from "./pages/Profile.tsx";
+import "./i18n/register.ts";
 
 function Guard({ children }: { children: ReactNode }) {
   const { session } = useAppShell();
