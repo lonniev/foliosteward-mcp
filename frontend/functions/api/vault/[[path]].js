@@ -1,3 +1,4 @@
+import { resolveOperatorIdentity } from "./_operator.js";
 import { parseVaultPath, plain, verifyTicket } from "./_ticket.js";
 
 const MAX_BYTES = 25 * 1024 * 1024;
@@ -7,14 +8,19 @@ function ticketFrom(request) {
   const header = request.headers.get("authorization") || "";
   const bearer = header.toLowerCase().startsWith("bearer ") ? header.slice(7).trim() : "";
   return {
-    signature: url.searchParams.get("ticket") || bearer,
-    exp: url.searchParams.get("exp") || "",
+    ticket: url.searchParams.get("ticket") || bearer,
     method: (url.searchParams.get("method") || request.method || "").toUpperCase(),
   };
 }
 
 export async function onRequest({ request, env }) {
-  if (!env?.VAULT_BUCKET || !env?.VAULT_SIGNING_SECRET) {
+  if (!env?.VAULT_BUCKET) {
+    return plain("File storage is not ready yet.", 503);
+  }
+  let operator;
+  try {
+    operator = await resolveOperatorIdentity(env);
+  } catch {
     return plain("File storage is not ready yet.", 503);
   }
   const parsed = parseVaultPath(new URL(request.url).pathname);
@@ -24,15 +30,18 @@ export async function onRequest({ request, env }) {
     return plain("That ticket is not valid for this request.", 401);
   }
   const checked = await verifyTicket({
-    secret: env.VAULT_SIGNING_SECRET,
+    ticket: ticket.ticket,
     method: request.method,
     officeId: parsed.officeId,
     docId: parsed.docId,
+    patronNpub: parsed.patronNpub,
     r2Key: parsed.r2Key,
-    exp: ticket.exp,
-    signature: ticket.signature,
+    operatorPubkey: operator.operator_pubkey,
   });
   if (!checked.ok) return plain(checked.message, checked.status);
+  if (!parsed.r2Key.startsWith(`${parsed.patronNpub}/${parsed.officeId}/`)) {
+    return plain("That file path is not valid.", 400);
+  }
 
   if (request.method === "PUT") {
     const length = Number(request.headers.get("content-length") || "0");

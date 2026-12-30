@@ -16,6 +16,8 @@ from typing import Any
 from fastmcp import FastMCP
 from fastmcp.skills.provider import SkillCatalogProvider
 from mcp.types import Icon
+from starlette.requests import Request
+from starlette.responses import JSONResponse
 from tollbooth.credential_templates import CredentialTemplate, FieldSpec
 from tollbooth.credential_validators import validate_btcpay_creds
 from tollbooth.params import PatronNpub
@@ -332,7 +334,7 @@ _DOMAIN_TOOLS = [
     _identity(BUDGET_SUMMARY_UUID, "budget_summary", "read", "Budget summary", READS, "Budgeted, paid, pending, planned, remaining, and variance by category"),
     _identity(LIST_DOCUMENTS_UUID, "list_documents", "read", "List documents", READS, "Paginated vault documents by office, folder, subject, category, expiry, or search"),
     _identity(SAVE_DOCUMENT_UUID, "save_document", "write", "Save document", WRITES, "Create or update document metadata, folder, external URL, or stored file fields"),
-    _identity(REQUEST_VAULT_TICKET_UUID, "request_vault_ticket", "write", "Request vault ticket", WRITES, "Mint a short-lived signed upload, download, or delete ticket"),
+    _identity(REQUEST_VAULT_TICKET_UUID, "request_vault_ticket", "write", "Request vault ticket", WRITES, "Mint a short-lived Operator-signed upload, download, or delete ticket"),
     _identity(DELETE_DOCUMENT_UUID, "delete_document", "write", "Delete document", DELETES, "Delete document metadata and issue a delete ticket when a stored file exists"),
 ]
 
@@ -376,6 +378,32 @@ tool = register_standard_tools(
     service_name="foliosteward-mcp",
     service_version=__version__,
 )
+
+
+def _operator_discovery() -> dict[str, Any]:
+    payload: dict[str, Any] = {
+        "status": "ok",
+        "service": "foliosteward-mcp",
+        "vault_ticket": "nostr-schnorr",
+    }
+    try:
+        payload.update(vault.operator_identity())
+    except (RuntimeError, ValueError, TypeError, OSError):
+        payload["operator_npub"] = ""
+        payload["operator_pubkey"] = ""
+    return payload
+
+
+@mcp.custom_route("/health", methods=["GET"])
+async def health(_request: Request) -> JSONResponse:
+    """Public health, including the Operator npub that signs vault tickets."""
+    return JSONResponse(_operator_discovery())
+
+
+@mcp.custom_route("/.well-known/foliosteward.json", methods=["GET"])
+async def well_known(_request: Request) -> JSONResponse:
+    """Public discovery metadata for the FolioSteward Operator identity."""
+    return JSONResponse(_operator_discovery())
 
 try:
     mcp.add_provider(SkillCatalogProvider(catalog.skill_objects()))
@@ -2328,7 +2356,7 @@ async def request_vault_ticket(
     r2_key: str = "",
     npub: PatronNpub = "",
 ) -> dict[str, Any]:
-    """Mint a short-lived HMAC ticket for PUT, GET, or DELETE of one office document object."""
+    """Mint a short-lived Operator-signed ticket for PUT, GET, or DELETE of one office document object."""
     store = await _ready(npub, "request_vault_ticket", office_id)
     write = (method or "").strip().upper() in {"PUT", "DELETE"}
     owner, found_office = await access.owner_for_record(runtime, store, "documents", npub, doc_id, write=write)

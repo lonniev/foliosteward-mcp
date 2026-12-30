@@ -1,0 +1,1 @@
+- Vault upload, download, and delete tickets are Operator-signed Nostr events. Pages Functions verify the Schnorr signature against the FolioSteward Operator public key, and R2 objects live under `<patron_npub>/<office_id>/...`. File storage is ready when the vault bucket is bound.
