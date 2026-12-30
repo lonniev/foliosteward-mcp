@@ -12,7 +12,7 @@ import { OfficeSelector } from "../office.tsx";
 const PAGES = [
   { href: "/", label: "Principal", end: true },
   { href: "/steward", label: "Steward" },
-  { href: "/rolodex", label: "Rolodex" },
+  { href: "/people", label: "People" },
   { href: "/decisions", label: "Decisions" },
   { href: "/reporting", label: "Reporting" },
   { href: "/deadlines", label: "Deadlines" },

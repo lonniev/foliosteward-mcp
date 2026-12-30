@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useAppShell } from "@tollbooth-dpyc/web/react";
 import {
-  type CustomField,
   type Dispatch,
   type DispatchStatus,
   type OfficeId,
@@ -16,9 +15,7 @@ import type { ParcelCandidate, SavedParcelProperty } from "../data/parcels.ts";
 import { listAssets, listDispatches, listProperties, listStaff as listLiveStaff, listWorkOrders, savedPropertyFromLive } from "../lib/mcp.ts";
 import { CommissionMarketCard, PurserCard, type CommissionTarget } from "../components/CompositionCards.tsx";
 import { useFolioLoad } from "../lib/useFolioLoad.ts";
-import { MembersPanel } from "../components/MembersPanel.tsx";
-import { TeamsPanel } from "../components/TeamsPanel.tsx";
-import { FundMember } from "../components/FundMember.tsx";
+import { Link } from "react-router-dom";
 import { ManualPropertyForm } from "../components/ManualPropertyForm.tsx";
 import { ConnectedServices } from "../components/ConnectedServices.tsx";
 import { InfoTip } from "@tollbooth-dpyc/web/react";
@@ -26,7 +23,6 @@ import { OfficeBadge, canManageMembers, useOffice } from "../office.tsx";
 
 const PRIORITIES = ["All", "High", "Medium", "Low"] as const;
 const STATUSES = ["All", "Open", "Booked", "Waiting"] as const;
-const STAFF_STATUSES: StaffStatus[] = ["Available", "Dispatched", "Off-duty"];
 const STATUS_LABELS: Record<string, string> = { Dispatched: "Assigned" };
 const statusLabel = (status: string) => STATUS_LABELS[status] ?? status;
 const DISPATCH_STATUSES: DispatchStatus[] = ["Queued", "Dispatched", "In Progress", "Done"];
@@ -34,12 +30,12 @@ const TABS = [
   { id: "Queue", label: "Queue" },
   { id: "Staff", label: "Steward's Crew" },
   { id: "Property", label: "Property" },
-  { id: "Members", label: "Family Members" },
+  { id: "Members", label: "People" },
   { id: "Services", label: "Services" },
 ] as const;
 const TAB_TIPS: Partial<Record<(typeof TABS)[number]["id"], string>> = {
-  Staff: "The Steward's Crew are the people who work on the estate, such as a housekeeper or groundskeeper. They are a work roster, not sign-in access.",
-  Members: "Family Members are the npubs that can open this family office: the principal, stewards, staff, and advisors.",
+  Staff: "Crew seats are edited on People. This tab keeps assignments.",
+  Members: "Open People to add or remove Crew, Family, Advisors, and Craftsmen.",
 };
 
 export default function Steward() {
@@ -52,7 +48,6 @@ export default function Steward() {
   const [query, setQuery] = useState("");
   const [staff, setStaff] = useState<StaffMember[]>([]);
   const [dispatches, setDispatches] = useState<Dispatch[]>([]);
-  const [staffDraft, setStaffDraft] = useState<StaffMember | null>(null);
   const [dispatchDraft, setDispatchDraft] = useState<Dispatch | null>(null);
   const [savedProperties, setSavedProperties] = useState<SavedParcelProperty[]>([]);
   const rememberProperty = (row: SavedParcelProperty) =>
@@ -161,37 +156,6 @@ export default function Steward() {
     setDispatches(next);
   }
 
-  function startStaff() {
-    setStaffDraft({
-      id: newId("st"),
-      officeId: defaultOffice,
-      name: "",
-      role: "",
-      npub: "",
-      status: "Available",
-      notes: "",
-      customFields: [],
-    });
-  }
-
-  function saveStaffDraft() {
-    if (!staffDraft) return;
-    const name = staffDraft.name.trim();
-    const npub = staffDraft.npub.trim();
-    if (!name || !npub) return;
-    const cleaned: StaffMember = {
-      ...staffDraft,
-      name,
-      role: staffDraft.role.trim(),
-      npub,
-      notes: staffDraft.notes?.trim() || undefined,
-      customFields: staffDraft.customFields.map((f) => ({ key: f.key.trim(), value: f.value.trim() })).filter((f) => f.key || f.value),
-    };
-    const exists = staff.some((row) => row.id === cleaned.id);
-    persistStaff(exists ? staff.map((row) => (row.id === cleaned.id ? cleaned : row)) : [...staff, cleaned]);
-    setStaffDraft(null);
-  }
-
   function startDispatch() {
     setDispatchDraft({
       id: newId("dp"),
@@ -217,10 +181,6 @@ export default function Steward() {
 
   function setDispatchStatus(id: string, next: DispatchStatus) {
     persistDispatches(dispatches.map((row) => (row.id === id ? { ...row, status: next } : row)));
-  }
-
-  function workload(staffId: string): number {
-    return dispatches.filter((row) => row.staffId === staffId && row.status !== "Done").length;
   }
 
   return (
@@ -336,10 +296,15 @@ export default function Steward() {
           ))}
         </>
       ) : tab === "Members" ? (
-        <>
-          <TeamsPanel />
-          <MembersPanel />
-        </>
+        <section className="card" style={{ padding: "0.9rem" }}>
+          <h2 className="display" style={{ fontSize: "1.15rem", margin: "0 0 0.5rem" }}>People</h2>
+          <div className="nav-row">
+            <Link className="chip" to="/people?team=crew">Crew</Link>
+            <Link className="chip" to="/people?team=family">Family</Link>
+            <Link className="chip" to="/people?team=advisors">Advisors</Link>
+            <Link className="chip" to="/people?team=craftsmen">Craftsmen</Link>
+          </div>
+        </section>
       ) : tab === "Services" ? (
         <ConnectedServices />
       ) : (
@@ -349,96 +314,12 @@ export default function Steward() {
               <h2 className="display" style={{ fontSize: "1.15rem", margin: 0 }}>
                 Steward's Crew
               </h2>
-              <button type="button" className="chip chip-accent" onClick={startStaff}>
-                Add staff
-              </button>
+              <Link className="chip" to="/people?team=crew">People</Link>
             </div>
-            {staffDraft ? (
-              <div className="form-card" aria-label={staff.some((row) => row.id === staffDraft.id) ? "Edit staff" : "Add staff"}>
-                <div className="form-grid">
-                  <label>
-                    Name
-                    <input className="field" value={staffDraft.name} onChange={(e) => setStaffDraft({ ...staffDraft, name: e.target.value })} />
-                  </label>
-                  <label>
-                    Role
-                    <input className="field" value={staffDraft.role} onChange={(e) => setStaffDraft({ ...staffDraft, role: e.target.value })} />
-                  </label>
-                  <label>
-                    npub
-                    <input className="field mono" value={staffDraft.npub} onChange={(e) => setStaffDraft({ ...staffDraft, npub: e.target.value })} />
-                  </label>
-                  <label>
-                    Status
-                    <select className="field" value={staffDraft.status} onChange={(e) => setStaffDraft({ ...staffDraft, status: e.target.value as StaffStatus })}>
-                      {STAFF_STATUSES.map((s) => (
-                        <option key={s} value={s}>{statusLabel(s)}</option>
-                      ))}
-                    </select>
-                  </label>
-                  <label className="form-span">
-                    Notes
-                    <textarea className="field" rows={2} value={staffDraft.notes ?? ""} onChange={(e) => setStaffDraft({ ...staffDraft, notes: e.target.value })} />
-                  </label>
-                </div>
-                <div className="stack" style={{ marginTop: "0.6rem" }}>
-                  {staffDraft.customFields.map((field, index) => (
-                    <div key={index} className="kv-row">
-                      <input className="field" aria-label={`Staff field key ${index + 1}`} value={field.key} onChange={(e) => setStaffDraft({ ...staffDraft, customFields: staffDraft.customFields.map((f, i) => (i === index ? { ...f, key: e.target.value } : f)) })} />
-                      <input className="field" aria-label={`Staff field value ${index + 1}`} value={field.value} onChange={(e) => setStaffDraft({ ...staffDraft, customFields: staffDraft.customFields.map((f, i) => (i === index ? { ...f, value: e.target.value } : f)) })} />
-                      <button type="button" className="chip" onClick={() => setStaffDraft({ ...staffDraft, customFields: staffDraft.customFields.filter((_, i) => i !== index) })}>
-                        Remove
-                      </button>
-                    </div>
-                  ))}
-                  <button type="button" className="chip" onClick={() => setStaffDraft({ ...staffDraft, customFields: [...staffDraft.customFields, { key: "", value: "" } as CustomField] })}>
-                    Add field
-                  </button>
-                </div>
-                <div className="nav-row" style={{ marginTop: "0.7rem" }}>
-                  <button type="button" className="chip chip-accent" onClick={saveStaffDraft}>
-                    Save
-                  </button>
-                  <button type="button" className="chip" onClick={() => setStaffDraft(null)}>
-                    Cancel
-                  </button>
-                </div>
-              </div>
-            ) : null}
-            {visibleStaff.length === 0 && folio.data ? (
-              <EmptyState scene="coach" title="No staff on this folio yet." action={{ label: "Add staff", onClick: startStaff }} />
-            ) : (
-              <div className="two">
-                {visibleStaff.map((member) => (
-                  <article key={member.id} className="advisor" style={{ padding: "0.75rem 0.85rem" }}>
-                    <div className="meta-row">
-                      <div className="kicker">{member.role}</div>
-                      <OfficeBadge officeId={member.officeId} />
-                    </div>
-                    <strong>{member.name}</strong>
-                    <div className="mono" style={{ fontSize: "0.75rem", overflowWrap: "anywhere" }}>
-                      {member.npub}
-                    </div>
-                    <div className="meta-row">
-                      <span className="badge">{statusLabel(member.status)}</span>
-                      <span className="num">{workload(member.id)} open</span>
-                    </div>
-                    {member.notes ? <div className="muted">{member.notes}</div> : null}
-                    {member.customFields.map((field) => (
-                      <div key={`${member.id}-${field.key}`} className="muted">
-                        {field.key}: {field.value}
-                      </div>
-                    ))}
-                    <div className="nav-row" style={{ marginTop: "0.45rem" }}>
-                      <button type="button" className="chip" onClick={() => setStaffDraft({ ...member, customFields: member.customFields.map((f) => ({ ...f })) })}>
-                        Edit
-                      </button>
-                      <FundMember npub={member.npub} name={member.name} />
-                    </div>
-                  </article>
-                ))}
-              </div>
-            )}
+            <p className="muted" style={{ margin: 0 }}>
+              {folio.data ? `${visibleStaff.length} on the crew.` : "Opening the crew…"}{" "}
+              <Link to="/people?team=crew">Open People</Link>
+            </p>
           </section>
 
           <section className="card" style={{ padding: "0.9rem" }}>

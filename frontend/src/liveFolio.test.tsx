@@ -13,6 +13,7 @@ vi.mock("./lib/mcp.ts", async (importOriginal) => {
     listOffices: vi.fn(),
     listAssets: vi.fn(),
     listRolodex: vi.fn(),
+    listPeople: vi.fn(),
     listDecisions: vi.fn(),
     listStaff: vi.fn(),
     listDispatches: vi.fn(),
@@ -45,6 +46,7 @@ import {
   listPlaybooks,
   listProperties,
   listRolodex,
+  listPeople,
   listStaff,
   listWorkOrders,
   listOfficeMembers,
@@ -76,6 +78,7 @@ function failAll(error: Error) {
     listOffices,
     listAssets,
     listRolodex,
+    listPeople,
     listDecisions,
     listStaff,
     listDispatches,
@@ -95,6 +98,7 @@ function emptyAll() {
   vi.mocked(listOffices).mockResolvedValue(emptyPage());
   vi.mocked(listAssets).mockResolvedValue(emptyPage());
   vi.mocked(listRolodex).mockResolvedValue(emptyPage());
+  vi.mocked(listPeople).mockResolvedValue(emptyPage());
   vi.mocked(listDecisions).mockResolvedValue(emptyPage());
   vi.mocked(listStaff).mockResolvedValue(emptyPage());
   vi.mocked(listDispatches).mockResolvedValue(emptyPage());
@@ -159,10 +163,9 @@ describe("signed-in folio truth", () => {
     expect(new Set([...document.querySelectorAll("img.estate-scene")].map((img) => img.getAttribute("src"))).size).toBe(4);
     expect(document.body.textContent).not.toMatch(SAMPLE);
 
-    await user.click(screen.getByRole("link", { name: "Rolodex" }));
-    expect(await screen.findByText("No Rolodex entries yet.")).toBeInTheDocument();
+    await user.click(screen.getByRole("link", { name: "People" }));
+    expect(await screen.findByText("No people on this folio yet.")).toBeInTheDocument();
     expectDecorativeScene("/images/falconry.jpg");
-    expectDecorativeScene("/images/houses.jpg");
     expect(document.querySelector(".empty-state.hero img.estate-scene")).toHaveAttribute("src", "/images/falconry.jpg");
     expect(document.body.textContent).not.toMatch(SAMPLE);
 
@@ -222,7 +225,7 @@ describe("signed-in folio truth", () => {
 
   it("keeps sample estate names off every signed-in page after a failed load", async () => {
     signInForTest();
-    for (const path of ["/", "/steward", "/rolodex", "/decisions", "/harness"]) {
+    for (const path of ["/", "/steward", "/people", "/decisions", "/harness"]) {
       await expectNoSample(path);
     }
   });

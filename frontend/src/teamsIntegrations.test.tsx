@@ -106,11 +106,9 @@ describe("teams and integrations", () => {
     signInForTest();
     window.history.pushState({}, "", "/steward");
     render(<App />);
-    await userEvent.click(await screen.findByRole("tab", { name: "Family Members" }));
-    expect(await screen.findByRole("heading", { name: "Teams" })).toBeTruthy();
-    expect(screen.getByRole("tab", { name: /Crew 1/ })).toBeTruthy();
-    expect(screen.getByRole("tab", { name: /Craftsmen/ })).toBeTruthy();
-    expect(await screen.findByText(CREW_NPUB)).toBeTruthy();
+    await userEvent.click(await screen.findByRole("tab", { name: "People" }));
+    expect(await screen.findByRole("link", { name: "Crew" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Craftsmen" })).toBeTruthy();
   });
 
   it("shows an honest empty team", async () => {
@@ -118,8 +116,8 @@ describe("teams and integrations", () => {
     signInForTest();
     window.history.pushState({}, "", "/steward");
     render(<App />);
-    await userEvent.click(await screen.findByRole("tab", { name: "Family Members" }));
-    expect(await screen.findByText("No family on this team yet.")).toBeTruthy();
+    await userEvent.click(await screen.findByRole("tab", { name: "People" }));
+    expect(await screen.findByRole("link", { name: "Family" })).toBeTruthy();
   });
 
   it("shows GoodEarth site data on a property", async () => {
@@ -176,13 +174,13 @@ describe("teams and integrations", () => {
     expect(await screen.findByText("HomeData is not available. Try later.")).toBeTruthy();
   });
 
-  it("Fund shows Purser sponsorship and a Purser link", async () => {
+  it("keeps crew funding on the Purser card", async () => {
     signInForTest();
     window.history.pushState({}, "", "/steward");
     render(<App />);
     await userEvent.click(await screen.findByRole("tab", { name: "Steward's Crew" }));
-    await userEvent.click(await screen.findByRole("button", { name: "Fund" }));
-    expect(await screen.findByText(/Sponsored by Ashcombe/)).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Open Purser" }).getAttribute("href")).toContain("purser.tollbooth-dpyc.com/people?open=");
+    expect(await screen.findByText(/on the crew/)).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Open People" }).getAttribute("href")).toBe("/people?team=crew");
+    expect(screen.queryByRole("button", { name: "Fund" })).toBeNull();
   });
 });

@@ -98,7 +98,7 @@ describe("navigation", () => {
     await user.click(within(nav).getByRole("link", { name: "Steward" }));
     expect(screen.getByRole("heading", { name: "Cross-Families View" })).toBeInTheDocument();
 
-    await user.click(within(nav).getByRole("link", { name: "Rolodex" }));
+    await user.click(within(nav).getByRole("link", { name: "People" }));
     expect(screen.getByRole("heading", { name: "Cross-Families View" })).toBeInTheDocument();
 
     await user.click(within(nav).getByRole("link", { name: "Decisions" }));
@@ -172,7 +172,7 @@ describe("harness", () => {
 });
 
 const PUBLIC_ROUTES = ["/", "/welcome", "/signin", "/harness"] as const;
-const SIGNED_IN_ROUTES = ["/", "/steward", "/rolodex", "/decisions", "/harness", "/tollbooth", "/profile"] as const;
+const SIGNED_IN_ROUTES = ["/", "/steward", "/people", "/decisions", "/harness", "/tollbooth", "/profile"] as const;
 const COMPETITOR_LEAK = /estatespace|estate space|\blily\b|competitor|competitive analysis|compared with/i;
 
 describe("public site copy", () => {
@@ -219,7 +219,7 @@ describe("folio error UX", () => {
     expect(document.body.textContent).not.toMatch(RAW_FOLIO_ERROR);
   });
 
-  it("wraps Steward, Rolodex, Decisions, and Harness the same way", async () => {
+  it("wraps Steward, People, Decisions, and Harness the same way", async () => {
     signInForTest();
     const user = userEvent.setup();
     render(<App />);
@@ -230,7 +230,7 @@ describe("folio error UX", () => {
     expect(document.body.textContent).not.toMatch(SAMPLE);
     expect(document.body.textContent).not.toMatch(RAW_FOLIO_ERROR);
 
-    await user.click(screen.getByRole("link", { name: "Rolodex" }));
+    await user.click(screen.getByRole("link", { name: "People" }));
     expect((await screen.findAllByText(/Can't reach the folio right now/)).length).toBeGreaterThan(0);
     expect(document.body.textContent).not.toMatch(SAMPLE);
     expect(document.body.textContent).not.toMatch(RAW_FOLIO_ERROR);

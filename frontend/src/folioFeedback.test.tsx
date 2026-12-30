@@ -382,9 +382,9 @@ describe("steward labels", () => {
     render(<App />);
     expect(await screen.findByRole("heading", { level: 1, name: "Tasks" })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Steward's Crew" })).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: "Family Members" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "People" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "About Steward's Crew" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "About Family Members" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "About People" })).toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/seneschal|sensechal/i);
     await userEvent.click(screen.getByRole("tab", { name: "Steward's Crew" }));
     expect(await screen.findByRole("heading", { name: /Assignments/ })).toBeInTheDocument();

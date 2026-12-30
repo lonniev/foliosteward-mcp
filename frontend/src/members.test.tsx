@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { generateSecretKey, getPublicKey, nip19 } from "nostr-tools";
 import { setSessionNsec, setStoredNpub } from "@tollbooth-dpyc/web";
@@ -16,10 +16,11 @@ vi.mock("./lib/mcp.ts", async (importOriginal) => {
     inviteOfficeMember: vi.fn(),
     listTeams: vi.fn(),
     listTeamMembers: vi.fn(),
+    listPeople: vi.fn(),
   };
 });
 
-import { inviteOfficeMember, listAssets, listOfficeMembers, listOffices, listPendingOfficeInvites, listTeamMembers, listTeams } from "./lib/mcp.ts";
+import { inviteOfficeMember, listAssets, listOfficeMembers, listOffices, listPendingOfficeInvites, listPeople, listTeamMembers, listTeams } from "./lib/mcp.ts";
 
 function signInForTest() {
   const secret = generateSecretKey();
@@ -49,6 +50,7 @@ beforeEach(() => {
   });
   vi.mocked(listTeams).mockResolvedValue({ success: true, total: 0, limit: 20, offset: 0, rows: [] });
   vi.mocked(listTeamMembers).mockResolvedValue({ success: true, total: 0, limit: 20, offset: 0, rows: [], members: [] });
+  vi.mocked(listPeople).mockResolvedValue({ success: true, total: 0, limit: 20, offset: 0, rows: [] });
 });
 
 describe("office roles", () => {
@@ -60,6 +62,10 @@ describe("office roles", () => {
     render(<App />);
     expect(await screen.findByRole("option", { name: "Ashcombe · Principal" })).toBeInTheDocument();
     expect(document.querySelector(".office-role")).toHaveTextContent("Principal");
+    expect(screen.getByRole("heading", { name: "Visual Gallery" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Teams" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Family Members" })).not.toBeInTheDocument();
+    await user.click(within(screen.getByRole("navigation", { name: "Main" })).getByRole("link", { name: "People" }));
     expect(await screen.findByRole("heading", { name: "Family Members" })).toBeInTheDocument();
     expect(screen.getByText("No office invites waiting.")).toBeInTheDocument();
     await user.type(screen.getByLabelText("npub"), "npub1steward");

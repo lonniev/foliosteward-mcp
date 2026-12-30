@@ -6,10 +6,8 @@ import { PropertyWeather } from "../components/PropertyWeather.tsx";
 import { gbp, type Asset } from "../data/folio.ts";
 import { listAssets, saveFamilyOffice, type LiveAsset } from "../lib/mcp.ts";
 import { useFolioLoad } from "../lib/useFolioLoad.ts";
-import { MembersPanel } from "../components/MembersPanel.tsx";
 import { CommissionsPanel } from "../components/CommissionsPanel.tsx";
 import { ResidenceCard } from "../components/ResidenceCard.tsx";
-import { TeamsPanel } from "../components/TeamsPanel.tsx";
 import { OfficeBadge, useOffice } from "../office.tsx";
 
 const CATEGORY_LABEL: Record<string, string> = {
@@ -75,7 +73,7 @@ function Spotlight({ asset, onClose }: { asset: Asset; onClose: () => void }) {
           ) : null}
           <div className="meta-row">
             <span className="muted">Decision-maker</span>
-            <Link to="/rolodex">Rolodex</Link>
+            <Link to="/people">People</Link>
           </div>
           {asset.milestones.length ? (
             <div>
@@ -235,12 +233,6 @@ export default function Principal() {
         </div>
       )}
       {selected ? <Spotlight asset={selected} onClose={() => setSelected(null)} /> : null}
-      {session.signedIn ? (
-        <>
-          <TeamsPanel />
-          <MembersPanel />
-        </>
-      ) : null}
     </div>
   );
 }

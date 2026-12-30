@@ -655,7 +655,7 @@ async def save_rolodex(store: FolioStore, steward: str, **fields: Any) -> dict[s
         "category": one_of(str(fields.get("category") or ""), ROLODEX_CATEGORIES, field="category"),
         "name": clip(fields.get("name"), field="name", required=True),
         "role": clip(fields.get("role") or "", field="role"),
-        "npub": require_npub(str(fields.get("entry_npub") or fields.get("contact_npub") or ""), field="contact npub"),
+        "npub": optional_npub(fields.get("entry_npub") or fields.get("contact_npub"), field="contact npub"),
         "nip05": optional_nip05(fields.get("nip05")),
         "notes": clip(fields.get("notes") or "", field="notes", limit=2000),
         "custom_fields": extras,
