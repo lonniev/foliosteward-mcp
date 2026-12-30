@@ -203,6 +203,35 @@ function columnsFromRows(rows: Record<string, unknown>[]): string[] {
   return [...keys].slice(0, 8);
 }
 
+export const DEADLINE_REPORT: ReportId = "report_deadline_calendar";
+
+export const UPCOMING_DEADLINE_COLUMNS = ["due", "title", "jurisdiction"] as const;
+
+export function reportFromQuery(value: string | null): ReportId {
+  if (!value) return "report_expense_register";
+  if (value === "deadlines" || value === DEADLINE_REPORT) return DEADLINE_REPORT;
+  const found = REPORTS.find((item) => item.id === value);
+  return found?.id ?? "report_expense_register";
+}
+
+export function queryForReport(id: ReportId): string | null {
+  if (id === "report_expense_register") return null;
+  if (id === DEADLINE_REPORT) return "deadlines";
+  return id.replace(/^report_/, "");
+}
+
+export function upcomingDeadlineRows(
+  rows: Record<string, unknown>[],
+  today = new Date().toISOString().slice(0, 10),
+): Record<string, unknown>[] {
+  const dated = rows
+    .filter((row) => String(row.due || "").trim())
+    .slice()
+    .sort((left, right) => String(left.due).localeCompare(String(right.due)));
+  const upcoming = dated.filter((row) => String(row.due) >= today);
+  return (upcoming.length ? upcoming : dated).slice(0, 8);
+}
+
 export function reportArgs(opts: {
   officeId: string;
   report: ReportId;

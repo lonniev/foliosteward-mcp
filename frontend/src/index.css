@@ -1446,6 +1446,24 @@ textarea.field {
   min-width: 0;
 }
 
+.report-controls .report-section {
+  min-width: 0;
+}
+
+.report-controls table.data-compact {
+  min-width: 0;
+}
+
+.report-controls table.data th,
+.report-controls table.data td {
+  white-space: normal;
+}
+
+.report-controls table.data th.date,
+.report-controls table.data td.date {
+  white-space: nowrap;
+}
+
 .page.stack:has(.report-controls),
 .page.stack:has(.report-section) {
   grid-template-columns: minmax(0, 1fr);

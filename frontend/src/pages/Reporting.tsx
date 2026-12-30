@@ -1,5 +1,5 @@
-import { useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { useEffect, useMemo, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import { useAppShell, useT } from "@tollbooth-dpyc/web/react";
 import { EmptyState, FolioNotice, FolioSource } from "../components/FolioNotice.tsx";
 import { CardActions } from "../components/CardActions.tsx";
@@ -7,15 +7,20 @@ import { PageHeader } from "../components/PageHeader.tsx";
 import { FOLIO_NS } from "../i18n/register.ts";
 import { listProperties, runReport, type LiveProperty, type ReportResult, type ReportSection } from "../lib/mcp.ts";
 import {
+  DEADLINE_REPORT,
   REPORTS,
+  UPCOMING_DEADLINE_COLUMNS,
   agentPrompt,
   columnClass,
   columnLabel,
   packageSections,
   propertyPlace,
+  queryForReport,
   reportArgs,
+  reportFromQuery,
   sectionTitle,
   showCell,
+  upcomingDeadlineRows,
   type ReportId,
 } from "../lib/reporting.ts";
 import { useFolioLoad } from "../lib/useFolioLoad.ts";
@@ -34,14 +39,16 @@ function download(name: string, text: string, type: string) {
 function PackageTable({
   section,
   t,
+  id,
 }: {
   section: ReportSection;
   t: (key: string, vars?: Record<string, string | number>) => string;
+  id?: string;
 }) {
   const columns = section.columns;
   const rows = section.rows.length ? section.rows : [Object.fromEntries(columns.map((column) => [column, ""]))];
   return (
-    <section className="report-section">
+    <section className="report-section" id={id}>
       <h2 className="display report-section-title">{sectionTitle(section, t)}</h2>
       <div className="table-wrap">
         <table className="data data-compact">
@@ -74,19 +81,14 @@ function PackageTable({
   );
 }
 
-export default function Reporting({
-  initial = "report_expense_register",
-  heading,
-}: {
-  initial?: ReportId;
-  heading?: string;
-}) {
+export default function Reporting() {
   const t = useT(FOLIO_NS);
   const { session } = useAppShell();
   const { scope, crossOffice, offices, officesFailed, officesFault, officesReady, retryOffices } = useOffice();
   const officeId = crossOffice ? "" : scope;
   const now = new Date();
-  const [report, setReport] = useState<ReportId>(initial);
+  const [params, setParams] = useSearchParams();
+  const report = reportFromQuery(params.get("report"));
   const [year, setYear] = useState(now.getFullYear());
   const [month, setMonth] = useState(now.getMonth() + 1);
   const [propertyId, setPropertyId] = useState("");
@@ -104,6 +106,12 @@ export default function Reporting({
     return runReport(report, reportArgs({ officeId, report, year, month, propertyId }));
   });
 
+  const calendarNeeded = report !== DEADLINE_REPORT;
+  const calendarKey = `${officeId}:deadlines:${year}:${propertyId}`;
+  const calendar = useFolioLoad(session.signedIn && Boolean(officeId) && calendarNeeded, calendarKey, async () => {
+    return runReport(DEADLINE_REPORT, reportArgs({ officeId, report: DEADLINE_REPORT, year, month, propertyId }));
+  });
+
   const office = offices.find((row) => row.id === officeId);
   const prompt = agentPrompt({
     report,
@@ -115,7 +123,26 @@ export default function Reporting({
   });
   const result: ReportResult | null = preview.data;
   const sections = useMemo(() => packageSections(result), [result]);
-  const pageHeading = heading ?? t("heading.reporting");
+  const calendarResult: ReportResult | null = calendarNeeded ? calendar.data : preview.data;
+  const calendarRows = packageSections(calendarResult)[0]?.rows ?? [];
+  const upcomingRows = upcomingDeadlineRows(calendarRows);
+  const upcomingSection: ReportSection = {
+    id: "upcoming",
+    title: t("section.upcoming"),
+    columns: [...UPCOMING_DEADLINE_COLUMNS],
+    rows: upcomingRows,
+    total: upcomingRows.length,
+  };
+
+  useEffect(() => {
+    if (params.get("report") !== "deadlines") return;
+    document.getElementById("deadlines")?.scrollIntoView({ block: "start" });
+  }, [params, officeId, calendarResult]);
+
+  function chooseReport(id: ReportId) {
+    const query = queryForReport(id);
+    setParams(query ? { report: query } : {}, { replace: true });
+  }
 
   async function generate(format: "json" | "csv" | "markdown") {
     if (!officeId) return;
@@ -155,7 +182,7 @@ export default function Reporting({
   return (
     <div className="page stack">
       <div>
-        <PageHeader title={pageHeading} />
+        <PageHeader title={t("heading.reporting")} />
       </div>
 
       {officesFailed ? <FolioNotice fault={officesFault} onRetry={retryOffices} /> : null}
@@ -174,12 +201,14 @@ export default function Reporting({
                   key={item.id}
                   type="button"
                   className={report === item.id ? "chip chip-on" : "chip"}
-                  onClick={() => setReport(item.id)}
+                  onClick={() => chooseReport(item.id)}
                 >
                   {t(item.labelKey)}
                 </button>
               ))}
             </div>
+            <PackageTable section={upcomingSection} t={t} id="deadlines" />
+            {calendarNeeded && calendar.failed ? <FolioNotice fault={calendar.fault} onRetry={calendar.retry} /> : null}
             <div className="report-fields">
               {chosen.needsYear ? (
                 <label>
