@@ -1,5 +1,8 @@
 import "@testing-library/jest-dom/vitest";
 import { configureTollbooth } from "@tollbooth-dpyc/web";
+import { registerFolioI18n } from "../i18n/register.ts";
+
+await registerFolioI18n();
 
 const store = new Map<string, string>();
 const memoryStorage: Storage = {

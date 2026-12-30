@@ -43,7 +43,7 @@ Covered records carry a `ref`. Offices use `folio://office/<office_id>`. Estates
 
 ## Reporting
 
-Report tools prepare inputs for the CPA and counsel. They do not decide tax or legal treatment. Obligations live in one catalog: `foliosteward_list_obligations` and `foliosteward_get_obligation`. A steward can record a newly researched obligation with `foliosteward_record_obligation`. The federal baseline is curated seed data. California, Texas, Florida, Virginia, and Vermont ship as dated seed rows, and unconfirmed items stay unverified. A jurisdiction with no obligations returns `no obligations recorded for <jurisdiction> yet` and points to the `jurisdiction-obligations` playbook. Narrative packets are playbooks: counsel briefing, family-council packet, and year-end CPA inputs.
+Report tools assemble folio records into a data package. A steward can ask an agent: `Generate for me the Expenses data for 12/26 for <address>`. Each report tool accepts `period` as mm/yy and `address` as the property street address. These pages assemble folio records. They are not tax or legal advice. Obligations live in one catalog: `foliosteward_list_obligations` and `foliosteward_get_obligation`. A steward can record a newly researched obligation with `foliosteward_record_obligation`. The federal baseline is curated seed data. California, Texas, Florida, Virginia, and Vermont ship as dated seed rows, and unconfirmed items stay unverified. A jurisdiction with no obligations returns `no obligations recorded for <jurisdiction> yet` and points to the `jurisdiction-obligations` playbook. Narrative packets are playbooks: counsel briefing, family-council packet, and year-end CPA inputs.
 
 ## Public records
 

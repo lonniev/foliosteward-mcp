@@ -639,6 +639,21 @@ export async function peerConnectFinish(peer: PeerService, phrase: string, offic
   return refuse(await callTool<{ success: boolean }>(tool, { phrase, ...peerArgs(peer, officeId) }), tool);
 }
 
+export interface ReportMissing {
+  code?: string;
+  text: string;
+  href: string;
+  link: string;
+}
+
+export interface ReportSection {
+  id: string;
+  title: string;
+  columns: string[];
+  rows: Record<string, unknown>[];
+  total: number;
+}
+
 export interface ReportResult {
   success: boolean;
   report: string;
@@ -648,8 +663,11 @@ export interface ReportResult {
   total: number;
   limit: number;
   offset: number;
+  columns?: string[];
   rows: Record<string, unknown>[];
+  sections?: ReportSection[];
   gaps: string[];
+  missing?: ReportMissing[];
   questions: string[];
   rendered?: string;
   flag?: string;

@@ -75,9 +75,11 @@ mcp = FastMCP(
         "Canonical SKILL.md playbooks are served as skill:// resources, @mcp.prompt "
         "templates, and foliosteward_list_playbooks / foliosteward_get_playbook.\n\n"
         "## Reporting\n"
-        "FolioSteward prepares inputs and flags questions. The CPA and counsel decide "
-        "tax and legal treatment. Obligations live in one catalog. A jurisdiction with "
-        "no rows says so and points to the jurisdiction-obligations playbook.\n\n"
+        "Report tools assemble folio records into a data package. A steward may ask "
+        "an agent: Generate for me the Expenses data for 12/26 for <address>. "
+        "Map that request to the matching report tool. Pass period as mm/yy and "
+        "address as the property street address. Obligations live in one catalog. "
+        "A jurisdiction with no rows says so and points to the jurisdiction-obligations playbook.\n\n"
         "## Onboarding\n"
         "Call foliosteward_get_operator_onboarding_status to check configuration readiness.\n"
         "1. Register with an Authority (provides a Neon database automatically)\n"
@@ -248,8 +250,8 @@ _DOMAIN_TOOLS = [
     _identity(PROPERTY_HOME_STATUS_UUID, "property_home_status", "read", "Property home status", READS_REMOTE, "HomeData presence and sensor summary for a property"),
     _identity(HOMEDATA_CONNECT_UUID, "homedata_connect", "write", "Connect HomeData", WRITES_REMOTE, "Start the HomeData npub proof"),
     _identity(HOMEDATA_CONNECT_FINISH_UUID, "homedata_connect_finish", "write", "Finish HomeData connect", WRITES_REMOTE, "Collect the HomeData npub proof reply"),
-    _identity(REPORT_EXPENSE_REGISTER_UUID, "report_expense_register", "read", "Expense register", READS, "Monthly work-order register by office and property"),
-    _identity(REPORT_TAX_PACKAGE_UUID, "report_tax_package", "read", "Tax package inputs", READS, "Year-end CPA inputs from stored property records"),
+    _identity(REPORT_EXPENSE_REGISTER_UUID, "report_expense_register", "read", "Expense register", READS, "Monthly work-order register by office, period mm/yy, and property address"),
+    _identity(REPORT_TAX_PACKAGE_UUID, "report_tax_package", "read", "Tax package inputs", READS, "Year-end tax-package inputs from stored property records"),
     _identity(REPORT_VENDOR_ROSTER_UUID, "report_vendor_roster", "read", "Vendor roster", READS, "Vendor W-9 status and payment fields"),
     _identity(REPORT_PAYROLL_SUMMARY_UUID, "report_payroll_summary", "read", "Payroll summary", READS, "Household staff roster with stored wage and location fields"),
     _identity(REPORT_ASSET_INVENTORY_UUID, "report_asset_inventory", "read", "Asset inventory", READS, "Asset and title inventory by owner"),
@@ -500,6 +502,28 @@ async def _report_scope(npub: str, office_id: str, tool_name: str) -> tuple[Any,
     owner = await access.office_owner(runtime, store, office_id, npub)
     await access.require_office_role(runtime, npub, office_id, *access.read_roles("properties"))
     return store, owner
+
+
+async def _report_inputs(
+    store: Any,
+    owner: str,
+    office_id: str,
+    *,
+    year: int = 0,
+    month: int = 0,
+    period: str = "",
+    property_id: str = "",
+    address: str = "",
+    need_month: bool = False,
+    need_year: bool = True,
+) -> tuple[int, int, str]:
+    year, month = reporting.resolve_year_month(
+        year=year, month=month, period=period, need_month=need_month, need_year=need_year,
+    )
+    property_id = await reporting.resolve_property_id(
+        store, owner, office_id, property_id=property_id, address=address,
+    )
+    return year, month, property_id
 
 
 @tool
@@ -1285,18 +1309,24 @@ async def list_pending_office_invites(limit: int = 20, offset: int = 0, npub: Pa
 @tool
 @runtime.paid_tool(REPORT_EXPENSE_REGISTER_UUID)
 async def report_expense_register(
-    office_id: str, year: int, month: int, property_id: str = "", format: str = "json",
+    office_id: str, year: int = 0, month: int = 0, property_id: str = "", format: str = "json",
+    period: str = "", address: str = "",
     limit: int = 20, offset: int = 0, npub: PatronNpub = "",
 ) -> dict[str, Any]:
     """Monthly register of work orders by office and property.
 
-    The folio does not store a coded expense ledger. This report lists the work orders on file
-    and flags missing amounts. FolioSteward prepares inputs and flags questions. The CPA and
-    counsel decide tax and legal treatment. format may be json, csv, or markdown.
+    Use this when a steward asks an agent: Generate for me the Expenses data for 12/26
+    for <address>. Pass period as mm/yy and address as the property street address.
+    year and month may be given instead of period. The package lists work orders on file
+    and flags missing amounts. format may be json, csv, or markdown.
     """
     store, owner = await _report_scope(npub, office_id, "report_expense_register")
+    year, month, property_id = await _report_inputs(
+        store, owner, office_id, year=year, month=month, period=period,
+        property_id=property_id, address=address, need_month=True,
+    )
     saved = await reporting.expense_register(
-        store, owner, office_id=office_id, year=reporting.require_year(year), month=month,
+        store, owner, office_id=office_id, year=year, month=month,
         property_id=property_id, fmt=reporting.require_format(format), limit=limit, offset=offset,
     )
     return await access.with_roles(runtime, npub, office_id, saved)
@@ -1305,15 +1335,21 @@ async def report_expense_register(
 @tool
 @runtime.paid_tool(REPORT_TAX_PACKAGE_UUID)
 async def report_tax_package(
-    office_id: str, year: int, format: str = "json", limit: int = 20, offset: int = 0, npub: PatronNpub = "",
+    office_id: str, year: int = 0, format: str = "json", period: str = "", address: str = "",
+    property_id: str = "", limit: int = 20, offset: int = 0, npub: PatronNpub = "",
 ) -> dict[str, Any]:
-    """Year-end CPA inputs from stored property, vendor, and staff records.
+    """Year-end tax-package inputs from stored property, vendor, and staff records.
 
-    FolioSteward prepares inputs and flags questions. The CPA and counsel decide tax and legal treatment.
+    Use this when a steward asks an agent: Generate for me the Tax package data for 12/26
+    for <address>. Pass period as mm/yy and address as the property street address.
+    year may be given instead of period.
     """
     store, owner = await _report_scope(npub, office_id, "report_tax_package")
+    year, _month, property_id = await _report_inputs(
+        store, owner, office_id, year=year, period=period, property_id=property_id, address=address,
+    )
     saved = await reporting.tax_package(
-        store, owner, office_id=office_id, year=reporting.require_year(year),
+        store, owner, office_id=office_id, year=year, property_id=property_id,
         fmt=reporting.require_format(format), limit=limit, offset=offset,
     )
     return await access.with_roles(runtime, npub, office_id, saved)
@@ -1322,15 +1358,21 @@ async def report_tax_package(
 @tool
 @runtime.paid_tool(REPORT_VENDOR_ROSTER_UUID)
 async def report_vendor_roster(
-    office_id: str, year: int, format: str = "json", limit: int = 20, offset: int = 0, npub: PatronNpub = "",
+    office_id: str, year: int = 0, format: str = "json", period: str = "", address: str = "",
+    property_id: str = "", limit: int = 20, offset: int = 0, npub: PatronNpub = "",
 ) -> dict[str, Any]:
     """Vendor roster with first-class W-9 status, entity type, and recorded payments.
 
-    FolioSteward prepares inputs and flags questions. The CPA decides whether a Form 1099 is required.
+    Use this when a steward asks an agent: Generate for me the Vendors data for 12/26
+    for <address>. Pass period as mm/yy and address as the property street address.
+    year may be given instead of period.
     """
     store, owner = await _report_scope(npub, office_id, "report_vendor_roster")
+    year, _month, property_id = await _report_inputs(
+        store, owner, office_id, year=year, period=period, property_id=property_id, address=address,
+    )
     saved = await reporting.vendor_roster(
-        store, owner, office_id=office_id, year=reporting.require_year(year),
+        store, owner, office_id=office_id, year=year, property_id=property_id,
         fmt=reporting.require_format(format), limit=limit, offset=offset,
     )
     return await access.with_roles(runtime, npub, office_id, saved)
@@ -1339,15 +1381,21 @@ async def report_vendor_roster(
 @tool
 @runtime.paid_tool(REPORT_PAYROLL_SUMMARY_UUID)
 async def report_payroll_summary(
-    office_id: str, year: int, format: str = "json", limit: int = 20, offset: int = 0, npub: PatronNpub = "",
+    office_id: str, year: int = 0, format: str = "json", period: str = "", address: str = "",
+    property_id: str = "", limit: int = 20, offset: int = 0, npub: PatronNpub = "",
 ) -> dict[str, Any]:
     """Household staff roster with wage and work-location fields stored on each staff record.
 
-    FolioSteward prepares inputs and flags questions. The CPA decides payroll tax treatment.
+    Use this when a steward asks an agent: Generate for me the Payroll data for 12/26
+    for <address>. Pass period as mm/yy and address as the property street address.
+    year may be given instead of period.
     """
     store, owner = await _report_scope(npub, office_id, "report_payroll_summary")
+    year, _month, property_id = await _report_inputs(
+        store, owner, office_id, year=year, period=period, property_id=property_id, address=address,
+    )
     saved = await reporting.payroll_summary(
-        store, owner, office_id=office_id, year=reporting.require_year(year),
+        store, owner, office_id=office_id, year=year, property_id=property_id,
         fmt=reporting.require_format(format), limit=limit, offset=offset,
     )
     return await access.with_roles(runtime, npub, office_id, saved)
@@ -1356,15 +1404,19 @@ async def report_payroll_summary(
 @tool
 @runtime.paid_tool(REPORT_ASSET_INVENTORY_UUID)
 async def report_asset_inventory(
-    office_id: str, property_id: str = "", format: str = "json",
+    office_id: str, property_id: str = "", format: str = "json", period: str = "", address: str = "",
     limit: int = 20, offset: int = 0, npub: PatronNpub = "",
 ) -> dict[str, Any]:
     """Asset and title inventory by owner of record.
 
-    Parcel data is a tax-roll record, not proof of title. FolioSteward prepares inputs and flags
-    questions. Counsel decides legal treatment.
+    Use this when a steward asks an agent: Generate for me the Assets data for 12/26
+    for <address>. Pass period as mm/yy and address as the property street address.
+    Parcel data is a tax-roll record, not proof of title.
     """
     store, owner = await _report_scope(npub, office_id, "report_asset_inventory")
+    _year, _month, property_id = await _report_inputs(
+        store, owner, office_id, period=period, property_id=property_id, address=address, need_year=False,
+    )
     saved = await reporting.asset_inventory(
         store, owner, office_id=office_id, property_id=property_id,
         fmt=reporting.require_format(format), limit=limit, offset=offset,
@@ -1375,14 +1427,18 @@ async def report_asset_inventory(
 @tool
 @runtime.paid_tool(REPORT_INSURANCE_SCHEDULE_UUID)
 async def report_insurance_schedule(
-    office_id: str, property_id: str = "", format: str = "json",
+    office_id: str, property_id: str = "", format: str = "json", period: str = "", address: str = "",
     limit: int = 20, offset: int = 0, npub: PatronNpub = "",
 ) -> dict[str, Any]:
     """Insurance fields stored on assets, by named insured when that field is present.
 
-    FolioSteward prepares inputs and flags questions. Counsel and the broker decide coverage.
+    Use this when a steward asks an agent: Generate for me the Insurance data for 12/26
+    for <address>. Pass period as mm/yy and address as the property street address.
     """
     store, owner = await _report_scope(npub, office_id, "report_insurance_schedule")
+    _year, _month, property_id = await _report_inputs(
+        store, owner, office_id, period=period, property_id=property_id, address=address, need_year=False,
+    )
     saved = await reporting.insurance_schedule(
         store, owner, office_id=office_id, property_id=property_id,
         fmt=reporting.require_format(format), limit=limit, offset=offset,
@@ -1393,17 +1449,23 @@ async def report_insurance_schedule(
 @tool
 @runtime.paid_tool(REPORT_DEADLINE_CALENDAR_UUID)
 async def report_deadline_calendar(
-    office_id: str, year: int, property_id: str = "", format: str = "json",
+    office_id: str, year: int = 0, property_id: str = "", format: str = "json",
+    period: str = "", address: str = "",
     limit: int = 20, offset: int = 0, npub: PatronNpub = "",
 ) -> dict[str, Any]:
     """Deadline calendar from the obligations that apply to an office's properties.
 
-    A jurisdiction with no recorded obligations is named, and the calendar points to the research playbook.
-    FolioSteward prepares inputs and flags questions. The CPA and counsel decide tax and legal treatment.
+    Use this when a steward asks an agent: Generate for me the Deadlines data for 12/26
+    for <address>. Pass period as mm/yy and address as the property street address.
+    year may be given instead of period. A jurisdiction with no recorded obligations is
+    named, and the calendar points to the research playbook.
     """
     store, owner = await _report_scope(npub, office_id, "report_deadline_calendar")
+    year, _month, property_id = await _report_inputs(
+        store, owner, office_id, year=year, period=period, property_id=property_id, address=address,
+    )
     saved = await reporting.deadline_calendar(
-        store, owner, office_id=office_id, year=reporting.require_year(year), property_id=property_id,
+        store, owner, office_id=office_id, year=year, property_id=property_id,
         fmt=reporting.require_format(format), limit=limit, offset=offset,
     )
     return await access.with_roles(runtime, npub, office_id, saved)
@@ -1416,7 +1478,7 @@ async def list_obligations(
 ) -> dict[str, Any]:
     """Paginated obligations. Seed rows and obligations recorded by this caller.
 
-    FolioSteward prepares inputs and flags questions. The CPA and counsel decide tax and legal treatment.
+    Sources lists each obligation with place, as-of date, review flag, and source.
     """
     store = await get_store(runtime)
     if npub:

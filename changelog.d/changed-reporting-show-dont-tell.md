@@ -1,0 +1,1 @@
+- Reporting, Sources, and Deadlines show the data package Prepare generates, with real columns and honest empty cells, instead of a "nothing yet" line. The Reporting header no longer lectures about CPAs. A steward can copy an agent prompt filled with the selected report, period, and property address.

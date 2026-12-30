@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import csv
 import io
+import re
 from datetime import date
 from typing import Any
 
@@ -27,6 +28,44 @@ REPORTS = (
     "insurance_schedule",
     "deadline_calendar",
 )
+REPORT_ALIASES = {
+    "expense_register": "expense_register",
+    "expenses": "expense_register",
+    "expense register": "expense_register",
+    "report_expense_register": "expense_register",
+    "tax_package": "tax_package",
+    "tax package": "tax_package",
+    "report_tax_package": "tax_package",
+    "vendor_roster": "vendor_roster",
+    "vendors": "vendor_roster",
+    "vendor roster": "vendor_roster",
+    "report_vendor_roster": "vendor_roster",
+    "payroll_summary": "payroll_summary",
+    "payroll": "payroll_summary",
+    "report_payroll_summary": "payroll_summary",
+    "asset_inventory": "asset_inventory",
+    "assets": "asset_inventory",
+    "asset inventory": "asset_inventory",
+    "report_asset_inventory": "asset_inventory",
+    "insurance_schedule": "insurance_schedule",
+    "insurance": "insurance_schedule",
+    "insurance schedule": "insurance_schedule",
+    "report_insurance_schedule": "insurance_schedule",
+    "deadline_calendar": "deadline_calendar",
+    "deadlines": "deadline_calendar",
+    "deadline calendar": "deadline_calendar",
+    "report_deadline_calendar": "deadline_calendar",
+}
+PERIOD = re.compile(r"^\s*(\d{1,2})\s*[/-]\s*(\d{2}|\d{4})\s*$")
+ISO_PERIOD = re.compile(r"^\s*(\d{4})-(\d{2})\s*$")
+NEEDS_MONTH = {"expense_register"}
+NEEDS_YEAR = {
+    "expense_register",
+    "tax_package",
+    "vendor_roster",
+    "payroll_summary",
+    "deadline_calendar",
+}
 
 
 def _fields(row: dict[str, Any]) -> dict[str, str]:
@@ -88,6 +127,27 @@ def render(rows: list[dict[str, Any]], columns: list[str], fmt: str) -> str:
     return ""
 
 
+def _missing(code: str, text: str, href: str, link: str) -> dict[str, str]:
+    return {"code": code, "text": text, "href": href, "link": link}
+
+
+def _section(
+    section_id: str,
+    title: str,
+    columns: list[str],
+    rows: list[dict[str, Any]],
+    *,
+    total: int | None = None,
+) -> dict[str, Any]:
+    return {
+        "id": section_id,
+        "title": title,
+        "columns": columns,
+        "rows": rows,
+        "total": len(rows) if total is None else total,
+    }
+
+
 def _finish(
     *,
     report: str,
@@ -100,11 +160,14 @@ def _finish(
     limit: int,
     offset: int,
     extra: dict[str, Any] | None = None,
+    missing: list[dict[str, str]] | None = None,
+    sections: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     fmt = (fmt or "json").strip().lower()
     if fmt not in FORMATS:
         raise FolioError("format must be json, csv, or markdown")
     page, total, size, skip = _page(rows, limit, offset)
+    package_sections = sections or [_section(report, title, columns, page, total=total)]
     out = {
         "success": True,
         "report": report,
@@ -114,8 +177,11 @@ def _finish(
         "total": total,
         "limit": size,
         "offset": skip,
+        "columns": columns,
         "rows": page,
+        "sections": package_sections,
         "gaps": gaps,
+        "missing": missing or [],
         "questions": questions,
         "rendered": render(page, columns, fmt) if fmt != "json" else "",
     }
@@ -170,17 +236,31 @@ async def expense_register(
         "The folio does not store a coded expense ledger. This register lists work orders in the month.",
         "Amounts, payer entity, and repair versus improvement are blank unless a later record supplies them.",
     ]
+    missing = []
+    if not rows:
+        missing.append(_missing(
+            "expense.no_orders",
+            "No work orders in this month.",
+            "/steward", "Steward",
+        ))
+    elif any(row["amount"] is None for row in rows):
+        missing.append(_missing(
+            "expense.no_amount",
+            "One or more work orders have no amount.",
+            "/steward", "Steward",
+        ))
     questions = ["Which work orders should the CPA treat as repairs, and which as improvements?"]
+    columns = ["work_order_id", "entity", "property", "task", "status", "due", "amount", "repair_or_improvement"]
     return _finish(
         report="expense_register", title="Monthly expense register", rows=rows,
-        columns=["work_order_id", "entity", "property", "task", "status", "due", "amount", "repair_or_improvement"],
-        gaps=gaps, questions=questions, fmt=fmt, limit=limit, offset=offset,
+        columns=columns, gaps=gaps, questions=questions, fmt=fmt, limit=limit, offset=offset,
         extra={"year": year, "month": month, "office_id": office_id},
+        missing=missing,
     )
 
 
 async def vendor_roster(
-    store: FolioStore, steward: str, *, office_id: str, year: int,
+    store: FolioStore, steward: str, *, office_id: str, year: int, property_id: str = "",
     fmt: str = "json", limit: int = 20, offset: int = 0,
 ) -> dict[str, Any]:
     vendors = await _all_rows(store, "vendors", steward, office_id)
@@ -210,16 +290,27 @@ async def vendor_roster(
     if any(row["payment_count"] == 0 for row in rows):
         gaps.append("One or more vendors have no recorded payments for this year.")
     questions = ["Which vendors does the CPA treat as reportable for Form 1099-NEC?"]
+    missing = []
+    if not rows:
+        missing.append(_missing("vendor.none", "No vendors on this folio.", "/steward", "Steward"))
+    else:
+        if any(not row["w9_status"] for row in rows):
+            missing.append(_missing("vendor.no_w9", "One or more vendors have no W-9 status.", "/steward", "Steward"))
+        if any(not row["entity_type"] for row in rows):
+            missing.append(_missing("vendor.no_entity", "One or more vendors have no entity type.", "/steward", "Steward"))
+        if any(row["payment_count"] == 0 for row in rows):
+            missing.append(_missing("vendor.no_payments", "One or more vendors have no payments this year.", "/steward", "Steward"))
+    columns = ["vendor_id", "name", "craft", "w9_status", "entity_type", "payments_sats", "payment_count", "year"]
     return _finish(
         report="vendor_roster", title="Vendor W-9 and payment roster", rows=rows,
-        columns=["vendor_id", "name", "craft", "w9_status", "entity_type", "payments_sats", "payment_count", "year"],
-        gaps=gaps, questions=questions, fmt=fmt, limit=limit, offset=offset,
-        extra={"year": year, "office_id": office_id},
+        columns=columns, gaps=gaps, questions=questions, fmt=fmt, limit=limit, offset=offset,
+        extra={"year": year, "office_id": office_id, "property_id": property_id},
+        missing=missing,
     )
 
 
 async def payroll_summary(
-    store: FolioStore, steward: str, *, office_id: str, year: int,
+    store: FolioStore, steward: str, *, office_id: str, year: int, property_id: str = "",
     fmt: str = "json", limit: int = 20, offset: int = 0,
 ) -> dict[str, Any]:
     staff = await _all_rows(store, "staff", steward, office_id)
@@ -242,11 +333,20 @@ async def payroll_summary(
     if any(not row["work_location"] for row in rows):
         gaps.append("One or more staff records have no work location.")
     questions = ["Which employees does the CPA report on Schedule H, and in which states?"]
+    missing = []
+    if not rows:
+        missing.append(_missing("payroll.none", "No staff on this folio.", "/steward", "Steward"))
+    else:
+        if any(row["wages"] is None for row in rows):
+            missing.append(_missing("payroll.no_wages", "One or more staff records have no wages.", "/steward", "Steward"))
+        if any(not row["work_location"] for row in rows):
+            missing.append(_missing("payroll.no_location", "One or more staff records have no work location.", "/steward", "Steward"))
+    columns = ["staff_id", "name", "role", "status", "work_location", "wages", "employer_entity", "year"]
     return _finish(
         report="payroll_summary", title="Household payroll summary", rows=rows,
-        columns=["staff_id", "name", "role", "status", "work_location", "wages", "employer_entity", "year"],
-        gaps=gaps, questions=questions, fmt=fmt, limit=limit, offset=offset,
-        extra={"year": year, "office_id": office_id},
+        columns=columns, gaps=gaps, questions=questions, fmt=fmt, limit=limit, offset=offset,
+        extra={"year": year, "office_id": office_id, "property_id": property_id},
+        missing=missing,
     )
 
 
@@ -292,11 +392,17 @@ async def asset_inventory(
     if any(row["kind"] == "property" and not row["owner"] for row in rows):
         gaps.append("One or more properties have no owner of record.")
     questions = ["Does the owner of record match the trust, LLC, or individual counsel expects?"]
+    missing = []
+    if not rows:
+        missing.append(_missing("assets.none", "No properties or assets on this folio.", "/steward", "Steward"))
+    elif any(row["kind"] == "property" and not row["owner"] for row in rows):
+        missing.append(_missing("assets.no_owner", "One or more properties have no owner of record.", "/steward", "Steward"))
+    columns = ["kind", "id", "name", "owner", "state", "county", "parcel_id", "deed", "assessed_total"]
     return _finish(
         report="asset_inventory", title="Asset and title inventory by owner", rows=rows,
-        columns=["kind", "id", "name", "owner", "state", "county", "parcel_id", "deed", "assessed_total"],
-        gaps=gaps, questions=questions, fmt=fmt, limit=limit, offset=offset,
+        columns=columns, gaps=gaps, questions=questions, fmt=fmt, limit=limit, offset=offset,
         extra={"office_id": office_id, "property_id": property_id},
+        missing=missing,
     )
 
 
@@ -325,27 +431,37 @@ async def insurance_schedule(
     if any(not row["carrier"] for row in rows):
         gaps.append("One or more assets have no insurance carrier on the folio.")
     questions = ["Does the named insured match the owner of record?"]
+    missing = []
+    if not rows:
+        missing.append(_missing("insurance.none", "No assets on this folio.", "/", "Principal"))
+    elif any(not row["carrier"] for row in rows):
+        missing.append(_missing("insurance.no_carrier", "One or more assets have no insurance carrier.", "/", "Principal"))
+    columns = ["asset_id", "name", "category", "property_id", "carrier", "named_insured", "policy", "renewal", "coverage"]
     return _finish(
         report="insurance_schedule", title="Insurance schedule", rows=rows,
-        columns=["asset_id", "name", "category", "property_id", "carrier", "named_insured", "policy", "renewal", "coverage"],
-        gaps=gaps, questions=questions, fmt=fmt, limit=limit, offset=offset,
-        extra={"office_id": office_id},
+        columns=columns, gaps=gaps, questions=questions, fmt=fmt, limit=limit, offset=offset,
+        extra={"office_id": office_id, "property_id": property_id},
+        missing=missing,
     )
 
 
 async def tax_package(
-    store: FolioStore, steward: str, *, office_id: str, year: int,
+    store: FolioStore, steward: str, *, office_id: str, year: int, property_id: str = "",
     fmt: str = "json", limit: int = 20, offset: int = 0,
 ) -> dict[str, Any]:
     properties = await _all_rows(store, "properties", steward, office_id)
+    if property_id:
+        properties = [row for row in properties if row["id"] == property_id]
     vendor_rows: list[dict[str, Any]] = []
     vendor_gaps: list[str] = []
+    vendor_missing: list[dict[str, str]] = []
     offset_v = 0
     vendor_total = 0
     while True:
         page = await vendor_roster(store, steward, office_id=office_id, year=year, limit=MAX_PAGE, offset=offset_v)
         vendor_rows.extend(page["rows"])
         vendor_gaps = list(page["gaps"])
+        vendor_missing = list(page.get("missing") or [])
         vendor_total = int(page["total"])
         offset_v += len(page["rows"])
         if offset_v >= vendor_total or not page["rows"]:
@@ -385,17 +501,34 @@ async def tax_package(
         }
         for row in vendor_rows
     ]
+    property_columns = ["section", "id", "name", "owner", "parcel_id", "state", "county", "assessed_total", "assessed_year"]
+    vendor_columns = ["vendor_id", "name", "w9_status", "entity_type", "payments_sats", "payment_count", "year"]
+    payroll_columns = ["staff_id", "name", "role", "status", "work_location", "wages", "employer_entity", "year"]
+    page, total, _size, skip = _page(rows, limit, offset)
+    vendor_page = vendor_rows[skip: skip + len(page)] if page else vendor_rows[:limit]
+    payroll_page = list(payroll["rows"])
+    missing = []
+    if not rows:
+        missing.append(_missing("tax.no_properties", "No properties on this folio.", "/steward", "Steward"))
+    missing.extend(vendor_missing)
+    missing.extend(payroll.get("missing") or [])
     return _finish(
-        report="tax_package", title="Year-end CPA tax-package inputs", rows=rows,
-        columns=["section", "id", "name", "owner", "parcel_id", "state", "county", "assessed_total", "assessed_year"],
-        gaps=gaps, questions=questions, fmt=fmt, limit=limit, offset=offset,
+        report="tax_package", title="Year-end tax-package inputs", rows=rows,
+        columns=property_columns, gaps=gaps, questions=questions, fmt=fmt, limit=limit, offset=offset,
         extra={
             "year": year,
             "office_id": office_id,
+            "property_id": property_id,
             "vendor_count": vendor_total,
             "staff_count": payroll["total"],
             "form_1099_inputs": form_1099_inputs,
         },
+        missing=missing,
+        sections=[
+            _section("property_tax", "Property tax", property_columns, page, total=total),
+            _section("form_1099", "Vendor payments", vendor_columns, vendor_page, total=vendor_total),
+            _section("payroll", "Household payroll", payroll_columns, payroll_page, total=int(payroll["total"])),
+        ],
     )
 
 
@@ -440,11 +573,25 @@ async def deadline_calendar(
             flag = f"{flag}. See skill://jurisdiction-obligations/SKILL.md."
     gaps = [flag] if flag else []
     questions = ["Which of these dates apply to this household, given the CPA's filing choices?"]
+    missing = []
+    if not properties:
+        missing.append(_missing(
+            "deadlines.no_property",
+            "No property is saved. The calendar shows the federal baseline.",
+            "/steward", "Steward",
+        ))
+    if coverage:
+        missing.append(_missing(
+            "deadlines.no_obligations",
+            "A jurisdiction on this calendar has no recorded obligations.",
+            "/sources", "Sources",
+        ))
+    columns = ["due", "title", "jurisdiction", "property", "state", "county", "recipient", "status"]
     return _finish(
         report="deadline_calendar", title="Jurisdiction deadline calendar", rows=rows,
-        columns=["due", "title", "jurisdiction", "property", "state", "county", "recipient", "status"],
-        gaps=gaps, questions=questions, fmt=fmt, limit=limit, offset=offset,
+        columns=columns, gaps=gaps, questions=questions, fmt=fmt, limit=limit, offset=offset,
         extra={"year": year, "office_id": office_id, "coverage": coverage, "flag": flag},
+        missing=missing,
     )
 
 
@@ -474,3 +621,159 @@ def require_format(value: str) -> str:
     if text not in FORMATS:
         raise FolioError("format must be json, csv, or markdown")
     return text
+
+
+def parse_period(period: str) -> tuple[int, int]:
+    text = clip(period, field="period", limit=20)
+    if not text:
+        raise FolioError("period must be mm/yy")
+    iso = ISO_PERIOD.match(text)
+    if iso:
+        year, month = int(iso.group(1)), int(iso.group(2))
+    else:
+        match = PERIOD.match(text)
+        if not match:
+            raise FolioError("period must be mm/yy")
+        month = int(match.group(1))
+        year = int(match.group(2))
+        if year < 100:
+            year += 2000
+    if month < 1 or month > 12:
+        raise FolioError("month must be between 1 and 12")
+    return require_year(year), month
+
+
+def resolve_year_month(
+    *,
+    year: int = 0,
+    month: int = 0,
+    period: str = "",
+    need_month: bool = False,
+    need_year: bool = True,
+) -> tuple[int, int]:
+    parsed_year = 0
+    parsed_month = 0
+    if (period or "").strip():
+        parsed_year, parsed_month = parse_period(period)
+    resolved_year = int(year or 0) or parsed_year
+    resolved_month = int(month or 0) or parsed_month
+    if need_year:
+        if not resolved_year:
+            raise FolioError("year or period is required")
+        resolved_year = require_year(resolved_year)
+    if need_month and (resolved_month < 1 or resolved_month > 12):
+        raise FolioError("month or period is required")
+    return resolved_year, resolved_month
+
+
+def require_report(value: str) -> str:
+    key = clip(value, field="report", limit=80).lower().replace("-", " ")
+    key = " ".join(key.split())
+    report = REPORT_ALIASES.get(key) or REPORT_ALIASES.get(key.replace(" ", "_"))
+    if not report:
+        raise FolioError("report must name a folio report")
+    return report
+
+
+def _property_haystack(row: dict[str, Any]) -> str:
+    parts = [
+        str(row.get("address") or ""),
+        str(row.get("name") or ""),
+        str(row.get("town") or ""),
+        str(row.get("state") or ""),
+        str(row.get("parcel_id") or ""),
+    ]
+    full = ", ".join(part for part in (row.get("address"), row.get("town"), row.get("state")) if part)
+    return " ".join([*parts, full]).lower()
+
+
+async def resolve_property_id(
+    store: FolioStore,
+    steward: str,
+    office_id: str,
+    *,
+    property_id: str = "",
+    address: str = "",
+) -> str:
+    wanted_id = clip(property_id, field="property_id", limit=80)
+    wanted_address = clip(address, field="address", limit=200)
+    if not wanted_id and not wanted_address:
+        return ""
+    properties = await _all_rows(store, "properties", steward, office_id)
+    if wanted_id:
+        for row in properties:
+            if wanted_id in {row.get("id"), row.get("name")}:
+                return str(row["id"])
+        raise FolioError("No property answers to that id in this office.")
+    needle = wanted_address.lower()
+    matches = [
+        row for row in properties
+        if needle == str(row.get("address") or "").strip().lower()
+        or needle in _property_haystack(row)
+    ]
+    if len(matches) == 1:
+        return str(matches[0]["id"])
+    if not matches:
+        raise FolioError("No property answers to that address in this office.")
+    raise FolioError("Several properties answer to that address.")
+
+
+async def preview_package(
+    store: FolioStore,
+    steward: str,
+    *,
+    report: str,
+    office_id: str,
+    year: int = 0,
+    month: int = 0,
+    period: str = "",
+    property_id: str = "",
+    address: str = "",
+    fmt: str = "json",
+    limit: int = 20,
+    offset: int = 0,
+) -> dict[str, Any]:
+    """Build the same package Prepare generates, including empty structure."""
+    name = require_report(report)
+    year, month = resolve_year_month(
+        year=year, month=month, period=period,
+        need_month=name in NEEDS_MONTH, need_year=name in NEEDS_YEAR,
+    )
+    property_id = await resolve_property_id(
+        store, steward, office_id, property_id=property_id, address=address,
+    )
+    fmt = require_format(fmt)
+    if name == "expense_register":
+        return await expense_register(
+            store, steward, office_id=office_id, year=year, month=month,
+            property_id=property_id, fmt=fmt, limit=limit, offset=offset,
+        )
+    if name == "tax_package":
+        return await tax_package(
+            store, steward, office_id=office_id, year=year, property_id=property_id,
+            fmt=fmt, limit=limit, offset=offset,
+        )
+    if name == "vendor_roster":
+        return await vendor_roster(
+            store, steward, office_id=office_id, year=year, property_id=property_id,
+            fmt=fmt, limit=limit, offset=offset,
+        )
+    if name == "payroll_summary":
+        return await payroll_summary(
+            store, steward, office_id=office_id, year=year, property_id=property_id,
+            fmt=fmt, limit=limit, offset=offset,
+        )
+    if name == "asset_inventory":
+        return await asset_inventory(
+            store, steward, office_id=office_id, property_id=property_id,
+            fmt=fmt, limit=limit, offset=offset,
+        )
+    if name == "insurance_schedule":
+        return await insurance_schedule(
+            store, steward, office_id=office_id, property_id=property_id,
+            fmt=fmt, limit=limit, offset=offset,
+        )
+    return await deadline_calendar(
+        store, steward, office_id=office_id, year=year, property_id=property_id,
+        fmt=fmt, limit=limit, offset=offset,
+    )

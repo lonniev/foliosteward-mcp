@@ -49,6 +49,28 @@ async def test_collection_tools_accept_limit_and_offset():
         assert "offset" in properties
 
 
+async def test_report_tools_accept_period_and_address_for_agent_prompts():
+    tools = await server.mcp.list_tools()
+    for name in (
+        "foliosteward_report_expense_register",
+        "foliosteward_report_tax_package",
+        "foliosteward_report_vendor_roster",
+        "foliosteward_report_payroll_summary",
+        "foliosteward_report_asset_inventory",
+        "foliosteward_report_insurance_schedule",
+        "foliosteward_report_deadline_calendar",
+    ):
+        tool = next(t for t in tools if t.name == name)
+        schema = tool.parameters if hasattr(tool, "parameters") else tool.inputSchema
+        properties = schema.get("properties", schema)
+        assert "period" in properties
+        assert "address" in properties
+        description = (tool.description or "").lower()
+        assert "generate for me" in description
+        assert "mm/yy" in description
+        assert "address" in description
+
+
 def test_playbooks_are_listed_and_readable():
     listed = catalog.list_playbooks(limit=2, offset=0)
     assert listed["total"] >= 8

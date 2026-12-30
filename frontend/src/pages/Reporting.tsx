@@ -1,40 +1,24 @@
 import { useMemo, useState } from "react";
-import { useAppShell } from "@tollbooth-dpyc/web/react";
-import { EmptyState, FolioNotice, FolioSource, folioKind } from "../components/FolioNotice.tsx";
-import { listProperties, runReport, type LiveProperty, type ReportResult } from "../lib/mcp.ts";
+import { Link } from "react-router-dom";
+import { useAppShell, useT } from "@tollbooth-dpyc/web/react";
+import { EmptyState, FolioNotice, FolioSource } from "../components/FolioNotice.tsx";
+import { FOLIO_NS } from "../i18n/register.ts";
+import { listProperties, runReport, type LiveProperty, type ReportResult, type ReportSection } from "../lib/mcp.ts";
+import {
+  REPORTS,
+  agentPrompt,
+  columnClass,
+  columnLabel,
+  packageSections,
+  periodLabel,
+  propertyPlace,
+  reportArgs,
+  sectionTitle,
+  showCell,
+  type ReportId,
+} from "../lib/reporting.ts";
 import { useFolioLoad } from "../lib/useFolioLoad.ts";
 import { useOffice } from "../office.tsx";
-
-const REPORTS = [
-  { id: "report_expense_register", label: "Expenses", needsMonth: true },
-  { id: "report_tax_package", label: "Tax package", needsMonth: false },
-  { id: "report_vendor_roster", label: "Vendors", needsMonth: false },
-  { id: "report_payroll_summary", label: "Payroll", needsMonth: false },
-  { id: "report_asset_inventory", label: "Assets", needsMonth: false },
-  { id: "report_insurance_schedule", label: "Insurance", needsMonth: false },
-  { id: "report_deadline_calendar", label: "Deadlines", needsMonth: false },
-] as const;
-
-const NUMERIC = new Set(["amount", "payments", "wages", "assessed_total", "assessed_year", "year", "month"]);
-
-function columnsFor(rows: Record<string, unknown>[]): string[] {
-  const keys = new Set<string>();
-  for (const row of rows) {
-    for (const key of Object.keys(row)) {
-      if (key === "sources" || key === "dates" || key === "rule" || key === "your_roles") continue;
-      keys.add(key);
-    }
-  }
-  return [...keys].slice(0, 8);
-}
-
-function show(value: unknown): string {
-  if (value == null) return "";
-  if (typeof value === "number") return Number.isInteger(value) ? String(value) : value.toFixed(2);
-  if (typeof value === "boolean") return value ? "Yes" : "No";
-  if (typeof value === "object") return "";
-  return String(value);
-}
 
 function download(name: string, text: string, type: string) {
   const blob = new Blob([text], { type });
@@ -46,24 +30,67 @@ function download(name: string, text: string, type: string) {
   URL.revokeObjectURL(url);
 }
 
+function PackageTable({
+  section,
+  t,
+}: {
+  section: ReportSection;
+  t: (key: string, vars?: Record<string, string | number>) => string;
+}) {
+  const columns = section.columns;
+  const rows = section.rows.length ? section.rows : [Object.fromEntries(columns.map((column) => [column, ""]))];
+  return (
+    <section className="report-section">
+      <h2 className="display report-section-title">{sectionTitle(section, t)}</h2>
+      <div className="table-wrap">
+        <table className="data data-compact">
+          <thead>
+            <tr>
+              {columns.map((column) => (
+                <th key={column} className={columnClass(column)}>
+                  {columnLabel(column, t)}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row, index) => (
+              <tr key={String(row.id ?? row.work_order_id ?? row.vendor_id ?? row.staff_id ?? row.asset_id ?? index)}>
+                {columns.map((column) => (
+                  <td key={column} className={columnClass(column)}>
+                    {showCell(row[column])}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="muted report-count">
+        {t("count.of", { shown: section.rows.length, total: section.total })}
+      </p>
+    </section>
+  );
+}
+
 export default function Reporting({
   initial = "report_expense_register",
-  heading = "Reporting",
+  heading,
 }: {
-  initial?: (typeof REPORTS)[number]["id"];
+  initial?: ReportId;
   heading?: string;
 }) {
+  const t = useT(FOLIO_NS);
   const { session } = useAppShell();
   const { scope, crossOffice, offices, officesFailed, officesFault, officesReady, retryOffices } = useOffice();
   const officeId = crossOffice ? "" : scope;
   const now = new Date();
-  const [report, setReport] = useState<(typeof REPORTS)[number]["id"]>(initial);
+  const [report, setReport] = useState<ReportId>(initial);
   const [year, setYear] = useState(now.getFullYear());
   const [month, setMonth] = useState(now.getMonth() + 1);
   const [propertyId, setPropertyId] = useState("");
-  const [result, setResult] = useState<ReportResult | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [fault, setFault] = useState(false);
+  const [exportFault, setExportFault] = useState(false);
+  const [copied, setCopied] = useState(false);
 
   const properties = useFolioLoad(session.signedIn && Boolean(officeId), officeId, async () => {
     const page = await listProperties(officeId);
@@ -71,46 +98,68 @@ export default function Reporting({
   });
 
   const chosen = REPORTS.find((item) => item.id === report) ?? REPORTS[0];
-  const columns = useMemo(() => columnsFor(result?.rows ?? []), [result]);
-  const kind = folioKind(session.signedIn, fault, busy, result?.rows.length ?? 0);
+  const previewKey = `${officeId}:${report}:${year}:${month}:${propertyId}`;
+  const preview = useFolioLoad(session.signedIn && Boolean(officeId), previewKey, async () => {
+    return runReport(report, reportArgs({ officeId, report, year, month, propertyId }));
+  });
+
+  const selected = (properties.data ?? []).find((row: LiveProperty) => row.id === propertyId);
+  const place = propertyPlace(selected, t("property.all"));
+  const period = periodLabel(year, month);
+  const prompt = agentPrompt(chosen.label, period, place);
+  const result: ReportResult | null = preview.data;
+  const sections = useMemo(() => packageSections(result), [result]);
+  const pageHeading = heading ?? t("heading.reporting");
 
   async function generate(format: "json" | "csv" | "markdown") {
     if (!officeId) return;
-    setBusy(true);
-    setFault(false);
+    setExportFault(false);
     try {
-      const args: Record<string, unknown> = { office_id: officeId, format };
-      if (report !== "report_asset_inventory" && report !== "report_insurance_schedule") args.year = year;
-      if (chosen.needsMonth) args.month = month;
-      if (propertyId) args.property_id = propertyId;
-      const answer = await runReport(report, args);
-      if (format === "json") setResult(answer);
+      const answer = await runReport(report, reportArgs({ officeId, report, year, month, propertyId, format }));
+      if (format === "json") preview.retry();
       else download(`${answer.report}.${format === "csv" ? "csv" : "md"}`, answer.rendered || "", "text/plain");
     } catch {
-      setResult(null);
-      setFault(true);
-    } finally {
-      setBusy(false);
+      setExportFault(true);
     }
+  }
+
+  async function copyPrompt() {
+    try {
+      await navigator.clipboard.writeText(prompt);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1500);
+    } catch {
+      setCopied(false);
+    }
+  }
+
+  function missingText(item: { code?: string; text: string }): string {
+    if (!item.code) return item.text;
+    const key = `missing.${item.code}`;
+    const translated = t(key);
+    return translated === key ? item.text : translated;
+  }
+
+  function missingLink(link: string): string {
+    const key = `link.${link.toLowerCase()}`;
+    const translated = t(key);
+    return translated === key ? link : translated;
   }
 
   return (
     <div className="page stack">
       <div>
-        <div className="kicker">Family office</div>
+        <div className="kicker">{t("kicker.office")}</div>
         <h1 className="display" style={{ fontSize: "1.85rem", margin: "0.15rem 0 0.25rem" }}>
-          {heading}
+          {pageHeading}
         </h1>
-        <p className="muted" style={{ margin: 0 }}>
-          Prepare inputs for your CPA and counsel. They decide tax and legal treatment.
-        </p>
       </div>
 
       {officesFailed ? <FolioNotice fault={officesFault} onRetry={retryOffices} /> : null}
       {!officesFailed && !officesReady ? <FolioSource kind="loading" noun="offices" /> : null}
       {!officesFailed && officesReady && !officeId ? (
         <EmptyState
-          title={offices.length ? "Choose one family office to prepare a report." : "No family office yet."}
+          title={offices.length ? t("office.choose") : t("office.none")}
           scene="manor"
         />
       ) : null}
@@ -123,19 +172,16 @@ export default function Reporting({
                   key={item.id}
                   type="button"
                   className={report === item.id ? "chip chip-on" : "chip"}
-                  onClick={() => {
-                    setReport(item.id);
-                    setResult(null);
-                  }}
+                  onClick={() => setReport(item.id)}
                 >
-                  {item.label}
+                  {t(item.labelKey)}
                 </button>
               ))}
             </div>
             <div className="report-fields">
-              {report !== "report_asset_inventory" && report !== "report_insurance_schedule" ? (
+              {chosen.needsYear ? (
                 <label>
-                  Year
+                  {t("field.year")}
                   <input
                     className="num"
                     type="number"
@@ -148,7 +194,7 @@ export default function Reporting({
               ) : null}
               {chosen.needsMonth ? (
                 <label>
-                  Month
+                  {t("field.month")}
                   <input
                     className="num"
                     type="number"
@@ -160,84 +206,65 @@ export default function Reporting({
                 </label>
               ) : null}
               <label>
-                Property
+                {t("field.property")}
                 <select value={propertyId} onChange={(event) => setPropertyId(event.target.value)}>
-                  <option value="">All properties</option>
+                  <option value="">{t("property.all")}</option>
                   {(properties.data ?? []).map((row: LiveProperty) => (
                     <option key={row.id} value={row.id}>
-                      {row.name}
+                      {propertyPlace(row, row.name)}
                     </option>
                   ))}
                 </select>
               </label>
-              <button type="button" className="chip chip-accent" onClick={() => generate("json")} disabled={busy}>
-                Prepare
+              <button type="button" className="chip chip-accent" onClick={() => generate("json")} disabled={preview.loading}>
+                {t("action.prepare")}
               </button>
             </div>
           </section>
 
-          <FolioSource kind={result ? kind : properties.failed ? "unavailable" : "empty"} noun="report" />
-          {properties.failed ? <FolioNotice fault={properties.fault} onRetry={properties.retry} /> : null}
-          {fault ? <FolioNotice fault="unreachable" onRetry={() => generate("json")} /> : null}
+          <section className="card report-prompt">
+            <div className="report-prompt-row">
+              <span className="kicker">{t("prompt.label")}</span>
+              <button type="button" className="chip" onClick={() => void copyPrompt()}>
+                {copied ? t("action.copied") : t("action.copy")}
+              </button>
+            </div>
+            <p className="report-prompt-text">{prompt}</p>
+          </section>
 
-          {result?.flag ? <p className="muted">{result.flag}</p> : null}
-          {result?.gaps?.length ? (
+          {preview.loading ? <FolioSource kind="loading" noun="report" /> : null}
+          {properties.failed ? <FolioNotice fault={properties.fault} onRetry={properties.retry} /> : null}
+          {preview.failed ? <FolioNotice fault={preview.fault} onRetry={preview.retry} /> : null}
+          {exportFault ? <FolioNotice fault="unreachable" onRetry={() => generate("csv")} /> : null}
+
+          {result?.missing?.length ? (
             <ul className="report-notes">
-              {result.gaps.map((gap) => (
-                <li key={gap}>{gap}</li>
+              {result.missing.map((item) => (
+                <li key={item.code ?? item.text}>
+                  {missingText(item)} <Link to={item.href}>{missingLink(item.link)}</Link>
+                </li>
               ))}
             </ul>
           ) : null}
 
-          {result && result.rows.length === 0 ? (
-            <EmptyState title="Nothing on the folio for this report." scene="manor" scale="panel" />
-          ) : null}
+          {result
+            ? sections.map((section) => <PackageTable key={section.id} section={section} t={t} />)
+            : null}
 
-          {result && result.rows.length ? (
-            <>
-              <div className="nav-row">
-                <button type="button" className="chip" onClick={() => generate("csv")}>
-                  CSV
-                </button>
-                <button type="button" className="chip" onClick={() => generate("markdown")}>
-                  Markdown
-                </button>
-              </div>
-              <div className="table-wrap">
-                <table className="data">
-                  <thead>
-                    <tr>
-                      {columns.map((column) => (
-                        <th key={column} className={NUMERIC.has(column) ? "num" : undefined}>
-                          {column.replaceAll("_", " ")}
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {result.rows.map((row, index) => (
-                      <tr key={String(row.id ?? row.work_order_id ?? row.vendor_id ?? row.staff_id ?? row.asset_id ?? index)}>
-                        {columns.map((column) => (
-                          <td key={column} className={NUMERIC.has(column) ? "num" : undefined}>
-                            {show(row[column])}
-                          </td>
-                        ))}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-              <p className="muted report-count">
-                <span className="num">{result.rows.length}</span> of <span className="num">{result.total}</span>
-              </p>
-            </>
+          {result ? (
+            <div className="nav-row">
+              <button type="button" className="chip" onClick={() => generate("csv")}>
+                {t("action.csv")}
+              </button>
+              <button type="button" className="chip" onClick={() => generate("markdown")}>
+                {t("action.markdown")}
+              </button>
+            </div>
           ) : null}
 
           {result?.questions?.length ? (
-            <section className="card" style={{ padding: "0.9rem" }}>
-              <h2 className="display" style={{ fontSize: "1.05rem", margin: "0 0 0.4rem" }}>
-                Questions
-              </h2>
+            <section className="card report-questions">
+              <h2 className="display report-section-title">{t("questions")}</h2>
               <ul className="report-notes">
                 {result.questions.map((question) => (
                   <li key={question}>{question}</li>
@@ -245,6 +272,8 @@ export default function Reporting({
               </ul>
             </section>
           ) : null}
+
+          <p className="muted report-note">{t("note.advice")}</p>
         </>
       ) : null}
     </div>
