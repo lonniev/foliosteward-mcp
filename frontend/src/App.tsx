@@ -5,7 +5,7 @@ import { OfficeProvider } from "./office.tsx";
 import Header from "./components/Header.tsx";
 import Principal from "./pages/Principal.tsx";
 import Steward from "./pages/Steward.tsx";
-import Rolodex from "./pages/Rolodex.tsx";
+import People from "./pages/People.tsx";
 import Harness from "./pages/Harness.tsx";
 import Deadlines from "./pages/Deadlines.tsx";
 import Decisions from "./pages/Decisions.tsx";
@@ -44,13 +44,14 @@ function Site() {
               }
             />
             <Route
-              path="rolodex"
+              path="people"
               element={
                 <Guard>
-                  <Rolodex />
+                  <People />
                 </Guard>
               }
             />
+            <Route path="rolodex" element={<Navigate to="/people" replace />} />
             <Route
               path="reporting"
               element={

@@ -11,8 +11,8 @@ const CARDS = [
     says: "Maintenance, renewals, staff assignments, and public parcel records for the steward who keeps the folio.",
   },
   {
-    title: "Rolodex and decisions",
-    says: "A Nostr directory of advisors, with steward requests and signed npub responses.",
+    title: "People and decisions",
+    says: "One list of contacts and team seats, with steward requests and signed npub responses.",
   },
   {
     title: "Bring-your-own AI",

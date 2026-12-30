@@ -35,7 +35,7 @@ Any MCP client that takes a remote server URL can connect.
 
 ## Domain
 
-A steward npub may manage several family offices. Each office holds estates, properties, zones, and assets (house, yacht, plane, auto, golf, falconry) with an image reference. The rolodex is Nostr-native (`npub`, optional `nip05`) with categories accountant, lawyer, bank, family_poa, decision_maker, clergy, and vendor. Governance records who holds POA and who decides. Decisions travel over Secure Courier with the same approval gift-wrap tag Pricing Studio Watch already understands; the signed response event id is stored. Staff, assignments (staff tasks; stored as dispatches, `queued` / `dispatched` / `in_progress` / `done`), work orders, and vendors serve the Steward workbench.
+A steward npub may manage several family offices. Each office holds estates, properties, zones, and assets (house, yacht, plane, auto, golf, falconry) with an image reference. People is the directory (formerly the rolodex). A contact may carry an optional `npub` and `nip05` with categories accountant, lawyer, bank, family_poa, decision_maker, clergy, and vendor. Governance records who holds POA and who decides. Decisions travel over Secure Courier with the same approval gift-wrap tag Pricing Studio Watch already understands; the signed response event id is stored. Staff, assignments (staff tasks; stored as dispatches, `queued` / `dispatched` / `in_progress` / `done`), work orders, and vendors serve the Steward workbench.
 
 FolioSteward never returns alarm codes, gate PINs, camera feeds, or resident schedules. Every call is logged against the calling npub.
 

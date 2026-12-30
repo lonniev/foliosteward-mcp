@@ -30,7 +30,7 @@ from tollbooth.tool_identity import (
     ToolIdentity,
 )
 
-from foliosteward_mcp import __version__, access, catalog, domain, payments, reporting, teams
+from foliosteward_mcp import __version__, access, catalog, domain, payments, people, reporting, teams
 from foliosteward_mcp.courier import get_courier
 from foliosteward_mcp.errors import FolioError
 from foliosteward_mcp.fielddata import FIELDDATA
@@ -166,6 +166,9 @@ GET_BY_REF_UUID = "347b15f3-a802-4aec-a59d-f6b7e91a3826"
 RECORD_VENDOR_PAYMENT_UUID = "458c2604-b913-4bfd-b60e-07c8f02b4937"
 LIST_TEAMS_UUID = "569d3715-c024-4c0e-c71f-18d9f13c5a48"
 LIST_TEAM_MEMBERS_UUID = "67ae4826-d135-4d1f-d820-29e0a24d6b59"
+LIST_PEOPLE_UUID = "a1c4e8b0-2d75-4f19-9c3a-6b8e0d4f1a27"
+SAVE_PERSON_UUID = "b2d5f9c1-3e86-402a-8d4b-7c9f1e502b38"
+SET_PERSON_TEAM_UUID = "c3e60ad2-4f97-413b-9e5c-8d0a2f613c49"
 PROPERTY_SITE_UUID = "78bf5937-e246-4e20-e931-3af1b35e7c6a"
 LIST_MY_HOMES_UUID = "89c06a48-f357-4f31-f042-4b02c46f8d7b"
 LINK_RESIDENCE_HOME_UUID = "9ad17b59-0468-4042-a153-5c13d5709e8c"
@@ -260,6 +263,9 @@ _DOMAIN_TOOLS = [
     _identity(RECORD_VENDOR_PAYMENT_UUID, "record_vendor_payment", "write", "Record vendor payment", WRITES, "Record a vendor payment receipt, idempotent on payment_hash"),
     _identity(LIST_TEAMS_UUID, "list_teams", "read", "List teams", READS, "Labeled teams for a family office"),
     _identity(LIST_TEAM_MEMBERS_UUID, "list_team_members", "read", "List team members", READS, "Members of one labeled team"),
+    _identity(LIST_PEOPLE_UUID, "list_people", "read", "List people", READS, "People for a family office, with team seats"),
+    _identity(SAVE_PERSON_UUID, "save_person", "write", "Save person", WRITES, "Create or update a person; npub is optional"),
+    _identity(SET_PERSON_TEAM_UUID, "set_person_team", "write", "Set person team", WRITES, "Add or remove a person from a labeled team"),
     _identity(PROPERTY_SITE_UUID, "property_site", "read", "Property site", READS_REMOTE, "GoodEarth parcel, terrain, soil, and climate for a property"),
     _identity(LIST_MY_HOMES_UUID, "list_my_homes", "read", "List my homes", READS_REMOTE, "HomeData homes the caller owns, for a residence link picker"),
     _identity(LINK_RESIDENCE_HOME_UUID, "link_residence_home", "write", "Link residence home", WRITES, "Link a residence to a HomeData home_id"),
@@ -690,6 +696,8 @@ async def save_rolodex(
 ) -> dict[str, Any]:
     """Create or update a rolodex entry. Email and phone are optional custom fields, never required."""
     store = await _ready(npub, "save_rolodex", office_id)
+    if not str(contact_npub or "").strip():
+        raise FolioError("contact npub must be a Nostr npub")
     owner = await access.owner_for_office_write(runtime, store, npub, office_id)
     saved = await domain.save_rolodex(
         store, owner, office_id=office_id, category=category, name=name, contact_npub=contact_npub,
@@ -1504,6 +1512,56 @@ async def list_team_members(
     await teams.ensure_team(runtime, office_id, owner, label)
     page = await teams.list_members(runtime, office_id, label, status=status, limit=limit, offset=offset)
     return await access.with_roles(runtime, npub, office_id, {"success": True, **page, "rows": page.get("members") or []})
+
+
+@tool
+@runtime.paid_tool(LIST_PEOPLE_UUID)
+async def list_people(
+    office_id: str = "all", team: str = "", limit: int = 20, offset: int = 0, npub: PatronNpub = "",
+) -> dict[str, Any]:
+    """People for one office or every office. team filters crew, family, craftsmen, or advisors."""
+    store = await _ready(npub, "list_people", office_id)
+    if office_id and office_id != "all":
+        owner = await access.office_owner(runtime, store, office_id, npub)
+        await access.require_office_role(runtime, npub, office_id, *access.read_roles("rolodex"))
+        page = await people.list_people(runtime, store, owner, office_id=office_id, team=team, limit=limit, offset=offset)
+        return await access.with_roles(runtime, npub, office_id, page)
+    offices = await access.list_offices(runtime, store, npub, office_id="all", limit=100, offset=0)
+    rows: list[dict[str, Any]] = []
+    for office in offices.get("rows") or []:
+        owner = await access.office_owner(runtime, store, office["id"], npub)
+        page = await people.list_people(runtime, store, owner, office_id=office["id"], team=team, limit=100, offset=0)
+        rows.extend(page["rows"])
+    limit_n, offset_n = limit, offset
+    return {"success": True, "rows": rows[offset_n : offset_n + limit_n], "total": len(rows), "limit": limit_n, "offset": offset_n}
+
+
+@tool
+@runtime.paid_tool(SAVE_PERSON_UUID)
+async def save_person(
+    office_id: str, name: str, category: str = "vendor", role: str = "", contact_npub: str = "",
+    nip05: str = "", notes: str = "", custom_fields: str = "", entry_id: str = "", npub: PatronNpub = "",
+) -> dict[str, Any]:
+    """Create or update a person. A blank npub grants no sign-in."""
+    store = await _ready(npub, "save_person", office_id)
+    owner = await access.owner_for_office_write(runtime, store, npub, office_id)
+    saved = await people.save_person(
+        store, owner, office_id=office_id, name=name, category=category, role=role,
+        contact_npub=contact_npub, nip05=nip05, notes=notes, custom_fields=custom_fields, entry_id=entry_id,
+    )
+    return await access.with_roles(runtime, npub, office_id, saved)
+
+
+@tool
+@runtime.paid_tool(SET_PERSON_TEAM_UUID)
+async def set_person_team(
+    office_id: str, member_npub: str, team: str, present: bool = True, npub: PatronNpub = "",
+) -> dict[str, Any]:
+    """Add or remove a person from crew, family, craftsmen, or advisors."""
+    store = await _ready(npub, "set_person_team", office_id)
+    owner = await access.owner_for_office_write(runtime, store, npub, office_id)
+    saved = await people.set_team(runtime, office_id, owner, member_npub, team, present=present)
+    return await access.with_roles(runtime, npub, office_id, saved)
 
 
 @tool

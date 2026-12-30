@@ -271,6 +271,46 @@ export async function listRolodex(officeId = "all"): Promise<Page<LiveRolodex>> 
   return page<LiveRolodex>("list_rolodex", { office_id: officeId });
 }
 
+export interface LivePerson {
+  id: string;
+  office_id: string;
+  name: string;
+  role: string;
+  npub: string;
+  nip05?: string;
+  notes: string;
+  email: string;
+  phone: string;
+  category: string;
+  teams: string[];
+  rolodex_id: string;
+  staff_id: string;
+}
+
+export async function listPeople(officeId = "all", team = ""): Promise<Page<LivePerson>> {
+  return page<LivePerson>("list_people", { office_id: officeId, team, limit: 100 });
+}
+
+export async function savePerson(fields: {
+  office_id: string;
+  name: string;
+  category?: string;
+  role?: string;
+  contact_npub?: string;
+  notes?: string;
+  custom_fields?: string;
+  entry_id?: string;
+}): Promise<{ success: boolean }> {
+  return refuse(await callTool("save_person", fields), "save_person");
+}
+
+export async function setPersonTeam(officeId: string, memberNpub: string, team: string, present: boolean): Promise<{ success: boolean }> {
+  return refuse(
+    await callTool("set_person_team", { office_id: officeId, member_npub: memberNpub, team, present }),
+    "set_person_team",
+  );
+}
+
 export async function listDecisions(officeId = "all"): Promise<Page<LiveDecision>> {
   return page<LiveDecision>("list_decisions", { office_id: officeId });
 }
