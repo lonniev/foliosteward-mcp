@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { agentPrompt, jurisdictionPhrase, packageSections, periodLabel, propertyPlace, reportArgs } from "./reporting.ts";
+import { agentPrompt, jurisdictionPhrase, packageSections, periodLabel, propertyPlace, queryForReport, reportArgs, reportFromQuery, upcomingDeadlineRows } from "./reporting.ts";
 import type { LiveProperty, ReportResult } from "./mcp.ts";
 
 const vermont = {
@@ -109,5 +109,20 @@ describe("reporting helpers", () => {
       questions: [],
     } as ReportResult;
     expect(packageSections(result)[0]?.columns).toEqual(["work_order_id", "task", "amount"]);
+  });
+
+  it("maps the deadlines query onto the deadline calendar chip", () => {
+    expect(reportFromQuery("deadlines")).toBe("report_deadline_calendar");
+    expect(reportFromQuery(null)).toBe("report_expense_register");
+    expect(queryForReport("report_deadline_calendar")).toBe("deadlines");
+    expect(queryForReport("report_expense_register")).toBeNull();
+  });
+
+  it("keeps upcoming due dates in calendar order", () => {
+    expect(upcomingDeadlineRows([
+      { due: "2026-12-31", title: "Year-end" },
+      { due: "2026-04-30", title: "Quarterly" },
+      { due: "2025-01-15", title: "Past" },
+    ], "2026-04-01").map((row) => row.title)).toEqual(["Quarterly", "Year-end"]);
   });
 });

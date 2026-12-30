@@ -7,7 +7,6 @@ import Principal from "./pages/Principal.tsx";
 import Steward from "./pages/Steward.tsx";
 import People from "./pages/People.tsx";
 import Harness from "./pages/Harness.tsx";
-import Deadlines from "./pages/Deadlines.tsx";
 import Decisions from "./pages/Decisions.tsx";
 import Reporting from "./pages/Reporting.tsx";
 import Sources from "./pages/Sources.tsx";
@@ -65,7 +64,7 @@ function Site() {
               path="deadlines"
               element={
                 <Guard>
-                  <Deadlines />
+                  <Navigate to="/reporting?report=deadlines" replace />
                 </Guard>
               }
             />

@@ -19,6 +19,6 @@ A good one-line pitch: *"Your estate. Your AI. Your keys."*
 
 ## Pages
 
-Strangers land on `/` (Welcome). Sign in is `/signin`, reached from the Profile avatar. Signed-in folio pages: `/` `/steward` `/people` `/decisions` `/reporting` `/deadlines` `/sources` `/harness` `/tollbooth` `/profile`. `/rolodex` redirects to `/people`.
+Strangers land on `/` (Welcome). Sign in is `/signin`, reached from the Profile avatar. Signed-in folio pages: `/` `/steward` `/people` `/decisions` `/reporting` `/sources` `/harness` `/tollbooth` `/profile`. `/rolodex` redirects to `/people`. `/deadlines` redirects to `/reporting?report=deadlines`.
 
-Reporting, Deadlines, and Sources show the package structure Prepare generates. A steward can copy `Generate for me the <report> data for <mm/yy> for <address>` and ask an agent. Map that prompt to the matching `foliosteward_report_*` tool with `period` as mm/yy and `address` as the property street address.
+Reporting shows upcoming due dates beside the report chips, and the Deadlines chip stays one of those chips. Reporting and Sources show the package structure Prepare generates. A steward can copy the Prompt for your Agents text, which names the office, property, period, recorded jurisdiction, and the matching `foliosteward_report_*` tool with `period` as mm/yy and `address` as the property street address.

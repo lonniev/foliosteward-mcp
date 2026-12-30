@@ -65,7 +65,6 @@ const PAGES = [
   ["/people", "People"],
   ["/decisions", "Decisions"],
   ["/reporting", "Reporting"],
-  ["/deadlines", "Deadlines"],
   ["/sources", "Sources"],
   ["/harness", "Harness"],
   ["/tollbooth", "Tollbooth"],
@@ -81,6 +80,14 @@ describe("page titles", () => {
       expect(document.querySelector(".folio-source")).toBeNull();
       view.unmount();
     }
+  });
+
+  it("opens Reporting when a signed-in steward visits /deadlines", async () => {
+    signInForTest();
+    window.history.pushState({}, "", "/deadlines");
+    render(<App />);
+    expect(await screen.findByRole("heading", { level: 1, name: "Reporting" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Deadlines" })).not.toBeInTheDocument();
   });
 
   it("titles the signed-out landing page Welcome", async () => {

@@ -1,0 +1,1 @@
+- Reporting is the one nav item for reports and due dates. Upcoming deadlines sit with the report chips, the Deadlines chip stays in that row, and `/deadlines` opens Reporting with that chip selected.

@@ -179,7 +179,9 @@ describe("reporting pages", () => {
     await user.selectOptions(screen.getByLabelText("Principal / Family Office"), "off-1");
     expect(await screen.findByRole("columnheader", { name: "Work order" })).toBeInTheDocument();
     expect(screen.getByRole("columnheader", { name: "Amount" }).className).toMatch(/num/);
-    expect(screen.getByRole("columnheader", { name: "Due" }).className).toMatch(/date/);
+    expect(screen.getAllByRole("columnheader", { name: "Due" }).every((header) => header.className.match(/date/))).toBe(true);
+    expect(screen.getByRole("heading", { name: "Deadlines" })).toBeInTheDocument();
+    expect(await screen.findByText("Quarterly unemployment wage report")).toBeInTheDocument();
     expect(screen.queryByText("No report yet.")).not.toBeInTheDocument();
     expect(screen.queryByText("Nothing on the folio for this report.")).not.toBeInTheDocument();
     expect(screen.getByText(/No work orders in this month/)).toBeInTheDocument();
@@ -195,15 +197,17 @@ describe("reporting pages", () => {
     expect(document.body.textContent).not.toMatch(/NpubGate|Sample folio|Bibury/);
   });
 
-  it("asks for one office, then previews a deadline report", async () => {
+  it("redirects /deadlines to Reporting with the Deadlines chip selected", async () => {
     signInForTest();
     const user = userEvent.setup();
     window.history.pushState({}, "", "/deadlines");
     render(<App />);
-    expect(await screen.findByRole("heading", { name: "Deadlines" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Reporting" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { level: 1, name: "Deadlines" })).not.toBeInTheDocument();
     expect(await screen.findByText("Choose one family office to prepare a report.")).toBeInTheDocument();
     await user.selectOptions(screen.getByLabelText("Principal / Family Office"), "off-1");
-    expect(await screen.findByText("Quarterly unemployment wage report")).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Deadlines" })).toHaveClass("chip-on");
+    expect(await screen.findAllByText("Quarterly unemployment wage report")).not.toHaveLength(0);
     expect(screen.queryByText("No report yet.")).not.toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/\{"success"/);
   });
