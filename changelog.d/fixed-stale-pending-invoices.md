@@ -1,0 +1,2 @@
+- Paid Tollbooth invoices leave the Pending invoice card as soon as payment settles, and leftover local invoices are dropped when the balance reports none pending. Pay, View, and Dismiss sit on the right of each pending row.
+- After credits land, FolioSteward reloads the family offices and the open page, so Principal no longer keeps the pre-payment “Not enough credits” notice. A failed office load shows that notice alone, without the empty-folio prompt underneath.

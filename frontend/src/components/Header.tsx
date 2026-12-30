@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import {
   ProfileSettings,
@@ -7,7 +7,7 @@ import {
   useAppShell,
   type SiteNavClassNames,
 } from "@tollbooth-dpyc/web/react";
-import { OfficeSelector } from "../office.tsx";
+import { OfficeSelector, useOffice } from "../office.tsx";
 
 const PAGES = [
   { href: "/", label: "Principal", end: true },
@@ -78,6 +78,20 @@ function Brand({ to }: { to: string }) {
   );
 }
 
+function RetryFailedOffices() {
+  const { pathname } = useLocation();
+  const { officesFailed, retryOffices } = useOffice();
+  const failedRef = useRef(officesFailed);
+  failedRef.current = officesFailed;
+  const seenPath = useRef(pathname);
+  useEffect(() => {
+    if (seenPath.current === pathname) return;
+    seenPath.current = pathname;
+    if (failedRef.current) retryOffices();
+  }, [pathname, retryOffices]);
+  return null;
+}
+
 export default function Header() {
   const { session } = useAppShell();
   const { pathname } = useLocation();
@@ -105,6 +119,7 @@ export default function Header() {
 
   return (
     <header className="site-header">
+      <RetryFailedOffices />
       <SiteNav
         brand={<Brand to="/" />}
         items={[...PAGES]}

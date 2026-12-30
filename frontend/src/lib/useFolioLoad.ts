@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { folioRefreshEpoch, onFolioRefresh } from "./folioRefresh.ts";
 import { classifyFolioFault, folioFailureMessage, type FolioFault } from "./mcp.ts";
 
 export function useFolioLoad<T>(enabled: boolean, key: string, load: () => Promise<T>, failedAction = "This page could not be loaded.") {
@@ -8,6 +9,10 @@ export function useFolioLoad<T>(enabled: boolean, key: string, load: () => Promi
   const [fault, setFault] = useState<FolioFault | null>(null);
   const [message, setMessage] = useState("");
   const [tick, setTick] = useState(0);
+  const [epoch, setEpoch] = useState(folioRefreshEpoch);
+  const retry = useCallback(() => setTick((n) => n + 1), []);
+
+  useEffect(() => onFolioRefresh(() => setEpoch(folioRefreshEpoch())), []);
 
   useEffect(() => {
     if (!enabled) {
@@ -36,7 +41,7 @@ export function useFolioLoad<T>(enabled: boolean, key: string, load: () => Promi
     return () => {
       cancelled = true;
     };
-  }, [enabled, key, tick]);
+  }, [enabled, key, tick, epoch]);
 
   return {
     data,
@@ -44,6 +49,6 @@ export function useFolioLoad<T>(enabled: boolean, key: string, load: () => Promi
     message,
     failed: fault != null,
     loading: enabled && data == null && fault == null,
-    retry: useCallback(() => setTick((n) => n + 1), []),
+    retry,
   };
 }

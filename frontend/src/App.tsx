@@ -24,8 +24,8 @@ function Guard({ children }: { children: ReactNode }) {
 function Site() {
   const { session, gate } = useAppShell();
   return (
-    <OfficeProvider>
-      <BrowserRouter>
+    <BrowserRouter>
+      <OfficeProvider>
         <Header />
         <main style={{ flex: 1, backgroundColor: "var(--page)", color: "var(--ink)" }}>
           <Routes>
@@ -108,8 +108,8 @@ function Site() {
         <footer className="site-footer">
           FolioSteward v{__APP_VERSION__} · {__BUILD_COMMIT__}
         </footer>
-      </BrowserRouter>
-    </OfficeProvider>
+      </OfficeProvider>
+    </BrowserRouter>
   );
 }
 

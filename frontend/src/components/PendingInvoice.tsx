@@ -1,13 +1,19 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { checkPayment, formatSats, getStoredNpub, payLink } from "@tollbooth-dpyc/web";
 import { InvoiceQr, useBalance } from "@tollbooth-dpyc/web/react";
+import { bumpFolioRefresh } from "../lib/folioRefresh.ts";
 import {
+  authoritativePendingIds,
   dismissInvoice,
   forgetInvoice,
+  paymentFromMcpBody,
+  paymentIsDone,
+  pruneStoredInvoices,
   purchaseFromMcpBody,
   readDismissed,
   readStoredInvoices,
   rememberInvoice,
+  requestLooksLikeCheckPayment,
   requestLooksLikePurchase,
   type StoredInvoice,
 } from "../lib/pendingInvoice.ts";
@@ -55,17 +61,37 @@ export function PendingInvoice() {
   const npub = getStoredNpub() ?? "";
   const [stored, setStored] = useState<StoredInvoice[]>(() => readStoredInvoices(npub));
   const [dismissed, setDismissed] = useState<string[]>(() => readDismissed(npub));
+  const [fresh, setFresh] = useState<string[]>([]);
+  const [settled, setSettled] = useState<string[]>([]);
   const [openId, setOpenId] = useState<string | null>(null);
   const [nativeOpen, setNativeOpen] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
   const [checking, setChecking] = useState(false);
   const [copied, setCopied] = useState(false);
   const pendingRef = useRef<StoredInvoice[]>([]);
+  const freshRef = useRef<Map<string, number>>(new Map());
+  const balGen = useRef(0);
 
   useEffect(() => {
     setStored(readStoredInvoices(npub));
     setDismissed(readDismissed(npub));
+    setFresh([]);
+    setSettled([]);
+    freshRef.current = new Map();
   }, [npub]);
+
+  function dropFresh(id: string) {
+    if (!freshRef.current.has(id)) return;
+    freshRef.current.delete(id);
+    setFresh([...freshRef.current.keys()]);
+  }
+
+  function forgetPaid(id: string) {
+    dropFresh(id);
+    setSettled((current) => (current.includes(id) ? current : [...current, id]));
+    setStored(forgetInvoice(npub, id));
+    setOpenId((current) => (current === id ? null : current));
+  }
 
   useEffect(() => {
     const orig = window.fetch.bind(window);
@@ -79,8 +105,24 @@ export function PendingInvoice() {
           .then((text) => {
             const invoice = purchaseFromMcpBody(text);
             if (invoice && npub) {
+              freshRef.current.set(invoice.id, balGen.current);
+              setFresh([...freshRef.current.keys()]);
               setStored(rememberInvoice(npub, invoice));
               void refresh();
+            }
+          })
+          .catch(() => undefined);
+      }
+      if (requestLooksLikeCheckPayment(body)) {
+        void response
+          .clone()
+          .text()
+          .then((text) => {
+            const payment = paymentFromMcpBody(text, body);
+            if (payment && paymentIsDone(payment.status) && npub) {
+              forgetPaid(payment.id);
+              void refresh();
+              bumpFolioRefresh();
             }
           })
           .catch(() => undefined);
@@ -92,19 +134,67 @@ export function PendingInvoice() {
     };
   }, [npub, refresh]);
 
-  const pendingIds = bal?.pending_invoice_ids ?? [];
-  const pending = useMemo(() => {
-    const known = stored.filter(
-      (row) => !dismissed.includes(row.id) && (pendingIds.length === 0 || pendingIds.includes(row.id)),
-    );
-    const extras = pendingIds
-      .filter((id) => !dismissed.includes(id) && !known.some((row) => row.id === id))
-      .map((id) => ({ id, bolt11: null, checkoutLink: null, sats: 0 }));
-    if ((bal?.pending_invoices ?? 0) > 0 && known.length === 0 && extras.length === 0) {
-      return stored.filter((row) => !dismissed.includes(row.id));
+  useEffect(() => {
+    if (!bal || !npub) return;
+    balGen.current += 1;
+    const liveIds = authoritativePendingIds(bal);
+    if (liveIds) {
+      setSettled((current) => current.filter((id) => liveIds.includes(id)));
+      const keep = new Set([...liveIds, ...freshRef.current.keys()]);
+      for (const [id, rememberedAt] of [...freshRef.current.entries()]) {
+        if (liveIds.includes(id)) {
+          freshRef.current.delete(id);
+          keep.delete(id);
+          keep.add(id);
+        } else if (balGen.current > rememberedAt) {
+          freshRef.current.delete(id);
+          keep.delete(id);
+        }
+      }
+      setFresh([...freshRef.current.keys()]);
+      setStored(pruneStoredInvoices(npub, keep));
+      return;
     }
-    return [...known, ...extras];
-  }, [bal?.pending_invoices, dismissed, pendingIds, stored]);
+    let cancelled = false;
+    void Promise.all(
+      readStoredInvoices(npub).map(async (row) => {
+        try {
+          const answer = await checkPayment(row.id);
+          if (paymentIsDone(answer.status)) return row.id;
+        } catch {
+          /* keep the stored invoice until the server can say */
+        }
+        return null;
+      }),
+    ).then((gone) => {
+      if (cancelled) return;
+      const drop = gone.filter((id): id is string => Boolean(id));
+      if (drop.length === 0) return;
+      let next = readStoredInvoices(npub);
+      for (const id of drop) {
+        dropFresh(id);
+        next = forgetInvoice(npub, id);
+      }
+      setStored(next);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [bal, npub]);
+
+  const pendingIds = authoritativePendingIds(bal);
+  const pending = useMemo(() => {
+    const visible = stored.filter((row) => !dismissed.includes(row.id) && !settled.includes(row.id));
+    if (!bal) return visible.filter((row) => fresh.includes(row.id));
+    if (pendingIds) {
+      const known = visible.filter((row) => pendingIds.includes(row.id) || fresh.includes(row.id));
+      const extras = pendingIds
+        .filter((id) => !dismissed.includes(id) && !settled.includes(id) && !known.some((row) => row.id === id))
+        .map((id) => ({ id, bolt11: null, checkoutLink: null, sats: 0 }));
+      return [...known, ...extras];
+    }
+    return visible;
+  }, [bal, dismissed, fresh, pendingIds, settled, stored]);
   pendingRef.current = pending;
 
   useEffect(() => {
@@ -172,15 +262,10 @@ export function PendingInvoice() {
         const answer = await checkPayment(open.id);
         if (cancelled) return;
         setStatus(answer.status ?? null);
-        if (answer.status === "Settled") {
-          setStored(forgetInvoice(npub, open.id));
-          setOpenId(null);
+        if (paymentIsDone(answer.status)) {
+          forgetPaid(open.id);
           await refresh();
-        }
-        if (answer.status === "Expired" || answer.status === "Invalid") {
-          setStored(forgetInvoice(npub, open.id));
-          setOpenId(null);
-          await refresh();
+          bumpFolioRefresh();
         }
       } finally {
         if (!cancelled) setChecking(false);
@@ -207,6 +292,7 @@ export function PendingInvoice() {
   }
 
   function dismiss(id: string) {
+    dropFresh(id);
     setDismissed(dismissInvoice(npub, id));
     setStored(readStoredInvoices(npub));
     if (openId === id) setOpenId(null);
