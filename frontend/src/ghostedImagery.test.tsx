@@ -108,7 +108,7 @@ describe("ghosted placeholder imagery", () => {
     expect(document.body.textContent).not.toMatch(/NpubGate/);
   });
 
-  it("shows muted editorial portraits on the out-of-credits People directory", async () => {
+  it("shows muted editorial portraits on the out-of-credits Principal People gallery", async () => {
     signInForTest();
     localStorage.setItem("foliosteward:office", "of1");
     window.history.pushState({}, "", "/people");
@@ -117,14 +117,14 @@ describe("ghosted placeholder imagery", () => {
 
     expect(await screen.findByText(/does not have enough credits/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Buy credits" })).toBeInTheDocument();
-    const ghost = document.querySelector(".folio-ghost.people-ghost");
+    const ghost = document.querySelector(".folio-ghost.people-ghost.people-gallery");
     expect(ghost).not.toBeNull();
     expect(ghost).toHaveAttribute("aria-hidden", "true");
     expect(ghost).toHaveClass("has-photos");
-    expect(ghost?.querySelectorAll(".ghost-person")).toHaveLength(6);
-    expectGhostPhotos(".folio-ghost img.ghost-portrait", PEOPLE_PORTRAITS, "720", "720");
+    expect(ghost?.querySelectorAll(".trophy-card.ghost-card.people-card")).toHaveLength(6);
+    expectGhostPhotos(".folio-ghost img.ghost-portrait.people-portrait", PEOPLE_PORTRAITS, "720", "720");
     expect(ghost?.querySelectorAll(".ghost-bar").length).toBeGreaterThan(0);
-    expect(document.querySelector(".trophy-card")).toBeNull();
+    expect(ghost?.querySelectorAll(".ghost-chip").length).toBeGreaterThan(0);
     expect(document.querySelector(".empty-state")).toBeNull();
     expect(screen.queryByText("No people on this folio yet.")).not.toBeInTheDocument();
     expect(screen.queryByRole("img")).not.toBeInTheDocument();
@@ -142,8 +142,27 @@ describe("ghosted placeholder imagery", () => {
 
     expect(await screen.findByRole("heading", { name: "People" })).toBeInTheDocument();
     expect(document.documentElement.getAttribute("data-theme")).toBe("dark");
-    expectGhostPhotos(".folio-ghost img.ghost-portrait", PEOPLE_PORTRAITS, "720", "720");
+    expectGhostPhotos(".folio-ghost img.ghost-portrait.people-portrait", PEOPLE_PORTRAITS, "720", "720");
     expect(document.querySelector(".folio-ghost")).toHaveAttribute("aria-hidden", "true");
     expect(document.body.textContent).not.toMatch(SAMPLE);
+  });
+
+  it("keeps the out-of-credits Steward People page as a muted table skeleton", async () => {
+    signInForTest();
+    localStorage.setItem("foliosteward:office", "of1");
+    window.history.pushState({}, "", "/people?lens=steward");
+    vi.mocked(listPeople).mockRejectedValue(unfunded());
+    render(<App />);
+
+    expect(await screen.findByText(/does not have enough credits/)).toBeInTheDocument();
+    const ghost = document.querySelector(".folio-ghost.people-ghost");
+    expect(ghost).not.toBeNull();
+    expect(ghost).toHaveAttribute("aria-hidden", "true");
+    expect(ghost?.querySelector("table")).not.toBeNull();
+    expect(ghost?.querySelectorAll("img.ghost-portrait")).toHaveLength(0);
+    expect(document.querySelector(".people-gallery")).toBeNull();
+    expect(document.querySelector(".empty-state")).toBeNull();
+    expect(document.body.textContent).not.toMatch(SAMPLE);
+    expect(document.body.textContent).not.toMatch(/NpubGate/);
   });
 });

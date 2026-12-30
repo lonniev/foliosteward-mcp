@@ -1,4 +1,4 @@
-/** Editorial portraits used only as ghosted People / Directory preview art. */
+/** Editorial portraits used only as ghosted Principal People gallery preview art. */
 export const PEOPLE_PORTRAITS = [
   "/images/person-principal.jpg",
   "/images/person-steward.jpg",

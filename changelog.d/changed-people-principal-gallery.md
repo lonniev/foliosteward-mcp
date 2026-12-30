@@ -1,0 +1,1 @@
+- Principal People shows a portrait trophy-card gallery when the folio is live and when it is out of credits. Steward keeps the searchable directory table, and the ghosted Steward People page stays a muted table skeleton.

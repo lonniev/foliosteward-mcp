@@ -29,7 +29,7 @@ function GhostEstatePhoto({ src }: { src: string }) {
 function GhostPortrait({ src }: { src: string }) {
   return (
     <img
-      className="ghost-portrait"
+      className="ghost-portrait people-portrait"
       src={src}
       alt=""
       aria-hidden="true"
@@ -41,15 +41,20 @@ function GhostPortrait({ src }: { src: string }) {
   );
 }
 
-function PeopleGhost() {
+function PeoplePrincipalGhost() {
   return (
-    <div className="folio-ghost people-ghost has-photos" aria-hidden="true">
+    <div className="folio-ghost people-ghost people-gallery has-photos" aria-hidden="true">
       {PEOPLE_PORTRAITS.map((src) => (
-        <article key={src} className="advisor ghost-person">
+        <article key={src} className="trophy-card ghost-card people-card">
           <GhostPortrait src={src} />
-          <div className="ghost-person-copy">
-            <span className="ghost-bar" />
+          <div className="trophy-body">
             <span className="ghost-bar short" />
+            <span className="ghost-bar" />
+            <div className="trophy-stats">
+              <span className="ghost-bar short" />
+              <span className="ghost-bar short" />
+              <span className="ghost-chip" />
+            </div>
           </div>
         </article>
       ))}
@@ -57,9 +62,50 @@ function PeopleGhost() {
   );
 }
 
+function PeopleStewardGhost() {
+  return (
+    <div className="folio-ghost people-ghost" aria-hidden="true">
+      <div className="ghost-toolbar">
+        <span className="ghost-bar ghost-search" />
+        <span className="ghost-chip" />
+        <span className="ghost-chip" />
+        <span className="ghost-chip" />
+      </div>
+      <div className="table-wrap">
+        <table className="data">
+          <thead>
+            <tr>
+              <th><span className="ghost-bar" /></th>
+              <th><span className="ghost-bar short" /></th>
+              <th><span className="ghost-bar short" /></th>
+              <th><span className="ghost-bar short" /></th>
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            {Array.from({ length: 6 }, (_, index) => (
+              <tr key={index}>
+                <td><span className="ghost-bar" /></td>
+                <td><span className="ghost-bar short" /></td>
+                <td><span className="ghost-bar short" /></td>
+                <td><span className="ghost-bar short" /></td>
+                <td><span className="ghost-chip" /></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+function PeopleGhost({ lens }: { lens: FolioLens }) {
+  return lens === "steward" ? <PeopleStewardGhost /> : <PeoplePrincipalGhost />;
+}
+
 /** Muted wireframe of the page. No names, values, or sample records. */
 export function FolioGhost({ lens, kind = "folio" }: { lens: FolioLens; kind?: "folio" | "people" }) {
-  if (kind === "people") return <PeopleGhost />;
+  if (kind === "people") return <PeopleGhost lens={lens} />;
 
   if (lens === "steward") {
     return (
