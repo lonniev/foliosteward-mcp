@@ -1133,6 +1133,8 @@ export interface LiveDocument {
   file_url?: string;
   expires_at?: string;
   notes?: string;
+  created_at?: string;
+  updated_at?: string;
   ref?: string;
 }
 
@@ -1166,6 +1168,10 @@ export async function listDocuments(
     category?: string;
     expiring_within_days?: number;
     q?: string;
+    name?: string;
+    date_from?: string;
+    date_to?: string;
+    content?: string;
     limit?: number;
   } = {},
 ): Promise<DocumentPage> {

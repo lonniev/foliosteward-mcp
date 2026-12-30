@@ -12,6 +12,8 @@ import {
   isPreviewable,
   removeVaultFile,
   uploadVaultFile,
+  vaultDateRange,
+  type VaultDatePreset,
 } from "../lib/vault.ts";
 import { useFolioLoad } from "../lib/useFolioLoad.ts";
 import { canManageMembers, useOffice } from "../office.tsx";
@@ -42,8 +44,11 @@ export default function Vault() {
   const officeId = scope === "all" ? "" : scope;
   const canWrite = officeId ? canManageMembers(officeRole(officeId)) : false;
   const [folder, setFolder] = useState("/");
-  const [query, setQuery] = useState("");
-  const [expiring, setExpiring] = useState(false);
+  const [name, setName] = useState("");
+  const [content, setContent] = useState("");
+  const [datePreset, setDatePreset] = useState<VaultDatePreset>("any");
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
   const [adding, setAdding] = useState(false);
   const [fault, setFault] = useState("");
   const [preview, setPreview] = useState<{ title: string; url: string; mime: string } | null>(null);
@@ -57,12 +62,18 @@ export default function Vault() {
     file: null as File | null,
   });
 
-  const load = useFolioLoad(session.signedIn && Boolean(officeId), `${officeId}:${folder}:${query}:${expiring}`, () =>
-    listDocuments(officeId, {
-      folder_path: folder === "/" ? "" : folder,
-      q: query,
-      expiring_within_days: expiring ? 30 : 0,
-    }),
+  const dateRange = vaultDateRange(datePreset, dateFrom, dateTo);
+  const filtersActive = Boolean(name.trim() || content.trim() || datePreset !== "any");
+  const load = useFolioLoad(
+    session.signedIn && Boolean(officeId),
+    `${officeId}:${folder}:${name}:${content}:${datePreset}:${dateFrom}:${dateTo}`,
+    () =>
+      listDocuments(officeId, {
+        folder_path: folder === "/" ? "" : folder,
+        name: name.trim(),
+        content: content.trim(),
+        ...dateRange,
+      }),
   );
   const rows = load.data?.rows ?? [];
   const folders = useMemo(() => {
@@ -174,11 +185,69 @@ export default function Vault() {
           onDrop={onDrop}
           aria-label="Vault files"
         >
-          <div className="nav-row wrap-row" style={{ marginBottom: "0.7rem" }}>
-            <input className="field" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search" aria-label="Search files" />
-            <button type="button" className={expiring ? "chip chip-on" : "chip"} onClick={() => setExpiring((value) => !value)}>
-              Expiring soon
-            </button>
+          <div className="vault-filters" role="search" aria-label="Filter files">
+            <label className="vault-filter">
+              Name
+              <input
+                className="field"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="Title or file"
+                aria-label="Name"
+              />
+            </label>
+            <label className="vault-filter vault-filter-date">
+              Date
+              <select
+                className="field"
+                value={datePreset}
+                onChange={(e) => setDatePreset(e.target.value as VaultDatePreset)}
+                aria-label="Date"
+              >
+                <option value="any">Any time</option>
+                <option value="30">Last 30 days</option>
+                <option value="90">Last 90 days</option>
+                <option value="year">This year</option>
+                <option value="custom">Custom</option>
+              </select>
+            </label>
+            {datePreset === "custom" ? (
+              <>
+                <label className="vault-filter vault-filter-day">
+                  From
+                  <input className="field" type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} aria-label="From" />
+                </label>
+                <label className="vault-filter vault-filter-day">
+                  To
+                  <input className="field" type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} aria-label="To" />
+                </label>
+              </>
+            ) : null}
+            <label className="vault-filter">
+              Content
+              <input
+                className="field"
+                value={content}
+                onChange={(e) => setContent(e.target.value)}
+                placeholder="Notes or tags"
+                aria-label="Content"
+              />
+            </label>
+            {filtersActive ? (
+              <button
+                type="button"
+                className="chip vault-filter-clear"
+                onClick={() => {
+                  setName("");
+                  setContent("");
+                  setDatePreset("any");
+                  setDateFrom("");
+                  setDateTo("");
+                }}
+              >
+                Clear
+              </button>
+            ) : null}
           </div>
           {adding ? (
             <div className="form-card" aria-label="Add file">
@@ -236,7 +305,7 @@ export default function Vault() {
             </>
           ) : null}
           {!load.failed && visible.length === 0 && load.data ? (
-            <EmptyState scene="manor" title={expiring ? "No files expiring soon." : "No files in this folder yet."} />
+            <EmptyState scene="manor" title={filtersActive ? "No files match these filters." : "No files in this folder yet."} />
           ) : null}
           {!load.failed && visible.length ? (
             <div className="table-wrap">

@@ -382,6 +382,59 @@ def _matches_query(row: dict[str, Any], query: str) -> bool:
     return needle in hay.casefold()
 
 
+def _matches_name(row: dict[str, Any], name: str) -> bool:
+    if not name:
+        return True
+    needle = name.casefold()
+    hay = f"{row.get('title') or ''} {row.get('filename') or ''}"
+    return needle in hay.casefold()
+
+
+def _matches_content(row: dict[str, Any], content: str) -> bool:
+    if not content:
+        return True
+    needle = content.casefold()
+    hay = " ".join(
+        str(row.get(key) or "")
+        for key in ("notes", "category", "folder_path", "subject_ref", "mime_type", "file_url")
+    )
+    return needle in hay.casefold()
+
+
+def _document_date(row: dict[str, Any]) -> date | None:
+    for key in ("created_at", "updated_at"):
+        raw = row.get(key)
+        if raw in (None, ""):
+            continue
+        if isinstance(raw, datetime):
+            return raw.date()
+        if isinstance(raw, date):
+            return raw
+        text = str(raw).strip()
+        if len(text) >= 10:
+            try:
+                return date.fromisoformat(text[:10])
+            except ValueError:
+                continue
+    return None
+
+
+def _matches_date(row: dict[str, Any], date_from: date | None, date_to: date | None) -> bool:
+    if date_from is None and date_to is None:
+        return True
+    stamp = _document_date(row)
+    if stamp is None:
+        return False
+    after_start = date_from is None or stamp >= date_from
+    before_end = date_to is None or stamp <= date_to
+    return after_start and before_end
+
+
+def _optional_iso_date(value: str, *, field: str) -> date | None:
+    text = require_iso_date(value, field=field, required=False)
+    return date.fromisoformat(text) if text else None
+
+
 def _expiring(row: dict[str, Any], within_days: int, *, today: date) -> bool:
     stamp = str(row.get("expires_at") or "")
     if not stamp:
@@ -403,6 +456,10 @@ async def list_documents(
     category: str = "",
     expiring_within_days: int | str = 0,
     q: str = "",
+    name: str = "",
+    date_from: str = "",
+    date_to: str = "",
+    content: str = "",
     limit: int = 20,
     offset: int = 0,
     cursor: str = "",
@@ -423,6 +480,12 @@ async def list_documents(
         if days < 1 or days > 3650:
             raise FolioError("expiring_within_days must be between 1 and 3650")
     query = clip(q, field="q", limit=120)
+    name_query = clip(name, field="name", limit=120)
+    content_query = clip(content, field="content", limit=120)
+    start = _optional_iso_date(date_from, field="date_from")
+    end = _optional_iso_date(date_to, field="date_to")
+    if start and end and start > end:
+        raise FolioError("date_from must be on or before date_to")
     wanted_ref = parse_ref(subject_ref)["ref"] if subject_ref else ""
     rows = await _all_kind_rows(store, "documents", steward, office_id="" if office_id == "all" else office_id)
     today = datetime.now(UTC).date()
@@ -439,6 +502,12 @@ async def list_documents(
         if days and not _expiring(row, days, today=today):
             continue
         if not _matches_query(row, query):
+            continue
+        if not _matches_name(row, name_query):
+            continue
+        if not _matches_content(row, content_query):
+            continue
+        if not _matches_date(row, start, end):
             continue
         kept.append(row)
     kept.sort(key=lambda item: (str(item.get("folder_path") or ""), str(item.get("title") or ""), str(item.get("id") or "")))

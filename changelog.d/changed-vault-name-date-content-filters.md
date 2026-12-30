@@ -1,0 +1,1 @@
+- The Vault toolbar filters files by name, date, and content. Folders stay in the sidebar, and Clear resets the filters.

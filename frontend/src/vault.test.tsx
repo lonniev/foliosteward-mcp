@@ -1,10 +1,11 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { generateSecretKey, getPublicKey, nip19 } from "nostr-tools";
 import { setSessionNsec, setStoredNpub } from "@tollbooth-dpyc/web";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App.tsx";
-import { folderForRecord } from "./lib/vault.ts";
+import { folderForRecord, vaultDateRange } from "./lib/vault.ts";
+import type { LiveDocument } from "./lib/mcp.ts";
 
 vi.mock("./lib/mcp.ts", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./lib/mcp.ts")>();
@@ -48,6 +49,73 @@ import {
 
 const empty = { success: true, total: 0, limit: 20, offset: 0, rows: [] };
 
+const vaultRows: LiveDocument[] = [
+  {
+    id: "doc-1",
+    office_id: "off-1",
+    folder_path: "/Vendors/COIs",
+    filename: "coi.pdf",
+    title: "Vendor COI",
+    category: "coi",
+    mime_type: "application/pdf",
+    expires_at: "2026-01-15",
+    file_url: "https://example.com/coi.pdf",
+    notes: "Acme liability certificate",
+    created_at: "2026-12-10T12:00:00Z",
+  },
+  {
+    id: "doc-2",
+    office_id: "off-1",
+    folder_path: "/Properties/Primary Residence",
+    filename: "deed.pdf",
+    title: "Deed",
+    category: "deed",
+    subject_ref: "folio://office/off-1/property/prp-1",
+    notes: "Recorded warranty deed",
+    created_at: "2024-03-12T12:00:00Z",
+  },
+  {
+    id: "doc-3",
+    office_id: "off-1",
+    folder_path: "/Insurance",
+    filename: "home-policy.pdf",
+    title: "Homeowners policy",
+    category: "insurance",
+    notes: "Flood endorsement",
+    created_at: "2026-11-02T12:00:00Z",
+  },
+];
+
+function documentDate(row: LiveDocument): string {
+  return String(row.created_at || row.updated_at || "").slice(0, 10);
+}
+
+function filterVaultRows(filters: {
+  folder_path?: string;
+  name?: string;
+  content?: string;
+  date_from?: string;
+  date_to?: string;
+} = {}) {
+  return vaultRows.filter((row) => {
+    if (filters.folder_path && row.folder_path !== filters.folder_path && !row.folder_path.startsWith(`${filters.folder_path}/`)) {
+      return false;
+    }
+    if (filters.name) {
+      const hay = `${row.title} ${row.filename}`.toLowerCase();
+      if (!hay.includes(filters.name.toLowerCase())) return false;
+    }
+    if (filters.content) {
+      const hay = `${row.notes || ""} ${row.category} ${row.folder_path} ${row.subject_ref || ""}`.toLowerCase();
+      if (!hay.includes(filters.content.toLowerCase())) return false;
+    }
+    const stamp = documentDate(row);
+    if (filters.date_from && stamp < filters.date_from) return false;
+    if (filters.date_to && stamp > filters.date_to) return false;
+    return true;
+  });
+}
+
 function signInForTest() {
   const secret = generateSecretKey();
   setSessionNsec(nip19.nsecEncode(secret));
@@ -64,33 +132,15 @@ beforeEach(() => {
     offset: 0,
     rows: [{ id: "off-1", name: "Ashcombe", short: "Ash", principal: "Owner", place: "Cotswolds", your_roles: ["principal"] }],
   });
-  vi.mocked(listDocuments).mockResolvedValue({
-    ...empty,
-    vault_ready: true,
-    folders: ["/Properties/Primary Residence", "/Insurance", "/Vendors/COIs", "/Tax & CPA"],
-    rows: [
-      {
-        id: "doc-1",
-        office_id: "off-1",
-        folder_path: "/Vendors/COIs",
-        filename: "coi.pdf",
-        title: "Vendor COI",
-        category: "coi",
-        mime_type: "application/pdf",
-        expires_at: "2026-01-15",
-        file_url: "https://example.com/coi.pdf",
-      },
-      {
-        id: "doc-2",
-        office_id: "off-1",
-        folder_path: "/Properties/Primary Residence",
-        filename: "deed.pdf",
-        title: "Deed",
-        category: "deed",
-        subject_ref: "folio://office/off-1/property/prp-1",
-      },
-    ],
-    total: 2,
+  vi.mocked(listDocuments).mockImplementation(async (_officeId, filters = {}) => {
+    const rows = filterVaultRows(filters);
+    return {
+      ...empty,
+      vault_ready: true,
+      folders: ["/Properties/Primary Residence", "/Insurance", "/Vendors/COIs", "/Tax & CPA"],
+      rows,
+      total: rows.length,
+    };
   });
   vi.mocked(listOfficeMembers).mockResolvedValue({ success: true, members: [], total: 0, limit: 20, offset: 0 });
   vi.mocked(listPendingOfficeInvites).mockResolvedValue(empty);
@@ -121,19 +171,88 @@ beforeEach(() => {
 });
 
 describe("vault page", () => {
-  it("shows the folder tree, files, and the expiring filter", async () => {
+  it("shows the folder tree, files, and name date content filters", async () => {
     signInForTest();
     const user = userEvent.setup();
     render(<App />);
     await user.selectOptions(await screen.findByLabelText("Principal / Family Office"), "off-1");
     expect(await screen.findByRole("heading", { level: 1, name: "Vault" })).toBeInTheDocument();
     expect(await screen.findByRole("navigation", { name: "Folders" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "All files" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Properties" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Insurance" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Tax & CPA" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Vendors" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "COIs" })).toBeInTheDocument();
     expect(await screen.findByText("Vendor COI")).toBeInTheDocument();
     expect(screen.getByText("Deed")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Expiring soon" }));
-    expect(listDocuments).toHaveBeenCalledWith("off-1", expect.objectContaining({ expiring_within_days: 30 }));
+    expect(screen.queryByRole("button", { name: "Expiring soon" })).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Name")).toBeInTheDocument();
+    expect(screen.getByLabelText("Date")).toBeInTheDocument();
+    expect(screen.getByLabelText("Content")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Clear" })).not.toBeInTheDocument();
+  });
+
+  it("filters by name, date, and content, then clears", async () => {
+    signInForTest();
+    const user = userEvent.setup();
+    render(<App />);
+    await user.selectOptions(await screen.findByLabelText("Principal / Family Office"), "off-1");
+    expect(await screen.findByText("Vendor COI")).toBeInTheDocument();
+
+    await user.type(screen.getByLabelText("Name"), "Deed");
+    await waitFor(() => {
+      expect(listDocuments).toHaveBeenCalledWith("off-1", expect.objectContaining({ name: "Deed" }));
+    });
+    expect(await screen.findByText("Deed")).toBeInTheDocument();
+    expect(screen.queryByText("Vendor COI")).not.toBeInTheDocument();
+
+    await user.clear(screen.getByLabelText("Name"));
+    await user.selectOptions(screen.getByLabelText("Date"), "30");
+    const recent = vaultDateRange("30");
+    await waitFor(() => {
+      expect(listDocuments).toHaveBeenCalledWith("off-1", expect.objectContaining(recent));
+    });
+    expect(await screen.findByText("Vendor COI")).toBeInTheDocument();
+    expect(screen.queryByText("Deed")).not.toBeInTheDocument();
+
+    await user.selectOptions(screen.getByLabelText("Date"), "custom");
+    expect(screen.getByLabelText("From")).toBeInTheDocument();
+    expect(screen.getByLabelText("To")).toBeInTheDocument();
+    await user.type(screen.getByLabelText("From"), "2024-03-01");
+    await user.type(screen.getByLabelText("To"), "2024-03-31");
+    await waitFor(() => {
+      expect(listDocuments).toHaveBeenCalledWith(
+        "off-1",
+        expect.objectContaining({ date_from: "2024-03-01", date_to: "2024-03-31" }),
+      );
+    });
+    expect(await screen.findByText("Deed")).toBeInTheDocument();
+    expect(screen.queryByText("Vendor COI")).not.toBeInTheDocument();
+
+    await user.selectOptions(screen.getByLabelText("Date"), "any");
+    await user.type(screen.getByLabelText("Content"), "flood");
+    await waitFor(() => {
+      expect(listDocuments).toHaveBeenCalledWith("off-1", expect.objectContaining({ content: "flood" }));
+    });
+    expect(await screen.findByText("Homeowners policy")).toBeInTheDocument();
+    expect(screen.queryByText("Deed")).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Insurance" }));
+    await waitFor(() => {
+      expect(listDocuments).toHaveBeenCalledWith(
+        "off-1",
+        expect.objectContaining({ folder_path: "/Insurance", content: "flood" }),
+      );
+    });
+    expect(await screen.findByText("Homeowners policy")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Clear" }));
+    expect(screen.getByLabelText("Name")).toHaveValue("");
+    expect(screen.getByLabelText("Content")).toHaveValue("");
+    expect(screen.getByLabelText("Date")).toHaveValue("any");
+    expect(screen.queryByRole("button", { name: "Clear" })).not.toBeInTheDocument();
+    expect(await screen.findByText("Homeowners policy")).toBeInTheDocument();
   });
 
   it("keeps Add file collapsed until the right-aligned action opens it", async () => {
@@ -168,5 +287,19 @@ describe("attachment folders", () => {
     expect(folderForRecord("property", "Primary Residence")).toBe("/Properties/Primary Residence");
     expect(folderForRecord("vendor", "Acme")).toBe("/Vendors/Acme");
     expect(folderForRecord("expense", "Boiler", 2026)).toBe("/Budgets/2026");
+  });
+});
+
+describe("vault date presets", () => {
+  it("maps compact presets onto inclusive from and to dates", () => {
+    const today = new Date(2026, 11, 30);
+    expect(vaultDateRange("any", "", "", today)).toEqual({});
+    expect(vaultDateRange("30", "", "", today)).toEqual({ date_from: "2026-11-30", date_to: "2026-12-30" });
+    expect(vaultDateRange("90", "", "", today)).toEqual({ date_from: "2026-10-01", date_to: "2026-12-30" });
+    expect(vaultDateRange("year", "", "", today)).toEqual({ date_from: "2026-01-01", date_to: "2026-12-30" });
+    expect(vaultDateRange("custom", "2026-01-02", "2026-02-03", today)).toEqual({
+      date_from: "2026-01-02",
+      date_to: "2026-02-03",
+    });
   });
 });
