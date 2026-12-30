@@ -37,6 +37,10 @@ vi.mock("./lib/mcp.ts", async (importOriginal) => {
     listTeams: vi.fn(),
     listTeamMembers: vi.fn(),
     memberPurser: vi.fn(),
+    listSops: vi.fn(),
+    listBudgets: vi.fn(),
+    listExpenses: vi.fn(),
+    budgetSummary: vi.fn(),
   };
 });
 
@@ -63,6 +67,10 @@ import {
   listProperties,
   listStaff,
   listWorkOrders,
+  listSops,
+  listBudgets,
+  listExpenses,
+  budgetSummary,
   saveOfficeServices,
   lookupParcel,
   saveProperty,
@@ -107,6 +115,13 @@ beforeEach(() => {
   vi.mocked(listDispatches).mockResolvedValue(emptyPage() as never);
   vi.mocked(listWorkOrders).mockResolvedValue(emptyPage() as never);
   vi.mocked(listProperties).mockResolvedValue(emptyPage() as never);
+  vi.mocked(listSops).mockResolvedValue(emptyPage() as never);
+  vi.mocked(listBudgets).mockResolvedValue(emptyPage() as never);
+  vi.mocked(listExpenses).mockResolvedValue(emptyPage() as never);
+  vi.mocked(budgetSummary).mockResolvedValue({
+    success: true, office_id: "of1", fiscal_year: 2026, rows: [],
+    total: { category: "total", budgeted: 0, paid: 0, pending: 0, planned: 0, remaining: 0, variance_usd: 0, variance_pct: null },
+  } as never);
   vi.mocked(listPendingOfficeInvites).mockResolvedValue(emptyPage() as never);
   vi.mocked(listOfficeMembers).mockResolvedValue({ success: true, members: [], total: 0, limit: 20, offset: 0 } as never);
   vi.mocked(saveProperty).mockReset();

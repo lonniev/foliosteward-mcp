@@ -5,7 +5,8 @@ import { EmptyState, FolioNotice, FolioSource } from "../components/FolioNotice.
 import { CardActions } from "../components/CardActions.tsx";
 import { PageHeader } from "../components/PageHeader.tsx";
 import { FOLIO_NS } from "../i18n/register.ts";
-import { listProperties, runReport, type LiveProperty, type ReportResult, type ReportSection } from "../lib/mcp.ts";
+import { budgetSummary, listProperties, runReport, type BudgetSummary, type LiveProperty, type ReportResult, type ReportSection } from "../lib/mcp.ts";
+import { BudgetSummaryTable } from "../components/BudgetSummaryTable.tsx";
 import {
   DEADLINE_REPORT,
   REPORTS,
@@ -89,6 +90,7 @@ export default function Reporting() {
   const now = new Date();
   const [params, setParams] = useSearchParams();
   const report = reportFromQuery(params.get("report"));
+  const budgetsView = params.get("report") === "budgets";
   const [year, setYear] = useState(now.getFullYear());
   const [month, setMonth] = useState(now.getMonth() + 1);
   const [propertyId, setPropertyId] = useState("");
@@ -102,11 +104,16 @@ export default function Reporting() {
 
   const chosen = REPORTS.find((item) => item.id === report) ?? REPORTS[0];
   const previewKey = `${officeId}:${report}:${year}:${month}:${propertyId}`;
-  const preview = useFolioLoad(session.signedIn && Boolean(officeId), previewKey, async () => {
+  const preview = useFolioLoad(session.signedIn && Boolean(officeId) && !budgetsView, previewKey, async () => {
     return runReport(report, reportArgs({ officeId, report, year, month, propertyId }));
   });
+  const budgetPreview = useFolioLoad(session.signedIn && Boolean(officeId) && budgetsView, `${officeId}:budgets:${year}:${propertyId}`, async () => {
+    const selected = (properties.data ?? []).find((row) => row.id === propertyId);
+    const subject = selected ? `folio://office/${officeId}/property/${selected.id}` : "";
+    return budgetSummary(officeId, { fiscal_year: year, subject_ref: subject || undefined });
+  });
 
-  const calendarNeeded = report !== DEADLINE_REPORT;
+  const calendarNeeded = !budgetsView && report !== DEADLINE_REPORT;
   const calendarKey = `${officeId}:deadlines:${year}:${propertyId}`;
   const calendar = useFolioLoad(session.signedIn && Boolean(officeId) && calendarNeeded, calendarKey, async () => {
     return runReport(DEADLINE_REPORT, reportArgs({ officeId, report: DEADLINE_REPORT, year, month, propertyId }));
@@ -139,7 +146,11 @@ export default function Reporting() {
     document.getElementById("deadlines")?.scrollIntoView({ block: "start" });
   }, [params, officeId, calendarResult]);
 
-  function chooseReport(id: ReportId) {
+  function chooseReport(id: ReportId | "budgets") {
+    if (id === "budgets") {
+      setParams({ report: "budgets" }, { replace: true });
+      return;
+    }
     const query = queryForReport(id);
     setParams(query ? { report: query } : {}, { replace: true });
   }
@@ -200,12 +211,19 @@ export default function Reporting() {
                 <button
                   key={item.id}
                   type="button"
-                  className={report === item.id ? "chip chip-on" : "chip"}
+                  className={!budgetsView && report === item.id ? "chip chip-on" : "chip"}
                   onClick={() => chooseReport(item.id)}
                 >
                   {t(item.labelKey)}
                 </button>
               ))}
+              <button
+                type="button"
+                className={budgetsView ? "chip chip-on" : "chip"}
+                onClick={() => chooseReport("budgets")}
+              >
+                Budgets
+              </button>
             </div>
             <PackageTable section={upcomingSection} t={t} id="deadlines" />
             {calendarNeeded && calendar.failed ? <FolioNotice fault={calendar.fault} onRetry={calendar.retry} /> : null}
@@ -255,6 +273,21 @@ export default function Reporting() {
             </div>
           </section>
 
+          {budgetsView ? (
+            <>
+              {budgetPreview.failed ? <FolioNotice fault={budgetPreview.fault} onRetry={budgetPreview.retry} /> : null}
+              {!budgetPreview.failed && budgetPreview.data && budgetPreview.data.rows.length === 0 ? (
+                <EmptyState scene="manor" title="No budgets on this folio yet." />
+              ) : null}
+              {!budgetPreview.failed && budgetPreview.data && budgetPreview.data.rows.length ? (
+                <section className="card">
+                  <h2 className="display report-section-title">Budget vs actual</h2>
+                  <BudgetSummaryTable summary={budgetPreview.data as BudgetSummary} />
+                </section>
+              ) : null}
+            </>
+          ) : (
+          <>
           <section className="card report-prompt">
             <div className="report-prompt-row">
               <span className="kicker">{t("prompt.label")}</span>
@@ -307,6 +340,8 @@ export default function Reporting() {
           ) : null}
 
           <p className="muted report-note">{t("note.advice")}</p>
+          </>
+          )}
         </>
       ) : null}
     </div>

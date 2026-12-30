@@ -1,0 +1,1 @@
+- Household SOPs keep a checklist, cadence, and next due date on a property, zone, or asset. Completing a run logs the work, advances the due date, and can open a work order. Annual budgets and expenses roll into a budget-versus-actual summary on Folio and Reporting.

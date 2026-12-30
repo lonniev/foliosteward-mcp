@@ -56,6 +56,25 @@ STAFF_STATUSES = ("available", "dispatched", "off_duty")
 DISPATCH_STATUSES = ("queued", "dispatched", "in_progress", "done")
 WORK_STATUSES = ("open", "booked", "waiting", "done")
 PRIORITIES = ("high", "medium", "low")
+SOP_CATEGORIES = (
+    "maintenance",
+    "housekeeping",
+    "storm_readiness",
+    "seasonal",
+    "vendor_protocol",
+    "general",
+)
+SOP_CADENCES = ("monthly", "quarterly", "annual", "seasonal", "on_demand")
+BUDGET_CATEGORIES = (
+    "grounds_landscaping",
+    "preventive_maintenance",
+    "household_operations",
+    "insurance_taxes",
+    "capital_projects",
+    "utilities",
+)
+EXPENSE_STATUSES = ("planned", "pending", "paid")
+SLUG = re.compile(r"^[a-z][a-z0-9_]{0,40}$")
 
 
 def require_npub(value: str, *, field: str = "npub") -> str:
@@ -120,6 +139,29 @@ def page_bounds(limit: int, offset: int) -> tuple[int, int]:
     if skip < 0:
         raise FolioError("offset must be 0 or greater")
     return size, skip
+
+
+def page_cursor(limit: int, offset: int = 0, cursor: str = "") -> tuple[int, int]:
+    """Honor limit with offset, or with cursor as the next offset."""
+    skip = offset
+    text = (cursor or "").strip()
+    if text:
+        try:
+            skip = int(text)
+        except (TypeError, ValueError) as exc:
+            raise FolioError("cursor must be an integer offset") from exc
+    return page_bounds(limit, skip)
+
+
+def require_slug(value: str, *, field: str, allowed: tuple[str, ...] = ()) -> str:
+    text = (value or "").strip().lower().replace("-", "_").replace(" ", "_")
+    if allowed and text in allowed:
+        return text
+    if not SLUG.match(text):
+        if allowed:
+            raise FolioError(f"{field} must be one of {', '.join(allowed)}, or a clean slug")
+        raise FolioError(f"{field} must be a clean slug")
+    return text
 
 
 def require_iso_date(value: str | None, *, field: str, required: bool = True) -> str:

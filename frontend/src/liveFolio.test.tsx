@@ -38,6 +38,10 @@ vi.mock("./lib/mcp.ts", async (importOriginal) => {
     listTeamMembers: vi.fn(),
     getOfficeServices: vi.fn(),
     checkOfficeServices: vi.fn(),
+    listSops: vi.fn(),
+    listBudgets: vi.fn(),
+    listExpenses: vi.fn(),
+    budgetSummary: vi.fn(),
   };
 });
 
@@ -64,6 +68,10 @@ import {
   listTeamMembers,
   getOfficeServices,
   checkOfficeServices,
+  listSops,
+  listBudgets,
+  listExpenses,
+  budgetSummary,
 } from "./lib/mcp.ts";
 
 const SAMPLE = /Bibury Stone Manor|SY Halcyon|G-COTW Light Jet|Rancho San Mateo|Villa Aurelia|Ashcombe|San Mateo|Aurelia Trust|Slate ridge inspection|Family-office CPA|Sample folio|Sample offices|Sample operations|Sample weather|Sample device|4029 CASE STREET|Hall contact|Cellar leak/i;
@@ -94,6 +102,10 @@ function failAll(error: Error) {
     propertyHomeStatus,
     listOfficeMembers,
     listPendingOfficeInvites,
+    listSops,
+    listBudgets,
+    listExpenses,
+    budgetSummary,
   ]) {
     vi.mocked(fn).mockRejectedValue(error);
   }
@@ -130,6 +142,13 @@ function emptyAll() {
     success: true, office_id: "of1",
     goodearth: { linked: false, link: "", npub: "", ok: true },
     homedata: { linked: false, link: "", npub: "", ok: false, error: "" },
+  });
+  vi.mocked(listSops).mockResolvedValue(emptyPage());
+  vi.mocked(listBudgets).mockResolvedValue(emptyPage());
+  vi.mocked(listExpenses).mockResolvedValue(emptyPage());
+  vi.mocked(budgetSummary).mockResolvedValue({
+    success: true, office_id: "of1", fiscal_year: 2026, rows: [],
+    total: { category: "total", budgeted: 0, paid: 0, pending: 0, planned: 0, remaining: 0, variance_usd: 0, variance_pct: null },
   });
 }
 

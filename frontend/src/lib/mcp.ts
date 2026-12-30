@@ -955,3 +955,137 @@ export async function listCommissions(officeId: string, kind: "property" | "asse
     "list_commissions",
   );
 }
+
+export interface LiveSop {
+  id: string;
+  office_id: string;
+  subject_ref: string;
+  zone?: string;
+  title: string;
+  category: string;
+  cadence: string;
+  next_due?: string;
+  last_completed_at?: string;
+  steps?: string[];
+  assignee?: string;
+  notes?: string;
+  archived?: boolean;
+  ref?: string;
+}
+
+export interface LiveBudget {
+  id: string;
+  office_id: string;
+  subject_ref?: string;
+  fiscal_year: number;
+  category: string;
+  name?: string;
+  budgeted_usd: number;
+  notes?: string;
+  ref?: string;
+}
+
+export interface LiveExpense {
+  id: string;
+  office_id: string;
+  budget_id?: string;
+  subject_ref?: string;
+  category: string;
+  fiscal_year: number;
+  vendor?: string;
+  description: string;
+  amount_usd: number;
+  due_date?: string;
+  paid_date?: string;
+  status: string;
+  receipt_ref?: string;
+  notes?: string;
+  ref?: string;
+}
+
+export interface BudgetSummaryRow {
+  category: string;
+  budgeted: number;
+  paid: number;
+  pending: number;
+  planned: number;
+  remaining: number;
+  variance_usd: number;
+  variance_pct: number | null;
+}
+
+export interface BudgetSummary {
+  success: boolean;
+  office_id: string;
+  subject_ref?: string;
+  fiscal_year: number;
+  rows: BudgetSummaryRow[];
+  total: BudgetSummaryRow;
+  columns?: string[];
+  error?: string;
+  error_code?: string;
+}
+
+export async function listSops(
+  officeId: string,
+  filters: { subject_ref?: string; category?: string; due_before?: string; include_archived?: boolean } = {},
+): Promise<Page<LiveSop>> {
+  return page<LiveSop>("list_sops", { office_id: officeId, limit: 50, offset: 0, ...filters });
+}
+
+export async function saveSop(args: Record<string, unknown>): Promise<{ success: boolean; sop: LiveSop }> {
+  return refuse(await callTool<{ success: boolean; sop: LiveSop }>("save_sop", args), "save_sop");
+}
+
+export async function deleteSop(sopId: string, archive = true): Promise<{ success: boolean; sop_id: string }> {
+  return refuse(await callTool<{ success: boolean; sop_id: string }>("delete_sop", { sop_id: sopId, archive }), "delete_sop");
+}
+
+export async function completeSop(args: {
+  sop_id: string;
+  notes?: string;
+  create_work_order?: boolean;
+  next_due?: string;
+}): Promise<{ success: boolean; sop: LiveSop }> {
+  return refuse(await callTool<{ success: boolean; sop: LiveSop }>("complete_sop", args), "complete_sop");
+}
+
+export async function listBudgets(
+  officeId: string,
+  filters: { subject_ref?: string; fiscal_year?: number; category?: string } = {},
+): Promise<Page<LiveBudget>> {
+  return page<LiveBudget>("list_budgets", { office_id: officeId, limit: 50, offset: 0, ...filters });
+}
+
+export async function saveBudget(args: Record<string, unknown>): Promise<{ success: boolean; budget: LiveBudget }> {
+  return refuse(await callTool<{ success: boolean; budget: LiveBudget }>("save_budget", args), "save_budget");
+}
+
+export async function deleteBudget(budgetId: string): Promise<{ success: boolean; budget_id: string }> {
+  return refuse(await callTool<{ success: boolean; budget_id: string }>("delete_budget", { budget_id: budgetId }), "delete_budget");
+}
+
+export async function listExpenses(
+  officeId: string,
+  filters: { subject_ref?: string; budget_id?: string; fiscal_year?: number; category?: string; status?: string } = {},
+): Promise<Page<LiveExpense>> {
+  return page<LiveExpense>("list_expenses", { office_id: officeId, limit: 50, offset: 0, ...filters });
+}
+
+export async function saveExpense(args: Record<string, unknown>): Promise<{ success: boolean; expense: LiveExpense }> {
+  return refuse(await callTool<{ success: boolean; expense: LiveExpense }>("save_expense", args), "save_expense");
+}
+
+export async function deleteExpense(expenseId: string): Promise<{ success: boolean; expense_id: string }> {
+  return refuse(await callTool<{ success: boolean; expense_id: string }>("delete_expense", { expense_id: expenseId }), "delete_expense");
+}
+
+export async function budgetSummary(
+  officeId: string,
+  filters: { subject_ref?: string; fiscal_year?: number } = {},
+): Promise<BudgetSummary> {
+  return refuse(
+    await callTool<BudgetSummary>("budget_summary", { office_id: officeId, ...filters }),
+    "budget_summary",
+  );
+}

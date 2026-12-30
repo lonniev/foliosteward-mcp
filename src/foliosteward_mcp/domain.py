@@ -574,9 +574,17 @@ async def delete_property(store: FolioStore, steward: str, property_id: str) -> 
     office_id = str(prop.get("office_id") or "")
     subject_ref = format_ref("property", office_id, prop["id"])
     for zone in await _all_kind_rows(store, "zones", steward, office_id=office_id, filters={"property_id": prop["id"]}):
+        zone_ref = format_ref("zone", office_id, zone["id"])
+        for row in await _all_kind_rows(store, "sops", steward, office_id=office_id, filters={"subject_ref": zone_ref}):
+            for run in await _all_kind_rows(store, "sop_runs", steward, office_id=office_id, filters={"sop_id": row["id"]}):
+                await store.delete("sop_runs", steward, run["id"])
+            await store.delete("sops", steward, row["id"])
         await store.delete("zones", steward, zone["id"])
-    for kind in ("valuations", "stakeholders", "bookings"):
+    for kind in ("valuations", "stakeholders", "bookings", "sops", "budgets", "expenses"):
         for row in await _all_kind_rows(store, kind, steward, office_id=office_id, filters={"subject_ref": subject_ref}):
+            if kind == "sops":
+                for run in await _all_kind_rows(store, "sop_runs", steward, office_id=office_id, filters={"sop_id": row["id"]}):
+                    await store.delete("sop_runs", steward, run["id"])
             await store.delete(kind, steward, row["id"])
     for asset in await _all_kind_rows(store, "assets", steward, office_id=office_id, filters={"property_id": prop["id"]}):
         asset["property_id"] = ""
