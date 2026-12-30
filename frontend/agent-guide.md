@@ -4,8 +4,7 @@ FolioSteward is estate operations for a principal (the asset owner) and the stew
 
 What a person gets:
 
-- **Principal gallery.** Photo cards for each asset, with readiness, valuation, and year-to-date care spend. A Family Office selector scopes one Principal or opens the Cross-Families View.
-- **Steward workbench.** Maintenance queue, renewals, CommissionMarket artisan escrow, Purser retainers, Staff dispatch, and Add from public records.
+- **Folio.** One signed-in page with a Principal / Steward lens. Principal is the gallery of properties and assets. Steward is the operational view: properties, assets, work orders, renewals, and assignments. A Family Office selector scopes one office or opens the Cross-Families View.
 - **People.** One list of contacts and team seats: Crew, Family, Advisors, and Craftsmen. An npub is optional and is what grants sign-in.
 - **Decisions.** Steward requests and signed npub responses over Secure Courier or Pricing Studio Watch.
 - **Bring-your-own AI.** One canonical playbook catalog any harness can follow.
@@ -19,6 +18,6 @@ A good one-line pitch: *"Your estate. Your AI. Your keys."*
 
 ## Pages
 
-Strangers land on `/` (Welcome). Sign in is `/signin`, reached from the Profile avatar. Signed-in folio pages: `/` `/steward` `/people` `/decisions` `/reporting` `/sources` `/harness` `/tollbooth` `/profile`. `/rolodex` redirects to `/people`. `/deadlines` redirects to `/reporting?report=deadlines`.
+Strangers land on `/` (Welcome). Sign in is `/signin`, reached from the Profile avatar. Signed-in folio pages: `/` `/people` `/decisions` `/reporting` `/sources` `/harness` `/tollbooth` `/profile`. `/steward` redirects to `/?lens=steward`. `/rolodex` redirects to `/people`. `/deadlines` redirects to `/reporting?report=deadlines`.
 
 Reporting shows upcoming due dates beside the report chips, and the Deadlines chip stays one of those chips. Reporting and Sources show the package structure Prepare generates. A steward can copy the Prompt for your Agents text, which names the office, property, period, recorded jurisdiction, and the matching `foliosteward_report_*` tool with `period` as mm/yy and `address` as the property street address.

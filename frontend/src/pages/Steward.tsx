@@ -16,10 +16,10 @@ import type { ParcelCandidate, SavedParcelProperty } from "../data/parcels.ts";
 import { listAssets, listDispatches, listProperties, listStaff as listLiveStaff, listWorkOrders, savedPropertyFromLive } from "../lib/mcp.ts";
 import { CommissionMarketCard, PurserCard, type CommissionTarget } from "../components/CompositionCards.tsx";
 import { useFolioLoad } from "../lib/useFolioLoad.ts";
-import { Link } from "react-router-dom";
 import { ManualPropertyForm } from "../components/ManualPropertyForm.tsx";
 import { ConnectedServices } from "../components/ConnectedServices.tsx";
 import { InfoTip } from "@tollbooth-dpyc/web/react";
+import { CardActions } from "../components/CardActions.tsx";
 import { OfficeBadge, canManageMembers, useOffice } from "../office.tsx";
 
 const PRIORITIES = ["All", "High", "Medium", "Low"] as const;
@@ -27,22 +27,11 @@ const STATUSES = ["All", "Open", "Booked", "Waiting"] as const;
 const STATUS_LABELS: Record<string, string> = { Dispatched: "Assigned" };
 const statusLabel = (status: string) => STATUS_LABELS[status] ?? status;
 const DISPATCH_STATUSES: DispatchStatus[] = ["Queued", "Dispatched", "In Progress", "Done"];
-const TABS = [
-  { id: "Queue", label: "Queue" },
-  { id: "Staff", label: "Steward's Crew" },
-  { id: "Property", label: "Property" },
-  { id: "Members", label: "People" },
-  { id: "Services", label: "Services" },
-] as const;
-const TAB_TIPS: Partial<Record<(typeof TABS)[number]["id"], string>> = {
-  Staff: "Crew seats are edited on People. This tab keeps assignments.",
-  Members: "Open People to add or remove Crew, Family, Advisors, and Craftsmen.",
-};
-
-export default function Steward() {
+export default function Steward({ hideHeader = false }: { hideHeader?: boolean }) {
   const { matches, scope, crossOffice, offices, officeRole } = useOffice();
   const { session } = useAppShell();
-  const [tab, setTab] = useState<(typeof TABS)[number]["id"]>("Queue");
+  const [adding, setAdding] = useState(false);
+  const [savedNote, setSavedNote] = useState("");
   const [prefill, setPrefill] = useState<ParcelCandidate | null>(null);
   const [priority, setPriority] = useState<(typeof PRIORITIES)[number]>("All");
   const [status, setStatus] = useState<(typeof STATUSES)[number]>("All");
@@ -185,30 +174,83 @@ export default function Steward() {
   }
 
   return (
-    <div className="page stack">
+    <div className={hideHeader ? "stack" : "page stack"}>
       <div>
-        <PageHeader title="Steward" />
+        {hideHeader ? null : <PageHeader title="Folio" />}
         {folio.failed ? <FolioNotice fault={folio.fault} onRetry={folio.retry} /> : null}
       </div>
 
-      <div className="nav-row" role="tablist" aria-label="Steward sections">
-        {TABS.map((item) => (
-          <span key={item.id} className="tab-with-tip">
-            <button type="button" role="tab" aria-selected={tab === item.id} className={tab === item.id ? "chip chip-on" : "chip"} onClick={() => setTab(item.id)}>
-              {item.label}
-            </button>
-            {TAB_TIPS[item.id] ? <InfoTip label={`About ${item.label}`} text={TAB_TIPS[item.id]} /> : null}
-          </span>
-        ))}
-      </div>
+      {folio.failed ? null : (
+        <>
+          <section className="stack" aria-label="Properties">
+            <div className="meta-row">
+              <h2 className="display" style={{ fontSize: "1.15rem", margin: 0 }}>
+                Properties
+              </h2>
+              <CardActions>
+                <button type="button" className="chip chip-accent" onClick={() => { setAdding(true); setSavedNote(""); }}>
+                  Add a property
+                </button>
+              </CardActions>
+            </div>
+            {adding || prefill ? (
+              <>
+                <ManualPropertyForm
+                  prefill={prefill}
+                  onCancel={() => {
+                    setAdding(false);
+                    setPrefill(null);
+                  }}
+                  onSaved={(row) => {
+                    setPrefill(null);
+                    setAdding(false);
+                    rememberProperty(row);
+                    setSavedNote(`Saved ${row.name}.`);
+                  }}
+                />
+                <PublicRecordsFlow onPrefill={(candidate) => { setPrefill(candidate); setAdding(true); }} onSaved={rememberProperty} />
+              </>
+            ) : null}
+            {savedNote ? <p className="muted" role="status">{savedNote}</p> : null}
+            {savedProperties.filter((row) => matches(row.officeId)).length === 0 && folio.data ? (
+              <EmptyState scene="manor" title="No saved properties yet." />
+            ) : null}
+            {savedProperties.filter((row) => matches(row.officeId)).map((row) => (
+              <PropertyCard key={row.id} row={row} canLocate={canManageMembers(officeRole(row.officeId))} onChange={rememberProperty} />
+            ))}
+          </section>
 
-      {folio.failed && tab !== "Property" && tab !== "Members" && tab !== "Services" ? null : tab === "Queue" ? (
+          <section className="stack" aria-label="Assets">
+            <h2 className="display" style={{ fontSize: "1.15rem", margin: 0 }}>
+              Assets
+            </h2>
+            {(folio.data?.assets ?? []).filter((row) => matches(row.officeId)).length === 0 && folio.data ? (
+              <EmptyState scene="yacht" title="No assets on this folio yet." />
+            ) : (
+              <ul className="stack" style={{ margin: 0, padding: 0, listStyle: "none" }}>
+                {(folio.data?.assets ?? [])
+                  .filter((row) => matches(row.officeId))
+                  .map((row) => (
+                    <li key={row.id} className="card" style={{ padding: "0.9rem" }}>
+                      <div className="meta-row">
+                        <strong>{row.name}</strong>
+                        <OfficeBadge officeId={row.officeId} />
+                      </div>
+                    </li>
+                  ))}
+              </ul>
+            )}
+          </section>
+        </>
+      )}
+
+      {folio.failed ? null : (
         <>
           <section className="card" style={{ padding: "0.9rem" }}>
             <h2 className="display" style={{ fontSize: "1.15rem", margin: "0 0 0.7rem" }}>
-              Maintenance & Seasonal Walkthrough Queue
+              Work orders
             </h2>
-            <div className="nav-row" style={{ marginBottom: "0.7rem" }}>
+            <div className="nav-row wrap-row" style={{ marginBottom: "0.7rem" }}>
               <input
                 className="field"
                 style={{ maxWidth: "16rem" }}
@@ -277,47 +319,6 @@ export default function Steward() {
             <CommissionMarketCard targets={commissionTargets} loaded={folio.data != null} />
             <PurserCard crew={visibleStaff} loaded={folio.data != null} />
           </div>
-        </>
-      ) : tab === "Property" ? (
-        <>
-          <ManualPropertyForm prefill={prefill} onSaved={(row) => {
-            setPrefill(null);
-            rememberProperty(row);
-          }} />
-          <PublicRecordsFlow onPrefill={(candidate) => setPrefill(candidate)} onSaved={rememberProperty} />
-          {savedProperties.filter((row) => matches(row.officeId)).length === 0 && folio.data ? (
-            <EmptyState scene="manor" title="No saved properties yet." action={{ label: "Add a property", onClick: () => setTab("Property") }} />
-          ) : null}
-          {savedProperties.filter((row) => matches(row.officeId)).map((row) => (
-            <PropertyCard key={row.id} row={row} canLocate={canManageMembers(officeRole(row.officeId))} onChange={rememberProperty} />
-          ))}
-        </>
-      ) : tab === "Members" ? (
-        <section className="card" style={{ padding: "0.9rem" }}>
-          <h2 className="display" style={{ fontSize: "1.15rem", margin: "0 0 0.5rem" }}>People</h2>
-          <div className="nav-row">
-            <Link className="chip" to="/people?team=crew">Crew</Link>
-            <Link className="chip" to="/people?team=family">Family</Link>
-            <Link className="chip" to="/people?team=advisors">Advisors</Link>
-            <Link className="chip" to="/people?team=craftsmen">Craftsmen</Link>
-          </div>
-        </section>
-      ) : tab === "Services" ? (
-        <ConnectedServices />
-      ) : (
-        <>
-          <section className="card" style={{ padding: "0.9rem" }}>
-            <div className="meta-row" style={{ marginBottom: "0.7rem" }}>
-              <h2 className="display" style={{ fontSize: "1.15rem", margin: 0 }}>
-                Steward's Crew
-              </h2>
-              <Link className="chip" to="/people?team=crew">People</Link>
-            </div>
-            <p className="muted" style={{ margin: 0 }}>
-              {folio.data ? `${visibleStaff.length} on the crew.` : "Opening the crew…"}{" "}
-              <Link to="/people?team=crew">Open People</Link>
-            </p>
-          </section>
 
           <section className="card" style={{ padding: "0.9rem" }}>
             <div className="meta-row" style={{ marginBottom: "0.7rem" }}>
@@ -325,9 +326,11 @@ export default function Steward() {
                 Assignments
                 <InfoTip label="About assignments" text="An assignment is a task given to one member of the Steward's Crew, with its estate, status, and due date." />
               </h2>
-              <button type="button" className="chip chip-accent" onClick={startDispatch}>
-                New assignment
-              </button>
+              <CardActions>
+                <button type="button" className="chip chip-accent" onClick={startDispatch}>
+                  New assignment
+                </button>
+              </CardActions>
             </div>
             {dispatchDraft ? (
               <div className="form-card" aria-label={dispatches.some((row) => row.id === dispatchDraft.id) ? "Edit assignment" : "New assignment"}>
@@ -420,6 +423,8 @@ export default function Steward() {
               </div>
             )}
           </section>
+
+          <ConnectedServices />
         </>
       )}
     </div>

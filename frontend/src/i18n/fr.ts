@@ -50,6 +50,7 @@ export const fr: Record<FolioKey, string> = {
   "jurisdiction.fl": "Floride",
   "jurisdiction.va": "Virginie",
   "jurisdiction.vt": "Vermont",
+  "link.folio": "Folio",
   "link.steward": "Steward",
   "link.principal": "Principal",
   "link.sources": "Sources",

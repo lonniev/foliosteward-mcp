@@ -677,6 +677,7 @@ export interface PropertyHome {
   success: boolean;
   property_id: string;
   linked: boolean;
+  home_id?: string;
   agent?: string;
   agent_npub?: string;
   presence?: HomePresence;
@@ -866,6 +867,7 @@ export interface PropertySite {
   soil: Record<string, unknown> | null;
   climate: Record<string, unknown> | null;
   plot_id?: string;
+  linked?: boolean;
   site_note?: string;
   errors?: Record<string, string>;
   error?: string;

@@ -36,6 +36,8 @@ vi.mock("./lib/mcp.ts", async (importOriginal) => {
     listCommissions: vi.fn(),
     listTeams: vi.fn(),
     listTeamMembers: vi.fn(),
+    getOfficeServices: vi.fn(),
+    checkOfficeServices: vi.fn(),
   };
 });
 
@@ -60,6 +62,8 @@ import {
   listCommissions,
   listTeams,
   listTeamMembers,
+  getOfficeServices,
+  checkOfficeServices,
 } from "./lib/mcp.ts";
 
 const SAMPLE = /Bibury Stone Manor|SY Halcyon|G-COTW Light Jet|Rancho San Mateo|Villa Aurelia|Ashcombe|San Mateo|Aurelia Trust|Slate ridge inspection|Family-office CPA|Sample folio|Sample offices|Sample operations|Sample weather|Sample device|4029 CASE STREET|Hall contact|Cellar leak/i;
@@ -118,6 +122,15 @@ function emptyAll() {
   vi.mocked(propertyHomeStatus).mockResolvedValue({ success: true, property_id: "", linked: false });
   vi.mocked(listOfficeMembers).mockResolvedValue({ success: true, members: [], total: 0, limit: 20, offset: 0, your_roles: ["principal"] });
   vi.mocked(listPendingOfficeInvites).mockResolvedValue(emptyPage());
+  vi.mocked(getOfficeServices).mockResolvedValue({
+    success: true,
+    services: { office_id: "of1", goodearth_service: "", homedata_agent: "", updated_at: "" },
+  });
+  vi.mocked(checkOfficeServices).mockResolvedValue({
+    success: true, office_id: "of1",
+    goodearth: { linked: false, link: "", npub: "", ok: true },
+    homedata: { linked: false, link: "", npub: "", ok: false, error: "" },
+  });
 }
 
 beforeEach(() => {
@@ -137,7 +150,7 @@ function expectDecorativeScene(src: string) {
 async function expectNoSample(path: string) {
   window.history.pushState({}, "", path);
   const { unmount } = render(<App />);
-  expect(await screen.findByRole("heading", { level: 1, name: /Principal|Steward|People|Decisions|Harness/ })).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { level: 1, name: /Folio|People|Decisions|Harness/ })).toBeInTheDocument();
   expect(document.body.textContent).not.toMatch(SAMPLE);
   unmount();
 }
@@ -154,14 +167,13 @@ describe("signed-in folio truth", () => {
     expect(document.querySelector(".empty-state.compact")).not.toBeNull();
     expect(document.body.textContent).not.toMatch(SAMPLE);
 
-    await user.click(screen.getByRole("link", { name: "Steward" }));
+    await user.click(screen.getByRole("button", { name: "Steward" }));
     expect(await screen.findByText("No work orders on this folio yet.")).toBeInTheDocument();
     expect(screen.getByText("Renewals and warranties are not on this folio yet.")).toBeInTheDocument();
+    expect(screen.getByText("No saved properties yet.")).toBeInTheDocument();
+    expectDecorativeScene("/images/houses.jpg");
     expectDecorativeScene("/images/golf.jpg");
     expectDecorativeScene("/images/yachts.jpg");
-    expectDecorativeScene("/images/falconry.jpg");
-    expectDecorativeScene("/images/autos.jpg");
-    expect(new Set([...document.querySelectorAll("img.estate-scene")].map((img) => img.getAttribute("src"))).size).toBe(4);
     expect(document.body.textContent).not.toMatch(SAMPLE);
 
     await user.click(screen.getByRole("link", { name: "People" }));
@@ -252,7 +264,7 @@ describe("signed-in folio truth", () => {
       ],
     });
     await user.click(screen.getByRole("link", { name: "Tollbooth" }));
-    await user.click(screen.getByRole("link", { name: "Principal" }));
+    await user.click(screen.getByRole("link", { name: "Folio" }));
     expect(await screen.findByRole("option", { name: /VanZandt Family Estate/ })).toBeInTheDocument();
     expect(screen.queryByText(/Not enough credits for this folio call/)).not.toBeInTheDocument();
   });
@@ -297,7 +309,7 @@ describe("signed-in folio truth", () => {
     expect((await screen.findAllByText(/Can't reach the folio right now/)).length).toBeGreaterThan(0);
     expect(document.body.textContent).not.toMatch(SAMPLE);
 
-    await user.click(screen.getByRole("link", { name: "Steward" }));
+    await user.click(screen.getByRole("button", { name: "Steward" }));
     expect((await screen.findAllByText(/Can't reach the folio right now/)).length).toBeGreaterThan(0);
     expect(screen.queryByText("Renewals and warranties are not on this folio yet.")).not.toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(SAMPLE);

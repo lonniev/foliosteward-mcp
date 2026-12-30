@@ -10,8 +10,7 @@ import {
 import { OfficeSelector, useOffice } from "../office.tsx";
 
 const PAGES = [
-  { href: "/", label: "Principal", end: true },
-  { href: "/steward", label: "Steward" },
+  { href: "/", label: "Folio", end: true },
   { href: "/people", label: "People" },
   { href: "/decisions", label: "Decisions" },
   { href: "/reporting", label: "Reporting" },

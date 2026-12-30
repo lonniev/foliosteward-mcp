@@ -273,7 +273,7 @@ async def test_empty_expense_register_still_returns_package_columns(store, stewa
     ]
     assert report["sections"][0]["columns"] == report["columns"]
     assert report["rows"] == []
-    assert any(item["href"] == "/steward" for item in report["missing"])
+    assert any(item["href"] == "/?lens=steward" for item in report["missing"])
     assert all("Sample" not in item["text"] for item in report["missing"])
 
 

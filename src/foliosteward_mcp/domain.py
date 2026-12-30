@@ -24,7 +24,10 @@ from foliosteward_mcp.homedata import (
     HomeDataNotConnected,
     agent_presence,
     cached_home_status,
+    is_missing_tool,
     is_no_access,
+    publishing_label,
+    residence_view,
     summarize_snapshot,
 )
 from foliosteward_mcp.homedata import UNAVAILABLE as HOMEDATA_UNAVAILABLE
@@ -1338,12 +1341,30 @@ def _peer_down(message: str) -> dict[str, Any]:
     return {"ok": False, "error": message, "error_code": "unavailable"}
 
 
+_FUNDED_CODES = {"insufficient_balance", "payment_required", "needs_funding"}
+
+
+def _goodearth_site_fault(exc: Exception) -> tuple[str, str]:
+    """Name a GoodEarth site fault without calling a credit or connect miss unavailable."""
+    code = str(getattr(exc, "code", "") or "")
+    if isinstance(exc, GoodEarthNotConnected) or code == "goodearth_connect":
+        return str(exc) or "Connect GoodEarth.", "goodearth_connect"
+    if code in _FUNDED_CODES or "insufficient balance" in str(exc).lower():
+        return "Needs funding.", "insufficient_balance"
+    return "GoodEarth is not available. Try later.", "goodearth_unavailable"
+
+
 async def property_site(
     store: FolioStore, goodearth: Any, steward: str, property_id: str, caller: str,
 ) -> dict[str, Any]:
-    """GoodEarth site data for a property: parcel, terrain, soil, climate."""
+    """GoodEarth site data for a property: parcel, terrain, soil, climate.
+
+    A linked ``goodearth_plot_id`` is enough to read the plot. Blank office-level
+    ``goodearth_service`` means the public GoodEarth, not that the plot is missing.
+    """
     prop = await store.get_row("properties", steward, require_id(property_id, field="property_id"))
     ref = format_ref("property", prop["office_id"], prop["id"])
+    plot = str(prop.get("goodearth_plot_id") or "")
     out: dict[str, Any] = {
         "success": True,
         "property_id": prop["id"],
@@ -1352,7 +1373,8 @@ async def property_site(
         "terrain": None,
         "soil": None,
         "climate": None,
-        "plot_id": prop.get("goodearth_plot_id") or "",
+        "plot_id": plot,
+        "linked": bool(plot),
         "errors": {},
     }
     parcel_id = str(prop.get("parcel_id") or prop.get("record_id") or "")
@@ -1373,29 +1395,26 @@ async def property_site(
                 "address": prop.get("address") or "",
                 "acreage": prop.get("acreage"),
             }
-        except GoodEarthNotConnected as exc:
-            out["errors"]["parcel"] = str(exc)
-            out["error_code"] = "goodearth_connect"
-        except GoodEarthError:
-            out["errors"]["parcel"] = "GoodEarth is not available. Try later."
+        except (GoodEarthNotConnected, GoodEarthError) as exc:
+            message, code = _goodearth_site_fault(exc)
+            out["errors"]["parcel"] = message
+            out["error_code"] = code
     else:
         out["parcel"] = {
             "parcel_id": prop.get("parcel_id") or "",
             "address": prop.get("address") or "",
             "acreage": prop.get("acreage"),
         }
-    plot = str(prop.get("goodearth_plot_id") or "")
     if not plot:
         out["site_note"] = "Save a GoodEarth plot to read terrain, soil, and climate for this ground."
         return out
     for key, tool in (("terrain", "terrain_view"), ("soil", "soil_profile"), ("climate", "almanac")):
         try:
             out[key] = await goodearth.call(caller, tool, {"block": plot})
-        except GoodEarthNotConnected as exc:
-            out["errors"][key] = str(exc)
-            out["error_code"] = "goodearth_connect"
-        except GoodEarthError:
-            out["errors"][key] = "GoodEarth is not available. Try later."
+        except (GoodEarthNotConnected, GoodEarthError) as exc:
+            message, code = _goodearth_site_fault(exc)
+            out["errors"][key] = message
+            out["error_code"] = code
     return out
 
 
@@ -1451,10 +1470,73 @@ async def list_my_homes(homedata: Any, caller: str, *, limit: int = 20, offset: 
     }
 
 
+def _homedata_fault(exc: Exception) -> tuple[str, str]:
+    code = str(getattr(exc, "code", "") or "")
+    if isinstance(exc, HomeDataNotConnected) or code == "homedata_connect":
+        return str(exc) or "Connect HomeData.", "homedata_connect"
+    if code in _FUNDED_CODES or "insufficient balance" in str(exc).lower():
+        return "Needs funding.", "insufficient_balance"
+    return HOMEDATA_UNAVAILABLE, "homedata_unavailable"
+
+
+def _residence_from_snapshot(snapshot: dict[str, Any], home_id: str) -> dict[str, Any]:
+    """Residence card shape from latest_snapshot, used when home_status is missing."""
+    view = residence_view(snapshot)
+    summary = dict(view.get("summary") or {})
+    ranges: dict[str, dict[str, Any]] = {}
+    for sensor in summary.get("sensors") or []:
+        if not isinstance(sensor, dict) or "min" not in sensor:
+            continue
+        ranges[str(sensor.get("kind") or sensor.get("label") or "sensor")] = {
+            "min": sensor["min"],
+            "max": sensor["max"],
+            "unit": sensor.get("unit") or "",
+            "sensors": sensor.get("count") or 0,
+        }
+    attention = []
+    for device in view.get("devices") or []:
+        flags = []
+        if device.get("reachable") is False:
+            flags.append("unreachable")
+        if device.get("low_battery"):
+            flags.append("low battery")
+        if flags:
+            attention.append({"accessory": device.get("name") or "Device", "room": device.get("room") or "", "flags": flags})
+    taken = str(view.get("taken_at") or "")
+    publishing = "live" if taken else "silent"
+    return {
+        "home": str(view.get("home") or ""),
+        "home_id": str(view.get("home_id") or home_id),
+        "role": "owner",
+        "access": "owner",
+        "last_snapshot_at": taken,
+        "publishing": publishing,
+        "publishing_label": publishing_label(publishing),
+        "summary": {
+            "devices": int(summary.get("devices") or 0),
+            "reachable": int(summary.get("reachable") or 0),
+            "unreachable": int(summary.get("unreachable") or 0),
+            "battery_low": int(summary.get("low_battery") or 0),
+            "ranges": ranges,
+            "attention": attention,
+        },
+    }
+
+
+async def _residence_snapshot_fallback(homedata: Any, caller: str, home_id: str) -> dict[str, Any]:
+    snapshot = await homedata.call(caller, "latest_snapshot", {"home_id": home_id, "within_hours": WITHIN_HOURS})
+    return _residence_from_snapshot(snapshot, home_id)
+
+
 async def residence_status(
     store: FolioStore, homedata: Any, steward: str, caller: str, *, property_id: str = "", asset_id: str = "",
 ) -> dict[str, Any]:
-    """HomeData home_status for a residence linked by home.id. Never latest_snapshot."""
+    """HomeData status for a residence linked by home.id.
+
+    Prefers ``home_status``. When that tool is missing, falls back to
+    ``latest_snapshot`` so a linked ``homedata_home_id`` still lights the card.
+    Blank office-level ``homedata_agent`` does not hide a property home link.
+    """
     home_id = ""
     record_id = ""
     office_id = ""
@@ -1485,17 +1567,35 @@ async def residence_status(
     try:
         status = await cached_home_status(homedata, caller, home_id)
     except HomeDataNotConnected as exc:
-        return {"success": False, "linked": True, "ref": ref, "error": str(exc), "error_code": "homedata_connect"}
+        return {"success": False, "linked": True, "ref": ref, "home_id": home_id, "error": str(exc), "error_code": "homedata_connect"}
     except HomeDataError as exc:
         if is_no_access(exc):
             return {
                 "success": True, "linked": True, "ref": ref, "record_id": record_id, "kind": kind,
                 "home_id": home_id, "access": "none", "error": NO_ACCESS, "error_code": "homedata_no_access",
             }
-        return {"success": False, "linked": True, "ref": ref, "error": HOMEDATA_UNAVAILABLE, "error_code": "homedata_unavailable"}
+        if is_missing_tool(exc) or str(getattr(exc, "code", "") or "") == "homedata_unavailable":
+            try:
+                status = await _residence_snapshot_fallback(homedata, caller, home_id)
+            except HomeDataNotConnected as fallback:
+                return {
+                    "success": False, "linked": True, "ref": ref, "home_id": home_id,
+                    "error": str(fallback), "error_code": "homedata_connect",
+                }
+            except HomeDataError as fallback:
+                if is_no_access(fallback):
+                    return {
+                        "success": True, "linked": True, "ref": ref, "record_id": record_id, "kind": kind,
+                        "home_id": home_id, "access": "none", "error": NO_ACCESS, "error_code": "homedata_no_access",
+                    }
+                message, code = _homedata_fault(fallback)
+                return {"success": False, "linked": True, "ref": ref, "home_id": home_id, "error": message, "error_code": code}
+        else:
+            message, code = _homedata_fault(exc)
+            return {"success": False, "linked": True, "ref": ref, "home_id": home_id, "error": message, "error_code": code}
     return {
         "success": True, "linked": True, "ref": ref, "record_id": record_id, "kind": kind,
-        "home_id": home_id, "access": status.get("role") or "", **status,
+        "home_id": home_id, "access": status.get("role") or status.get("access") or "", **status,
     }
 
 

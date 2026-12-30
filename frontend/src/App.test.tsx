@@ -68,7 +68,7 @@ describe("site access", () => {
 
     await user.click(screen.getByRole("button", { name: "Generate a new key" }));
     await user.click(screen.getByRole("button", { name: "Sign in" }));
-    expect(screen.getByRole("heading", { name: "Principal" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Folio" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Profile" })).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Profile" }));
@@ -93,10 +93,10 @@ describe("navigation", () => {
     const user = userEvent.setup();
     render(<App />);
     const nav = screen.getByRole("navigation", { name: "Main" });
-    expect(screen.getByRole("heading", { name: "Principal" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Folio" })).toBeInTheDocument();
 
-    await user.click(within(nav).getByRole("link", { name: "Steward" }));
-    expect(screen.getByRole("heading", { name: "Steward" })).toBeInTheDocument();
+    await user.click(within(nav).getByRole("link", { name: "Folio" }));
+    expect(screen.getByRole("heading", { name: "Folio" })).toBeInTheDocument();
 
     await user.click(within(nav).getByRole("link", { name: "People" }));
     expect(screen.getByRole("heading", { name: "People" })).toBeInTheDocument();
@@ -117,8 +117,10 @@ describe("navigation", () => {
     await user.click(within(nav).getByRole("link", { name: "Tollbooth" }));
     expect(screen.getByRole("heading", { name: "Tollbooth" })).toBeInTheDocument();
 
-    await user.click(within(nav).getByRole("link", { name: "Principal" }));
-    expect(screen.getByRole("heading", { name: "Principal" })).toBeInTheDocument();
+    await user.click(within(nav).getByRole("link", { name: "Folio" }));
+    expect(screen.getByRole("heading", { name: "Folio" })).toBeInTheDocument();
+    expect(within(nav).queryByRole("link", { name: "Principal" })).not.toBeInTheDocument();
+    expect(within(nav).queryByRole("link", { name: "Steward" })).not.toBeInTheDocument();
   });
 
   it("keeps the family-office select in the signed-in header and theme controls in Profile", async () => {
@@ -222,7 +224,7 @@ describe("folio error UX", () => {
     const user = userEvent.setup();
     render(<App />);
 
-    await user.click(screen.getByRole("link", { name: "Steward" }));
+    await user.click(screen.getByRole("button", { name: "Steward" }));
     expect((await screen.findAllByText(/Can't reach the folio right now/)).length).toBeGreaterThan(0);
     expect(screen.queryByText("Sample operations queue.")).not.toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(SAMPLE);

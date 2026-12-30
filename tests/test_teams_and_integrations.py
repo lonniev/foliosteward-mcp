@@ -348,9 +348,22 @@ async def test_residence_when_homedata_is_down(store, groups, homedata):
     homedata.unreachable = False
     homedata.missing_home_status = True
     homedata.connected.add(owner)
+    homedata.owners.add(owner)
+    homedata.snapshot = {
+        "home": {"id": "home-farm", "name": "Farmhouse"},
+        "home_id": "home-farm",
+        "taken_at": "2026-12-28T23:20:00Z",
+        "devices": [
+            {"accessory": "Barn Door", "room": "Barn", "reachable": False, "battery": {"low": True}, "readings": []},
+            {"accessory": "Hall", "room": "Hall", "reachable": True, "readings": []},
+        ],
+    }
     missing = await domain.residence_status(store, homedata, owner, owner, property_id=prop["id"])
-    assert missing["success"] is False
-    assert missing["error"] == "HomeData is not available. Try later."
+    assert missing["success"] is True
+    assert missing["linked"] is True
+    assert missing["home_id"] == "home-farm"
+    assert missing["summary"]["devices"] == 2
+    assert any(call[1] == "latest_snapshot" for call in homedata.calls)
 
 
 async def test_my_homes_lists_homes_for_the_picker(homedata):
@@ -505,3 +518,63 @@ async def test_commissions_when_taskbooth_is_down(store, groups, taskbooth):
     )
     assert listed["success"] is False
     assert listed["error"] == "TaskBooth is not available. Try later."
+
+
+async def test_property_site_reads_a_linked_plot_without_office_service_override(store, groups, goodearth):
+    owner = _npub()
+    goodearth.connected.add(owner)
+    office_id = await _office(store, owner)
+    services = (await domain.get_office_services(store, owner, office_id))["services"]
+    assert services["goodearth_service"] == ""
+    prop = (await domain.save_property(store, owner, office_id=office_id, name="Primary Residence"))["property"]
+    prop["goodearth_plot_id"] = "map-mtgjwprp"
+    await store.upsert("properties", owner, prop)
+    site = await domain.property_site(store, goodearth, owner, prop["id"], owner)
+    assert site["success"] is True
+    assert site["linked"] is True
+    assert site["plot_id"] == "map-mtgjwprp"
+    tools = [call[1] for call in goodearth.calls]
+    assert "terrain_view" in tools
+    assert "soil_profile" in tools
+    assert "almanac" in tools
+    assert site["terrain"]["elevation_m"]["max"] == 148
+
+
+async def test_property_site_names_funding_instead_of_unavailable(store, groups, goodearth):
+    owner = _npub()
+    goodearth.connected.add(owner)
+    goodearth.unfunded = True
+    office_id = await _office(store, owner)
+    prop = (await domain.save_property(
+        store, owner, office_id=office_id, name="Primary Residence", parcel_id="SPAN-1",
+    ))["property"]
+    prop["goodearth_plot_id"] = "map-mtgjwprp"
+    await store.upsert("properties", owner, prop)
+    site = await domain.property_site(store, goodearth, owner, prop["id"], owner)
+    assert site["success"] is True
+    assert site["error_code"] == "insufficient_balance"
+    assert site["errors"]["parcel"] == "Needs funding."
+    assert "not available" not in (site["errors"].get("terrain") or "").lower()
+
+
+async def test_residence_reads_a_linked_home_without_office_homedata_agent(store, groups, homedata):
+    owner = _npub()
+    homedata.connected.add(owner)
+    homedata.owners.add(owner)
+    homedata.home_status_by_id["2b7723d4-1905-44b2-b7fa-a91fd2a40330"] = _status(publishing="live")
+    office_id = await _office(store, owner)
+    services = (await domain.get_office_services(store, owner, office_id))["services"]
+    assert services["homedata_agent"] == ""
+    prop = (await domain.save_property(store, owner, office_id=office_id, name="Primary Residence"))["property"]
+    await domain.link_residence_home(
+        store, owner, property_id=prop["id"], home_id="2b7723d4-1905-44b2-b7fa-a91fd2a40330",
+    )
+    status = await domain.residence_status(store, homedata, owner, owner, property_id=prop["id"])
+    assert status["success"] is True
+    assert status["linked"] is True
+    assert status["publishing"] == "live"
+    stored = await store.get_row("properties", owner, prop["id"])
+    assert stored["homedata_home_id"] == "2b7723d4-1905-44b2-b7fa-a91fd2a40330"
+    home = await domain.property_home(store, homedata, owner, prop["id"], owner)
+    assert home["linked"] is True
+    assert home["home_id"] == "2b7723d4-1905-44b2-b7fa-a91fd2a40330"
