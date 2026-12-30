@@ -784,14 +784,30 @@ async def save_vendor(store: FolioStore, steward: str, **fields: Any) -> dict[st
     office = await _office(store, steward, str(fields.get("office_id") or ""))
     extras = custom_fields(fields.get("custom_fields"))
     refuse_secret_fields(extras)
+    vendor_id = optional_id(fields.get("vendor_id") or fields.get("id"), field="vendor_id") or new_id("vnd")
+    existing: dict[str, Any] = {}
+    try:
+        existing = await store.get_row("vendors", steward, vendor_id)
+    except NotFound:
+        existing = {}
+    w9_status = fields.get("w9_status")
+    entity_type = fields.get("entity_type")
     row = {
-        "id": optional_id(fields.get("vendor_id") or fields.get("id"), field="vendor_id") or new_id("vnd"),
+        "id": vendor_id,
         "office_id": office["id"],
         "name": clip(fields.get("name"), field="name", required=True),
-        "craft": clip(fields.get("craft") or "", field="craft"),
-        "npub": optional_npub(fields.get("vendor_npub"), field="vendor npub"),
-        "notes": clip(fields.get("notes") or "", field="notes", limit=2000),
-        "custom_fields": extras,
+        "craft": clip(fields.get("craft") or existing.get("craft") or "", field="craft"),
+        "npub": optional_npub(fields.get("vendor_npub") or existing.get("npub"), field="vendor npub"),
+        "notes": clip(fields.get("notes") if fields.get("notes") not in (None, "") else existing.get("notes") or "", field="notes", limit=2000),
+        "custom_fields": extras if extras or not existing else list(existing.get("custom_fields") or []),
+        "w9_status": clip(
+            str(w9_status) if w9_status not in (None, "") else str(existing.get("w9_status") or ""),
+            field="w9_status", limit=40,
+        ),
+        "entity_type": clip(
+            str(entity_type) if entity_type not in (None, "") else str(existing.get("entity_type") or ""),
+            field="entity_type", limit=40,
+        ),
     }
     return {"success": True, "vendor": await store.upsert("vendors", steward, row)}
 

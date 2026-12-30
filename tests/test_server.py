@@ -16,6 +16,8 @@ async def test_domain_tools_carry_the_foliosteward_prefix():
     assert "foliosteward_report_tax_package" in names
     assert "foliosteward_list_obligations" in names
     assert "foliosteward_record_obligation" in names
+    assert "foliosteward_get_by_ref" in names
+    assert "foliosteward_record_vendor_payment" in names
     assert "foliosteward_save_property_from_parcel" in names
     assert "foliosteward_create_goodearth_plot" in names
     assert "foliosteward_check_balance" in names
@@ -57,3 +59,17 @@ def test_playbooks_are_listed_and_readable():
     assert len(listed["rows"]) == 2
     one = catalog.get_playbook("onboard-estate")
     assert "principal" in one["body"].lower()
+    commission = catalog.get_playbook("commission-for-asset")
+    assert "taskbooth_post_task" in commission["body"]
+    assert "`refs`" in commission["body"]
+    assert "taskbooth_list_tasks" in commission["body"]
+    assert "taskbooth_task_receipts" in commission["body"]
+    assert "foliosteward_record_vendor_payment" in commission["body"]
+    assert "put the folio ref in `description`" not in commission["body"]
+    crew = catalog.get_playbook("fund-crew-member")
+    assert "purser_save_member" in crew["body"]
+    assert "capped allowances" in crew["body"].lower()
+    consultant = catalog.get_playbook("retain-ai-consultant")
+    assert "taskbooth_draft_task" in consultant["body"]
+    artisan = catalog.get_playbook("dispatch-artisan")
+    assert "taskbooth_request_payout" in artisan["body"]

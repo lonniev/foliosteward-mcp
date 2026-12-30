@@ -1,0 +1,1 @@
+- Composition playbooks pass FolioSteward refs in TaskBooth `refs` on `taskbooth_post_task` and `taskbooth_edit_task`, find later work with the `taskbooth_list_tasks` `ref` filter, and record `taskbooth_task_receipts` without putting the folio URI in the task description.

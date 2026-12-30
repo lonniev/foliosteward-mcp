@@ -32,6 +32,7 @@ TABLES = {
     "dispatches": "foliosteward_dispatches",
     "work_orders": "foliosteward_work_orders",
     "vendors": "foliosteward_vendors",
+    "vendor_payments": "foliosteward_vendor_payments",
     "office_services": "foliosteward_office_services",
     "obligations": "foliosteward_obligations",
     "call_log": "foliosteward_call_log",
@@ -113,8 +114,17 @@ _DDL = [
     """CREATE TABLE IF NOT EXISTS foliosteward_vendors (
         id TEXT NOT NULL, steward_npub TEXT NOT NULL, office_id TEXT NOT NULL,
         name TEXT NOT NULL, craft TEXT, npub TEXT, notes TEXT, custom_fields JSONB,
+        w9_status TEXT, entity_type TEXT,
         created_at TIMESTAMPTZ DEFAULT NOW(), updated_at TIMESTAMPTZ DEFAULT NOW(),
         PRIMARY KEY (steward_npub, id))""",
+    """CREATE TABLE IF NOT EXISTS foliosteward_vendor_payments (
+        id TEXT NOT NULL, steward_npub TEXT NOT NULL, office_id TEXT NOT NULL,
+        vendor_id TEXT NOT NULL, kind TEXT, sats INTEGER NOT NULL,
+        payment_hash TEXT NOT NULL, paid_at TEXT NOT NULL, payer TEXT NOT NULL,
+        payee TEXT NOT NULL, refs JSONB, source TEXT NOT NULL, note TEXT,
+        created_at TIMESTAMPTZ DEFAULT NOW(), updated_at TIMESTAMPTZ DEFAULT NOW(),
+        PRIMARY KEY (steward_npub, id),
+        UNIQUE (steward_npub, office_id, payment_hash))""",
     """CREATE TABLE IF NOT EXISTS foliosteward_office_services (
         id TEXT NOT NULL, steward_npub TEXT NOT NULL, office_id TEXT NOT NULL,
         goodearth_service TEXT, homedata_agent TEXT, homedata_property_id TEXT,
@@ -144,6 +154,8 @@ _INDEXES = [
     "CREATE INDEX IF NOT EXISTS fs_decisions_office_idx ON foliosteward_decisions (steward_npub, office_id, status)",
     "CREATE INDEX IF NOT EXISTS fs_staff_office_idx ON foliosteward_staff (steward_npub, office_id)",
     "CREATE INDEX IF NOT EXISTS fs_call_log_npub_idx ON foliosteward_call_log (steward_npub, created_at)",
+    "CREATE INDEX IF NOT EXISTS fs_vendor_payments_office_idx ON foliosteward_vendor_payments (steward_npub, office_id, vendor_id)",
+    "CREATE UNIQUE INDEX IF NOT EXISTS fs_vendor_payments_hash_idx ON foliosteward_vendor_payments (steward_npub, office_id, payment_hash)",
 ]
 
 _PROPERTY_COLUMNS = [
@@ -169,6 +181,8 @@ _PROPERTY_COLUMNS = [
     "ALTER TABLE foliosteward_properties ADD COLUMN IF NOT EXISTS record_id TEXT",
     "ALTER TABLE foliosteward_properties ADD COLUMN IF NOT EXISTS goodearth_plot_id TEXT",
     "ALTER TABLE foliosteward_properties ADD COLUMN IF NOT EXISTS location JSONB",
+    "ALTER TABLE foliosteward_vendors ADD COLUMN IF NOT EXISTS w9_status TEXT",
+    "ALTER TABLE foliosteward_vendors ADD COLUMN IF NOT EXISTS entity_type TEXT",
 ]
 
 
@@ -191,7 +205,7 @@ def _json(value: Any) -> Any:
 
 def public_row(row: dict[str, Any]) -> dict[str, Any]:
     out = dict(row)
-    for key in ("payload", "custom_fields", "options", "state", "geometry", "provenance", "field_sources", "steward_fields", "location"):
+    for key in ("payload", "custom_fields", "options", "state", "geometry", "provenance", "field_sources", "steward_fields", "location", "refs"):
         if key in out:
             out[key] = _json(out[key])
     return redact_mapping(out)
@@ -351,7 +365,7 @@ class NeonStore:
                     continue
                 if key not in {
                     "category", "status", "property_id", "estate_id", "staff_id", "priority",
-                    "jurisdiction_code", "obligation_type", "review",
+                    "jurisdiction_code", "obligation_type", "review", "vendor_id",
                 }:
                     raise FolioError(f"cannot filter by {key}")
                 args.append(value)

@@ -11,8 +11,9 @@ from typing import Any
 from tollbooth.groups import GroupPolicy, attach_your_roles
 from tollbooth.tools.groups import create_owned_group
 
-from foliosteward_mcp import domain
+from foliosteward_mcp import domain, payments
 from foliosteward_mcp.errors import FolioError, NotFound
+from foliosteward_mcp.refs import parse_ref, stamp, stamp_payload
 from foliosteward_mcp.store import FolioStore
 from foliosteward_mcp.validate import MAX_PAGE, page_bounds, require_id, require_npub
 
@@ -106,9 +107,11 @@ async def roles_in(runtime: Any, npub: str, office_id: str) -> list[str]:
     return await runtime.your_roles_in(npub, office_id)
 
 
-async def with_roles(runtime: Any, npub: str, office_id: str, payload: dict[str, Any]) -> dict[str, Any]:
+async def with_roles(
+    runtime: Any, npub: str, office_id: str, payload: dict[str, Any], *, row_kind: str = "",
+) -> dict[str, Any]:
     roles = await roles_in(runtime, npub, office_id)
-    out = dict(payload)
+    out = stamp_payload(dict(payload), row_kind=row_kind)
     out["your_roles"] = roles
     if isinstance(out.get("office"), dict):
         out["office"] = attach_your_roles(out["office"], roles[0] if roles else None)
@@ -117,6 +120,13 @@ async def with_roles(runtime: Any, npub: str, office_id: str, payload: dict[str,
     if isinstance(out.get("rows"), list):
         out["rows"] = [{**row, "your_roles": roles if office_id != "all" else row.get("your_roles", roles)} for row in out["rows"]]
     return out
+
+
+async def _with_history(folio: FolioStore, owner: str, kind: str, row: dict[str, Any]) -> dict[str, Any]:
+    stamped = stamp(kind, row)
+    if kind in {"vendors", "assets"}:
+        return await payments.attach_history(folio, owner, kind, stamped)
+    return stamped
 
 
 async def member_offices(runtime: Any, folio: FolioStore, npub: str) -> list[dict[str, Any]]:
@@ -148,6 +158,7 @@ async def list_offices(
     size, skip = page_bounds(limit, offset)
     page = rows[skip : skip + size]
     roles = await roles_in(runtime, npub, office_id) if office_id and office_id != "all" else []
+    page = [stamp("offices", row) for row in page]
     return {"success": True, "total": len(rows), "limit": size, "offset": skip, "rows": page, "your_roles": roles}
 
 
@@ -163,7 +174,7 @@ async def save_office(runtime: Any, folio: FolioStore, npub: str, **fields: Any)
         await ensure_office_group(runtime, office["id"], npub, str(office.get("name") or office["id"]))
         owner = npub
     roles = await roles_in(runtime, npub, saved["office"]["id"])
-    saved["office"] = attach_your_roles(saved["office"], roles[0] if roles else None)
+    saved["office"] = stamp("offices", attach_your_roles(saved["office"], roles[0] if roles else None))
     saved["your_roles"] = roles
     return saved
 
@@ -173,7 +184,8 @@ async def get_office(runtime: Any, folio: FolioStore, npub: str, office_id: str)
     await require_office_role(runtime, npub, office_id, *read_roles("offices"))
     row = await folio.get_row("offices", owner, office_id)
     roles = await roles_in(runtime, npub, office_id)
-    return {"success": True, "row": attach_your_roles(row, roles[0] if roles else None), "your_roles": roles}
+    stamped = stamp("offices", attach_your_roles(row, roles[0] if roles else None))
+    return {"success": True, "row": stamped, "your_roles": roles}
 
 
 async def _office_rows(
@@ -210,7 +222,11 @@ async def list_collection(
             folio, kind, owner, office_id=office_id, limit=limit, offset=offset, filters=filters,
         )
         roles = await roles_in(runtime, npub, office_id)
-        page["rows"] = [{**row, "your_roles": roles} for row in page["rows"]]
+        decorated = []
+        for row in page["rows"]:
+            item = await _with_history(folio, owner, kind, row)
+            decorated.append({**item, "your_roles": roles})
+        page["rows"] = decorated
         page["your_roles"] = roles
         return page
 
@@ -222,7 +238,9 @@ async def list_collection(
             continue
         owner = await office_owner(runtime, folio, office["id"], npub)
         rows = await _office_rows(folio, kind, owner, office["id"], filters)
-        gathered.extend({**row, "your_roles": roles} for row in rows)
+        for row in rows:
+            item = await _with_history(folio, owner, kind, row)
+            gathered.append({**item, "your_roles": roles})
     size, skip = page_bounds(limit, offset)
     return {
         "success": True,
@@ -244,8 +262,28 @@ async def get_record(runtime: Any, folio: FolioStore, kind: str, npub: str, row_
     row = await folio.find_row(kind, require_id(row_id))
     office_id = str(row.get("office_id") or row.get("id") or "")
     await require_office_role(runtime, npub, office_id, *read_roles(kind))
+    owner = await office_owner(runtime, folio, office_id, npub)
     roles = await roles_in(runtime, npub, office_id)
-    return {"success": True, "row": {**row, "your_roles": roles}, "your_roles": roles}
+    stamped = await _with_history(folio, owner, kind, row)
+    return {"success": True, "row": {**stamped, "your_roles": roles}, "your_roles": roles}
+
+
+async def get_by_ref(runtime: Any, folio: FolioStore, npub: str, ref: str) -> dict[str, Any]:
+    """Resolve a folio URI with the same permission checks as the record's get path."""
+    parsed = parse_ref(ref)
+    if parsed["kind"] == "office":
+        found = await get_office(runtime, folio, npub, parsed["office_id"])
+        found["ref"] = parsed["ref"]
+        found["kind"] = "office"
+        return found
+    row = await folio.find_row(parsed["table"], parsed["id"])
+    office_id = str(row.get("office_id") or "")
+    if office_id != parsed["office_id"]:
+        raise NotFound(f"No {parsed['table']} row answers to {parsed['ref']}")
+    found = await get_record(runtime, folio, parsed["table"], npub, parsed["id"])
+    found["ref"] = parsed["ref"]
+    found["kind"] = parsed["kind"]
+    return found
 
 
 async def owner_for_record(runtime: Any, folio: FolioStore, kind: str, npub: str, row_id: str, *, write: bool) -> tuple[str, str]:

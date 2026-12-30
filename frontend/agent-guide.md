@@ -15,7 +15,7 @@ A good one-line pitch: *"Your estate. Your AI. Your keys."*
 
 ## For agents
 
-`tools/list` and each tool's description carry the arguments. Prove the patron npub, then call the FolioSteward tools. Every collection tool takes `limit` and `offset`. Playbooks are served three ways: `SkillCatalogProvider` (`skill://` resources), `@mcp.prompt` templates, and thin read-only `foliosteward_list_playbooks` / `foliosteward_get_playbook` tools.
+`tools/list` and each tool's description carry the arguments. Prove the patron npub, then call the FolioSteward tools. Every collection tool takes `limit` and `offset`. Covered records carry a `ref` (`folio://office/<office_id>` or `folio://office/<office_id>/<kind>/<id>`). Resolve one with `foliosteward_get_by_ref`. Playbooks are served three ways: `SkillCatalogProvider` (`skill://` resources), `@mcp.prompt` templates, and thin read-only `foliosteward_list_playbooks` / `foliosteward_get_playbook` tools.
 
 ## Pages
 
