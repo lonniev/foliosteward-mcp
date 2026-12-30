@@ -15,13 +15,24 @@ export function invoiceStorageKey(npub: string): string {
   return `${PREFIX}${npub}`;
 }
 
+function dedupeInvoices(rows: StoredInvoice[]): StoredInvoice[] {
+  const seen = new Set<string>();
+  const next: StoredInvoice[] = [];
+  for (const row of rows) {
+    if (!row || typeof row.id !== "string" || seen.has(row.id)) continue;
+    seen.add(row.id);
+    next.push(row);
+  }
+  return next;
+}
+
 export function readStoredInvoices(npub: string): StoredInvoice[] {
   if (!npub) return [];
   try {
     const raw = localStorage.getItem(invoiceStorageKey(npub));
     if (!raw) return [];
     const parsed = JSON.parse(raw) as StoredInvoice[];
-    return Array.isArray(parsed) ? parsed.filter((row) => row && typeof row.id === "string") : [];
+    return Array.isArray(parsed) ? dedupeInvoices(parsed) : [];
   } catch {
     return [];
   }
@@ -42,6 +53,33 @@ export function forgetInvoice(npub: string, id: string): StoredInvoice[] {
   const next = readStoredInvoices(npub).filter((row) => row.id !== id);
   writeStoredInvoices(npub, next);
   return next;
+}
+
+/** Drop stored invoices the server no longer lists as pending. */
+export function pruneStoredInvoices(npub: string, keepIds: Iterable<string>): StoredInvoice[] {
+  const keep = new Set(keepIds);
+  const next = readStoredInvoices(npub).filter((row) => keep.has(row.id));
+  writeStoredInvoices(npub, next);
+  return next;
+}
+
+export interface PendingBalance {
+  pending_invoices?: number;
+  pending_invoice_ids?: string[];
+}
+
+/**
+ * Server pending ids when the balance is authoritative.
+ * `null` means the balance has not loaded, or an older response only gave a count.
+ * An empty array means the server reports nothing pending.
+ */
+export function authoritativePendingIds(bal: PendingBalance | null | undefined): string[] | null {
+  if (!bal) return null;
+  if (Array.isArray(bal.pending_invoice_ids)) {
+    return bal.pending_invoice_ids.filter((id) => typeof id === "string");
+  }
+  if ((bal.pending_invoices ?? 0) === 0) return [];
+  return null;
 }
 
 function parseIds(raw: string | null): string[] {
@@ -103,28 +141,79 @@ function parseJson(text: string): unknown {
 
 /** Pull a purchase_credits answer out of a JSON or SSE MCP body. */
 export function purchaseFromMcpBody(body: string): StoredInvoice | null {
-  const chunks = body.includes("data:")
-    ? body
-        .split("\n")
-        .filter((line) => line.startsWith("data:"))
-        .map((line) => line.slice(5).trim())
-    : [body];
-  for (const chunk of chunks) {
-    const message = asRecord(parseJson(chunk));
-    const result = asRecord(message?.result);
-    const content = Array.isArray(result?.content) ? result.content : [];
-    for (const block of content) {
-      const text = asRecord(block)?.text;
-      if (typeof text !== "string") continue;
-      const invoice = invoiceFromPurchase(parseJson(text));
-      if (invoice) return invoice;
-    }
-    const direct = invoiceFromPurchase(result) ?? invoiceFromPurchase(message);
-    if (direct) return direct;
+  for (const payload of toolPayloads(body)) {
+    const invoice = invoiceFromPurchase(payload);
+    if (invoice) return invoice;
   }
   return null;
 }
 
 export function requestLooksLikePurchase(body: string | null | undefined): boolean {
   return Boolean(body && /purchase_credits/.test(body));
+}
+
+export function requestLooksLikeCheckPayment(body: string | null | undefined): boolean {
+  return Boolean(body && /check_payment/.test(body));
+}
+
+function mcpChunks(body: string): unknown[] {
+  const chunks = body.includes("data:")
+    ? body
+        .split("\n")
+        .filter((line) => line.startsWith("data:"))
+        .map((line) => line.slice(5).trim())
+    : [body];
+  return chunks.map(parseJson);
+}
+
+function toolPayloads(body: string): unknown[] {
+  const payloads: unknown[] = [];
+  for (const chunk of mcpChunks(body)) {
+    const message = asRecord(chunk);
+    const result = asRecord(message?.result);
+    const content = Array.isArray(result?.content) ? result.content : [];
+    for (const block of content) {
+      const text = asRecord(block)?.text;
+      if (typeof text === "string") payloads.push(parseJson(text) ?? text);
+    }
+    if (result) payloads.push(result);
+    if (message) payloads.push(message);
+  }
+  return payloads;
+}
+
+export function invoiceIdFromCheckPaymentRequest(body: string | null | undefined): string | null {
+  if (!body) return null;
+  for (const chunk of mcpChunks(body)) {
+    const message = asRecord(chunk);
+    const params = asRecord(message?.params);
+    const args = asRecord(params?.arguments) ?? asRecord(message?.arguments);
+    const id = args?.invoice_id;
+    if (typeof id === "string" && id) return id;
+  }
+  const match = body.match(/"invoice_id"\s*:\s*"([^"]+)"/);
+  return match?.[1] ?? null;
+}
+
+export interface PaymentCheck {
+  id: string;
+  status: string;
+}
+
+export function paymentFromMcpBody(body: string, requestBody?: string | null): PaymentCheck | null {
+  const requestId = invoiceIdFromCheckPaymentRequest(requestBody);
+  for (const payload of toolPayloads(body)) {
+    const row = asRecord(payload);
+    if (!row) continue;
+    const status = typeof row.status === "string" ? row.status : "";
+    if (!status) continue;
+    const id = (typeof row.invoice_id === "string" && row.invoice_id) || requestId || "";
+    if (!id) continue;
+    return { id, status };
+  }
+  return null;
+}
+
+export function paymentIsDone(status: string | null | undefined): boolean {
+  return /^(settled|paid|expired|invalid)$/i.test(status ?? "");
 }

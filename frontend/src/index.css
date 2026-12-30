@@ -1063,7 +1063,14 @@ table.data th.date {
   padding: 0.9rem 1rem;
 }
 
-.pending-invoice-row,
+.pending-invoice-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.55rem;
+}
+
 .pending-invoice-pay {
   display: grid;
   gap: 0.55rem;
@@ -1072,11 +1079,15 @@ table.data th.date {
 .pending-invoice-actions {
   display: flex;
   flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
   gap: 0.4rem;
+  margin-left: auto;
 }
 
 .pending-invoice-open {
-  justify-self: start;
+  flex: 1 1 12rem;
+  min-width: 0;
   padding: 0;
   border: 0;
   background: none;
@@ -1086,6 +1097,14 @@ table.data th.date {
   cursor: pointer;
   text-decoration: underline;
   text-underline-offset: 0.15em;
+}
+
+@media (max-width: 40rem) {
+  .pending-invoice-open,
+  .pending-invoice-actions {
+    flex: 1 1 100%;
+    width: 100%;
+  }
 }
 
 .tb-wallet-balance .tb-wallet-note[data-pending-invoice] {

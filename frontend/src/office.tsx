@@ -1,6 +1,8 @@
-import { createContext, useContext, useMemo, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { currentBalance, onBalanceChange } from "@tollbooth-dpyc/web";
 import { useAppShell } from "@tollbooth-dpyc/web/react";
 import type { FamilyOffice, OfficeId } from "./data/folio.ts";
+import { bumpFolioRefresh } from "./lib/folioRefresh.ts";
 import { listOffices, type FolioFault } from "./lib/mcp.ts";
 import { useFolioLoad } from "./lib/useFolioLoad.ts";
 
@@ -51,6 +53,15 @@ export function OfficeProvider({ children }: { children: ReactNode }) {
     }));
   });
   const offices = session.signedIn ? (folio.data ?? []) : [];
+
+  useEffect(() => {
+    let prev = currentBalance().bal?.balance_api_sats;
+    return onBalanceChange(() => {
+      const next = currentBalance().bal?.balance_api_sats;
+      if (typeof next === "number" && typeof prev === "number" && next > prev) bumpFolioRefresh();
+      if (typeof next === "number") prev = next;
+    });
+  }, []);
 
   const value = useMemo<OfficeContextValue>(() => {
     function setScope(next: OfficeScope) {

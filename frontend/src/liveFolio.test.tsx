@@ -1,9 +1,10 @@
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { generateSecretKey, getPublicKey, nip19 } from "nostr-tools";
 import { setSessionNsec, setStoredNpub } from "@tollbooth-dpyc/web";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App.tsx";
+import { bumpFolioRefresh } from "./lib/folioRefresh.ts";
 import { FolioError } from "./lib/mcp.ts";
 
 vi.mock("./lib/mcp.ts", async (importOriginal) => {
@@ -207,6 +208,85 @@ describe("signed-in folio truth", () => {
     expect(document.querySelector(".folio-notice img.estate-scene")).toBeNull();
     expect(document.body.textContent).not.toMatch(SAMPLE);
     expect(document.body.textContent).not.toMatch(/Showing sample data/);
+  });
+
+  it("does not show the empty folio under a family-office credit error", async () => {
+    signInForTest();
+    emptyAll();
+    vi.mocked(listOffices).mockRejectedValue(
+      new FolioError("insufficient_balance", "Insufficient balance: 0 sats available, 5 required."),
+    );
+    render(<App />);
+    expect(await screen.findByText(/Not enough credits for this folio call/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Buy credits" })).toBeInTheDocument();
+    expect(screen.queryByText("No family office on this folio yet.")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Create a family office" })).not.toBeInTheDocument();
+    expect(document.querySelector(".empty-state")).toBeNull();
+  });
+
+  it("reloads family offices after a credit error when returning from Tollbooth", async () => {
+    signInForTest();
+    emptyAll();
+    vi.mocked(listOffices).mockRejectedValue(
+      new FolioError("insufficient_balance", "Insufficient balance: 0 sats available, 5 required."),
+    );
+    const user = userEvent.setup();
+    render(<App />);
+    expect(await screen.findByText(/Not enough credits for this folio call/)).toBeInTheDocument();
+    expect(screen.getByLabelText("Principal / Family Office")).toHaveDisplayValue("All Families");
+
+    vi.mocked(listOffices).mockResolvedValue({
+      success: true,
+      total: 1,
+      limit: 20,
+      offset: 0,
+      rows: [
+        {
+          id: "of-vz",
+          name: "VanZandt Family Estate",
+          short: "VanZandt",
+          principal: "Lonnie",
+          place: "Vermont",
+          your_roles: ["principal"],
+        },
+      ],
+    });
+    await user.click(screen.getByRole("link", { name: "Tollbooth" }));
+    await user.click(screen.getByRole("link", { name: "Principal" }));
+    expect(await screen.findByRole("option", { name: /VanZandt Family Estate/ })).toBeInTheDocument();
+    expect(screen.queryByText(/Not enough credits for this folio call/)).not.toBeInTheDocument();
+  });
+
+  it("reloads family offices when a top-up settles", async () => {
+    signInForTest();
+    emptyAll();
+    vi.mocked(listOffices).mockRejectedValue(
+      new FolioError("insufficient_balance", "Insufficient balance: 0 sats available, 5 required."),
+    );
+    render(<App />);
+    expect(await screen.findByText(/Not enough credits for this folio call/)).toBeInTheDocument();
+
+    vi.mocked(listOffices).mockResolvedValue({
+      success: true,
+      total: 1,
+      limit: 20,
+      offset: 0,
+      rows: [
+        {
+          id: "of-vz",
+          name: "VanZandt Family Estate",
+          short: "VanZandt",
+          principal: "Lonnie",
+          place: "Vermont",
+          your_roles: ["principal"],
+        },
+      ],
+    });
+    act(() => {
+      bumpFolioRefresh();
+    });
+    expect(await screen.findByRole("option", { name: /VanZandt Family Estate/ })).toBeInTheDocument();
+    expect(screen.queryByText(/Not enough credits for this folio call/)).not.toBeInTheDocument();
   });
 
   it("shows the unreachable error and no sample records when a call fails", async () => {

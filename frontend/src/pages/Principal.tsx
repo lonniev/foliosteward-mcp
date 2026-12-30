@@ -166,6 +166,7 @@ export default function Principal() {
   });
 
   const cards = useMemo(() => (folio.data ?? []).filter((asset) => matches(asset.officeId)), [matches, folio.data]);
+  const loadFailed = folio.failed || officesFailed;
 
   useEffect(() => {
     if (selected && !cards.some((asset) => asset.id === selected.id)) setSelected(null);
@@ -181,7 +182,7 @@ export default function Principal() {
           <FolioNotice fault={officesFault} onRetry={retryOffices} />
         ) : null}
       </div>
-      {folio.failed ? null : cards.length === 0 && folio.data ? (
+      {loadFailed ? null : cards.length === 0 && folio.data ? (
         offices.length === 0 ? (
           <>
             <EmptyState scene="manor" title="No family office on this folio yet." action={{ label: "Create a family office", onClick: () => setCreating(true) }} />
