@@ -1,0 +1,1 @@
+- `foliosteward_list_teams` and `foliosteward_list_team_members` are the office listings only. The SDK free tools of the same names no longer share those names, so a price set in Pricing Studio applies to the tool the server charges.

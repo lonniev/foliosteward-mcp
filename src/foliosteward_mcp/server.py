@@ -321,6 +321,27 @@ tool = register_standard_tools(
     service_version=__version__,
 )
 
+# SDK 0.153 registers free list_teams and list_team_members. FolioSteward's
+# tools of those names list one office's labeled teams, which the SDK tools
+# do not. Both registrations share the MCP name, and Pricing Studio then
+# prices the SDK UUID while the server charges FolioSteward's UUID.
+_OFFICE_TEAM_CAPABILITIES = frozenset({"list_teams", "list_team_members"})
+
+
+def _drop_sdk_team_tools_folio_replaces() -> None:
+    from tollbooth.tool_identity import TEAM_IDENTITIES
+
+    for tool_id, identity in TEAM_IDENTITIES.items():
+        if identity.capability not in _OFFICE_TEAM_CAPABILITIES:
+            continue
+        runtime._tool_registry.pop(tool_id, None)
+        runtime._tool_func_names.pop(tool_id, None)
+        runtime._mcp_name_cache.pop(tool_id, None)
+        mcp.local_provider.remove_tool(f"foliosteward_{identity.capability}")
+
+
+_drop_sdk_team_tools_folio_replaces()
+
 try:
     mcp.add_provider(SkillCatalogProvider(catalog.skill_objects()))
 except Exception as exc:  # noqa: BLE001

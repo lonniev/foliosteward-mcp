@@ -24,6 +24,35 @@ async def test_domain_tools_carry_the_foliosteward_prefix():
     assert "foliosteward_request_npub_proof" in names
 
 
+async def test_office_team_listings_are_the_only_tools_of_those_names():
+    """Pricing must key the office listings, not the SDK tools of the same name."""
+    from tollbooth.tool_identity import LIST_TEAM_MEMBERS_UUID, LIST_TEAMS_UUID
+
+    tools = await server.mcp.list_tools()
+    by_name = {}
+    for tool in tools:
+        by_name.setdefault(tool.name, []).append(tool)
+    assert len(by_name["foliosteward_list_teams"]) == 1
+    assert len(by_name["foliosteward_list_team_members"]) == 1
+
+    teams_tool = by_name["foliosteward_list_teams"][0]
+    members_tool = by_name["foliosteward_list_team_members"][0]
+    teams_schema = teams_tool.parameters if hasattr(teams_tool, "parameters") else teams_tool.inputSchema
+    members_schema = members_tool.parameters if hasattr(members_tool, "parameters") else members_tool.inputSchema
+    assert "office_id" in teams_schema.get("properties", teams_schema)
+    assert "office_id" in members_schema.get("properties", members_schema)
+    assert "label" in members_schema.get("properties", members_schema)
+    assert "Labeled teams" in (teams_tool.description or "")
+
+    registry = server.runtime._tool_registry
+    assert server.LIST_TEAMS_UUID in registry
+    assert server.LIST_TEAM_MEMBERS_UUID in registry
+    assert LIST_TEAMS_UUID not in registry
+    assert LIST_TEAM_MEMBERS_UUID not in registry
+    assert registry[server.LIST_TEAMS_UUID].category == "read"
+    assert "foliosteward_get_team" in by_name
+
+
 async def test_collection_tools_accept_limit_and_offset():
     tools = await server.mcp.list_tools()
     for name in (
