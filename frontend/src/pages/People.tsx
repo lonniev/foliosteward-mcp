@@ -188,7 +188,7 @@ export default function People() {
       {folio.failed ? (
         <>
           <FolioNotice fault={folio.fault} message={folio.message} onRetry={folio.retry} />
-          <FolioGhost lens={lens} />
+          <FolioGhost lens={lens} kind="people" />
         </>
       ) : visible.length === 0 && folio.data ? (
         <EmptyState

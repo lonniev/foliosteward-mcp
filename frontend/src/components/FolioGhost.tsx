@@ -1,7 +1,66 @@
 import type { FolioLens } from "../lens.tsx";
+import { ESTATE_SCENES } from "../lib/estateScenes.ts";
+import { PEOPLE_PORTRAIT_SIZE, PEOPLE_PORTRAITS } from "../lib/peoplePortraits.ts";
+
+const GHOST_ESTATE_PHOTOS = [
+  ESTATE_SCENES.manor,
+  ESTATE_SCENES.yacht,
+  ESTATE_SCENES.jet,
+  ESTATE_SCENES.coach,
+  ESTATE_SCENES.oak,
+  ESTATE_SCENES.falconer,
+] as const;
+
+function GhostEstatePhoto({ src }: { src: string }) {
+  return (
+    <img
+      className="trophy-photo ghost-photo"
+      src={src}
+      alt=""
+      aria-hidden="true"
+      loading="lazy"
+      decoding="async"
+      width={1152}
+      height={864}
+    />
+  );
+}
+
+function GhostPortrait({ src }: { src: string }) {
+  return (
+    <img
+      className="ghost-portrait"
+      src={src}
+      alt=""
+      aria-hidden="true"
+      loading="lazy"
+      decoding="async"
+      width={PEOPLE_PORTRAIT_SIZE}
+      height={PEOPLE_PORTRAIT_SIZE}
+    />
+  );
+}
+
+function PeopleGhost() {
+  return (
+    <div className="folio-ghost people-ghost has-photos" aria-hidden="true">
+      {PEOPLE_PORTRAITS.map((src) => (
+        <article key={src} className="advisor ghost-person">
+          <GhostPortrait src={src} />
+          <div className="ghost-person-copy">
+            <span className="ghost-bar" />
+            <span className="ghost-bar short" />
+          </div>
+        </article>
+      ))}
+    </div>
+  );
+}
 
 /** Muted wireframe of the page. No names, values, or sample records. */
-export function FolioGhost({ lens }: { lens: FolioLens }) {
+export function FolioGhost({ lens, kind = "folio" }: { lens: FolioLens; kind?: "folio" | "people" }) {
+  if (kind === "people") return <PeopleGhost />;
+
   if (lens === "steward") {
     return (
       <div className="folio-ghost" aria-hidden="true">
@@ -40,10 +99,10 @@ export function FolioGhost({ lens }: { lens: FolioLens }) {
   }
 
   return (
-    <div className="folio-ghost trophy-carousel" aria-hidden="true">
-      {Array.from({ length: 3 }, (_, index) => (
-        <article key={index} className="trophy-card ghost-card">
-          <div className="trophy-photo ghost-photo" />
+    <div className="folio-ghost trophy-carousel has-photos" aria-hidden="true">
+      {GHOST_ESTATE_PHOTOS.map((src) => (
+        <article key={src} className="trophy-card ghost-card">
+          <GhostEstatePhoto src={src} />
           <div className="trophy-body">
             <span className="ghost-bar short" />
             <span className="ghost-bar" />

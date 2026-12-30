@@ -1,0 +1,1 @@
+- Out-of-credits Principal holdings show the six estate photographs as muted trophy-card previews, and the People directory shows six editorial portraits with skeleton lines. Ghosted pages stay clearly preview-only, with no sample names, values, or live figures.
