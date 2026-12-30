@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import math
+from datetime import UTC, datetime
 from typing import Any
 
 from foliosteward_mcp.courier import (
@@ -28,18 +29,24 @@ from foliosteward_mcp.homedata import (
 from foliosteward_mcp.homedata import UNAVAILABLE as HOMEDATA_UNAVAILABLE
 from foliosteward_mcp.purser import UNAVAILABLE as PURSER_UNAVAILABLE
 from foliosteward_mcp.purser import PurserError, PurserNotConnected, fund_href, sponsorship_from_orgs
-from foliosteward_mcp.refs import format_ref
+from foliosteward_mcp.refs import format_ref, parse_ref
 from foliosteward_mcp.services import goodearth_endpoint, resolve_npub
 from foliosteward_mcp.store import FolioStore, new_id, now_iso
 from foliosteward_mcp.taskbooth import UNAVAILABLE as TASKBOOTH_UNAVAILABLE
 from foliosteward_mcp.taskbooth import TaskBoothError, TaskBoothNotConnected, craftsman_npub, task_team_ref
 from foliosteward_mcp.validate import (
     ASSET_CATEGORIES,
+    BOOKING_KINDS,
+    BOOKING_STATUSES,
     DECISION_STATUSES,
     DISPATCH_STATUSES,
+    MAX_PAGE,
     PRIORITIES,
     ROLODEX_CATEGORIES,
     STAFF_STATUSES,
+    STAKEHOLDER_ROLES,
+    STAKEHOLDER_STATUSES,
+    VALUATION_KINDS,
     WORK_STATUSES,
     clip,
     custom_fields,
@@ -50,7 +57,10 @@ from foliosteward_mcp.validate import (
     options_list,
     page_bounds,
     require_id,
+    require_iso_date,
     require_npub,
+    require_when,
+    when_key,
 )
 
 
@@ -131,7 +141,48 @@ def _blank_record() -> dict[str, Any]:
         "goodearth_plot_id": "",
         "location": None,
         "homedata_home_id": "",
+        "estimated_value_usd": None,
+        "valuation_source": "",
+        "valuation_as_of": "",
+        "monthly_income_usd": None,
+        "monthly_carrying_cost_usd": None,
     }
+
+
+ECONOMIC_NUMBER_FIELDS = (
+    "estimated_value_usd",
+    "monthly_income_usd",
+    "monthly_carrying_cost_usd",
+)
+ECONOMIC_TEXT_FIELDS = ("valuation_source", "valuation_as_of")
+
+
+def net_monthly_cash_flow(row: dict[str, Any]) -> float | None:
+    income = row.get("monthly_income_usd")
+    cost = row.get("monthly_carrying_cost_usd")
+    if income is None and cost is None:
+        return None
+    return float(income or 0) - float(cost or 0)
+
+
+def _apply_economics(row: dict[str, Any], existing: dict[str, Any], fields: dict[str, Any]) -> None:
+    for key in ECONOMIC_NUMBER_FIELDS:
+        if key in fields and fields.get(key) not in (None, ""):
+            row[key] = _record_number(fields.get(key), field=key)
+        elif key in existing and existing.get(key) is not None:
+            row[key] = existing.get(key)
+        else:
+            row[key] = None
+    for key in ECONOMIC_TEXT_FIELDS:
+        if key in fields and fields.get(key) not in (None, ""):
+            if key == "valuation_as_of":
+                row[key] = require_iso_date(str(fields.get(key)), field=key)
+            else:
+                row[key] = clip(str(fields.get(key)), field=key)
+        elif key in existing:
+            row[key] = existing.get(key) or ""
+        else:
+            row[key] = ""
 
 
 def _record_number(value: Any, *, field: str, whole: bool = False) -> float | int | None:
@@ -198,6 +249,7 @@ async def save_property(store: FolioStore, steward: str, **fields: Any) -> dict[
             row[key] = value
             if key not in steward_fields:
                 steward_fields.append(key)
+    _apply_economics(row, existing, fields)
     row["steward_fields"] = steward_fields
     return {"success": True, "property": await store.upsert("properties", steward, row)}
 
@@ -626,22 +678,23 @@ async def save_asset(store: FolioStore, steward: str, **fields: Any) -> dict[str
     if property_id:
         await store.get_row("properties", steward, property_id)
     payload = fields.get("payload") if isinstance(fields.get("payload"), dict) else {}
+    asset_id = optional_id(fields.get("asset_id") or fields.get("id"), field="asset_id") or new_id("ast")
+    existing: dict[str, Any] = {}
+    try:
+        existing = await store.get_row("assets", steward, asset_id)
+    except NotFound:
+        existing = {}
     row = {
-        "id": optional_id(fields.get("asset_id") or fields.get("id"), field="asset_id") or new_id("ast"),
+        "id": asset_id,
         "office_id": office["id"],
         "property_id": property_id,
         "category": one_of(str(fields.get("category") or ""), ASSET_CATEGORIES, field="category"),
         "name": clip(fields.get("name"), field="name", required=True),
         "image_ref": clip(fields.get("image_ref") or "", field="image_ref", limit=300),
         "payload": payload,
-        "homedata_home_id": clip(fields.get("homedata_home_id") or "", field="homedata_home_id", limit=80),
+        "homedata_home_id": clip(fields.get("homedata_home_id") or existing.get("homedata_home_id") or "", field="homedata_home_id", limit=80),
     }
-    if not row["homedata_home_id"]:
-        try:
-            existing = await store.get_row("assets", steward, row["id"])
-            row["homedata_home_id"] = existing.get("homedata_home_id") or ""
-        except NotFound:
-            pass
+    _apply_economics(row, existing, fields)
     return {"success": True, "asset": await store.upsert("assets", steward, row)}
 
 
@@ -1204,3 +1257,233 @@ async def list_commissions(
     if checks:
         out["team_checks"] = checks
     return out
+
+
+SUBJECT_KINDS = ("property", "asset")
+
+
+async def _all_subject_rows(
+    store: FolioStore, kind: str, steward: str, office_id: str, subject_ref: str = "",
+) -> list[dict[str, Any]]:
+    found: list[dict[str, Any]] = []
+    offset = 0
+    filters = {"subject_ref": subject_ref} if subject_ref else None
+    while True:
+        page = await store.list_rows(
+            kind, steward, office_id=office_id, limit=MAX_PAGE, offset=offset, filters=filters,
+        )
+        found.extend(page["rows"])
+        offset += len(page["rows"])
+        if offset >= int(page["total"]) or not page["rows"]:
+            return found
+
+
+async def require_subject(store: FolioStore, steward: str, office_id: str, subject_ref: str) -> dict[str, str]:
+    office_id = require_id(office_id, field="office_id")
+    parsed = parse_ref(subject_ref)
+    if parsed["kind"] not in SUBJECT_KINDS:
+        raise FolioError("subject_ref must point to a property or an asset")
+    if parsed["office_id"] != office_id:
+        raise FolioError("subject_ref must belong to this office")
+    try:
+        row = await store.get_row(parsed["table"], steward, parsed["id"])
+    except NotFound as exc:
+        raise FolioError("subject_ref does not name a property or asset in this office") from exc
+    if str(row.get("office_id") or "") != office_id:
+        raise FolioError("subject_ref does not name a property or asset in this office")
+    return parsed
+
+
+def economics_summary(row: dict[str, Any], *, valuations_count: int = 0) -> dict[str, Any]:
+    return {
+        "estimated_value_usd": row.get("estimated_value_usd"),
+        "valuation_source": row.get("valuation_source") or "",
+        "valuation_as_of": row.get("valuation_as_of") or "",
+        "monthly_income_usd": row.get("monthly_income_usd"),
+        "monthly_carrying_cost_usd": row.get("monthly_carrying_cost_usd"),
+        "net_monthly_cash_flow_usd": net_monthly_cash_flow(row),
+        "valuations_count": valuations_count,
+    }
+
+
+def _stakeholder_summary(row: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "id": row.get("id"),
+        "name": row.get("name") or "",
+        "role": row.get("role") or "",
+        "ownership_pct": row.get("ownership_pct"),
+        "status": row.get("status") or "",
+        "person_id": row.get("person_id") or "",
+    }
+
+
+def _booking_summary(row: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "id": row.get("id"),
+        "starts_on": row.get("starts_on") or "",
+        "ends_on": row.get("ends_on") or "",
+        "holder_name": row.get("holder_name") or "",
+        "kind": row.get("kind") or "",
+        "status": row.get("status") or "",
+    }
+
+
+def _today() -> str:
+    return datetime.now(UTC).date().isoformat()
+
+
+async def attach_subject_picture(
+    store: FolioStore, steward: str, kind: str, row: dict[str, Any],
+) -> dict[str, Any]:
+    """Add economics, stakeholders, and upcoming bookings to a property or asset."""
+    if kind not in {"properties", "assets"}:
+        return row
+    office_id = str(row.get("office_id") or "")
+    record_kind = "property" if kind == "properties" else "asset"
+    subject_ref = format_ref(record_kind, office_id, str(row.get("id") or ""))
+    valuations = await _all_subject_rows(store, "valuations", steward, office_id, subject_ref)
+    stakeholders = await _all_subject_rows(store, "stakeholders", steward, office_id, subject_ref)
+    bookings = await _all_subject_rows(store, "bookings", steward, office_id, subject_ref)
+    today = _today()
+    upcoming = [
+        _booking_summary(item)
+        for item in bookings
+        if str(item.get("status") or "") != "canceled" and when_key(str(item.get("ends_on") or "")) >= when_key(today)
+    ]
+    upcoming.sort(key=lambda item: (when_key(str(item.get("starts_on") or "")), str(item.get("id") or "")))
+    out = dict(row)
+    out["economics"] = economics_summary(row, valuations_count=len(valuations))
+    out["stakeholders"] = [_stakeholder_summary(item) for item in stakeholders]
+    out["upcoming_bookings"] = upcoming
+    return out
+
+
+async def list_valuations(
+    store: FolioStore, steward: str, *, office_id: str = "all", subject_ref: str = "",
+    limit: int = 20, offset: int = 0,
+) -> dict[str, Any]:
+    if subject_ref and office_id and office_id != "all":
+        await require_subject(store, steward, office_id, subject_ref)
+    filters = {"subject_ref": subject_ref} if subject_ref else None
+    return await list_collection(
+        store, "valuations", steward, office_id=office_id, limit=limit, offset=offset, filters=filters,
+    )
+
+
+async def record_valuation(store: FolioStore, steward: str, **fields: Any) -> dict[str, Any]:
+    office = await _office(store, steward, str(fields.get("office_id") or ""))
+    subject_ref = clip(fields.get("subject_ref"), field="subject_ref", required=True, limit=200)
+    await require_subject(store, steward, office["id"], subject_ref)
+    value = fields.get("value_usd")
+    if value in (None, ""):
+        raise FolioError("value_usd is required")
+    row = {
+        "id": optional_id(fields.get("valuation_id") or fields.get("id"), field="valuation_id") or new_id("val"),
+        "office_id": office["id"],
+        "subject_ref": parse_ref(subject_ref)["ref"],
+        "value_usd": _record_number(value, field="value_usd"),
+        "kind": one_of(str(fields.get("kind") or ""), VALUATION_KINDS, field="kind"),
+        "source": clip(fields.get("source") or "", field="source"),
+        "as_of": require_iso_date(fields.get("as_of"), field="as_of", required=False),
+        "notes": clip(fields.get("notes") or "", field="notes", limit=2000),
+    }
+    return {"success": True, "valuation": await store.upsert("valuations", steward, row)}
+
+
+async def list_stakeholders(
+    store: FolioStore, steward: str, *, office_id: str = "all", subject_ref: str = "",
+    limit: int = 20, offset: int = 0,
+) -> dict[str, Any]:
+    if subject_ref and office_id and office_id != "all":
+        await require_subject(store, steward, office_id, subject_ref)
+    filters = {"subject_ref": subject_ref} if subject_ref else None
+    return await list_collection(
+        store, "stakeholders", steward, office_id=office_id, limit=limit, offset=offset, filters=filters,
+    )
+
+
+def _ownership_pct(value: Any) -> float | None:
+    if value in (None, ""):
+        return None
+    if isinstance(value, bool):
+        raise FolioError("ownership_pct must be a number")
+    try:
+        number = float(str(value).replace(",", "").strip())
+    except ValueError as exc:
+        raise FolioError("ownership_pct must be a number") from exc
+    if not math.isfinite(number) or number < 0 or number > 100:
+        raise FolioError("ownership_pct must be between 0 and 100")
+    return number
+
+
+async def save_stakeholder(store: FolioStore, steward: str, **fields: Any) -> dict[str, Any]:
+    office = await _office(store, steward, str(fields.get("office_id") or ""))
+    subject_ref = clip(fields.get("subject_ref"), field="subject_ref", required=True, limit=200)
+    await require_subject(store, steward, office["id"], subject_ref)
+    row = {
+        "id": optional_id(fields.get("stakeholder_id") or fields.get("id"), field="stakeholder_id") or new_id("stk"),
+        "office_id": office["id"],
+        "subject_ref": parse_ref(subject_ref)["ref"],
+        "person_id": optional_id(fields.get("person_id"), field="person_id"),
+        "name": clip(fields.get("name"), field="name", required=True),
+        "npub": optional_npub(fields.get("stakeholder_npub") or fields.get("npub_holder"), field="stakeholder npub"),
+        "role": one_of(str(fields.get("role") or ""), STAKEHOLDER_ROLES, field="role"),
+        "ownership_pct": _ownership_pct(fields.get("ownership_pct")),
+        "status": one_of(str(fields.get("status") or "active"), STAKEHOLDER_STATUSES, field="status"),
+        "notes": clip(fields.get("notes") or "", field="notes", limit=2000),
+    }
+    return {"success": True, "stakeholder": await store.upsert("stakeholders", steward, row)}
+
+
+async def list_bookings(
+    store: FolioStore, steward: str, *, office_id: str = "all", subject_ref: str = "",
+    limit: int = 20, offset: int = 0,
+) -> dict[str, Any]:
+    if subject_ref and office_id and office_id != "all":
+        await require_subject(store, steward, office_id, subject_ref)
+    filters = {"subject_ref": subject_ref} if subject_ref else None
+    return await list_collection(
+        store, "bookings", steward, office_id=office_id, limit=limit, offset=offset, filters=filters,
+    )
+
+
+def _ranges_overlap(start_a: str, end_a: str, start_b: str, end_b: str) -> bool:
+    return when_key(start_a) <= when_key(end_b) and when_key(start_b) <= when_key(end_a)
+
+
+async def save_booking(store: FolioStore, steward: str, **fields: Any) -> dict[str, Any]:
+    office = await _office(store, steward, str(fields.get("office_id") or ""))
+    subject_ref = clip(fields.get("subject_ref"), field="subject_ref", required=True, limit=200)
+    parsed = await require_subject(store, steward, office["id"], subject_ref)
+    starts_on = require_when(fields.get("starts_on"), field="starts_on")
+    ends_on = require_when(fields.get("ends_on"), field="ends_on")
+    if when_key(starts_on) > when_key(ends_on):
+        raise FolioError("starts_on must be on or before ends_on")
+    booking_id = optional_id(fields.get("booking_id") or fields.get("id"), field="booking_id") or new_id("bkg")
+    status = one_of(str(fields.get("status") or "confirmed"), BOOKING_STATUSES, field="status")
+    holder_name = clip(fields.get("holder_name"), field="holder_name", required=True)
+    if status != "canceled":
+        existing = await _all_subject_rows(store, "bookings", steward, office["id"], parsed["ref"])
+        for item in existing:
+            if str(item.get("id") or "") == booking_id:
+                continue
+            if str(item.get("status") or "") == "canceled":
+                continue
+            if _ranges_overlap(starts_on, ends_on, str(item.get("starts_on") or ""), str(item.get("ends_on") or "")):
+                raise FolioError(
+                    f"Booking conflicts with {item.get('holder_name') or 'another holder'} "
+                    f"from {item.get('starts_on')} to {item.get('ends_on')}"
+                )
+    row = {
+        "id": booking_id,
+        "office_id": office["id"],
+        "subject_ref": parsed["ref"],
+        "starts_on": starts_on,
+        "ends_on": ends_on,
+        "holder_person_id": optional_id(fields.get("holder_person_id"), field="holder_person_id"),
+        "holder_name": holder_name,
+        "kind": one_of(str(fields.get("kind") or ""), BOOKING_KINDS, field="kind"),
+        "status": status,
+        "notes": clip(fields.get("notes") or "", field="notes", limit=2000),
+    }
+    return {"success": True, "booking": await store.upsert("bookings", steward, row)}

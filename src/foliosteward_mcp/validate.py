@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+from datetime import date, datetime
 from typing import Any
 
 from foliosteward_mcp.errors import FolioError
@@ -34,6 +35,19 @@ ASSET_CATEGORIES = (
     "auto",
     "golf",
     "falconry",
+    "fine_art",
+    "boat",
+    "real_estate",
+)
+VALUATION_KINDS = ("retail_comp", "appraisal", "assessed", "purchase", "insured")
+STAKEHOLDER_ROLES = ("owner", "co_owner", "investor", "prospective_buyer", "lender", "manager")
+STAKEHOLDER_STATUSES = ("active", "in_talks", "offer_made", "former")
+BOOKING_KINDS = ("family_stay", "guest", "maintenance_hold", "charter", "blackout")
+BOOKING_STATUSES = ("requested", "confirmed", "canceled")
+ISO_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+ISO_WHEN = re.compile(
+    r"^\d{4}-\d{2}-\d{2}"
+    r"(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d{1,6})?)?(?:Z|[+-]\d{2}:\d{2})?)?$"
 )
 DECISION_STATUSES = ("pending", "approved", "declined", "deferred", "withdrawn")
 STAFF_STATUSES = ("available", "dispatched", "off_duty")
@@ -104,6 +118,40 @@ def page_bounds(limit: int, offset: int) -> tuple[int, int]:
     if skip < 0:
         raise FolioError("offset must be 0 or greater")
     return size, skip
+
+
+def require_iso_date(value: str | None, *, field: str, required: bool = True) -> str:
+    text = clip(value, field=field, limit=10, required=required)
+    if not text:
+        return ""
+    if not ISO_DATE.match(text):
+        raise FolioError(f"{field} must be an ISO date YYYY-MM-DD")
+    try:
+        date.fromisoformat(text)
+    except ValueError as exc:
+        raise FolioError(f"{field} must be an ISO date YYYY-MM-DD") from exc
+    return text
+
+
+def require_when(value: str | None, *, field: str) -> str:
+    text = clip(value, field=field, limit=40, required=True)
+    if not ISO_WHEN.match(text):
+        raise FolioError(f"{field} must be an ISO date or timestamp")
+    try:
+        if len(text) == 10:
+            date.fromisoformat(text)
+        else:
+            datetime.fromisoformat(text.replace("Z", "+00:00").replace(" ", "T"))
+    except ValueError as exc:
+        raise FolioError(f"{field} must be an ISO date or timestamp") from exc
+    return text
+
+
+def when_key(value: str) -> str:
+    text = (value or "").strip().replace(" ", "T")
+    if len(text) == 10:
+        return f"{text}T00:00:00"
+    return text.replace("Z", "+00:00")
 
 
 def one_of(value: str, allowed: tuple[str, ...], *, field: str) -> str:

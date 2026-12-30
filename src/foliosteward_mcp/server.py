@@ -178,6 +178,12 @@ PURSER_CONNECT_UUID = "de15bf9d-48ac-4486-e597-9057b9b4d2c0"
 PURSER_CONNECT_FINISH_UUID = "ef26c0ae-59bd-4597-f6a8-a168c0c5e3d1"
 TASKBOOTH_CONNECT_UUID = "f037d1bf-6ace-46a8-a7b9-b279d1d6f4e2"
 TASKBOOTH_CONNECT_FINISH_UUID = "0148e2c1-7bdf-47b9-b8ca-c38ae2e705f3"
+LIST_VALUATIONS_UUID = "1b3270b0-6b5d-5990-8237-da91ce62e5f9"
+RECORD_VALUATION_UUID = "1c0cbf66-60fe-5a08-af3f-b725f7b7ac1d"
+LIST_STAKEHOLDERS_UUID = "ea52dba4-11dd-5a4b-b151-af49ffff0f6a"
+SAVE_STAKEHOLDER_UUID = "7e6aede0-bb12-531c-a71e-05adb8572276"
+LIST_BOOKINGS_UUID = "ccbad465-67d5-536d-bc4a-43e3efa5c0f1"
+SAVE_BOOKING_UUID = "0de7bb2a-f72e-5354-9ecf-561dc45d06ec"
 
 
 def _identity(tool_id: str, capability: str, category: str, title: str, behavior: Any, intent: str) -> ToolIdentity:
@@ -272,6 +278,12 @@ _DOMAIN_TOOLS = [
     _identity(PURSER_CONNECT_FINISH_UUID, "purser_connect_finish", "write", "Finish Purser connect", WRITES_REMOTE, "Collect the Purser npub proof reply"),
     _identity(TASKBOOTH_CONNECT_UUID, "taskbooth_connect", "write", "Connect TaskBooth", WRITES_REMOTE, "Start the TaskBooth npub proof"),
     _identity(TASKBOOTH_CONNECT_FINISH_UUID, "taskbooth_connect_finish", "write", "Finish TaskBooth connect", WRITES_REMOTE, "Collect the TaskBooth npub proof reply"),
+    _identity(LIST_VALUATIONS_UUID, "list_valuations", "read", "List valuations", READS, "Paginated valuation history for a property or asset"),
+    _identity(RECORD_VALUATION_UUID, "record_valuation", "write", "Record valuation", WRITES, "Record a valuation against a property or asset"),
+    _identity(LIST_STAKEHOLDERS_UUID, "list_stakeholders", "read", "List stakeholders", READS, "Paginated stakeholders for a property or asset"),
+    _identity(SAVE_STAKEHOLDER_UUID, "save_stakeholder", "write", "Save stakeholder", WRITES, "Create or update a stakeholder on a property or asset"),
+    _identity(LIST_BOOKINGS_UUID, "list_bookings", "read", "List bookings", READS, "Paginated availability bookings for a property or asset"),
+    _identity(SAVE_BOOKING_UUID, "save_booking", "write", "Save booking", WRITES, "Create or update an availability booking"),
 ]
 
 TOOL_REGISTRY: dict[str, ToolIdentity] = {ti.tool_id: ti for ti in _DOMAIN_TOOLS}
@@ -598,6 +610,9 @@ async def save_property(
     state: str = "", parcel_id: str = "", owner_name: str = "",
     acreage: float | None = None, land_use: str = "", assessed_total: float | None = None,
     assessed_year: int | None = None, deed_book: str = "", deed_page: str = "",
+    estimated_value_usd: float | None = None, valuation_source: str = "",
+    valuation_as_of: str = "", monthly_income_usd: float | None = None,
+    monthly_carrying_cost_usd: float | None = None,
     npub: PatronNpub = "",
 ) -> dict[str, Any]:
     """Create or update a property by hand. No public record is needed.
@@ -609,7 +624,9 @@ async def save_property(
     image_ref is a photo path or URL, never a camera feed. Steward-entered
     details (address, town, county, state, parcel_id, owner_name, acreage,
     land_use, assessed_total, assessed_year, deed_book, deed_page) are kept on
-    refresh.
+    refresh. Optional economics (estimated_value_usd, valuation_source,
+    valuation_as_of, monthly_income_usd, monthly_carrying_cost_usd) stay
+    unchanged when omitted on update.
     """
     store = await _ready(npub, "save_property", office_id)
     owner = await access.owner_for_office_write(runtime, store, npub, office_id)
@@ -619,6 +636,9 @@ async def save_property(
             "parcel_id": parcel_id, "owner_name": owner_name,
             "acreage": acreage, "land_use": land_use, "assessed_total": assessed_total,
             "assessed_year": assessed_year, "deed_book": deed_book, "deed_page": deed_page,
+            "estimated_value_usd": estimated_value_usd, "valuation_source": valuation_source,
+            "valuation_as_of": valuation_as_of, "monthly_income_usd": monthly_income_usd,
+            "monthly_carrying_cost_usd": monthly_carrying_cost_usd,
         }.items() if value not in (None, "")
     }
     saved = await domain.save_property(
@@ -636,7 +656,7 @@ async def save_property(
 @tool
 @runtime.paid_tool(GET_PROPERTY_UUID)
 async def get_property(property_id: str, npub: PatronNpub = "") -> dict[str, Any]:
-    """Read one property."""
+    """Read one property, with economics, stakeholders, and upcoming bookings."""
     store = await _ready(npub, "get_property")
     return await access.get_record(runtime, store, "properties", npub, property_id)
 
@@ -664,7 +684,7 @@ async def save_zone(office_id: str, property_id: str, name: str, zone_id: str = 
 async def list_assets(
     office_id: str = "all", category: str = "", limit: int = 20, offset: int = 0, npub: PatronNpub = "",
 ) -> dict[str, Any]:
-    """Paginated assets: house, yacht, plane, auto, golf, falconry."""
+    """Paginated assets: house, yacht, plane, auto, golf, falconry, fine_art, boat, real_estate."""
     store = await _ready(npub, "list_assets", office_id)
     filters = {"category": category} if category else None
     return await access.list_collection(runtime, store, "assets", npub, office_id=office_id, limit=limit, offset=offset, filters=filters)
@@ -674,14 +694,26 @@ async def list_assets(
 @runtime.paid_tool(SAVE_ASSET_UUID)
 async def save_asset(
     office_id: str, category: str, name: str, property_id: str = "", image_ref: str = "",
-    asset_id: str = "", npub: PatronNpub = "",
+    asset_id: str = "", estimated_value_usd: float | None = None, valuation_source: str = "",
+    valuation_as_of: str = "", monthly_income_usd: float | None = None,
+    monthly_carrying_cost_usd: float | None = None, npub: PatronNpub = "",
 ) -> dict[str, Any]:
-    """Create or update an asset. image_ref is a still photo reference."""
+    """Create or update an asset. image_ref is a still photo reference.
+
+    Optional economics stay unchanged when omitted on update.
+    """
     store = await _ready(npub, "save_asset", office_id)
     owner = await access.owner_for_office_write(runtime, store, npub, office_id)
+    extra = {
+        key: value for key, value in {
+            "estimated_value_usd": estimated_value_usd, "valuation_source": valuation_source,
+            "valuation_as_of": valuation_as_of, "monthly_income_usd": monthly_income_usd,
+            "monthly_carrying_cost_usd": monthly_carrying_cost_usd,
+        }.items() if value not in (None, "")
+    }
     saved = await domain.save_asset(
         store, owner, office_id=office_id, category=category, name=name,
-        property_id=property_id, image_ref=image_ref, asset_id=asset_id,
+        property_id=property_id, image_ref=image_ref, asset_id=asset_id, **extra,
     )
     return await access.with_roles(runtime, npub, office_id, saved)
 
@@ -689,9 +721,121 @@ async def save_asset(
 @tool
 @runtime.paid_tool(GET_ASSET_UUID)
 async def get_asset(asset_id: str, npub: PatronNpub = "") -> dict[str, Any]:
-    """Read one asset."""
+    """Read one asset, with economics, stakeholders, and upcoming bookings."""
     store = await _ready(npub, "get_asset")
     return await access.get_record(runtime, store, "assets", npub, asset_id)
+
+
+@tool
+@runtime.paid_tool(LIST_VALUATIONS_UUID)
+async def list_valuations(
+    office_id: str = "all", subject_ref: str = "", limit: int = 20, offset: int = 0, npub: PatronNpub = "",
+) -> dict[str, Any]:
+    """Paginated valuation history. subject_ref is a property or asset folio URI."""
+    store = await _ready(npub, "list_valuations", office_id)
+    if office_id and office_id != "all":
+        owner = await access.office_owner(runtime, store, office_id, npub)
+        await access.require_office_role(runtime, npub, office_id, *access.read_roles("valuations"))
+        page = await domain.list_valuations(
+            store, owner, office_id=office_id, subject_ref=subject_ref, limit=limit, offset=offset,
+        )
+        return await access.with_roles(runtime, npub, office_id, page, row_kind="valuations")
+    return await access.list_collection(
+        runtime, store, "valuations", npub, office_id=office_id, limit=limit, offset=offset,
+        filters={"subject_ref": subject_ref} if subject_ref else None,
+    )
+
+
+@tool
+@runtime.paid_tool(RECORD_VALUATION_UUID)
+async def record_valuation(
+    office_id: str, subject_ref: str, value_usd: float, kind: str, source: str = "",
+    as_of: str = "", notes: str = "", valuation_id: str = "", npub: PatronNpub = "",
+) -> dict[str, Any]:
+    """Record a valuation. kind is retail_comp, appraisal, assessed, purchase, or insured."""
+    store = await _ready(npub, "record_valuation", office_id)
+    owner = await access.owner_for_office_write(runtime, store, npub, office_id)
+    saved = await domain.record_valuation(
+        store, owner, office_id=office_id, subject_ref=subject_ref, value_usd=value_usd,
+        kind=kind, source=source, as_of=as_of, notes=notes, valuation_id=valuation_id,
+    )
+    return await access.with_roles(runtime, npub, office_id, saved)
+
+
+@tool
+@runtime.paid_tool(LIST_STAKEHOLDERS_UUID)
+async def list_stakeholders(
+    office_id: str = "all", subject_ref: str = "", limit: int = 20, offset: int = 0, npub: PatronNpub = "",
+) -> dict[str, Any]:
+    """Paginated stakeholders. subject_ref is a property or asset folio URI."""
+    store = await _ready(npub, "list_stakeholders", office_id)
+    if office_id and office_id != "all":
+        owner = await access.office_owner(runtime, store, office_id, npub)
+        await access.require_office_role(runtime, npub, office_id, *access.read_roles("stakeholders"))
+        page = await domain.list_stakeholders(
+            store, owner, office_id=office_id, subject_ref=subject_ref, limit=limit, offset=offset,
+        )
+        return await access.with_roles(runtime, npub, office_id, page, row_kind="stakeholders")
+    return await access.list_collection(
+        runtime, store, "stakeholders", npub, office_id=office_id, limit=limit, offset=offset,
+        filters={"subject_ref": subject_ref} if subject_ref else None,
+    )
+
+
+@tool
+@runtime.paid_tool(SAVE_STAKEHOLDER_UUID)
+async def save_stakeholder(
+    office_id: str, subject_ref: str, name: str, role: str, person_id: str = "",
+    stakeholder_npub: str = "", ownership_pct: float | None = None, status: str = "active",
+    notes: str = "", stakeholder_id: str = "", npub: PatronNpub = "",
+) -> dict[str, Any]:
+    """Create or update a stakeholder. ownership_pct is 0 to 100 when given."""
+    store = await _ready(npub, "save_stakeholder", office_id)
+    owner = await access.owner_for_office_write(runtime, store, npub, office_id)
+    saved = await domain.save_stakeholder(
+        store, owner, office_id=office_id, subject_ref=subject_ref, name=name, role=role,
+        person_id=person_id, stakeholder_npub=stakeholder_npub, ownership_pct=ownership_pct,
+        status=status, notes=notes, stakeholder_id=stakeholder_id,
+    )
+    return await access.with_roles(runtime, npub, office_id, saved)
+
+
+@tool
+@runtime.paid_tool(LIST_BOOKINGS_UUID)
+async def list_bookings(
+    office_id: str = "all", subject_ref: str = "", limit: int = 20, offset: int = 0, npub: PatronNpub = "",
+) -> dict[str, Any]:
+    """Paginated availability bookings. subject_ref is a property or asset folio URI."""
+    store = await _ready(npub, "list_bookings", office_id)
+    if office_id and office_id != "all":
+        owner = await access.office_owner(runtime, store, office_id, npub)
+        await access.require_office_role(runtime, npub, office_id, *access.read_roles("bookings"))
+        page = await domain.list_bookings(
+            store, owner, office_id=office_id, subject_ref=subject_ref, limit=limit, offset=offset,
+        )
+        return await access.with_roles(runtime, npub, office_id, page, row_kind="bookings")
+    return await access.list_collection(
+        runtime, store, "bookings", npub, office_id=office_id, limit=limit, offset=offset,
+        filters={"subject_ref": subject_ref} if subject_ref else None,
+    )
+
+
+@tool
+@runtime.paid_tool(SAVE_BOOKING_UUID)
+async def save_booking(
+    office_id: str, subject_ref: str, starts_on: str, ends_on: str, holder_name: str, kind: str,
+    holder_person_id: str = "", status: str = "confirmed", notes: str = "", booking_id: str = "",
+    npub: PatronNpub = "",
+) -> dict[str, Any]:
+    """Create or update a booking. Non-canceled bookings cannot overlap on the same subject."""
+    store = await _ready(npub, "save_booking", office_id)
+    owner = await access.owner_for_office_write(runtime, store, npub, office_id)
+    saved = await domain.save_booking(
+        store, owner, office_id=office_id, subject_ref=subject_ref, starts_on=starts_on,
+        ends_on=ends_on, holder_name=holder_name, kind=kind, holder_person_id=holder_person_id,
+        status=status, notes=notes, booking_id=booking_id,
+    )
+    return await access.with_roles(runtime, npub, office_id, saved)
 
 
 @tool

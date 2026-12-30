@@ -47,6 +47,11 @@ export interface LiveAsset {
   name: string;
   image_ref?: string;
   payload?: Record<string, unknown>;
+  estimated_value_usd?: number | null;
+  valuation_source?: string;
+  valuation_as_of?: string;
+  monthly_income_usd?: number | null;
+  monthly_carrying_cost_usd?: number | null;
 }
 
 export interface LiveRolodex {
@@ -381,6 +386,11 @@ export interface LiveProperty {
   goodearth_plot_id?: string;
   location?: PropertyLocation | null;
   homedata_home_id?: string;
+  estimated_value_usd?: number | null;
+  valuation_source?: string;
+  valuation_as_of?: string;
+  monthly_income_usd?: number | null;
+  monthly_carrying_cost_usd?: number | null;
 }
 
 /** Where a property is: from GoodEarth, or drawn on the map. */
@@ -519,7 +529,59 @@ export function savedPropertyFromLive(prop: LiveProperty): SavedParcelProperty {
     goodearth_plot_id: prop.goodearth_plot_id || "",
     location: prop.location ?? null,
     homedata_home_id: prop.homedata_home_id || "",
+    estimated_value_usd: prop.estimated_value_usd ?? null,
+    valuation_source: prop.valuation_source || "",
+    valuation_as_of: prop.valuation_as_of || "",
+    monthly_income_usd: prop.monthly_income_usd ?? null,
+    monthly_carrying_cost_usd: prop.monthly_carrying_cost_usd ?? null,
   };
+}
+
+export function folioSubjectRef(officeId: string, kind: "property" | "asset", id: string): string {
+  return `folio://office/${officeId}/${kind}/${id}`;
+}
+
+export interface LiveStakeholder {
+  id: string;
+  office_id: string;
+  subject_ref: string;
+  name: string;
+  role: string;
+  ownership_pct?: number | null;
+  status: string;
+}
+
+export interface LiveBooking {
+  id: string;
+  office_id: string;
+  subject_ref: string;
+  starts_on: string;
+  ends_on: string;
+  holder_name: string;
+  kind: string;
+  status: string;
+}
+
+export interface LiveValuation {
+  id: string;
+  office_id: string;
+  subject_ref: string;
+  value_usd: number;
+  kind: string;
+  source?: string;
+  as_of?: string;
+}
+
+export async function listStakeholders(officeId: string, subjectRef: string): Promise<Page<LiveStakeholder>> {
+  return page<LiveStakeholder>("list_stakeholders", { office_id: officeId, subject_ref: subjectRef, limit: 20, offset: 0 });
+}
+
+export async function listBookings(officeId: string, subjectRef: string): Promise<Page<LiveBooking>> {
+  return page<LiveBooking>("list_bookings", { office_id: officeId, subject_ref: subjectRef, limit: 20, offset: 0 });
+}
+
+export async function listValuations(officeId: string, subjectRef: string): Promise<Page<LiveValuation>> {
+  return page<LiveValuation>("list_valuations", { office_id: officeId, subject_ref: subjectRef, limit: 20, offset: 0 });
 }
 
 export interface ManualProperty {
