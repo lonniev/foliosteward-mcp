@@ -99,7 +99,7 @@ describe("navigation", () => {
     expect(screen.getByRole("heading", { name: "Cross-Families View" })).toBeInTheDocument();
 
     await user.click(within(nav).getByRole("link", { name: "People" }));
-    expect(screen.getByRole("heading", { name: "Cross-Families View" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "People" })).toBeInTheDocument();
 
     await user.click(within(nav).getByRole("link", { name: "Decisions" }));
     expect(screen.getByRole("heading", { name: "Cross-Families View" })).toBeInTheDocument();
@@ -231,7 +231,8 @@ describe("folio error UX", () => {
     expect(document.body.textContent).not.toMatch(RAW_FOLIO_ERROR);
 
     await user.click(screen.getByRole("link", { name: "People" }));
-    expect((await screen.findAllByText(/Can't reach the folio right now/)).length).toBeGreaterThan(0);
+    expect(await screen.findByRole("alert")).toHaveTextContent("People could not be loaded.");
+    expect(screen.queryByText("Can't reach the folio right now.")).not.toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(SAMPLE);
     expect(document.body.textContent).not.toMatch(RAW_FOLIO_ERROR);
 

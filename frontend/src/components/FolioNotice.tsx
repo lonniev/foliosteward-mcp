@@ -31,17 +31,19 @@ export function FolioNotice({
   fault = "unreachable",
   onRetry,
   scene,
+  message,
 }: {
   fault?: FolioFault | null;
   onRetry: () => void;
   scene?: EstateScene;
+  message?: string;
 }) {
   const kind = fault ?? "unreachable";
   return (
     <div className={scene ? "folio-notice has-scene" : "folio-notice"} role="alert">
       {scene ? <EstateScenePhoto scene={scene} /> : null}
       <div className="folio-notice-copy">
-        <p>{folioFaultCopy(kind)}</p>
+        <p>{message || folioFaultCopy(kind)}</p>
         {kind === "unfunded" ? (
           <Link to="/tollbooth" className="chip chip-accent">
             Buy credits

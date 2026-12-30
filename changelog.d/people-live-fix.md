@@ -1,0 +1,1 @@
+People shows one heading, filters the list with the team chips, and names a failed load instead of a large unreachable card. The live list_people call fails today because that tool, save_person, and set_person_team are not in the operator pricing model.

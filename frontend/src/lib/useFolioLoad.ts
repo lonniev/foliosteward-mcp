@@ -1,32 +1,37 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { classifyFolioFault, type FolioFault } from "./mcp.ts";
+import { classifyFolioFault, folioFailureMessage, type FolioFault } from "./mcp.ts";
 
-export function useFolioLoad<T>(enabled: boolean, key: string, load: () => Promise<T>) {
+export function useFolioLoad<T>(enabled: boolean, key: string, load: () => Promise<T>, failedAction = "This page could not be loaded.") {
   const loadRef = useRef(load);
   loadRef.current = load;
   const [data, setData] = useState<T | null>(null);
   const [fault, setFault] = useState<FolioFault | null>(null);
+  const [message, setMessage] = useState("");
   const [tick, setTick] = useState(0);
 
   useEffect(() => {
     if (!enabled) {
       setData(null);
       setFault(null);
+      setMessage("");
       return;
     }
     let cancelled = false;
     setFault(null);
+    setMessage("");
     loadRef
       .current()
       .then((value) => {
         if (cancelled) return;
         setData(value);
         setFault(null);
+        setMessage("");
       })
       .catch((err: unknown) => {
         if (cancelled) return;
         setData(null);
         setFault(classifyFolioFault(err));
+        setMessage(folioFailureMessage(err, failedAction));
       });
     return () => {
       cancelled = true;
@@ -36,6 +41,7 @@ export function useFolioLoad<T>(enabled: boolean, key: string, load: () => Promi
   return {
     data,
     fault,
+    message,
     failed: fault != null,
     loading: enabled && data == null && fault == null,
     retry: useCallback(() => setTick((n) => n + 1), []),

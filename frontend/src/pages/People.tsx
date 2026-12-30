@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useAppShell } from "@tollbooth-dpyc/web/react";
-import { EmptyState, FolioNotice, FolioSource, folioKind } from "../components/FolioNotice.tsx";
+import { EmptyState, FolioNotice } from "../components/FolioNotice.tsx";
 import { MembersPanel } from "../components/MembersPanel.tsx";
 import { listPeople, savePerson, setPersonTeam, type LivePerson } from "../lib/mcp.ts";
 import { useFolioLoad } from "../lib/useFolioLoad.ts";
@@ -28,18 +28,22 @@ const EMPTY = {
 };
 
 export default function People() {
-  const { scope, crossOffice, offices, officeRole } = useOffice();
+  const { scope, offices, officeRole } = useOffice();
   const { session } = useAppShell();
   const [params, setParams] = useSearchParams();
   const team = params.get("team") ?? "";
   const [draft, setDraft] = useState<typeof EMPTY | null>(null);
   const [note, setNote] = useState("");
-  const folio = useFolioLoad(session.signedIn, `${scope}:${team}`, () =>
-    listPeople(scope === "all" ? "all" : scope, team),
+  const folio = useFolioLoad(
+    session.signedIn,
+    `${scope}:${team}`,
+    () => listPeople(scope === "all" ? "all" : scope, team),
+    "People could not be loaded.",
   );
   const rows = folio.data?.rows ?? [];
   const officeId = scope === "all" ? (offices[0]?.id ?? "") : scope;
   const manage = officeId ? canManageMembers(officeRole(officeId)) : false;
+  const group = TEAMS.find((item) => item.id === team)?.label ?? "All";
 
   useEffect(() => {
     setNote("");
@@ -56,7 +60,7 @@ export default function People() {
       draft.phone.trim() ? { key: "phone", value: draft.phone.trim() } : null,
     ].filter((field): field is { key: string; value: string } => field != null);
     try {
-      await savePerson({
+      const saved = await savePerson({
         office_id: draft.officeId || officeId,
         name,
         role: draft.role.trim(),
@@ -66,6 +70,10 @@ export default function People() {
         custom_fields: JSON.stringify(fields),
         entry_id: draft.id.startsWith("rol-") || draft.id.startsWith("r-") ? draft.id : "",
       });
+      if (team && draft.npub.trim()) {
+        await setPersonTeam(draft.officeId || officeId, draft.npub.trim(), team, true);
+      }
+      void saved;
       setDraft(null);
       folio.retry();
     } catch (err) {
@@ -89,20 +97,11 @@ export default function People() {
   return (
     <div className="page stack">
       <div className="meta-row">
-        <div>
-          <div className="kicker">People</div>
-          <h1 className="display" style={{ fontSize: "1.85rem", margin: "0.15rem 0 0.25rem" }}>
-            {crossOffice ? "Cross-Families View" : "People"}
-          </h1>
-          <FolioSource kind={folioKind(folio.data != null, folio.failed, folio.loading, rows.length)} noun="people" />
-          {folio.failed ? <FolioNotice fault={folio.fault} onRetry={folio.retry} scene="falconer" /> : null}
-        </div>
+        <h1 className="display" style={{ fontSize: "1.45rem", margin: 0 }}>
+          People
+        </h1>
         {manage ? (
-          <button
-            type="button"
-            className="chip chip-accent"
-            onClick={() => setDraft({ ...EMPTY, officeId })}
-          >
+          <button type="button" className="chip chip-accent" onClick={() => setDraft({ ...EMPTY, officeId })}>
             Add
           </button>
         ) : null}
@@ -161,10 +160,15 @@ export default function People() {
       ) : null}
 
       {note ? <p className="muted" role="status">{note}</p> : null}
-      <MembersPanel />
 
-      {folio.failed ? null : visible.length === 0 && folio.data ? (
-        <EmptyState scene="falconer" title="No people on this folio yet." action={manage ? { label: "Add a person", onClick: () => setDraft({ ...EMPTY, officeId }) } : undefined} />
+      {folio.failed ? (
+        <FolioNotice fault={folio.fault} message={folio.message} onRetry={folio.retry} />
+      ) : visible.length === 0 && folio.data ? (
+        <EmptyState
+          scene="falconer"
+          title={team ? `No ${group.toLowerCase()} on this folio yet.` : "No people on this folio yet."}
+          action={manage ? { label: "Add a person", onClick: () => setDraft({ ...EMPTY, officeId }) } : undefined}
+        />
       ) : (
         <div className="stack">
           {visible.map((person) => (
@@ -215,6 +219,8 @@ export default function People() {
           ))}
         </div>
       )}
+
+      {team === "family" ? <MembersPanel /> : null}
     </div>
   );
 }
