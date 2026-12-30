@@ -198,11 +198,30 @@ describe("out of credits preview", () => {
     const ghost = document.querySelector(".folio-ghost");
     expect(ghost).not.toBeNull();
     expect(ghost).toHaveAttribute("aria-hidden", "true");
-    expect(ghost?.querySelectorAll(".trophy-card").length).toBeGreaterThan(0);
+    expect(ghost).toHaveClass("has-photos");
+    expect(ghost?.querySelectorAll(".trophy-card").length).toBe(6);
+    const photos = [...(ghost?.querySelectorAll("img.ghost-photo") ?? [])];
+    expect(photos.map((img) => img.getAttribute("src"))).toEqual([
+      "/images/houses.jpg",
+      "/images/yachts.jpg",
+      "/images/planes.jpg",
+      "/images/autos.jpg",
+      "/images/golf.jpg",
+      "/images/falconry.jpg",
+    ]);
+    for (const photo of photos) {
+      expect(photo).toHaveAttribute("alt", "");
+      expect(photo).toHaveAttribute("aria-hidden", "true");
+      expect(photo).toHaveAttribute("loading", "lazy");
+      expect(photo).toHaveAttribute("width", "1152");
+      expect(photo).toHaveAttribute("height", "864");
+    }
+    expect(ghost?.querySelectorAll(".ghost-bar").length).toBeGreaterThan(0);
     expect(document.querySelector(".empty-state")).toBeNull();
     expect(document.body.textContent).not.toMatch(SAMPLE);
     expect(document.body.textContent).not.toMatch(/\{"success"/);
     expect(document.body.textContent).not.toMatch(/\$[0-9]/);
+    expect(document.body.textContent).not.toMatch(/NpubGate/);
   });
 
   it("ghosts Steward table rows when credits run out", async () => {

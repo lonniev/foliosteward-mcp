@@ -2,6 +2,8 @@ import { useState } from "react";
 import { InfoTip } from "@tollbooth-dpyc/web/react";
 import { useAppShell } from "@tollbooth-dpyc/web/react";
 import { EmptyState, FolioNotice, FolioSource, folioKind } from "./FolioNotice.tsx";
+import { FolioGhost } from "./FolioGhost.tsx";
+import { useLens } from "../lens.tsx";
 import {
   acceptOfficeInvite,
   declineOfficeInvite,
@@ -19,6 +21,7 @@ const INVITE_ROLES = ["steward", "staff", "advisor"] as const;
 
 export function MembersPanel() {
   const { session } = useAppShell();
+  const { lens } = useLens();
   const { scope, crossOffice, officeRole } = useOffice();
   const officeId = crossOffice ? "" : scope;
   const role = officeId ? officeRole(officeId) : "";
@@ -129,7 +132,12 @@ export function MembersPanel() {
       ) : (
         <>
           <FolioSource kind={folioKind(members.data != null, members.failed, members.loading, members.data?.members.length ?? 0)} noun="member list" />
-          {members.failed ? <FolioNotice fault={members.fault} onRetry={members.retry} /> : null}
+          {members.failed ? (
+            <>
+              <FolioNotice fault={members.fault} onRetry={members.retry} />
+              <FolioGhost lens={lens} kind="people" />
+            </>
+          ) : null}
           <div className="form-grid" style={{ marginBottom: "0.8rem" }}>
             <label>
               npub

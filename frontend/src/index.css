@@ -1937,6 +1937,7 @@ textarea.field {
   width: 100%;
   aspect-ratio: 4 / 3;
   object-fit: cover;
+  object-position: center;
   background-color: var(--page-2);
 }
 
@@ -1989,6 +1990,60 @@ textarea.field {
   user-select: none;
 }
 
+.folio-ghost.has-photos {
+  opacity: 0.58;
+}
+
+.ghost-card {
+  cursor: default;
+}
+
+.ghost-photo,
+.ghost-portrait {
+  filter: grayscale(0.58) saturate(0.42) contrast(0.94);
+}
+
+html[data-theme="dark"] .folio-ghost.has-photos {
+  opacity: 0.72;
+}
+
+html[data-theme="dark"] .ghost-photo,
+html[data-theme="dark"] .ghost-portrait {
+  filter: grayscale(0.42) saturate(0.52) brightness(0.96) contrast(0.98);
+}
+
+.people-ghost {
+  display: grid;
+  gap: 0.55rem;
+  min-width: 0;
+}
+
+.ghost-person {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+  padding: 0.65rem 0.8rem;
+}
+
+.ghost-person-copy {
+  display: grid;
+  gap: 0.4rem;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.ghost-portrait {
+  display: block;
+  width: 3.25rem;
+  height: 3.25rem;
+  flex: 0 0 auto;
+  border-radius: 999px;
+  object-fit: cover;
+  object-position: center top;
+  background-color: var(--page-2);
+}
+
 .ghost-toolbar {
   display: flex;
   flex-wrap: wrap;
@@ -2026,6 +2081,7 @@ textarea.field {
 
 .ghost-photo {
   min-height: 8rem;
+  pointer-events: none;
 }
 
 .folio-modal-backdrop {
