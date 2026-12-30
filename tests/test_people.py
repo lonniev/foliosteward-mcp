@@ -134,3 +134,27 @@ async def test_list_people_keeps_unmatched_records_and_links_a_clear_match(store
     staff = await domain.list_collection(store, "staff", owner, office_id=office_id, limit=20, offset=0)
     assert contacts["total"] == 2
     assert staff["total"] == 1
+
+
+async def test_save_person_and_list_people_agree_on_sign_in(store, groups):
+    owner = _npub()
+    keyed = _npub()
+    office_id = await _office(store, owner)
+    with_key = await people.save_person(
+        store, owner, office_id=office_id, name="Pat Owner", category="owner",
+        contact_npub=keyed,
+    )
+    blank = await people.save_person(
+        store, owner, office_id=office_id, name="Family Cousin", category="family",
+        contact_npub="",
+    )
+    assert with_key["sign_in"] is True
+    assert blank["sign_in"] is False
+    page = await people.list_people(server.runtime, store, owner, office_id=office_id, limit=20, offset=0)
+    by_name = {row["name"]: row for row in page["rows"]}
+    assert by_name["Pat Owner"]["sign_in"] is True
+    assert by_name["Family Cousin"]["sign_in"] is False
+    assert by_name["Pat Owner"]["sign_in"] is with_key["sign_in"]
+    assert by_name["Family Cousin"]["sign_in"] is blank["sign_in"]
+    assert people.person_sign_in(keyed) is True
+    assert people.person_sign_in("") is False

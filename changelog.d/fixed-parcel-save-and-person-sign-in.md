@@ -1,0 +1,2 @@
+- Saving a property from a looked-up parcel now keeps the candidate in Postgres, so a later worker can store the same `source_id` and `record_id` (or `candidate_id`) that lookup just returned. Refresh asks GoodEarth by the stored SPAN.
+- `save_person` and `list_people` now share one `sign_in` rule: true only when the person has an npub.

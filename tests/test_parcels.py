@@ -136,3 +136,103 @@ async def test_create_plot_requires_geometry(store, steward, goodearth):
     goodearth.connected.add(npub)
     with pytest.raises(FolioError, match="boundary"):
         await domain.create_goodearth_plot(store, goodearth, npub, prop["id"])
+
+
+class SpanOnlyGoodEarth:
+    """Live GoodEarth parcel_outline matches SPAN or address, not the VCGI record id."""
+
+    def __init__(self, parcel: dict) -> None:
+        self.connected: set[str] = set()
+        self.parcel = dict(parcel)
+        self.calls: list[tuple[str, str, dict]] = []
+
+    async def call(self, npub: str, tool: str, args: dict | None = None) -> dict:
+        from foliosteward_mcp.goodearth import CONNECT_FIRST, GoodEarthNotConnected
+
+        if npub not in self.connected:
+            raise GoodEarthNotConnected(CONNECT_FIRST)
+        payload = dict(args or {})
+        self.calls.append((npub, tool, payload))
+        if tool != "parcel_outline":
+            return {"success": True}
+        hay = " ".join(
+            str(self.parcel.get(key) or "") for key in ("parcel_id", "address", "town", "state")
+        ).upper()
+        needles = " ".join(
+            str(payload.get(key) or "") for key in ("description", "parcel_id", "address")
+        ).upper().replace(",", " ").split()
+        if needles and not any(bit and bit in hay for bit in needles):
+            return {
+                "success": True, "status": "not_found", "message": "No public parcel matched.",
+                "total": 0, "rows": [],
+            }
+        return {"success": True, "status": "ok", "message": "One public parcel matches.", "total": 1, "rows": [dict(self.parcel)]}
+
+
+def _live_parcel() -> dict:
+    row = dict(_parcel())
+    row["record_id"] = "159832"
+    row["candidate_id"] = "vt-vcgi:159832"
+    row["parcel_id"] = "462-146-10253"
+    row["source_id"] = "vt-vcgi"
+    return row
+
+
+async def test_save_from_parcel_uses_lookup_candidate_on_another_worker(store, steward):
+    """lookup_parcel and save_property_from_parcel can land on different Horizon workers."""
+    _, npub = steward
+    office = (await domain.save_office(store, npub, name="VanZandt", short="VanZandt", principal="P", place="VT"))["office"]["id"]
+    lookup_peer = SpanOnlyGoodEarth(_live_parcel())
+    lookup_peer.connected.add(npub)
+    lookup = await domain.lookup_public_parcel(
+        lookup_peer, npub, "SPAN 462-146-10253", store=store,
+    )
+    candidate = lookup["rows"][0]
+    assert candidate["source_id"] == "vt-vcgi"
+    assert candidate["record_id"] == "159832"
+    assert candidate["candidate_id"] == "vt-vcgi:159832"
+
+    save_peer = SpanOnlyGoodEarth(_live_parcel())
+    save_peer.connected.add(npub)
+    saved = await domain.save_property_from_parcel(
+        store, npub, save_peer, npub, office_id=office,
+        source_id=candidate["source_id"], record_id=candidate["record_id"],
+        name="SPAN parcel",
+    )
+    assert saved["success"] is True
+    assert saved["property"]["parcel_id"] == "462-146-10253"
+    assert saved["property"]["record_id"] == "159832"
+    assert saved["property"]["source_id"] == "vt-vcgi"
+    assert saved["property"]["geometry"]["type"] == "Polygon"
+
+
+async def test_save_from_parcel_accepts_candidate_id_as_record_id(store, steward):
+    _, npub = steward
+    office = (await domain.save_office(store, npub, name="VanZandt", short="VanZandt", principal="P", place="VT"))["office"]["id"]
+    peer = SpanOnlyGoodEarth(_live_parcel())
+    peer.connected.add(npub)
+    await domain.lookup_public_parcel(peer, npub, "SPAN 462-146-10253", store=store)
+    saved = await domain.save_property_from_parcel(
+        store, npub, peer, npub, office_id=office,
+        source_id="vt-vcgi", record_id="vt-vcgi:159832",
+    )
+    assert saved["property"]["record_id"] == "159832"
+    assert saved["property"]["parcel_id"] == "462-146-10253"
+
+
+async def test_refresh_from_parcel_asks_goodearth_by_span(store, steward):
+    _, npub = steward
+    office = (await domain.save_office(store, npub, name="VanZandt", short="VanZandt", principal="P", place="VT"))["office"]["id"]
+    peer = SpanOnlyGoodEarth(_live_parcel())
+    peer.connected.add(npub)
+    await domain.lookup_public_parcel(peer, npub, "SPAN 462-146-10253", store=store)
+    saved = await domain.save_property_from_parcel(
+        store, npub, peer, npub, office_id=office, source_id="vt-vcgi", record_id="159832",
+    )
+    refreshed = await domain.refresh_property_record(store, npub, saved["property"]["id"], peer, npub)
+    assert refreshed["property"]["assessed_total"] == saved["property"]["assessed_total"]
+    outline_calls = [call for call in peer.calls if call[1] == "parcel_outline"]
+    assert any(
+        str(call[2].get("parcel_id") or "") == "462-146-10253" or "462-146-10253" in str(call[2].get("description") or "")
+        for call in outline_calls[1:]
+    )
