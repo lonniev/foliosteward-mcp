@@ -30,7 +30,7 @@ from tollbooth.tool_identity import (
     ToolIdentity,
 )
 
-from foliosteward_mcp import __version__, access, catalog, domain, payments, people, reporting, teams
+from foliosteward_mcp import __version__, access, budgets, catalog, domain, payments, people, reporting, sops, teams
 from foliosteward_mcp.courier import get_courier
 from foliosteward_mcp.errors import FolioError
 from foliosteward_mcp.fielddata import FIELDDATA
@@ -46,7 +46,7 @@ from foliosteward_mcp.store import get_store
 from foliosteward_mcp.taskbooth import TASKBOOTH
 from foliosteward_mcp.taskbooth import check_hosted_member as taskbooth_check
 from foliosteward_mcp.taskbooth import team_cache as taskbooth_cache
-from foliosteward_mcp.validate import optional_npub
+from foliosteward_mcp.validate import optional_npub, page_cursor
 
 logger = logging.getLogger(__name__)
 
@@ -68,7 +68,7 @@ mcp = FastMCP(
         "Resolve a ref with foliosteward_get_by_ref. "
         "Grammar: folio://office/<office_id> or "
         "folio://office/<office_id>/<kind>/<id> with kind estate, property, "
-        "zone, asset, staff, vendor, work_order, or dispatch.\n\n"
+        "zone, asset, staff, vendor, work_order, dispatch, sop, sop_run, budget, or expense.\n\n"
         "## Guardrails\n"
         "Never return alarm codes, gate PINs, camera feeds, or resident schedules. "
         "Every call is logged against the calling npub.\n\n"
@@ -188,6 +188,17 @@ SAVE_BOOKING_UUID = "0de7bb2a-f72e-5354-9ecf-561dc45d06ec"
 DELETE_PROPERTY_UUID = "f4134fe4-8b53-51da-a7d2-fe16326f10c4"
 LIST_GOODEARTH_PLOTS_UUID = "f54a7c2c-6578-5d19-b585-7b8486b13556"
 LINK_GOODEARTH_PLOT_UUID = "646b8d9e-aaa6-5c8b-8e53-10e61d80854e"
+LIST_SOPS_UUID = "05e8fbff-16ad-5cd8-837c-a44619e0666b"
+SAVE_SOP_UUID = "a263b29d-028e-56c0-9250-47ae7729a565"
+DELETE_SOP_UUID = "554e4986-5442-57a6-bd69-6f8ea263cba8"
+COMPLETE_SOP_UUID = "483da926-274a-5bb0-8ba6-e49728366c47"
+LIST_BUDGETS_UUID = "c95175c6-aa68-5efa-804e-f4280f45c389"
+SAVE_BUDGET_UUID = "13ec1a7e-364a-5f83-a64b-af62f659f4b2"
+DELETE_BUDGET_UUID = "f63dcfb8-baaf-5e81-b98b-861dfc97d457"
+LIST_EXPENSES_UUID = "9c0a4dda-95bd-5d8a-9b0a-f1249a282a2f"
+SAVE_EXPENSE_UUID = "1b915739-37cf-5e09-b0b3-b9733b1eb85e"
+DELETE_EXPENSE_UUID = "71ae27b5-bfda-5c30-ae38-9253a4030752"
+BUDGET_SUMMARY_UUID = "e92f2a05-a12f-59ad-adda-f668f5f5df8c"
 
 
 def _identity(tool_id: str, capability: str, category: str, title: str, behavior: Any, intent: str) -> ToolIdentity:
@@ -291,6 +302,17 @@ _DOMAIN_TOOLS = [
     _identity(DELETE_PROPERTY_UUID, "delete_property", "write", "Delete property", DELETES, "Delete a property and the child rows keyed by it"),
     _identity(LIST_GOODEARTH_PLOTS_UUID, "list_goodearth_plots", "read", "List GoodEarth plots", READS_REMOTE, "GoodEarth plots the caller has saved, for linking an existing plot"),
     _identity(LINK_GOODEARTH_PLOT_UUID, "link_goodearth_plot", "write", "Link GoodEarth plot", WRITES_REMOTE, "Link a property to an existing GoodEarth plot"),
+    _identity(LIST_SOPS_UUID, "list_sops", "read", "List SOPs", READS, "Paginated household manuals and preventive maintenance SOPs"),
+    _identity(SAVE_SOP_UUID, "save_sop", "write", "Save SOP", WRITES, "Create or update a household SOP"),
+    _identity(DELETE_SOP_UUID, "delete_sop", "write", "Delete SOP", DELETES, "Archive or delete a household SOP"),
+    _identity(COMPLETE_SOP_UUID, "complete_sop", "write", "Complete SOP", WRITES, "Log an SOP run, advance next_due, and optionally open a work order"),
+    _identity(LIST_BUDGETS_UUID, "list_budgets", "read", "List budgets", READS, "Paginated annual and sub-budgets"),
+    _identity(SAVE_BUDGET_UUID, "save_budget", "write", "Save budget", WRITES, "Create or update a budget"),
+    _identity(DELETE_BUDGET_UUID, "delete_budget", "write", "Delete budget", DELETES, "Delete a budget"),
+    _identity(LIST_EXPENSES_UUID, "list_expenses", "read", "List expenses", READS, "Paginated bills and actuals"),
+    _identity(SAVE_EXPENSE_UUID, "save_expense", "write", "Save expense", WRITES, "Create or update an expense"),
+    _identity(DELETE_EXPENSE_UUID, "delete_expense", "write", "Delete expense", DELETES, "Delete an expense"),
+    _identity(BUDGET_SUMMARY_UUID, "budget_summary", "read", "Budget summary", READS, "Budgeted, paid, pending, planned, remaining, and variance by category"),
 ]
 
 TOOL_REGISTRY: dict[str, ToolIdentity] = {ti.tool_id: ti for ti in _DOMAIN_TOOLS}
@@ -576,7 +598,7 @@ async def get_by_ref(ref: str, npub: PatronNpub = "") -> dict[str, Any]:
 
     Grammar: ``folio://office/<office_id>`` or
     ``folio://office/<office_id>/<kind>/<id>`` where kind is estate, property,
-    zone, asset, staff, vendor, work_order, or dispatch. Permission checks
+    zone, asset, staff, vendor, work_order, dispatch, sop, sop_run, budget, or expense. Permission checks
     match the record's own get path.
     """
     store = await _ready(npub, "get_by_ref")
@@ -1946,6 +1968,277 @@ async def taskbooth_connect_finish(phrase: str, npub: PatronNpub = "") -> dict[s
     await _ready(npub, "taskbooth_connect_finish")
     await _taskbooth().finish_connect(npub, phrase)
     return {"success": True}
+
+
+async def _owned_page(
+    npub: str,
+    office_id: str,
+    kind: str,
+    loader,
+    *,
+    limit: int,
+    offset: int,
+    cursor: str,
+) -> dict[str, Any]:
+    store = await get_store(runtime)
+    if office_id and office_id != "all":
+        owner = await access.office_owner(runtime, store, office_id, npub)
+        await access.require_office_role(runtime, npub, office_id, *access.read_roles(kind))
+        page = await loader(store, owner, office_id)
+        return await access.with_roles(runtime, npub, office_id, page, row_kind=kind)
+    offices = await access.member_offices(runtime, store, npub)
+    gathered: list[dict[str, Any]] = []
+    allowed = access.read_roles(kind)
+    for office in offices:
+        roles = list(office.get("your_roles") or [])
+        if not roles or roles[0] not in allowed:
+            continue
+        owner = await access.office_owner(runtime, store, office["id"], npub)
+        chunk_offset = 0
+        while True:
+            chunk = await loader(store, owner, office["id"], limit=100, offset=chunk_offset, cursor="")
+            gathered.extend({**row, "your_roles": roles} for row in chunk["rows"])
+            chunk_offset += len(chunk["rows"])
+            if chunk_offset >= int(chunk["total"]) or not chunk["rows"]:
+                break
+    size, skip = page_cursor(limit, offset, cursor)
+    page = gathered[skip : skip + size]
+    nxt = skip + len(page)
+    return {
+        "success": True,
+        "total": len(gathered),
+        "limit": size,
+        "offset": skip,
+        "cursor": str(nxt) if nxt < len(gathered) else "",
+        "rows": page,
+        "your_roles": [],
+    }
+
+
+@tool
+@runtime.paid_tool(LIST_SOPS_UUID)
+async def list_sops(
+    office_id: str = "all",
+    subject_ref: str = "",
+    category: str = "",
+    due_before: str = "",
+    include_archived: bool = False,
+    limit: int = 20,
+    offset: int = 0,
+    cursor: str = "",
+    npub: PatronNpub = "",
+) -> dict[str, Any]:
+    """Paginated SOPs. Filter by office_id, subject_ref, category, due_before, and include_archived."""
+    await _ready(npub, "list_sops", office_id)
+
+    async def _load(folio, owner, oid, limit=limit, offset=offset, cursor=cursor):
+        return await sops.list_sops(
+            folio, owner, office_id=oid, subject_ref=subject_ref, category=category,
+            due_before=due_before, include_archived=include_archived, limit=limit, offset=offset, cursor=cursor,
+        )
+
+    return await _owned_page(npub, office_id, "sops", _load, limit=limit, offset=offset, cursor=cursor)
+
+
+@tool
+@runtime.paid_tool(SAVE_SOP_UUID)
+async def save_sop(
+    office_id: str,
+    subject_ref: str,
+    title: str,
+    category: str = "general",
+    cadence: str = "on_demand",
+    next_due: str = "",
+    steps: list[str] | str = "",
+    zone: str = "",
+    assignee: str = "",
+    notes: str = "",
+    archived: bool = False,
+    sop_id: str = "",
+    npub: PatronNpub = "",
+) -> dict[str, Any]:
+    """Create or update a household SOP on a property, zone, or asset."""
+    store = await _ready(npub, "save_sop", office_id)
+    owner = await access.owner_for_office_write(runtime, store, npub, office_id)
+    saved = await sops.save_sop(
+        store, owner, office_id=office_id, subject_ref=subject_ref, title=title, category=category,
+        cadence=cadence, next_due=next_due, steps=steps, zone=zone, assignee=assignee, notes=notes,
+        archived=archived, sop_id=sop_id,
+    )
+    return await access.with_roles(runtime, npub, office_id, saved)
+
+
+@tool
+@runtime.paid_tool(DELETE_SOP_UUID)
+async def delete_sop(sop_id: str, archive: bool = True, npub: PatronNpub = "") -> dict[str, Any]:
+    """Archive an SOP by default, or delete it when archive is false."""
+    store = await _ready(npub, "delete_sop")
+    owner, office_id = await access.owner_for_record(runtime, store, "sops", npub, sop_id, write=True)
+    deleted = await sops.delete_sop(store, owner, sop_id, archive=archive)
+    return await access.with_roles(runtime, npub, office_id, deleted)
+
+
+@tool
+@runtime.paid_tool(COMPLETE_SOP_UUID)
+async def complete_sop(
+    sop_id: str,
+    notes: str = "",
+    completed_at: str = "",
+    completed_by: str = "",
+    next_due: str = "",
+    create_work_order: bool = False,
+    npub: PatronNpub = "",
+) -> dict[str, Any]:
+    """Log a completed SOP run, update last_completed_at, and advance next_due."""
+    store = await _ready(npub, "complete_sop")
+    owner, office_id = await access.owner_for_record(runtime, store, "sops", npub, sop_id, write=True)
+    saved = await sops.complete_sop(
+        store, owner, sop_id=sop_id, notes=notes, completed_at=completed_at,
+        completed_by=completed_by or npub, next_due=next_due, create_work_order=create_work_order,
+    )
+    return await access.with_roles(runtime, npub, office_id, saved)
+
+
+@tool
+@runtime.paid_tool(LIST_BUDGETS_UUID)
+async def list_budgets(
+    office_id: str = "all",
+    subject_ref: str = "",
+    fiscal_year: int = 0,
+    category: str = "",
+    limit: int = 20,
+    offset: int = 0,
+    cursor: str = "",
+    npub: PatronNpub = "",
+) -> dict[str, Any]:
+    """Paginated budgets. subject_ref is a property or asset, or blank for office-level rows."""
+    await _ready(npub, "list_budgets", office_id)
+
+    async def _load(folio, owner, oid, limit=limit, offset=offset, cursor=cursor):
+        return await budgets.list_budgets(
+            folio, owner, office_id=oid, subject_ref=subject_ref, fiscal_year=fiscal_year,
+            category=category, limit=limit, offset=offset, cursor=cursor,
+        )
+
+    return await _owned_page(npub, office_id, "budgets", _load, limit=limit, offset=offset, cursor=cursor)
+
+
+@tool
+@runtime.paid_tool(SAVE_BUDGET_UUID)
+async def save_budget(
+    office_id: str,
+    fiscal_year: int,
+    category: str,
+    budgeted_usd: float,
+    subject_ref: str = "",
+    name: str = "",
+    notes: str = "",
+    budget_id: str = "",
+    npub: PatronNpub = "",
+) -> dict[str, Any]:
+    """Create or update an annual or sub-budget."""
+    store = await _ready(npub, "save_budget", office_id)
+    owner = await access.owner_for_office_write(runtime, store, npub, office_id)
+    saved = await budgets.save_budget(
+        store, owner, office_id=office_id, fiscal_year=fiscal_year, category=category,
+        budgeted_usd=budgeted_usd, subject_ref=subject_ref, name=name, notes=notes, budget_id=budget_id,
+    )
+    return await access.with_roles(runtime, npub, office_id, saved)
+
+
+@tool
+@runtime.paid_tool(DELETE_BUDGET_UUID)
+async def delete_budget(budget_id: str, npub: PatronNpub = "") -> dict[str, Any]:
+    """Delete a budget."""
+    store = await _ready(npub, "delete_budget")
+    owner, office_id = await access.owner_for_record(runtime, store, "budgets", npub, budget_id, write=True)
+    deleted = await budgets.delete_budget(store, owner, budget_id)
+    return await access.with_roles(runtime, npub, office_id, deleted)
+
+
+@tool
+@runtime.paid_tool(LIST_EXPENSES_UUID)
+async def list_expenses(
+    office_id: str = "all",
+    subject_ref: str = "",
+    budget_id: str = "",
+    fiscal_year: int = 0,
+    category: str = "",
+    status: str = "",
+    limit: int = 20,
+    offset: int = 0,
+    cursor: str = "",
+    npub: PatronNpub = "",
+) -> dict[str, Any]:
+    """Paginated expenses. Status is planned, pending, or paid."""
+    await _ready(npub, "list_expenses", office_id)
+
+    async def _load(folio, owner, oid, limit=limit, offset=offset, cursor=cursor):
+        return await budgets.list_expenses(
+            folio, owner, office_id=oid, subject_ref=subject_ref, budget_id=budget_id,
+            fiscal_year=fiscal_year, category=category, status=status, limit=limit, offset=offset, cursor=cursor,
+        )
+
+    return await _owned_page(npub, office_id, "expenses", _load, limit=limit, offset=offset, cursor=cursor)
+
+
+@tool
+@runtime.paid_tool(SAVE_EXPENSE_UUID)
+async def save_expense(
+    office_id: str,
+    description: str,
+    amount_usd: float,
+    category: str = "",
+    fiscal_year: int = 0,
+    budget_id: str = "",
+    subject_ref: str = "",
+    vendor: str = "",
+    due_date: str = "",
+    paid_date: str = "",
+    status: str = "planned",
+    receipt_ref: str = "",
+    notes: str = "",
+    expense_id: str = "",
+    npub: PatronNpub = "",
+) -> dict[str, Any]:
+    """Create or update a bill or actual against a budget."""
+    store = await _ready(npub, "save_expense", office_id)
+    owner = await access.owner_for_office_write(runtime, store, npub, office_id)
+    saved = await budgets.save_expense(
+        store, owner, office_id=office_id, description=description, amount_usd=amount_usd,
+        category=category, fiscal_year=fiscal_year, budget_id=budget_id, subject_ref=subject_ref,
+        vendor=vendor, due_date=due_date, paid_date=paid_date, status=status,
+        receipt_ref=receipt_ref, notes=notes, expense_id=expense_id,
+    )
+    return await access.with_roles(runtime, npub, office_id, saved)
+
+
+@tool
+@runtime.paid_tool(DELETE_EXPENSE_UUID)
+async def delete_expense(expense_id: str, npub: PatronNpub = "") -> dict[str, Any]:
+    """Delete an expense."""
+    store = await _ready(npub, "delete_expense")
+    owner, office_id = await access.owner_for_record(runtime, store, "expenses", npub, expense_id, write=True)
+    deleted = await budgets.delete_expense(store, owner, expense_id)
+    return await access.with_roles(runtime, npub, office_id, deleted)
+
+
+@tool
+@runtime.paid_tool(BUDGET_SUMMARY_UUID)
+async def budget_summary(
+    office_id: str,
+    subject_ref: str = "",
+    fiscal_year: int = 0,
+    npub: PatronNpub = "",
+) -> dict[str, Any]:
+    """Budgeted, YTD paid, pending, planned, remaining, and variance by category and total."""
+    store = await _ready(npub, "budget_summary", office_id)
+    owner = await access.office_owner(runtime, store, office_id, npub)
+    await access.require_office_role(runtime, npub, office_id, *access.read_roles("budgets"))
+    summary = await budgets.budget_summary(
+        store, owner, office_id=office_id, subject_ref=subject_ref, fiscal_year=fiscal_year,
+    )
+    return await access.with_roles(runtime, npub, office_id, summary)
 
 
 def main() -> None:

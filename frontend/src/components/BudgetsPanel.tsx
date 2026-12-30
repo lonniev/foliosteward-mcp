@@ -1,0 +1,248 @@
+import { useState } from "react";
+import { EmptyState, FolioNotice } from "./FolioNotice.tsx";
+import { CardActions } from "./CardActions.tsx";
+import { BudgetSummaryTable } from "./BudgetSummaryTable.tsx";
+import {
+  budgetSummary,
+  deleteBudget,
+  deleteExpense,
+  listBudgets,
+  listExpenses,
+  saveBudget,
+  saveExpense,
+  type BudgetSummary,
+  type LiveBudget,
+  type LiveExpense,
+} from "../lib/mcp.ts";
+import { usdExact } from "../lib/money.ts";
+import { useFolioLoad } from "../lib/useFolioLoad.ts";
+
+const CATEGORIES = [
+  "grounds_landscaping",
+  "preventive_maintenance",
+  "household_operations",
+  "insurance_taxes",
+  "capital_projects",
+  "utilities",
+] as const;
+
+export function BudgetsPanel({
+  officeId,
+  canWrite,
+}: {
+  officeId: string;
+  canWrite: boolean;
+}) {
+  const yearNow = new Date().getFullYear();
+  const [year, setYear] = useState(yearNow);
+  const [addingBudget, setAddingBudget] = useState(false);
+  const [addingExpense, setAddingExpense] = useState(false);
+  const [fault, setFault] = useState("");
+  const [budgetDraft, setBudgetDraft] = useState({ category: "household_operations", name: "", budgeted_usd: "", notes: "" });
+  const [expenseDraft, setExpenseDraft] = useState({
+    description: "",
+    amount_usd: "",
+    category: "household_operations",
+    vendor: "",
+    status: "planned",
+    due_date: "",
+    budget_id: "",
+  });
+
+  const load = useFolioLoad(Boolean(officeId) && officeId !== "all", `${officeId}:${year}`, async () => {
+    const [summary, budgets, expenses] = await Promise.all([
+      budgetSummary(officeId, { fiscal_year: year }),
+      listBudgets(officeId, { fiscal_year: year }),
+      listExpenses(officeId, { fiscal_year: year }),
+    ]);
+    return { summary, budgets: budgets.rows, expenses: expenses.rows };
+  });
+
+  async function saveBudgetDraft() {
+    setFault("");
+    try {
+      await saveBudget({
+        office_id: officeId,
+        fiscal_year: year,
+        category: budgetDraft.category,
+        name: budgetDraft.name,
+        budgeted_usd: Number(budgetDraft.budgeted_usd),
+        notes: budgetDraft.notes,
+      });
+      setAddingBudget(false);
+      load.retry();
+    } catch {
+      setFault("The budget could not be saved.");
+    }
+  }
+
+  async function saveExpenseDraft() {
+    setFault("");
+    try {
+      await saveExpense({
+        office_id: officeId,
+        fiscal_year: year,
+        description: expenseDraft.description,
+        amount_usd: Number(expenseDraft.amount_usd),
+        category: expenseDraft.category,
+        vendor: expenseDraft.vendor,
+        status: expenseDraft.status,
+        due_date: expenseDraft.due_date,
+        budget_id: expenseDraft.budget_id,
+      });
+      setAddingExpense(false);
+      load.retry();
+    } catch {
+      setFault("The expense could not be saved.");
+    }
+  }
+
+  if (!officeId || officeId === "all") {
+    return (
+      <section className="card" style={{ padding: "0.9rem" }} aria-label="Budgets">
+        <h2 className="display" style={{ fontSize: "1.15rem", margin: 0 }}>Budgets</h2>
+        <EmptyState scene="manor" title="Choose one family office to open budgets." />
+      </section>
+    );
+  }
+
+  const summary: BudgetSummary | undefined = load.data?.summary;
+  const budgets: LiveBudget[] = load.data?.budgets ?? [];
+  const expenses: LiveExpense[] = load.data?.expenses ?? [];
+
+  return (
+    <section className="card" style={{ padding: "0.9rem" }} aria-label="Budgets">
+      <div className="meta-row" style={{ marginBottom: "0.7rem" }}>
+        <h2 className="display" style={{ fontSize: "1.15rem", margin: 0 }}>Budgets</h2>
+        {canWrite ? (
+          <CardActions>
+            <button type="button" className="chip" onClick={() => { setAddingExpense(true); setFault(""); }}>Add expense</button>
+            <button type="button" className="chip chip-accent" onClick={() => { setAddingBudget(true); setFault(""); }}>Add budget</button>
+          </CardActions>
+        ) : null}
+      </div>
+      <label className="year-field">
+        Year
+        <input className="num" type="number" min={2000} max={2100} value={year} onChange={(e) => setYear(Number(e.target.value))} />
+      </label>
+      {addingBudget ? (
+        <div className="form-card" aria-label="Add budget">
+          <div className="form-grid">
+            <label>
+              Category
+              <select className="field" value={budgetDraft.category} onChange={(e) => setBudgetDraft({ ...budgetDraft, category: e.target.value })}>
+                {CATEGORIES.map((item) => <option key={item} value={item}>{item.replaceAll("_", " ")}</option>)}
+              </select>
+            </label>
+            <label>
+              Name
+              <input className="field" value={budgetDraft.name} onChange={(e) => setBudgetDraft({ ...budgetDraft, name: e.target.value })} />
+            </label>
+            <label>
+              Budgeted
+              <input className="field num" inputMode="decimal" value={budgetDraft.budgeted_usd} onChange={(e) => setBudgetDraft({ ...budgetDraft, budgeted_usd: e.target.value })} />
+            </label>
+          </div>
+          <div className="card-actions" style={{ marginTop: "0.7rem" }}>
+            <button type="button" className="chip chip-accent" onClick={() => void saveBudgetDraft()}>Save</button>
+            <button type="button" className="chip" onClick={() => { setAddingBudget(false); setFault(""); }}>Cancel</button>
+          </div>
+        </div>
+      ) : null}
+      {addingExpense ? (
+        <div className="form-card" aria-label="Add expense">
+          <div className="form-grid">
+            <label className="form-span">
+              Description
+              <input className="field" value={expenseDraft.description} onChange={(e) => setExpenseDraft({ ...expenseDraft, description: e.target.value })} />
+            </label>
+            <label>
+              Amount
+              <input className="field num" inputMode="decimal" value={expenseDraft.amount_usd} onChange={(e) => setExpenseDraft({ ...expenseDraft, amount_usd: e.target.value })} />
+            </label>
+            <label>
+              Category
+              <select className="field" value={expenseDraft.category} onChange={(e) => setExpenseDraft({ ...expenseDraft, category: e.target.value })}>
+                {CATEGORIES.map((item) => <option key={item} value={item}>{item.replaceAll("_", " ")}</option>)}
+              </select>
+            </label>
+            <label>
+              Vendor
+              <input className="field" value={expenseDraft.vendor} onChange={(e) => setExpenseDraft({ ...expenseDraft, vendor: e.target.value })} />
+            </label>
+            <label>
+              Status
+              <select className="field" value={expenseDraft.status} onChange={(e) => setExpenseDraft({ ...expenseDraft, status: e.target.value })}>
+                <option value="planned">Planned</option>
+                <option value="pending">Pending</option>
+                <option value="paid">Paid</option>
+              </select>
+            </label>
+            <label>
+              Due
+              <input className="field" type="date" value={expenseDraft.due_date} onChange={(e) => setExpenseDraft({ ...expenseDraft, due_date: e.target.value })} />
+            </label>
+            <label>
+              Budget
+              <select className="field" value={expenseDraft.budget_id} onChange={(e) => setExpenseDraft({ ...expenseDraft, budget_id: e.target.value })}>
+                <option value="">None</option>
+                {budgets.map((row) => (
+                  <option key={row.id} value={row.id}>{row.name || row.category.replaceAll("_", " ")}</option>
+                ))}
+              </select>
+            </label>
+          </div>
+          <div className="card-actions" style={{ marginTop: "0.7rem" }}>
+            <button type="button" className="chip chip-accent" onClick={() => void saveExpenseDraft()}>Save</button>
+            <button type="button" className="chip" onClick={() => { setAddingExpense(false); setFault(""); }}>Cancel</button>
+          </div>
+        </div>
+      ) : null}
+      {fault ? <p className="muted" role="alert">{fault}</p> : null}
+      {load.failed ? <FolioNotice fault={load.fault} onRetry={load.retry} /> : null}
+      {!load.failed && summary && summary.rows.length === 0 && expenses.length === 0 && load.data ? (
+        <EmptyState scene="manor" title="No budgets on this folio yet." />
+      ) : null}
+      {!load.failed && summary && summary.rows.length ? <BudgetSummaryTable summary={summary} /> : null}
+      {!load.failed && expenses.length ? (
+        <div className="table-wrap" style={{ marginTop: "0.7rem" }}>
+          <table className="data data-compact">
+            <thead>
+              <tr>
+                <th>Expense</th>
+                <th>Vendor</th>
+                <th>Status</th>
+                <th className="num">Amount</th>
+                {canWrite ? <th></th> : null}
+              </tr>
+            </thead>
+            <tbody>
+              {expenses.map((row) => (
+                <tr key={row.id}>
+                  <td>{row.description}</td>
+                  <td>{row.vendor || "—"}</td>
+                  <td>{row.status}</td>
+                  <td className="num">{usdExact(row.amount_usd)}</td>
+                  {canWrite ? (
+                    <td>
+                      <button type="button" className="chip" onClick={() => void deleteExpense(row.id).then(() => load.retry())}>Delete</button>
+                    </td>
+                  ) : null}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : null}
+      {canWrite && budgets.length ? (
+        <div className="card-actions" style={{ marginTop: "0.7rem" }}>
+          {budgets.map((row) => (
+            <button key={row.id} type="button" className="chip" onClick={() => void deleteBudget(row.id).then(() => load.retry())}>
+              Delete {row.name || row.category.replaceAll("_", " ")}
+            </button>
+          ))}
+        </div>
+      ) : null}
+    </section>
+  );
+}

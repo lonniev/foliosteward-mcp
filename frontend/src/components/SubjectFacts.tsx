@@ -1,12 +1,17 @@
 import { useEffect, useState } from "react";
 import {
   folioSubjectRef,
+  budgetSummary,
   listBookings,
+  listSops,
   listStakeholders,
   listValuations,
+  type BudgetSummary,
   type LiveBooking,
+  type LiveSop,
   type LiveStakeholder,
 } from "../lib/mcp.ts";
+import { usdExact, varianceLabel } from "../lib/money.ts";
 
 export interface SubjectEconomics {
   estimated_value_usd?: number | null;
@@ -51,6 +56,8 @@ export function SubjectFacts({
   const [stakeholders, setStakeholders] = useState<LiveStakeholder[]>([]);
   const [bookings, setBookings] = useState<LiveBooking[]>([]);
   const [valuationCount, setValuationCount] = useState<number | null>(null);
+  const [sops, setSops] = useState<LiveSop[]>([]);
+  const [budget, setBudget] = useState<BudgetSummary | null>(null);
   const subjectRef = folioSubjectRef(officeId, kind, id);
   const cash = netCash(economics);
   const hasEconomics =
@@ -61,22 +68,32 @@ export function SubjectFacts({
     setStakeholders([]);
     setBookings([]);
     setValuationCount(null);
+    setSops([]);
+    setBudget(null);
     void Promise.allSettled([
       listStakeholders(officeId, subjectRef),
       listBookings(officeId, subjectRef),
       listValuations(officeId, subjectRef),
-    ]).then(([holders, stays, values]) => {
+      listSops(officeId, { subject_ref: subjectRef }),
+      budgetSummary(officeId, { subject_ref: subjectRef }),
+    ]).then(([holders, stays, values, manuals, summary]) => {
       if (cancelled) return;
       if (holders.status === "fulfilled") setStakeholders(holders.value.rows);
       if (stays.status === "fulfilled") setBookings(upcoming(stays.value.rows));
       if (values.status === "fulfilled") setValuationCount(values.value.total);
+      if (manuals.status === "fulfilled") setSops(manuals.value.rows);
+      if (summary.status === "fulfilled") setBudget(summary.value);
     });
     return () => {
       cancelled = true;
     };
   }, [officeId, subjectRef]);
 
-  if (!hasEconomics && stakeholders.length === 0 && bookings.length === 0 && !valuationCount) return null;
+  const upcomingSops = sops
+    .filter((row) => row.next_due)
+    .sort((a, b) => String(a.next_due).localeCompare(String(b.next_due)))
+    .slice(0, 5);
+  if (!hasEconomics && stakeholders.length === 0 && bookings.length === 0 && !valuationCount && upcomingSops.length === 0 && !(budget && budget.rows.length)) return null;
 
   return (
     <section className="subject-facts" aria-label="Holdings">
@@ -127,6 +144,42 @@ export function SubjectFacts({
               </li>
             ))}
           </ul>
+        </div>
+      ) : null}
+      {upcomingSops.length ? (
+        <div>
+          <div className="kicker">SOPs</div>
+          <ul className="fact-list">
+            {upcomingSops.map((row) => (
+              <li key={row.id} className="meta-row">
+                <span>{row.title}</span>
+                <span className="num">{row.next_due}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+      {budget && budget.rows.length ? (
+        <div>
+          <div className="kicker">Budget {budget.fiscal_year}</div>
+          <dl className="record-dl">
+            <div>
+              <dt>Budgeted</dt>
+              <dd className="num">{usdExact(budget.total.budgeted)}</dd>
+            </div>
+            <div>
+              <dt>Actual</dt>
+              <dd className="num">{usdExact(budget.total.paid)}</dd>
+            </div>
+            <div>
+              <dt>Remaining</dt>
+              <dd className="num">{usdExact(budget.total.remaining)}</dd>
+            </div>
+            <div>
+              <dt>Variance</dt>
+              <dd className="num">{varianceLabel(budget.total.variance_pct)}</dd>
+            </div>
+          </dl>
         </div>
       ) : null}
       {bookings.length ? (

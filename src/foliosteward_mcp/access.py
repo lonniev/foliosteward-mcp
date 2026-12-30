@@ -39,6 +39,10 @@ READ_ROLES: dict[str, tuple[str, ...]] = {
     "valuations": ("principal", "steward", "staff"),
     "stakeholders": ("principal", "steward", "staff"),
     "bookings": ("principal", "steward", "staff"),
+    "sops": ("principal", "steward", "staff"),
+    "sop_runs": ("principal", "steward", "staff"),
+    "budgets": ("principal", "steward", "staff"),
+    "expenses": ("principal", "steward", "staff"),
 }
 
 

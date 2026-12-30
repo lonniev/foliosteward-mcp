@@ -12,7 +12,7 @@ Every other covered record::
     folio://office/<office_id>/<kind>/<id>
 
 ``kind`` is one of: estate, property, zone, asset, staff, vendor,
-work_order, dispatch.
+work_order, dispatch, sop, sop_run, budget, expense.
 """
 
 from __future__ import annotations
@@ -38,6 +38,10 @@ KIND_TABLE: dict[str, str] = {
     "vendor": "vendors",
     "work_order": "work_orders",
     "dispatch": "dispatches",
+    "sop": "sops",
+    "sop_run": "sop_runs",
+    "budget": "budgets",
+    "expense": "expenses",
 }
 
 TABLE_KIND: dict[str, str] = {table: kind for kind, table in KIND_TABLE.items()}
@@ -53,6 +57,11 @@ PAYLOAD_KEYS: dict[str, str] = {
     "vendor": "vendors",
     "work_order": "work_orders",
     "dispatch": "dispatches",
+    "sop": "sops",
+    "sop_run": "sop_runs",
+    "run": "sop_runs",
+    "budget": "budgets",
+    "expense": "expenses",
 }
 
 _OFFICE_RE = re.compile(
@@ -60,7 +69,7 @@ _OFFICE_RE = re.compile(
 )
 _RECORD_RE = re.compile(
     r"^folio://office/(?P<office_id>[A-Za-z0-9._:-]{1,80})"
-    r"/(?P<kind>estate|property|zone|asset|staff|vendor|work_order|dispatch)"
+    r"/(?P<kind>estate|property|zone|asset|staff|vendor|work_order|dispatch|sop|sop_run|budget|expense)"
     r"/(?P<record_id>[A-Za-z0-9._:-]{1,80})$",
 )
 
@@ -109,7 +118,7 @@ def parse_ref(value: str) -> dict[str, str]:
     raise FolioError(
         "ref must be folio://office/<office_id> or "
         "folio://office/<office_id>/<kind>/<id> with kind estate, property, "
-        "zone, asset, staff, vendor, work_order, or dispatch"
+        "zone, asset, staff, vendor, work_order, dispatch, sop, sop_run, budget, or expense"
     )
 
 

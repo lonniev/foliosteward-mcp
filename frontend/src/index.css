@@ -1636,3 +1636,20 @@ textarea.field {
   }
 }
 
+.sop-steps {
+  margin: 0.55rem 0 0;
+  padding-left: 1.2rem;
+}
+
+.year-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin-bottom: 0.7rem;
+}
+
+.year-field .num {
+  width: 6rem;
+  text-align: right;
+}
+

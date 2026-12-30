@@ -38,6 +38,10 @@ TABLES = {
     "valuations": "foliosteward_valuations",
     "stakeholders": "foliosteward_stakeholders",
     "bookings": "foliosteward_bookings",
+    "sops": "foliosteward_sops",
+    "sop_runs": "foliosteward_sop_runs",
+    "budgets": "foliosteward_budgets",
+    "expenses": "foliosteward_expenses",
     "call_log": "foliosteward_call_log",
     "parcel_candidates": "foliosteward_parcel_candidates",
 }
@@ -174,6 +178,32 @@ _DDL = [
         status TEXT NOT NULL DEFAULT 'confirmed', notes TEXT,
         created_at TIMESTAMPTZ DEFAULT NOW(), updated_at TIMESTAMPTZ DEFAULT NOW(),
         PRIMARY KEY (steward_npub, id))""",
+    """CREATE TABLE IF NOT EXISTS foliosteward_sops (
+        id TEXT NOT NULL, steward_npub TEXT NOT NULL, office_id TEXT NOT NULL,
+        subject_ref TEXT NOT NULL, zone TEXT, title TEXT NOT NULL, category TEXT NOT NULL,
+        cadence TEXT NOT NULL, next_due TEXT, last_completed_at TEXT, steps JSONB,
+        assignee TEXT, notes TEXT, archived BOOLEAN DEFAULT FALSE,
+        created_at TIMESTAMPTZ DEFAULT NOW(), updated_at TIMESTAMPTZ DEFAULT NOW(),
+        PRIMARY KEY (steward_npub, id))""",
+    """CREATE TABLE IF NOT EXISTS foliosteward_sop_runs (
+        id TEXT NOT NULL, steward_npub TEXT NOT NULL, office_id TEXT NOT NULL,
+        sop_id TEXT NOT NULL, completed_at TEXT NOT NULL, completed_by TEXT,
+        notes TEXT, work_order_id TEXT,
+        created_at TIMESTAMPTZ DEFAULT NOW(), updated_at TIMESTAMPTZ DEFAULT NOW(),
+        PRIMARY KEY (steward_npub, id))""",
+    """CREATE TABLE IF NOT EXISTS foliosteward_budgets (
+        id TEXT NOT NULL, steward_npub TEXT NOT NULL, office_id TEXT NOT NULL,
+        subject_ref TEXT, fiscal_year INTEGER NOT NULL, category TEXT NOT NULL,
+        name TEXT, budgeted_usd DOUBLE PRECISION NOT NULL, notes TEXT,
+        created_at TIMESTAMPTZ DEFAULT NOW(), updated_at TIMESTAMPTZ DEFAULT NOW(),
+        PRIMARY KEY (steward_npub, id))""",
+    """CREATE TABLE IF NOT EXISTS foliosteward_expenses (
+        id TEXT NOT NULL, steward_npub TEXT NOT NULL, office_id TEXT NOT NULL,
+        budget_id TEXT, subject_ref TEXT, category TEXT NOT NULL, fiscal_year INTEGER NOT NULL,
+        vendor TEXT, description TEXT, amount_usd DOUBLE PRECISION NOT NULL,
+        due_date TEXT, paid_date TEXT, status TEXT NOT NULL, receipt_ref TEXT, notes TEXT,
+        created_at TIMESTAMPTZ DEFAULT NOW(), updated_at TIMESTAMPTZ DEFAULT NOW(),
+        PRIMARY KEY (steward_npub, id))""",
     """CREATE TABLE IF NOT EXISTS foliosteward_call_log (
         id TEXT NOT NULL, steward_npub TEXT NOT NULL, tool TEXT NOT NULL,
         office_id TEXT, created_at TIMESTAMPTZ DEFAULT NOW(),
@@ -198,6 +228,14 @@ _INDEXES = [
     "CREATE INDEX IF NOT EXISTS fs_valuations_subject_idx ON foliosteward_valuations (steward_npub, office_id, subject_ref)",
     "CREATE INDEX IF NOT EXISTS fs_stakeholders_subject_idx ON foliosteward_stakeholders (steward_npub, office_id, subject_ref)",
     "CREATE INDEX IF NOT EXISTS fs_bookings_subject_idx ON foliosteward_bookings (steward_npub, office_id, subject_ref)",
+    "CREATE INDEX IF NOT EXISTS fs_sops_office_idx ON foliosteward_sops (steward_npub, office_id, subject_ref)",
+    "CREATE INDEX IF NOT EXISTS fs_sops_due_idx ON foliosteward_sops (steward_npub, office_id, next_due)",
+    "CREATE INDEX IF NOT EXISTS fs_sop_runs_sop_idx ON foliosteward_sop_runs (steward_npub, office_id, sop_id)",
+    "CREATE INDEX IF NOT EXISTS fs_budgets_office_idx ON foliosteward_budgets (steward_npub, office_id, fiscal_year)",
+    "CREATE INDEX IF NOT EXISTS fs_budgets_subject_idx ON foliosteward_budgets (steward_npub, office_id, subject_ref)",
+    "CREATE INDEX IF NOT EXISTS fs_expenses_office_idx ON foliosteward_expenses (steward_npub, office_id, fiscal_year)",
+    "CREATE INDEX IF NOT EXISTS fs_expenses_budget_idx ON foliosteward_expenses (steward_npub, office_id, budget_id)",
+    "CREATE INDEX IF NOT EXISTS fs_expenses_subject_idx ON foliosteward_expenses (steward_npub, office_id, subject_ref)",
     "CREATE INDEX IF NOT EXISTS fs_parcel_candidates_record_idx ON foliosteward_parcel_candidates (steward_npub, record_id)",
     "CREATE INDEX IF NOT EXISTS fs_parcel_candidates_candidate_idx ON foliosteward_parcel_candidates (steward_npub, candidate_id)",
 ]
@@ -287,7 +325,7 @@ def _json(value: Any) -> Any:
 
 def public_row(row: dict[str, Any]) -> dict[str, Any]:
     out = dict(row)
-    for key in ("payload", "custom_fields", "options", "state", "geometry", "provenance", "field_sources", "steward_fields", "location", "refs"):
+    for key in ("payload", "custom_fields", "options", "state", "geometry", "provenance", "field_sources", "steward_fields", "location", "refs", "steps"):
         if key in out:
             out[key] = _json(out[key])
     return redact_mapping(out)
@@ -505,7 +543,8 @@ class NeonStore:
                 if key not in {
                     "category", "status", "property_id", "estate_id", "staff_id", "priority",
                     "jurisdiction_code", "obligation_type", "review", "vendor_id",
-                    "subject_ref", "kind", "role",
+                    "subject_ref", "kind", "role", "archived", "cadence", "sop_id",
+                    "fiscal_year", "budget_id",
                 }:
                     raise FolioError(f"cannot filter by {key}")
                 args.append(value)

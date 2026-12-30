@@ -13,7 +13,7 @@ import { PageHeader } from "../components/PageHeader.tsx";
 import { PublicRecordsFlow } from "../components/PublicRecordsFlow.tsx";
 import { PropertyCard } from "../components/PropertyCard.tsx";
 import type { ParcelCandidate, SavedParcelProperty } from "../data/parcels.ts";
-import { listAssets, listDispatches, listProperties, listStaff as listLiveStaff, listWorkOrders, savedPropertyFromLive } from "../lib/mcp.ts";
+import { folioSubjectRef, listAssets, listDispatches, listProperties, listStaff as listLiveStaff, listWorkOrders, savedPropertyFromLive } from "../lib/mcp.ts";
 import { CommissionMarketCard, PurserCard, type CommissionTarget } from "../components/CompositionCards.tsx";
 import { useFolioLoad } from "../lib/useFolioLoad.ts";
 import { ManualPropertyForm } from "../components/ManualPropertyForm.tsx";
@@ -21,6 +21,8 @@ import { ConnectedServices } from "../components/ConnectedServices.tsx";
 import { InfoTip } from "@tollbooth-dpyc/web/react";
 import { CardActions } from "../components/CardActions.tsx";
 import { OfficeBadge, canManageMembers, useOffice } from "../office.tsx";
+import { SopsPanel } from "../components/SopsPanel.tsx";
+import { BudgetsPanel } from "../components/BudgetsPanel.tsx";
 
 const PRIORITIES = ["All", "High", "Medium", "Low"] as const;
 const STATUSES = ["All", "Open", "Booked", "Waiting"] as const;
@@ -307,6 +309,24 @@ export default function Steward({ hideHeader = false }: { hideHeader?: boolean }
               </div>
             )}
           </section>
+
+          <SopsPanel
+            officeId={scope}
+            canWrite={canManageMembers(officeRole(scope === "all" ? defaultOffice : scope))}
+            subjects={[
+              ...savedProperties
+                .filter((row) => matches(row.officeId))
+                .map((row) => ({ ref: folioSubjectRef(row.officeId, "property", row.id), label: row.name })),
+              ...(folio.data?.assets ?? [])
+                .filter((row) => matches(row.officeId))
+                .map((row) => ({ ref: folioSubjectRef(row.officeId, "asset", row.id), label: row.name })),
+            ]}
+          />
+
+          <BudgetsPanel
+            officeId={scope}
+            canWrite={canManageMembers(officeRole(scope === "all" ? defaultOffice : scope))}
+          />
 
           <section className="card" style={{ padding: "0.9rem" }}>
             <h2 className="display" style={{ fontSize: "1.15rem", margin: "0 0 0.7rem" }}>
