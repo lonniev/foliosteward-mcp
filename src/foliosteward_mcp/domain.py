@@ -13,6 +13,7 @@ from foliosteward_mcp.courier import (
     verify_signed_reply,
 )
 from foliosteward_mcp.errors import FolioError, NotFound
+from foliosteward_mcp.fielddata import FieldDataError, FieldDataNotConnected
 from foliosteward_mcp.geometry import as_polygon, centre_of, require_boundary, require_polygon
 from foliosteward_mcp.goodearth import GoodEarthError, GoodEarthNotConnected
 from foliosteward_mcp.guardrails import refuse_secret_fields
@@ -146,7 +147,12 @@ def _blank_record() -> dict[str, Any]:
         "valuation_as_of": "",
         "monthly_income_usd": None,
         "monthly_carrying_cost_usd": None,
+        "boundary_description": "",
+        "notes": "",
     }
+
+
+STEWARD_TEXT_FIELDS = ("boundary_description", "notes")
 
 
 ECONOMIC_NUMBER_FIELDS = (
@@ -250,6 +256,13 @@ async def save_property(store: FolioStore, steward: str, **fields: Any) -> dict[
             if key not in steward_fields:
                 steward_fields.append(key)
     _apply_economics(row, existing, fields)
+    for key in STEWARD_TEXT_FIELDS:
+        if key in fields and fields.get(key) not in (None, ""):
+            row[key] = clip(str(fields.get(key)), field=key, limit=2000)
+        elif key in existing:
+            row[key] = existing.get(key) or ""
+        else:
+            row[key] = ""
     row["steward_fields"] = steward_fields
     return {"success": True, "property": await store.upsert("properties", steward, row)}
 
@@ -306,12 +319,25 @@ async def save_property_from_parcel(
     estate_id: str = "",
     name: str = "",
     property_id: str = "",
+    **fields: Any,
 ) -> dict[str, Any]:
     candidate = await _parcel_candidate(goodearth, payer, source_id=source_id, record_id=record_id)
     values = _candidate_values(candidate)
     label = name or candidate.get("address") or candidate.get("parcel_id") or "Property"
+    extra = {
+        key: fields[key]
+        for key in (
+            *STEWARD_TEXT_FIELDS,
+            *ECONOMIC_NUMBER_FIELDS,
+            *ECONOMIC_TEXT_FIELDS,
+            "assessed_land",
+            "assessed_improvements",
+            "assessed_total",
+        )
+        if key in fields
+    }
     saved = await save_property(
-        store, steward, office_id=office_id, estate_id=estate_id, name=label, property_id=property_id,
+        store, steward, office_id=office_id, estate_id=estate_id, name=label, property_id=property_id, **extra,
     )
     prop = saved["property"]
     steward_fields = set(prop.get("steward_fields") or [])
@@ -410,6 +436,180 @@ async def create_goodearth_plot(
     prop["goodearth_plot_id"] = plot_id
     stored = await store.upsert("properties", steward, prop)
     return {"success": True, "property": stored, "plot_id": plot_id, "block": block or answer}
+
+
+GOODEARTH_UNAVAILABLE = "GoodEarth is not available. Try later."
+
+
+def _plot_id(row: dict[str, Any]) -> str:
+    return str(row.get("block_id") or row.get("plot_id") or row.get("id") or row.get("block") or "")
+
+
+def _plot_station_bits(answer: dict[str, Any] | None) -> tuple[str, str]:
+    """FieldData station id and name from a GoodEarth plot or plot_station answer."""
+    if not isinstance(answer, dict):
+        return "", ""
+    nested = answer.get("station") if isinstance(answer.get("station"), dict) else {}
+    station_id = str(
+        answer.get("station_id")
+        or answer.get("fielddata_station_id")
+        or nested.get("station_id")
+        or nested.get("id")
+        or (answer.get("station") if isinstance(answer.get("station"), str) else "")
+        or ""
+    ).strip()
+    station_name = str(
+        answer.get("station_name")
+        or answer.get("fielddata_station_name")
+        or nested.get("name")
+        or nested.get("station_name")
+        or ""
+    ).strip()
+    if station_id and not station_name:
+        station_name = str(answer.get("name") or "").strip()
+    return station_id, station_name
+
+
+def _plot_row(row: dict[str, Any]) -> dict[str, Any]:
+    station_id, station_name = _plot_station_bits(row)
+    return {
+        "plot_id": _plot_id(row),
+        "name": str(row.get("name") or ""),
+        "example": bool(row.get("example") or row.get("worked_example")),
+        "station_id": station_id,
+        "station_name": station_name,
+        "groups": row.get("groups") or [],
+    }
+
+
+async def _all_kind_rows(
+    store: FolioStore, kind: str, steward: str, *, office_id: str = "", filters: dict[str, Any] | None = None,
+) -> list[dict[str, Any]]:
+    rows: list[dict[str, Any]] = []
+    offset = 0
+    while True:
+        page = await store.list_rows(kind, steward, office_id=office_id, limit=100, offset=offset, filters=filters)
+        batch = page.get("rows") or []
+        rows.extend(batch)
+        offset += len(batch)
+        if offset >= int(page.get("total") or 0) or not batch:
+            return rows
+
+
+async def delete_property(store: FolioStore, steward: str, property_id: str) -> dict[str, Any]:
+    """Delete a property and the child rows keyed by it."""
+    prop = await store.get_row("properties", steward, require_id(property_id, field="property_id"))
+    office_id = str(prop.get("office_id") or "")
+    subject_ref = format_ref("property", office_id, prop["id"])
+    for zone in await _all_kind_rows(store, "zones", steward, office_id=office_id, filters={"property_id": prop["id"]}):
+        await store.delete("zones", steward, zone["id"])
+    for kind in ("valuations", "stakeholders", "bookings"):
+        for row in await _all_kind_rows(store, kind, steward, office_id=office_id, filters={"subject_ref": subject_ref}):
+            await store.delete(kind, steward, row["id"])
+    for asset in await _all_kind_rows(store, "assets", steward, office_id=office_id, filters={"property_id": prop["id"]}):
+        asset["property_id"] = ""
+        await store.upsert("assets", steward, asset)
+    try:
+        services = await store.get_row("office_services", steward, office_id)
+    except NotFound:
+        services = None
+    if services and str(services.get("homedata_property_id") or "") == prop["id"]:
+        services["homedata_property_id"] = ""
+        await store.upsert("office_services", steward, services)
+    deleted = await store.delete("properties", steward, prop["id"])
+    return {"success": deleted, "property_id": prop["id"], "office_id": office_id}
+
+
+async def list_goodearth_plots(
+    goodearth: Any, caller: str, *, limit: int = 20, offset: int = 0,
+) -> dict[str, Any]:
+    """One page of GoodEarth plots for linking an existing plot to a property."""
+    size, skip = page_bounds(limit, offset)
+    try:
+        answer = await goodearth.call(caller, "block_list", {})
+    except GoodEarthNotConnected as exc:
+        return {"success": False, "error": str(exc), "error_code": "goodearth_connect"}
+    except GoodEarthError:
+        return {"success": False, "error": GOODEARTH_UNAVAILABLE, "error_code": "goodearth_unavailable"}
+    plots = []
+    for row in answer.get("blocks") or answer.get("rows") or answer.get("plots") or []:
+        if isinstance(row, dict) and _plot_id(row):
+            plots.append(_plot_row(row))
+    return {
+        "success": True,
+        "total": int(answer.get("total") or len(plots)),
+        "limit": size,
+        "offset": skip,
+        "rows": plots[skip : skip + size],
+    }
+
+
+async def _resolve_plot_station(goodearth: Any, caller: str, plot_id: str) -> tuple[str, str]:
+    if not plot_id or goodearth is None:
+        return "", ""
+    try:
+        answer = await goodearth.call(caller, "plot_station", {"block": plot_id})
+    except (GoodEarthNotConnected, GoodEarthError):
+        return "", ""
+    return _plot_station_bits(answer if isinstance(answer, dict) else {})
+
+
+async def link_goodearth_plot(
+    store: FolioStore,
+    goodearth: Any,
+    steward: str,
+    caller: str,
+    *,
+    office_id: str,
+    property_id: str,
+    goodearth_plot_id: str,
+) -> dict[str, Any]:
+    """Attach an existing GoodEarth plot to a property. Blank plot id clears the link."""
+    office = await _office(store, steward, office_id)
+    prop = await store.get_row("properties", steward, require_id(property_id, field="property_id"))
+    if prop.get("office_id") != office["id"]:
+        raise NotFound("That property is not in this family office.")
+    plot_id = clip(goodearth_plot_id, field="goodearth_plot_id", limit=80)
+    station_id = ""
+    station_name = ""
+    if plot_id:
+        try:
+            listed = await goodearth.call(caller, "block_list", {})
+            known = {
+                _plot_id(row)
+                for row in (listed.get("blocks") or listed.get("rows") or listed.get("plots") or [])
+                if isinstance(row, dict)
+            }
+            names = {
+                str(row.get("name") or "")
+                for row in (listed.get("blocks") or listed.get("rows") or listed.get("plots") or [])
+                if isinstance(row, dict)
+            }
+            if known and plot_id not in known and plot_id not in names:
+                raise FolioError("That GoodEarth plot is not in the saved plots for this connection.")
+        except (GoodEarthNotConnected, GoodEarthError):
+            listed = {}
+        except FolioError:
+            raise
+        station_id, station_name = await _resolve_plot_station(goodearth, caller, plot_id)
+        if not station_id:
+            for row in (listed.get("blocks") or listed.get("rows") or listed.get("plots") or []):
+                if isinstance(row, dict) and (_plot_id(row) == plot_id or str(row.get("name") or "") == plot_id):
+                    station_id, station_name = _plot_station_bits(row)
+                    break
+    prop["goodearth_plot_id"] = plot_id
+    if station_id:
+        prop["fielddata_station_id"] = clip(station_id, field="station_id", limit=80)
+        prop["fielddata_station_name"] = clip(station_name or station_id, field="station_name")
+    stored = await store.upsert("properties", steward, prop)
+    return {
+        "success": True,
+        "property": stored,
+        "goodearth_plot_id": plot_id,
+        "fielddata_station_id": stored.get("fielddata_station_id") or "",
+        "fielddata_station_name": stored.get("fielddata_station_name") or "",
+        "ref": format_ref("property", stored["office_id"], stored["id"]),
+    }
 
 
 def parcel_sources_page(*, limit: int = 20, offset: int = 0) -> dict[str, Any]:
@@ -911,24 +1111,72 @@ async def link_station(
     return {"success": True, "property": await store.upsert("properties", steward, prop)}
 
 
-async def property_weather(store: FolioStore, fielddata: Any, steward: str, property_id: str) -> dict[str, Any]:
+async def property_weather(
+    store: FolioStore,
+    fielddata: Any,
+    steward: str,
+    property_id: str,
+    *,
+    goodearth: Any = None,
+    caller: str = "",
+) -> dict[str, Any]:
     prop = await store.get_row("properties", steward, require_id(property_id, field="property_id"))
-    station_id = prop.get("fielddata_station_id") or ""
-    if not station_id:
-        raise FolioError("This property has no FieldData station. Link one with link_property_station.")
-    answer = await fielddata.call(steward, "current", {"station": station_id})
-    readings = answer.get("readings") or []
-    return {
-        "success": True,
-        "property_id": prop["id"],
-        "station": {
-            "station_id": station_id,
-            "name": prop.get("fielddata_station_name") or station_id,
-        },
-        "readings": readings,
-        "observed_at": max((str(r.get("observed_at") or "") for r in readings), default=""),
-        "source": "FieldData",
-    }
+    station_id = str(prop.get("fielddata_station_id") or "")
+    station_name = str(prop.get("fielddata_station_name") or "")
+    plot_id = str(prop.get("goodearth_plot_id") or "")
+    payer = caller or steward
+    if not station_id and plot_id and goodearth is not None:
+        station_id, resolved_name = await _resolve_plot_station(goodearth, payer, plot_id)
+        if station_id:
+            station_name = resolved_name or station_id
+            prop["fielddata_station_id"] = clip(station_id, field="station_id", limit=80)
+            prop["fielddata_station_name"] = clip(station_name, field="station_name")
+            prop = await store.upsert("properties", steward, prop)
+    if station_id:
+        try:
+            answer = await fielddata.call(steward, "current", {"station": station_id})
+            readings = answer.get("readings") or []
+            return {
+                "success": True,
+                "property_id": prop["id"],
+                "station": {
+                    "station_id": station_id,
+                    "name": station_name or station_id,
+                },
+                "readings": readings,
+                "observed_at": max((str(r.get("observed_at") or "") for r in readings), default=""),
+                "source": "FieldData",
+            }
+        except FieldDataNotConnected:
+            if not plot_id or goodearth is None:
+                raise
+        except FieldDataError:
+            if not plot_id or goodearth is None:
+                raise
+    if plot_id and goodearth is not None:
+        try:
+            answer = await goodearth.call(payer, "plot_conditions", {"block": plot_id})
+        except GoodEarthNotConnected as exc:
+            raise FolioError(str(exc)) from exc
+        except GoodEarthError as exc:
+            raise FolioError(GOODEARTH_UNAVAILABLE) from exc
+        readings = answer.get("readings") or []
+        plot_station_id, plot_station_name = _plot_station_bits(answer)
+        return {
+            "success": True,
+            "property_id": prop["id"],
+            "station": {
+                "station_id": plot_station_id or station_id,
+                "name": plot_station_name or station_name or plot_station_id or station_id or plot_id,
+            },
+            "readings": readings,
+            "observed_at": str(answer.get("observed_at") or max((str(r.get("observed_at") or "") for r in readings), default="")),
+            "source": "GoodEarth",
+            "plot_id": plot_id,
+        }
+    if plot_id:
+        raise FolioError("This property has a GoodEarth plot and no FieldData station yet. Connect FieldData, or link a station with link_property_station.")
+    raise FolioError("This property has no FieldData station. Link one with link_property_station.")
 
 
 async def get_or_404(store: FolioStore, kind: str, steward: str, row_id: str) -> dict[str, Any]:

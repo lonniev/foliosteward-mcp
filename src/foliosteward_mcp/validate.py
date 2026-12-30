@@ -27,6 +27,8 @@ ROLODEX_CATEGORIES = (
     "decision_maker",
     "clergy",
     "vendor",
+    "owner",
+    "family",
 )
 ASSET_CATEGORIES = (
     "house",

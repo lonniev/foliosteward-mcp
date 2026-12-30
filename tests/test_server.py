@@ -20,6 +20,9 @@ async def test_domain_tools_carry_the_foliosteward_prefix():
     assert "foliosteward_record_vendor_payment" in names
     assert "foliosteward_save_property_from_parcel" in names
     assert "foliosteward_create_goodearth_plot" in names
+    assert "foliosteward_delete_property" in names
+    assert "foliosteward_list_goodearth_plots" in names
+    assert "foliosteward_link_goodearth_plot" in names
     assert "foliosteward_check_balance" in names
     assert "foliosteward_request_npub_proof" in names
 
@@ -69,6 +72,7 @@ async def test_collection_tools_accept_limit_and_offset():
         "foliosteward_list_valuations",
         "foliosteward_list_stakeholders",
         "foliosteward_list_bookings",
+        "foliosteward_list_goodearth_plots",
         "foliosteward_report_expense_register",
         "foliosteward_report_deadline_calendar",
     ):

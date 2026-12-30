@@ -391,6 +391,10 @@ export interface LiveProperty {
   valuation_as_of?: string;
   monthly_income_usd?: number | null;
   monthly_carrying_cost_usd?: number | null;
+  boundary_description?: string;
+  notes?: string;
+  assessed_land?: number | null;
+  assessed_improvements?: number | null;
 }
 
 /** Where a property is: from GoodEarth, or drawn on the map. */
@@ -534,6 +538,10 @@ export function savedPropertyFromLive(prop: LiveProperty): SavedParcelProperty {
     valuation_as_of: prop.valuation_as_of || "",
     monthly_income_usd: prop.monthly_income_usd ?? null,
     monthly_carrying_cost_usd: prop.monthly_carrying_cost_usd ?? null,
+    boundary_description: prop.boundary_description || "",
+    notes: prop.notes || "",
+    assessed_land: prop.assessed_land ?? null,
+    assessed_improvements: prop.assessed_improvements ?? null,
   };
 }
 

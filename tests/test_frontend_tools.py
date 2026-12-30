@@ -20,3 +20,13 @@ async def test_frontend_tool_names_are_registered_on_the_server():
     registered = {tool.name for tool in await server.mcp.list_tools()}
     missing = sorted(name for name in called if f"foliosteward_{name}" not in registered and name not in registered)
     assert missing == []
+    for name in (
+        "foliosteward_delete_property",
+        "foliosteward_list_goodearth_plots",
+        "foliosteward_link_goodearth_plot",
+        "foliosteward_property_weather",
+        "foliosteward_save_person",
+        "foliosteward_list_people",
+        "foliosteward_set_person_team",
+    ):
+        assert name in registered

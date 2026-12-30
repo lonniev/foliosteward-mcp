@@ -99,4 +99,34 @@ describe("subject facts", () => {
     expect(screen.queryByText("Stakeholders")).not.toBeInTheDocument();
     expect(screen.queryByText(/Can't reach/)).not.toBeInTheDocument();
   });
+
+  it("shows boundary description and notes when the property has them", async () => {
+    vi.mocked(listStakeholders).mockResolvedValue(emptyPage());
+    vi.mocked(listBookings).mockResolvedValue(emptyPage());
+    vi.mocked(listValuations).mockResolvedValue(emptyPage());
+    render(
+      <PropertyCard
+        row={property({
+          boundary_description: "From the stone wall at the lane, clockwise around the paddock and back to the gate.",
+          notes: "Primary residence of the VanZandt family.",
+        })}
+        canLocate={false}
+        onChange={() => undefined}
+      />,
+    );
+    expect(await screen.findByText("Boundary")).toBeInTheDocument();
+    expect(screen.getByText("From the stone wall at the lane, clockwise around the paddock and back to the gate.")).toBeInTheDocument();
+    expect(screen.getByText("Notes")).toBeInTheDocument();
+    expect(screen.getByText("Primary residence of the VanZandt family.")).toBeInTheDocument();
+  });
+
+  it("hides boundary and notes when they are empty", async () => {
+    vi.mocked(listStakeholders).mockResolvedValue(emptyPage());
+    vi.mocked(listBookings).mockResolvedValue(emptyPage());
+    vi.mocked(listValuations).mockResolvedValue(emptyPage());
+    render(<PropertyCard row={property()} canLocate={false} onChange={() => undefined} />);
+    expect(await screen.findByRole("heading", { name: "North pasture barn" })).toBeInTheDocument();
+    expect(screen.queryByText("Boundary")).not.toBeInTheDocument();
+    expect(screen.queryByText("Notes")).not.toBeInTheDocument();
+  });
 });

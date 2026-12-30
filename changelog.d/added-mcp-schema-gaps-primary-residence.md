@@ -1,0 +1,1 @@
+- Chat-only folio setup can delete a property, list existing GoodEarth plots and link one, keep a readable boundary description and notes, record assessed land and improvements, save placeholder People without an npub, and read weather from a linked GoodEarth plot's FieldData station.

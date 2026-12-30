@@ -94,4 +94,27 @@ describe("People", () => {
     expect(screen.queryByText("Can't reach the folio right now.")).not.toBeInTheDocument();
     expect(document.querySelector(".folio-notice img.estate-scene")).toBeNull();
   });
+
+  it("lists a placeholder person with no npub and asks for a key before a team seat", async () => {
+    signInForTest();
+    localStorage.setItem("foliosteward:office", "off-ash");
+    vi.mocked(listPeople).mockResolvedValue({
+      success: true,
+      total: 1,
+      limit: 100,
+      offset: 0,
+      rows: [
+        { id: "rol-3", office_id: "off-ash", name: "Family Cousin", role: "cousin", npub: "", notes: "", email: "", phone: "", category: "family", teams: [], rolodex_id: "rol-3", staff_id: "" },
+      ],
+    });
+    const user = userEvent.setup();
+    render(<App />);
+    expect(await screen.findByText("Family Cousin")).toBeInTheDocument();
+    expect(screen.getByText("No sign-in")).toBeInTheDocument();
+    expect(screen.getByText("cousin · family")).toBeInTheDocument();
+    const card = screen.getByText("Family Cousin").closest("article");
+    expect(card).not.toBeNull();
+    await user.click(within(card as HTMLElement).getByRole("button", { name: "Family" }));
+    expect(await screen.findByRole("status")).toHaveTextContent("A Nostr key (npub) is required before assigning a signed team seat.");
+  });
 });

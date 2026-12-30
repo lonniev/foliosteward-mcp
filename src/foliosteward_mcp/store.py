@@ -66,6 +66,7 @@ _DDL = [
         homedata_home_id TEXT,
         estimated_value_usd DOUBLE PRECISION, valuation_source TEXT, valuation_as_of TEXT,
         monthly_income_usd DOUBLE PRECISION, monthly_carrying_cost_usd DOUBLE PRECISION,
+        boundary_description TEXT, notes TEXT,
         created_at TIMESTAMPTZ DEFAULT NOW(), updated_at TIMESTAMPTZ DEFAULT NOW(),
         PRIMARY KEY (steward_npub, id))""",
     """CREATE TABLE IF NOT EXISTS foliosteward_zones (
@@ -230,6 +231,8 @@ _PROPERTY_COLUMNS = [
     "ALTER TABLE foliosteward_assets ADD COLUMN IF NOT EXISTS valuation_as_of TEXT",
     "ALTER TABLE foliosteward_assets ADD COLUMN IF NOT EXISTS monthly_income_usd DOUBLE PRECISION",
     "ALTER TABLE foliosteward_assets ADD COLUMN IF NOT EXISTS monthly_carrying_cost_usd DOUBLE PRECISION",
+    "ALTER TABLE foliosteward_properties ADD COLUMN IF NOT EXISTS boundary_description TEXT",
+    "ALTER TABLE foliosteward_properties ADD COLUMN IF NOT EXISTS notes TEXT",
 ]
 
 
