@@ -26,6 +26,35 @@ export const DOCUMENT_CATEGORIES = [
   "other",
 ] as const;
 
+export type VaultDatePreset = "any" | "30" | "90" | "year" | "custom";
+
+export function isoLocalDate(value = new Date()): string {
+  const year = value.getFullYear();
+  const month = String(value.getMonth() + 1).padStart(2, "0");
+  const day = String(value.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+export function vaultDateRange(
+  preset: VaultDatePreset,
+  from = "",
+  to = "",
+  today = new Date(),
+): { date_from?: string; date_to?: string } {
+  if (preset === "any") return {};
+  if (preset === "custom") {
+    return {
+      ...(from ? { date_from: from } : {}),
+      ...(to ? { date_to: to } : {}),
+    };
+  }
+  const end = isoLocalDate(today);
+  if (preset === "year") return { date_from: `${today.getFullYear()}-01-01`, date_to: end };
+  const start = new Date(today);
+  start.setDate(start.getDate() - (preset === "30" ? 30 : 90));
+  return { date_from: isoLocalDate(start), date_to: end };
+}
+
 export function folderForRecord(kind: string, name: string, year = new Date().getFullYear()): string {
   const label = (name || "Record").replaceAll("/", "-").trim() || "Record";
   if (kind === "property") return `/Properties/${label}`;

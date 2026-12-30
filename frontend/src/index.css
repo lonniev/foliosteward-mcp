@@ -1833,6 +1833,59 @@ textarea.field {
   gap: 0.35rem;
 }
 
+.vault-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.4rem;
+  margin-bottom: 0.7rem;
+  max-width: 100%;
+}
+
+.vault-filter {
+  display: flex;
+  flex-direction: column;
+  gap: 0.12rem;
+  min-width: 0;
+  flex: 1 1 8.5rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: var(--muted);
+}
+
+.vault-filter .field {
+  width: 100%;
+  min-width: 0;
+  color: var(--ink);
+  font-weight: 400;
+}
+
+.vault-filter-date {
+  flex: 0 1 9.75rem;
+}
+
+.vault-filter-day {
+  flex: 0 1 8.5rem;
+}
+
+.vault-filter-clear {
+  margin-left: auto;
+  align-self: flex-end;
+}
+
+@media (max-width: 767px) {
+  .vault-filter,
+  .vault-filter-date,
+  .vault-filter-day {
+    flex: 1 1 calc(50% - 0.4rem);
+  }
+
+  .vault-filter-clear {
+    margin-left: 0;
+  }
+}
+
 .vault-branch {
   display: flex;
   flex-direction: column;

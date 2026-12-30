@@ -332,7 +332,7 @@ _DOMAIN_TOOLS = [
     _identity(SAVE_EXPENSE_UUID, "save_expense", "write", "Save expense", WRITES, "Create or update an expense"),
     _identity(DELETE_EXPENSE_UUID, "delete_expense", "write", "Delete expense", DELETES, "Delete an expense"),
     _identity(BUDGET_SUMMARY_UUID, "budget_summary", "read", "Budget summary", READS, "Budgeted, paid, pending, planned, remaining, and variance by category"),
-    _identity(LIST_DOCUMENTS_UUID, "list_documents", "read", "List documents", READS, "Paginated vault documents by office, folder, subject, category, expiry, or search"),
+    _identity(LIST_DOCUMENTS_UUID, "list_documents", "read", "List documents", READS, "Paginated vault documents by office, folder, subject, category, name, date, content, expiry, or search"),
     _identity(SAVE_DOCUMENT_UUID, "save_document", "write", "Save document", WRITES, "Create or update document metadata, folder, external URL, or stored file fields"),
     _identity(REQUEST_VAULT_TICKET_UUID, "request_vault_ticket", "write", "Request vault ticket", WRITES, "Mint a short-lived Operator-signed upload, download, or delete ticket"),
     _identity(DELETE_DOCUMENT_UUID, "delete_document", "write", "Delete document", DELETES, "Delete document metadata and issue a delete ticket when a stored file exists"),
@@ -2299,18 +2299,23 @@ async def list_documents(
     category: str = "",
     expiring_within_days: int = 0,
     q: str = "",
+    name: str = "",
+    date_from: str = "",
+    date_to: str = "",
+    content: str = "",
     limit: int = 20,
     offset: int = 0,
     cursor: str = "",
     npub: PatronNpub = "",
 ) -> dict[str, Any]:
-    """Paginated vault documents. Filter by office_id, subject_ref, folder_path, category, expiring_within_days, and q."""
+    """Paginated vault documents. Filter by office_id, subject_ref, folder_path, category, name, date_from, date_to, content, expiring_within_days, and q."""
     await _ready(npub, "list_documents", office_id)
 
     async def _load(folio, owner, oid, limit=limit, offset=offset, cursor=cursor):
         return await vault.list_documents(
             folio, owner, office_id=oid, subject_ref=subject_ref, folder_path=folder_path,
             category=category, expiring_within_days=expiring_within_days, q=q,
+            name=name, date_from=date_from, date_to=date_to, content=content,
             limit=limit, offset=offset, cursor=cursor,
         )
 

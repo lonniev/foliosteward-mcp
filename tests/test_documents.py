@@ -65,6 +65,10 @@ async def test_new_tools_are_registered_with_stable_uuids_and_pagination():
             assert "folder_path" in properties
             assert "expiring_within_days" in properties
             assert "q" in properties
+            assert "name" in properties
+            assert "date_from" in properties
+            assert "date_to" in properties
+            assert "content" in properties
 
 
 def test_ticket_round_trip_and_rejects_expiry_method_and_scope(operator_key, steward):
@@ -202,6 +206,95 @@ async def test_save_list_filters_attachments_and_expiring(store, steward, operat
     assert deleted["success"] is True
     leftover = await vault.list_documents(store, npub, office_id=office, subject_ref=ref)
     assert leftover["total"] == 1
+
+
+def _stamp_created(store: MemoryStore, doc_id: str, created_at: str) -> None:
+    for row in store.tables["documents"]:
+        if row.get("id") == doc_id:
+            row["created_at"] = created_at
+            return
+    raise AssertionError(f"missing document {doc_id}")
+
+
+async def test_list_documents_filters_by_name_date_and_content(store, steward):
+    _, npub = steward
+    office = await _office(store, npub)
+    deed = await vault.save_document(
+        store, npub, office_id=office, filename="Warranty-Deed.pdf", title="Warranty Deed",
+        category="deed", folder_path="/Properties/Primary Residence",
+        notes="Recorded with the county clerk",
+    )
+    policy = await vault.save_document(
+        store, npub, office_id=office, filename="home-policy.pdf", title="Homeowners policy",
+        category="insurance", folder_path="/Insurance",
+        notes="Flood endorsement and jewelry rider",
+    )
+    invoice = await vault.save_document(
+        store, npub, office_id=office, filename="boiler-invoice.pdf", title="Boiler invoice",
+        category="invoice", folder_path="/Vendors/Acme",
+        notes="Paid by ACH",
+    )
+    extra = await vault.save_document(
+        store, npub, office_id=office, filename="tax-letter.pdf", title="CPA letter",
+        category="tax", folder_path="/Tax & CPA",
+        notes="Estimated payment schedule",
+    )
+    _stamp_created(store, deed["document"]["id"], "2024-03-12T09:00:00+00:00")
+    _stamp_created(store, policy["document"]["id"], "2026-11-02T09:00:00+00:00")
+    _stamp_created(store, invoice["document"]["id"], "2026-12-20T09:00:00+00:00")
+    _stamp_created(store, extra["document"]["id"], "2026-12-28T09:00:00+00:00")
+
+    by_name = await vault.list_documents(store, npub, office_id=office, name="deed")
+    assert by_name["total"] == 1
+    assert by_name["rows"][0]["filename"] == "Warranty-Deed.pdf"
+
+    by_filename = await vault.list_documents(store, npub, office_id=office, name="HOME-POLICY")
+    assert by_filename["total"] == 1
+    assert by_filename["rows"][0]["title"] == "Homeowners policy"
+
+    by_content = await vault.list_documents(store, npub, office_id=office, content="flood")
+    assert by_content["total"] == 1
+    assert by_content["rows"][0]["title"] == "Homeowners policy"
+
+    by_category_text = await vault.list_documents(store, npub, office_id=office, content="insurance")
+    assert by_category_text["total"] == 1
+
+    by_date = await vault.list_documents(
+        store, npub, office_id=office, date_from="2026-12-01", date_to="2026-12-31",
+    )
+    assert {row["title"] for row in by_date["rows"]} == {"Boiler invoice", "CPA letter"}
+
+    combined = await vault.list_documents(
+        store, npub, office_id=office, name="invoice", content="ach",
+        date_from="2026-12-01", date_to="2026-12-31", folder_path="/Vendors",
+    )
+    assert combined["total"] == 1
+    assert combined["rows"][0]["title"] == "Boiler invoice"
+
+    page = await vault.list_documents(
+        store, npub, office_id=office, date_from="2026-11-01", date_to="2026-12-31",
+        limit=1, offset=0,
+    )
+    assert page["total"] == 3
+    assert len(page["rows"]) == 1
+    next_page = await vault.list_documents(
+        store, npub, office_id=office, date_from="2026-11-01", date_to="2026-12-31",
+        limit=1, offset=1,
+    )
+    assert next_page["total"] == 3
+    assert next_page["rows"][0]["id"] != page["rows"][0]["id"]
+
+    legacy = await vault.list_documents(store, npub, office_id=office, q="boiler")
+    assert legacy["total"] == 1
+    soon = await vault.list_documents(store, npub, office_id=office, expiring_within_days=30)
+    assert soon["total"] == 0
+
+    with pytest.raises(FolioError, match="date_from"):
+        await vault.list_documents(store, npub, office_id=office, date_from="12/01/2026")
+    with pytest.raises(FolioError, match="date_from must be on or before date_to"):
+        await vault.list_documents(
+            store, npub, office_id=office, date_from="2026-12-31", date_to="2026-12-01",
+        )
 
 
 async def test_external_url_works_when_operator_key_is_missing(store, steward, monkeypatch):
