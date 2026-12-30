@@ -35,7 +35,15 @@ async def test_team_listing_is_the_sdk_tool():
     assert "foliosteward_list_pending_office_invites" not in by_name
     assert "foliosteward_list_my_group_invites" in by_name
     teams_tool = by_name["foliosteward_list_teams"]
+    members_tool = by_name["foliosteward_list_team_members"]
     assert "belong to" in (teams_tool.description or "")
+    teams_schema = teams_tool.parameters if hasattr(teams_tool, "parameters") else teams_tool.inputSchema
+    members_schema = members_tool.parameters if hasattr(members_tool, "parameters") else members_tool.inputSchema
+    assert "group_id" in teams_schema.get("properties", teams_schema)
+    assert "owner_npub" in teams_schema.get("properties", teams_schema)
+    assert "group_id" in members_schema.get("properties", members_schema)
+    assert "kind" in members_schema.get("properties", members_schema)
+    assert "office_id" not in teams_schema.get("properties", teams_schema)
     registry = server.runtime._tool_registry
     assert LIST_TEAMS_UUID in registry
     assert LIST_TEAM_MEMBERS_UUID in registry
