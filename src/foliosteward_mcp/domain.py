@@ -290,20 +290,86 @@ def _candidate_values(candidate: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-async def _parcel_candidate(goodearth: Any, payer: str, *, source_id: str, record_id: str, state: str = "") -> dict[str, Any]:
+def split_parcel_ref(source_id: str, record_id: str) -> tuple[str, str, str]:
+    """Accept source_id + record_id, or a candidate_id such as vt-vcgi:159832."""
+    source_id = clip(source_id, field="source_id", limit=80)
     record_id = clip(record_id, field="record_id", required=True, limit=80)
-    answer = await goodearth.call(payer, "parcel_outline", {
-        "description": record_id,
-        "parcel_id": record_id,
-        "state": state,
-        "page": 0,
-        "page_size": 20,
-    })
-    for row in answer.get("rows") or []:
-        if str(row.get("record_id") or "") == record_id and (not source_id or str(row.get("source_id") or "") == source_id):
-            return row
-        if str(row.get("parcel_id") or "") == record_id:
-            return row
+    candidate_id = ""
+    if ":" in record_id:
+        left, right = record_id.split(":", 1)
+        if left and right:
+            candidate_id = record_id
+            if not source_id or source_id in {left, "goodearth"}:
+                source_id = left
+            record_id = right
+    elif source_id and source_id != "goodearth":
+        candidate_id = f"{source_id}:{record_id}"
+    return source_id, record_id, candidate_id
+
+
+def _parcel_row_matches(
+    row: dict[str, Any], *, source_id: str, record_id: str, candidate_id: str, parcel_id: str = "",
+) -> bool:
+    row_source = str(row.get("source_id") or "")
+    row_record = str(row.get("record_id") or "")
+    row_candidate = str(row.get("candidate_id") or "")
+    row_parcel = str(row.get("parcel_id") or "")
+    source_ok = not source_id or source_id == "goodearth" or not row_source or row_source == source_id
+    if candidate_id and row_candidate == candidate_id:
+        return True
+    if record_id and row_record == record_id and source_ok:
+        return True
+    if record_id and row_parcel == record_id:
+        return True
+    return bool(parcel_id and row_parcel == parcel_id)
+
+
+def _span_like(value: str) -> bool:
+    return bool(value) and "-" in value
+
+
+async def _parcel_candidate(
+    goodearth: Any,
+    payer: str,
+    *,
+    source_id: str,
+    record_id: str,
+    state: str = "",
+    store: FolioStore | None = None,
+    parcel_id: str = "",
+    use_cache: bool = True,
+) -> dict[str, Any]:
+    source_id, record_id, candidate_id = split_parcel_ref(source_id, record_id)
+    parcel_id = clip(parcel_id, field="parcel_id", limit=80)
+    if use_cache and store is not None and payer:
+        cached = await store.find_parcel_candidate(
+            payer, source_id=source_id, record_id=record_id, candidate_id=candidate_id,
+        )
+        if cached:
+            return cached
+    queries: list[dict[str, Any]] = []
+    page = {"state": state, "page": 0, "page_size": 20}
+    if parcel_id:
+        queries.append({**page, "parcel_id": parcel_id, "description": parcel_id})
+    if _span_like(record_id):
+        queries.append({**page, "parcel_id": record_id, "description": record_id})
+    if candidate_id:
+        queries.append({**page, "description": candidate_id})
+    queries.append({**page, "description": record_id, "parcel_id": record_id})
+    seen: set[tuple[tuple[str, str], ...]] = set()
+    for query in queries:
+        key = tuple(sorted((str(k), str(v)) for k, v in query.items()))
+        if key in seen:
+            continue
+        seen.add(key)
+        answer = await goodearth.call(payer, "parcel_outline", query)
+        for row in answer.get("rows") or []:
+            if isinstance(row, dict) and _parcel_row_matches(
+                row, source_id=source_id, record_id=record_id, candidate_id=candidate_id, parcel_id=parcel_id,
+            ):
+                if store is not None and payer:
+                    await store.remember_parcel_candidates(payer, [row])
+                return row
     raise FolioError("That public parcel record is no longer available.")
 
 
@@ -321,7 +387,9 @@ async def save_property_from_parcel(
     property_id: str = "",
     **fields: Any,
 ) -> dict[str, Any]:
-    candidate = await _parcel_candidate(goodearth, payer, source_id=source_id, record_id=record_id)
+    candidate = await _parcel_candidate(
+        goodearth, payer, source_id=source_id, record_id=record_id, store=store,
+    )
     values = _candidate_values(candidate)
     label = name or candidate.get("address") or candidate.get("parcel_id") or "Property"
     extra = {
@@ -381,6 +449,7 @@ async def refresh_property_record(
         raise FolioError("This property has no public-record provenance to refresh.")
     candidate = await _parcel_candidate(
         goodearth, payer, source_id=source_id, record_id=record_id, state=str(prop.get("state") or ""),
+        store=store, parcel_id=str(prop.get("parcel_id") or ""), use_cache=False,
     )
     values = _candidate_values(candidate)
     steward_fields = set(prop.get("steward_fields") or [])
@@ -624,6 +693,7 @@ def parcel_sources_page(*, limit: int = 20, offset: int = 0) -> dict[str, Any]:
 
 async def lookup_public_parcel(
     goodearth: Any, payer: str, description: str, *, limit: int = 20, offset: int = 0, state: str = "",
+    store: FolioStore | None = None,
 ) -> dict[str, Any]:
     size, skip = page_bounds(limit, offset)
     text = clip(description, field="description", required=True, limit=300)
@@ -664,6 +734,8 @@ async def lookup_public_parcel(
     rows = list(answer.get("rows") or [])
     if skip % size:
         rows = rows[skip : skip + size]
+    if store is not None and rows:
+        await store.remember_parcel_candidates(payer, [row for row in rows if isinstance(row, dict)])
     return {
         "success": True,
         "status": answer.get("status") or "ok",

@@ -31,6 +31,11 @@ def _fields(row: dict[str, Any]) -> list[dict[str, str]]:
     return out
 
 
+def person_sign_in(npub: str | None) -> bool:
+    """A person can sign in only when the directory row carries a Nostr npub."""
+    return bool(str(npub or "").strip())
+
+
 def contact_bits(row: dict[str, Any]) -> dict[str, str]:
     email = ""
     phone = ""
@@ -175,6 +180,8 @@ async def assemble(runtime: Any, store: FolioStore, owner: str, office_id: str) 
                 if not match["role"]:
                     match["role"] = str(row["role"])
     found.sort(key=lambda row: (row["name"].lower(), row["id"]))
+    for person in found:
+        person["sign_in"] = person_sign_in(person.get("npub"))
     return found
 
 
@@ -214,7 +221,7 @@ async def save_person(store: FolioStore, owner: str, **fields: Any) -> dict[str,
         custom_fields=fields.get("custom_fields") or "",
         entry_id=fields.get("entry_id") or fields.get("rolodex_id") or "",
     )
-    return {"success": True, "entry": saved["entry"], "sign_in": bool(npub)}
+    return {"success": True, "entry": saved["entry"], "sign_in": person_sign_in(npub)}
 
 
 async def set_team(

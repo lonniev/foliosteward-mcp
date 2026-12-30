@@ -39,7 +39,10 @@ TABLES = {
     "stakeholders": "foliosteward_stakeholders",
     "bookings": "foliosteward_bookings",
     "call_log": "foliosteward_call_log",
+    "parcel_candidates": "foliosteward_parcel_candidates",
 }
+
+PARCEL_CANDIDATE_TTL_SECONDS = 24 * 60 * 60
 
 _DDL = [
     """CREATE TABLE IF NOT EXISTS foliosteward_offices (
@@ -175,6 +178,11 @@ _DDL = [
         id TEXT NOT NULL, steward_npub TEXT NOT NULL, tool TEXT NOT NULL,
         office_id TEXT, created_at TIMESTAMPTZ DEFAULT NOW(),
         PRIMARY KEY (id))""",
+    """CREATE TABLE IF NOT EXISTS foliosteward_parcel_candidates (
+        id TEXT NOT NULL, steward_npub TEXT NOT NULL, source_id TEXT NOT NULL,
+        record_id TEXT NOT NULL, candidate_id TEXT NOT NULL, parcel_id TEXT,
+        payload JSONB NOT NULL, retrieved_at TIMESTAMPTZ DEFAULT NOW(),
+        PRIMARY KEY (steward_npub, id))""",
 ]
 
 _INDEXES = [
@@ -190,7 +198,31 @@ _INDEXES = [
     "CREATE INDEX IF NOT EXISTS fs_valuations_subject_idx ON foliosteward_valuations (steward_npub, office_id, subject_ref)",
     "CREATE INDEX IF NOT EXISTS fs_stakeholders_subject_idx ON foliosteward_stakeholders (steward_npub, office_id, subject_ref)",
     "CREATE INDEX IF NOT EXISTS fs_bookings_subject_idx ON foliosteward_bookings (steward_npub, office_id, subject_ref)",
+    "CREATE INDEX IF NOT EXISTS fs_parcel_candidates_record_idx ON foliosteward_parcel_candidates (steward_npub, record_id)",
+    "CREATE INDEX IF NOT EXISTS fs_parcel_candidates_candidate_idx ON foliosteward_parcel_candidates (steward_npub, candidate_id)",
 ]
+
+
+def parcel_candidate_id(source_id: str, record_id: str) -> str:
+    return f"{source_id}:{record_id}"
+
+
+def parcel_candidate_fresh(retrieved_at: Any, *, now: datetime | None = None) -> bool:
+    if retrieved_at in (None, ""):
+        return False
+    if isinstance(retrieved_at, datetime):
+        stamp = retrieved_at if retrieved_at.tzinfo else retrieved_at.replace(tzinfo=UTC)
+    else:
+        text = str(retrieved_at).replace("Z", "+00:00")
+        try:
+            stamp = datetime.fromisoformat(text)
+        except ValueError:
+            return False
+        if stamp.tzinfo is None:
+            stamp = stamp.replace(tzinfo=UTC)
+    current = now or datetime.now(UTC)
+    return (current - stamp).total_seconds() <= PARCEL_CANDIDATE_TTL_SECONDS
+
 
 _PROPERTY_COLUMNS = [
     "ALTER TABLE foliosteward_properties ADD COLUMN IF NOT EXISTS address TEXT",
@@ -272,6 +304,10 @@ class FolioStore(Protocol):
     async def upsert(self, kind: str, steward: str, row: dict[str, Any]) -> dict[str, Any]: ...
     async def delete(self, kind: str, steward: str, row_id: str) -> bool: ...
     async def log_call(self, steward: str, tool: str, office_id: str = "") -> None: ...
+    async def remember_parcel_candidates(self, steward: str, rows: list[dict[str, Any]]) -> None: ...
+    async def find_parcel_candidate(
+        self, steward: str, *, source_id: str = "", record_id: str = "", candidate_id: str = "",
+    ) -> dict[str, Any] | None: ...
 
 
 class MemoryStore:
@@ -354,6 +390,59 @@ class MemoryStore:
             "office_id": office_id,
             "created_at": now_iso(),
         })
+
+    async def remember_parcel_candidates(self, steward: str, rows: list[dict[str, Any]]) -> None:
+        steward = require_npub(steward)
+        kept = [
+            row for row in self.tables["parcel_candidates"]
+            if row.get("steward_npub") != steward or parcel_candidate_fresh(row.get("retrieved_at"))
+        ]
+        by_id = {
+            (row.get("steward_npub"), row.get("id")): index
+            for index, row in enumerate(kept)
+        }
+        stamp = now_iso()
+        for raw in rows:
+            source_id = str(raw.get("source_id") or "").strip()
+            record_id = str(raw.get("record_id") or "").strip()
+            if not source_id or not record_id:
+                continue
+            stored = {
+                "id": parcel_candidate_id(source_id, record_id),
+                "steward_npub": steward,
+                "source_id": source_id,
+                "record_id": record_id,
+                "candidate_id": str(raw.get("candidate_id") or parcel_candidate_id(source_id, record_id)),
+                "parcel_id": str(raw.get("parcel_id") or ""),
+                "payload": dict(raw),
+                "retrieved_at": stamp,
+            }
+            key = (steward, stored["id"])
+            if key in by_id:
+                kept[by_id[key]] = stored
+            else:
+                by_id[key] = len(kept)
+                kept.append(stored)
+        self.tables["parcel_candidates"] = kept
+
+    async def find_parcel_candidate(
+        self, steward: str, *, source_id: str = "", record_id: str = "", candidate_id: str = "",
+    ) -> dict[str, Any] | None:
+        steward = require_npub(steward)
+        source_id = (source_id or "").strip()
+        record_id = (record_id or "").strip()
+        candidate_id = (candidate_id or "").strip()
+        wildcard_source = source_id in {"", "goodearth"}
+        for row in self.tables["parcel_candidates"]:
+            if row.get("steward_npub") != steward or not parcel_candidate_fresh(row.get("retrieved_at")):
+                continue
+            if candidate_id and str(row.get("candidate_id") or "") == candidate_id:
+                return dict(row.get("payload") or {})
+            if record_id and str(row.get("record_id") or "") == record_id and (
+                wildcard_source or str(row.get("source_id") or "") == source_id
+            ):
+                return dict(row.get("payload") or {})
+        return None
 
 
 
@@ -496,6 +585,58 @@ class NeonStore:
             "VALUES ($1, $2, $3, $4)",
             [new_id("log"), require_npub(steward), tool, office_id],
         )
+
+    async def remember_parcel_candidates(self, steward: str, rows: list[dict[str, Any]]) -> None:
+        steward = require_npub(steward)
+        table = self._table("parcel_candidates")
+        await self._execute(
+            f"DELETE FROM {table} WHERE steward_npub = $1 AND retrieved_at < NOW() - ($2 * INTERVAL '1 second')",
+            [steward, PARCEL_CANDIDATE_TTL_SECONDS],
+        )
+        for raw in rows:
+            source_id = str(raw.get("source_id") or "").strip()
+            record_id = str(raw.get("record_id") or "").strip()
+            if not source_id or not record_id:
+                continue
+            await self._execute(
+                f"INSERT INTO {table} (id, steward_npub, source_id, record_id, candidate_id, parcel_id, payload, retrieved_at) "
+                "VALUES ($1, $2, $3, $4, $5, $6, $7, NOW()) "
+                "ON CONFLICT (steward_npub, id) DO UPDATE SET "
+                "source_id = EXCLUDED.source_id, record_id = EXCLUDED.record_id, "
+                "candidate_id = EXCLUDED.candidate_id, parcel_id = EXCLUDED.parcel_id, "
+                "payload = EXCLUDED.payload, retrieved_at = NOW()",
+                [
+                    parcel_candidate_id(source_id, record_id),
+                    steward,
+                    source_id,
+                    record_id,
+                    str(raw.get("candidate_id") or parcel_candidate_id(source_id, record_id)),
+                    str(raw.get("parcel_id") or ""),
+                    json.dumps(raw),
+                ],
+            )
+
+    async def find_parcel_candidate(
+        self, steward: str, *, source_id: str = "", record_id: str = "", candidate_id: str = "",
+    ) -> dict[str, Any] | None:
+        steward = require_npub(steward)
+        source_id = (source_id or "").strip()
+        record_id = (record_id or "").strip()
+        candidate_id = (candidate_id or "").strip()
+        table = self._table("parcel_candidates")
+        rows = await self._execute(
+            f"SELECT payload FROM {table} WHERE steward_npub = $1 "
+            f"AND retrieved_at >= NOW() - ($2 * INTERVAL '1 second') "
+            "AND ("
+            "($3 <> '' AND candidate_id = $3) OR "
+            "($4 <> '' AND record_id = $4 AND ($5 = '' OR $5 = 'goodearth' OR source_id = $5))"
+            ") ORDER BY retrieved_at DESC LIMIT 1",
+            [steward, PARCEL_CANDIDATE_TTL_SECONDS, candidate_id, record_id, source_id],
+        )
+        if not rows:
+            return None
+        payload = _json(rows[0].get("payload"))
+        return dict(payload) if isinstance(payload, dict) else None
 
 
 

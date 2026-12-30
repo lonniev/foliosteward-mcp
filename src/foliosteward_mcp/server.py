@@ -1264,7 +1264,7 @@ async def lookup_parcel(
     except FolioError as exc:
         return _parcel_fault(exc)
     return await domain.lookup_public_parcel(
-        goodearth, npub, description, limit=limit, offset=offset, state=state,
+        goodearth, npub, description, limit=limit, offset=offset, state=state, store=store,
     )
 
 
