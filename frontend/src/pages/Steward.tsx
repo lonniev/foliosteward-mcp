@@ -16,7 +16,6 @@ import { listAssets, listDispatches, listProperties, listStaff as listLiveStaff,
 import { CommissionMarketCard, PurserCard, type CommissionTarget } from "../components/CompositionCards.tsx";
 import { useFolioLoad } from "../lib/useFolioLoad.ts";
 import { Link } from "react-router-dom";
-import { FundMember } from "../components/FundMember.tsx";
 import { ManualPropertyForm } from "../components/ManualPropertyForm.tsx";
 import { ConnectedServices } from "../components/ConnectedServices.tsx";
 import { InfoTip } from "@tollbooth-dpyc/web/react";
@@ -184,10 +183,6 @@ export default function Steward() {
     persistDispatches(dispatches.map((row) => (row.id === id ? { ...row, status: next } : row)));
   }
 
-  function workload(staffId: string): number {
-    return dispatches.filter((row) => row.staffId === staffId && row.status !== "Done").length;
-  }
-
   return (
     <div className="page stack">
       <div>
@@ -321,37 +316,10 @@ export default function Steward() {
               </h2>
               <Link className="chip" to="/people?team=crew">People</Link>
             </div>
-            {visibleStaff.length === 0 && folio.data ? (
-              <EmptyState scene="coach" title="No staff on this folio yet." />
-            ) : (
-              <div className="two">
-                {visibleStaff.map((member) => (
-                  <article key={member.id} className="advisor" style={{ padding: "0.75rem 0.85rem" }}>
-                    <div className="meta-row">
-                      <div className="kicker">{member.role}</div>
-                      <OfficeBadge officeId={member.officeId} />
-                    </div>
-                    <strong>{member.name}</strong>
-                    <div className="mono" style={{ fontSize: "0.75rem", overflowWrap: "anywhere" }}>
-                      {member.npub}
-                    </div>
-                    <div className="meta-row">
-                      <span className="badge">{statusLabel(member.status)}</span>
-                      <span className="num">{workload(member.id)} open</span>
-                    </div>
-                    {member.notes ? <div className="muted">{member.notes}</div> : null}
-                    {member.customFields.map((field) => (
-                      <div key={`${member.id}-${field.key}`} className="muted">
-                        {field.key}: {field.value}
-                      </div>
-                    ))}
-                    <div className="nav-row" style={{ marginTop: "0.45rem" }}>
-                      <FundMember npub={member.npub} name={member.name} />
-                    </div>
-                  </article>
-                ))}
-              </div>
-            )}
+            <p className="muted" style={{ margin: 0 }}>
+              {folio.data ? `${visibleStaff.length} on the crew.` : "Opening the crew…"}{" "}
+              <Link to="/people?team=crew">Open People</Link>
+            </p>
           </section>
 
           <section className="card" style={{ padding: "0.9rem" }}>

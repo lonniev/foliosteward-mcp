@@ -233,11 +233,6 @@ export default function Principal() {
         </div>
       )}
       {selected ? <Spotlight asset={selected} onClose={() => setSelected(null)} /> : null}
-      {session.signedIn ? (
-        <p className="muted">
-          People are kept on <Link to="/people">People</Link>.
-        </p>
-      ) : null}
     </div>
   );
 }

@@ -174,13 +174,13 @@ describe("teams and integrations", () => {
     expect(await screen.findByText("HomeData is not available. Try later.")).toBeTruthy();
   });
 
-  it("Fund shows Purser sponsorship and a Purser link", async () => {
+  it("keeps crew funding on the Purser card", async () => {
     signInForTest();
     window.history.pushState({}, "", "/steward");
     render(<App />);
     await userEvent.click(await screen.findByRole("tab", { name: "Steward's Crew" }));
-    await userEvent.click(await screen.findByRole("button", { name: "Fund" }));
-    expect(await screen.findByText(/Sponsored by Ashcombe/)).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Open Purser" }).getAttribute("href")).toContain("purser.tollbooth-dpyc.com/people?open=");
+    expect(await screen.findByText(/on the crew/)).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Open People" }).getAttribute("href")).toBe("/people?team=crew");
+    expect(screen.queryByRole("button", { name: "Fund" })).toBeNull();
   });
 });
