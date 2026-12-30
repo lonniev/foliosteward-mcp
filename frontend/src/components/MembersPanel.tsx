@@ -146,9 +146,11 @@ export function MembersPanel() {
               </select>
             </label>
           </div>
-          <button type="button" className="chip chip-accent" onClick={() => void invite()} disabled={!memberNpub.trim()}>
-            Invite
-          </button>
+          <div className="card-actions">
+            <button type="button" className="chip chip-accent" onClick={() => void invite()} disabled={!memberNpub.trim()}>
+              Invite
+            </button>
+          </div>
           {members.data && members.data.members.length === 0 ? (
             <EmptyState scene="manor" title="No other members in this office yet." />
           ) : null}

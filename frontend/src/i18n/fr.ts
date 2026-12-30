@@ -27,7 +27,7 @@ export const fr: Record<FolioKey, string> = {
   "action.markdown": "Markdown",
   "action.previous": "Précédent",
   "action.next": "Suivant",
-  "prompt.label": "Demandez à votre agent",
+  "prompt.label": "Prompt for your Agents",
   "questions": "Questions",
   "note.advice": "Ces pages assemblent les fiches du folio. Ce n’est pas un conseil fiscal ou juridique.",
   "count.of": "{{shown}} sur {{total}}",

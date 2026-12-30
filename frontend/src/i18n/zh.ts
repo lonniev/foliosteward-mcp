@@ -27,7 +27,7 @@ export const zh: Record<FolioKey, string> = {
   "action.markdown": "Markdown",
   "action.previous": "上一页",
   "action.next": "下一页",
-  "prompt.label": "询问你的代理",
+  "prompt.label": "Prompt for your Agents",
   "questions": "待确认",
   "note.advice": "这些页面汇集账册记录，不构成税务或法律意见。",
   "count.of": "{{shown}} / {{total}}",

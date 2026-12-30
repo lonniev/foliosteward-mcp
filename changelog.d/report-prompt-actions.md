@@ -1,0 +1,1 @@
+Reporting now offers a complete prompt for each report, named Prompt for your Agents, with the office, property, date range, and recorded jurisdiction. Action buttons sit on the right of their card or row.

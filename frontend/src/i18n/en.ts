@@ -25,7 +25,7 @@ export const en = {
   "action.markdown": "Markdown",
   "action.previous": "Previous",
   "action.next": "Next",
-  "prompt.label": "Ask your agent",
+  "prompt.label": "Prompt for your Agents",
   "questions": "Questions",
   "note.advice": "These pages assemble folio records. They are not tax or legal advice.",
   "count.of": "{{shown}} of {{total}}",

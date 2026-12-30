@@ -1,25 +1,78 @@
 import { describe, expect, it } from "vitest";
-import { agentPrompt, packageSections, periodLabel, propertyPlace, reportArgs } from "./reporting.ts";
+import { agentPrompt, jurisdictionPhrase, packageSections, periodLabel, propertyPlace, reportArgs } from "./reporting.ts";
 import type { LiveProperty, ReportResult } from "./mcp.ts";
 
+const vermont = {
+  id: "prp-1",
+  office_id: "off-1",
+  name: "Middlebury",
+  address: "14 Main Street",
+  town: "Middlebury",
+  county: "Addison County",
+  state: "VT",
+} as LiveProperty;
+
 describe("reporting helpers", () => {
-  it("fills the agent prompt with report, mm/yy, and address", () => {
-    expect(periodLabel(2026, 3)).toBe("03/26");
-    expect(agentPrompt("Expenses", "03/26", "14 Main Street, Middlebury, VT")).toBe(
-      "Generate for me the Expenses data for 03/26 for 14 Main Street, Middlebury, VT",
-    );
+  it("builds a complete expense prompt from the office, property, and recorded state", () => {
+    expect(periodLabel(2026, 12)).toBe("12/26");
+    const prompt = agentPrompt({
+      report: "report_expense_register",
+      officeName: "VanZandt Family Estate",
+      properties: [vermont],
+      propertyId: "prp-1",
+      year: 2026,
+      month: 12,
+    });
+    expect(prompt).toContain("steward of the assets of VanZandt Family Estate");
+    expect(prompt).toContain("Expense Report for Middlebury for the timeframe December 2026");
+    expect(prompt).toContain("suitable for the expectations of Addison County, Vermont");
+    expect(prompt).toContain("expense register by category and vendor");
+    expect(prompt).toContain("Excel spreadsheet and a readable PDF");
+    expect(prompt).toContain("foliosteward_report_expense_register with period 12/26 and address 14 Main Street, Middlebury, VT");
+    expect(prompt).not.toContain("New Mexico");
+  });
+
+  it("reads the state from the address when the state field is empty", () => {
+    const row = { ...vermont, state: "", county: "", address: "14 Main Street, Middlebury, VT" };
+    expect(jurisdictionPhrase([row], row)).toBe(" suitable for the expectations of Vermont");
+  });
+
+  it("omits the jurisdiction clause when the state is unknown", () => {
+    const row = { ...vermont, state: "", county: "", address: "14 Main Street", town: "" };
+    const prompt = agentPrompt({
+      report: "report_expense_register",
+      officeName: "Hill House",
+      properties: [row],
+      propertyId: "prp-1",
+      year: 2026,
+      month: 12,
+    });
+    expect(prompt).not.toContain("suitable for the expectations");
+    expect(prompt).not.toContain("Vermont");
+  });
+
+  it("names each state when all properties span more than one", () => {
+    const york = { ...vermont, id: "prp-2", name: "Hudson", state: "NY", county: "" };
+    expect(jurisdictionPhrase([vermont, york])).toBe(" suitable for the expectations of Vermont, New York");
+  });
+
+  it("uses the tax year and says the tax package is not tax advice", () => {
+    const prompt = agentPrompt({
+      report: "report_tax_package",
+      officeName: "Hill House",
+      properties: [vermont],
+      propertyId: "",
+      year: 2026,
+      month: 12,
+    });
+    expect(prompt).toContain("all properties of Hill House");
+    expect(prompt).toContain("tax year 2026");
+    expect(prompt).toContain("not tax advice");
+    expect(prompt).toContain("foliosteward_report_tax_package");
   });
 
   it("uses the property address when the folio has one", () => {
-    const row = {
-      id: "prp-1",
-      office_id: "off-1",
-      name: "Middlebury",
-      address: "14 Main Street",
-      town: "Middlebury",
-      state: "VT",
-    } as LiveProperty;
-    expect(propertyPlace(row)).toBe("14 Main Street, Middlebury, VT");
+    expect(propertyPlace(vermont)).toBe("14 Main Street, Middlebury, VT");
     expect(propertyPlace(undefined)).toBe("all properties");
   });
 

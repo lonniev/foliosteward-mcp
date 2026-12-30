@@ -173,6 +173,7 @@ describe("reporting pages", () => {
     window.history.pushState({}, "", "/reporting");
     render(<App />);
     expect(await screen.findByRole("heading", { name: "Reporting" })).toBeInTheDocument();
+    expect(screen.queryByText("Ask your agent")).not.toBeInTheDocument();
     expect(screen.queryByText(/Prepare inputs for your CPA/)).not.toBeInTheDocument();
     expect(await screen.findByText("Choose one family office to prepare a report.")).toBeInTheDocument();
     await user.selectOptions(screen.getByLabelText("Principal / Family Office"), "off-1");
@@ -184,8 +185,10 @@ describe("reporting pages", () => {
     expect(screen.getByText(/No work orders in this month/)).toBeInTheDocument();
     expect(screen.getAllByRole("link", { name: "Steward" }).some((link) => link.getAttribute("href") === "/steward" && !link.className.includes("chip"))).toBe(true);
     await user.selectOptions(screen.getByLabelText("Property"), "prp-1");
-    const prompt = await screen.findByText(/Generate for me the Expenses data for \d{2}\/\d{2} for 14 Main Street, Middlebury, VT/);
-    expect(prompt).toBeInTheDocument();
+    expect(await screen.findByText("Prompt for your Agents")).toBeInTheDocument();
+    const prompt = await screen.findByText(/Expense Report for Middlebury/);
+    expect(prompt.textContent).toContain("Vermont");
+    expect(prompt.textContent).toContain("foliosteward_report_expense_register");
     await user.click(screen.getByRole("button", { name: "Copy" }));
     expect(writeText).toHaveBeenCalledWith(prompt.textContent);
     expect(document.body.textContent).not.toMatch(/\{"success"/);

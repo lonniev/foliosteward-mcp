@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useAppShell, useT } from "@tollbooth-dpyc/web/react";
 import { EmptyState, FolioNotice, FolioSource } from "../components/FolioNotice.tsx";
+import { CardActions } from "../components/CardActions.tsx";
 import { PageHeader } from "../components/PageHeader.tsx";
 import { FOLIO_NS } from "../i18n/register.ts";
 import { listProperties, runReport, type LiveProperty, type ReportResult, type ReportSection } from "../lib/mcp.ts";
@@ -11,7 +12,6 @@ import {
   columnClass,
   columnLabel,
   packageSections,
-  periodLabel,
   propertyPlace,
   reportArgs,
   sectionTitle,
@@ -104,10 +104,15 @@ export default function Reporting({
     return runReport(report, reportArgs({ officeId, report, year, month, propertyId }));
   });
 
-  const selected = (properties.data ?? []).find((row: LiveProperty) => row.id === propertyId);
-  const place = propertyPlace(selected, t("property.all"));
-  const period = periodLabel(year, month);
-  const prompt = agentPrompt(chosen.label, period, place);
+  const office = offices.find((row) => row.id === officeId);
+  const prompt = agentPrompt({
+    report,
+    officeName: office?.name || office?.short || "this family office",
+    properties: properties.data ?? [],
+    propertyId,
+    year,
+    month,
+  });
   const result: ReportResult | null = preview.data;
   const sections = useMemo(() => packageSections(result), [result]);
   const pageHeading = heading ?? t("heading.reporting");
@@ -213,9 +218,11 @@ export default function Reporting({
                   ))}
                 </select>
               </label>
-              <button type="button" className="chip chip-accent" onClick={() => generate("json")} disabled={preview.loading}>
-                {t("action.prepare")}
-              </button>
+              <CardActions>
+                <button type="button" className="chip chip-accent" onClick={() => generate("json")} disabled={preview.loading}>
+                  {t("action.prepare")}
+                </button>
+              </CardActions>
             </div>
           </section>
 
@@ -249,14 +256,14 @@ export default function Reporting({
             : null}
 
           {result ? (
-            <div className="nav-row">
+            <CardActions>
               <button type="button" className="chip" onClick={() => generate("csv")}>
                 {t("action.csv")}
               </button>
               <button type="button" className="chip" onClick={() => generate("markdown")}>
                 {t("action.markdown")}
               </button>
-            </div>
+            </CardActions>
           ) : null}
 
           {result?.questions?.length ? (

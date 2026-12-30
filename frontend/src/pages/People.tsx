@@ -147,7 +147,7 @@ export default function People() {
               <textarea className="field" rows={2} value={draft.notes} onChange={(e) => setDraft({ ...draft, notes: e.target.value })} />
             </label>
           </div>
-          <div className="nav-row" style={{ marginTop: "0.7rem" }}>
+          <div className="card-actions" style={{ marginTop: "0.7rem" }}>
             <button type="button" className="chip chip-accent" onClick={() => void save()}>
               Save
             </button>
