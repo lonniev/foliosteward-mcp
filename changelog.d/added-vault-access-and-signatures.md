@@ -1,0 +1,1 @@
+- Vault files can stay open to the whole office or be limited to selected people. Principals always keep access, and a listed advisor can open the file they were given. Each file can carry a verified signature, and a later file change is marked as signed against earlier bytes.

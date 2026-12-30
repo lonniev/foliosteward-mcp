@@ -210,6 +210,9 @@ _DDL = [
         subject_ref TEXT, folder_path TEXT NOT NULL, filename TEXT NOT NULL,
         title TEXT NOT NULL, category TEXT NOT NULL, mime_type TEXT, size_bytes BIGINT,
         sha256 TEXT, r2_key TEXT, file_url TEXT, expires_at TEXT, notes TEXT,
+        visibility TEXT NOT NULL DEFAULT 'office',
+        allowed_npubs JSONB NOT NULL DEFAULT '[]'::jsonb,
+        signatures JSONB NOT NULL DEFAULT '[]'::jsonb,
         created_at TIMESTAMPTZ DEFAULT NOW(), updated_at TIMESTAMPTZ DEFAULT NOW(),
         PRIMARY KEY (steward_npub, id))""",
     """CREATE TABLE IF NOT EXISTS foliosteward_call_log (
@@ -316,6 +319,9 @@ _PROPERTY_COLUMNS = [
     "ALTER TABLE foliosteward_assets ADD COLUMN IF NOT EXISTS monthly_carrying_cost_usd DOUBLE PRECISION",
     "ALTER TABLE foliosteward_properties ADD COLUMN IF NOT EXISTS boundary_description TEXT",
     "ALTER TABLE foliosteward_properties ADD COLUMN IF NOT EXISTS notes TEXT",
+    "ALTER TABLE foliosteward_documents ADD COLUMN IF NOT EXISTS visibility TEXT NOT NULL DEFAULT 'office'",
+    "ALTER TABLE foliosteward_documents ADD COLUMN IF NOT EXISTS allowed_npubs JSONB NOT NULL DEFAULT '[]'::jsonb",
+    "ALTER TABLE foliosteward_documents ADD COLUMN IF NOT EXISTS signatures JSONB NOT NULL DEFAULT '[]'::jsonb",
 ]
 
 
@@ -338,7 +344,11 @@ def _json(value: Any) -> Any:
 
 def public_row(row: dict[str, Any]) -> dict[str, Any]:
     out = dict(row)
-    for key in ("payload", "custom_fields", "options", "state", "geometry", "provenance", "field_sources", "steward_fields", "location", "refs", "steps"):
+    for key in (
+        "payload", "custom_fields", "options", "state", "geometry", "provenance",
+        "field_sources", "steward_fields", "location", "refs", "steps",
+        "allowed_npubs", "signatures",
+    ):
         if key in out:
             out[key] = _json(out[key])
     return redact_mapping(out)

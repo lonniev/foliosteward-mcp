@@ -101,7 +101,7 @@ export async function uploadVaultFile(doc: LiveDocument, file: File): Promise<Li
     subject_ref: doc.subject_ref || "",
     mime_type: file.type || "application/octet-stream",
     size_bytes: file.size,
-    sha256: await sha256Hex(file),
+    sha256: doc.sha256 || await sha256Hex(file),
     r2_key: ticket.r2_key,
     expires_at: doc.expires_at || "",
     notes: doc.notes || "",

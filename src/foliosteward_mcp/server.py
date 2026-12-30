@@ -46,7 +46,7 @@ from foliosteward_mcp import (
     vault,
 )
 from foliosteward_mcp.courier import get_courier
-from foliosteward_mcp.errors import FolioError
+from foliosteward_mcp.errors import FolioError, NotFound
 from foliosteward_mcp.fielddata import FIELDDATA
 from foliosteward_mcp.geocode import locate_address as geocode_address
 from foliosteward_mcp.goodearth import MCP_URL as GOODEARTH_MCP_URL
@@ -2312,11 +2312,13 @@ async def list_documents(
     await _ready(npub, "list_documents", office_id)
 
     async def _load(folio, owner, oid, limit=limit, offset=offset, cursor=cursor):
+        roles = await access.roles_in(runtime, npub, oid) if oid else []
         return await vault.list_documents(
             folio, owner, office_id=oid, subject_ref=subject_ref, folder_path=folder_path,
             category=category, expiring_within_days=expiring_within_days, q=q,
             name=name, date_from=date_from, date_to=date_to, content=content,
             limit=limit, offset=offset, cursor=cursor,
+            caller=npub, roles=roles, owner=owner,
         )
 
     return await _owned_page(npub, office_id, "documents", _load, limit=limit, offset=offset, cursor=cursor)
@@ -2339,15 +2341,41 @@ async def save_document(
     expires_at: str = "",
     notes: str = "",
     doc_id: str = "",
+    visibility: str = "",
+    allowed_npubs: list[str] | str | None = None,
+    signature_event: dict[str, Any] | str | None = None,
     npub: PatronNpub = "",
 ) -> dict[str, Any]:
-    """Create or update vault metadata. Move or rename with folder_path. Store an external file_url or uploaded r2_key."""
+    """Create or update vault metadata. Move or rename with folder_path. Store an external file_url or uploaded r2_key. Attach a verified signature_event, including a co-signature from a member who can read the document."""
     store = await _ready(npub, "save_document", office_id)
+    owner = await access.office_owner(runtime, store, npub, office_id)
+    roles = await access.roles_in(runtime, npub, office_id)
+    if not any(role in access.WRITE_ROLES for role in roles):
+        if not signature_event or not doc_id:
+            raise FolioError("Only a principal or steward can save a document. A member who can read it may attach a signature.")
+        await access.require_office_role(runtime, npub, office_id, *access.read_roles("documents"))
+        saved = await vault.save_document(
+            store, owner, office_id=office_id, doc_id=doc_id, signature_event=signature_event,
+            caller=npub, roles=roles, signature_only=True,
+        )
+        return await access.with_roles(runtime, npub, office_id, saved)
     owner = await access.owner_for_office_write(runtime, store, npub, office_id)
+    if doc_id:
+        try:
+            existing = await store.get_row("documents", owner, doc_id)
+        except NotFound:
+            existing = {}
+        if existing:
+            access.require_document_manage(npub, roles, owner, existing)
+            changing_acl = visibility not in (None, "") or allowed_npubs not in (None,)
+            if changing_acl:
+                access.require_document_manage(npub, roles, owner, existing)
     saved = await vault.save_document(
         store, owner, office_id=office_id, filename=filename, title=title, category=category,
         folder_path=folder_path, subject_ref=subject_ref, mime_type=mime_type, size_bytes=size_bytes,
         sha256=sha256, r2_key=r2_key, file_url=file_url, expires_at=expires_at, notes=notes, doc_id=doc_id,
+        visibility=visibility, allowed_npubs=allowed_npubs, signature_event=signature_event,
+        caller=npub, roles=roles,
     )
     return await access.with_roles(runtime, npub, office_id, saved)
 
@@ -2369,8 +2397,10 @@ async def request_vault_ticket(
         raise FolioError("doc_id must belong to this office")
     if not write:
         await access.require_office_role(runtime, npub, office_id, *access.read_roles("documents"))
+    roles = await access.roles_in(runtime, npub, office_id)
     ticket = await vault.request_vault_ticket(
         store, owner, office_id=office_id, doc_id=doc_id, method=method, r2_key=r2_key,
+        caller=npub, roles=roles,
     )
     return await access.with_roles(runtime, npub, office_id, ticket)
 
@@ -2381,7 +2411,8 @@ async def delete_document(doc_id: str, npub: PatronNpub = "") -> dict[str, Any]:
     """Delete document metadata. When a stored file exists, also return a short-lived delete ticket."""
     store = await _ready(npub, "delete_document")
     owner, office_id = await access.owner_for_record(runtime, store, "documents", npub, doc_id, write=True)
-    deleted = await vault.delete_document(store, owner, doc_id)
+    roles = await access.roles_in(runtime, npub, office_id)
+    deleted = await vault.delete_document(store, owner, doc_id, caller=npub, roles=roles)
     return await access.with_roles(runtime, npub, office_id, deleted)
 
 

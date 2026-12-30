@@ -69,6 +69,10 @@ async def test_new_tools_are_registered_with_stable_uuids_and_pagination():
             assert "date_from" in properties
             assert "date_to" in properties
             assert "content" in properties
+        if name == "foliosteward_save_document":
+            assert "visibility" in properties
+            assert "allowed_npubs" in properties
+            assert "signature_event" in properties
 
 
 def test_ticket_round_trip_and_rejects_expiry_method_and_scope(operator_key, steward):

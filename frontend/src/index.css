@@ -1913,6 +1913,40 @@ textarea.field {
   align-items: center;
 }
 
+.vault-visibility,
+.vault-detail,
+.vault-audience {
+  display: grid;
+  gap: 0.45rem;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.vault-person {
+  display: flex;
+  gap: 0.45rem;
+  align-items: flex-start;
+  font-weight: 400;
+  color: var(--ink);
+}
+
+.vault-person input {
+  margin-top: 0.2rem;
+}
+
+.vault-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  margin-top: 0.2rem;
+}
+
+.vault-title {
+  display: grid;
+  gap: 0.15rem;
+  min-width: 0;
+}
+
 .vault-preview {
   margin-top: 0.8rem;
 }

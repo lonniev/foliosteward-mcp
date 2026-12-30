@@ -5,7 +5,17 @@ import { setSessionNsec, setStoredNpub } from "@tollbooth-dpyc/web";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App.tsx";
 import { folderForRecord, vaultDateRange } from "./lib/vault.ts";
+import { audienceLabel, signatureBadge } from "./lib/documentSign.ts";
 import type { LiveDocument } from "./lib/mcp.ts";
+import { defaultSigner } from "@tollbooth-dpyc/web";
+
+vi.mock("@tollbooth-dpyc/web", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@tollbooth-dpyc/web")>();
+  return {
+    ...actual,
+    defaultSigner: vi.fn(),
+  };
+});
 
 vi.mock("./lib/mcp.ts", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./lib/mcp.ts")>();
@@ -73,6 +83,18 @@ const vaultRows: LiveDocument[] = [
     subject_ref: "folio://office/off-1/property/prp-1",
     notes: "Recorded warranty deed",
     created_at: "2024-03-12T12:00:00Z",
+    visibility: "selected",
+    allowed_npubs: ["npub1aaa", "npub1bbb"],
+    sha256: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    signature_status: { verified_count: 1, unsigned: false, mismatched: false },
+    verified_count: 1,
+    signatures: [{
+      signer_npub: "npub1signerxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      signed_at: "2026-12-01T00:00:00Z",
+      sha256: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      matches_current_sha256: true,
+      valid: true,
+    }],
   },
   {
     id: "doc-3",
@@ -83,6 +105,15 @@ const vaultRows: LiveDocument[] = [
     category: "insurance",
     notes: "Flood endorsement",
     created_at: "2026-11-02T12:00:00Z",
+    sha256: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    signature_status: { verified_count: 0, unsigned: false, mismatched: true },
+    signatures: [{
+      signer_npub: "npub1oldxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      sha256: "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      matches_current_sha256: false,
+      valid: false,
+      stale: true,
+    }],
   },
 ];
 
@@ -142,11 +173,37 @@ beforeEach(() => {
       total: rows.length,
     };
   });
-  vi.mocked(listOfficeMembers).mockResolvedValue({ success: true, members: [], total: 0, limit: 20, offset: 0 });
+  vi.mocked(listOfficeMembers).mockResolvedValue({
+    success: true,
+    members: [
+      { member_npub: "npub1advisorxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx", role: "advisor", status: "active" },
+      { member_npub: "npub1staffxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx", role: "staff", status: "active" },
+    ],
+    total: 2,
+    limit: 20,
+    offset: 0,
+  });
   vi.mocked(listPendingOfficeInvites).mockResolvedValue(empty);
   vi.mocked(listAssets).mockResolvedValue(empty);
   vi.mocked(listProperties).mockResolvedValue(empty);
-  vi.mocked(listPeople).mockResolvedValue(empty);
+  vi.mocked(listPeople).mockResolvedValue({
+    ...empty,
+    rows: [{
+      id: "ppl-1",
+      office_id: "off-1",
+      name: "Ada Counsel",
+      role: "Counsel",
+      npub: "npub1advisorxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      notes: "",
+      email: "",
+      phone: "",
+      category: "lawyer",
+      teams: ["advisors"],
+      rolodex_id: "ppl-1",
+      staff_id: "",
+    }],
+    total: 1,
+  });
   vi.mocked(listStaff).mockResolvedValue(empty);
   vi.mocked(listDispatches).mockResolvedValue(empty);
   vi.mocked(listWorkOrders).mockResolvedValue(empty);
@@ -279,6 +336,84 @@ describe("vault page", () => {
     expect(await screen.findByText(/does not have enough credits/)).toBeInTheDocument();
     expect(screen.queryByText("No files in this folder yet.")).not.toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/\{"success"/);
+  });
+});
+
+describe("vault access and signatures", () => {
+  it("shows the visibility selector and selected-people picker", async () => {
+    signInForTest();
+    const user = userEvent.setup();
+    render(<App />);
+    await user.selectOptions(await screen.findByLabelText("Principal / Family Office"), "off-1");
+    await user.click(await screen.findByRole("button", { name: "Add file" }));
+    expect(screen.getByRole("button", { name: "Whole office" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Selected people" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Selected people" }));
+    expect(await screen.findByText("Ada Counsel")).toBeInTheDocument();
+    expect(screen.getByLabelText("Add a person by npub")).toBeInTheDocument();
+    await user.click(screen.getByLabelText(/Ada Counsel/));
+    await user.type(screen.getByLabelText("Title"), "Counsel packet");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(saveDocument).toHaveBeenCalledWith(expect.objectContaining({
+      visibility: "selected",
+      allowed_npubs: ["npub1advisorxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"],
+    }));
+  });
+
+  it("shows restricted, verified, unsigned, and mismatched badges", async () => {
+    signInForTest();
+    const user = userEvent.setup();
+    render(<App />);
+    await user.selectOptions(await screen.findByLabelText("Principal / Family Office"), "off-1");
+    expect(await screen.findByText("Restricted · 2 people")).toBeInTheDocument();
+    expect(screen.getByText("Signed · 1 verified")).toBeInTheDocument();
+    expect(screen.getByText("Unsigned")).toBeInTheDocument();
+    expect(screen.getByText("File changed since signed")).toBeInTheDocument();
+    await user.click(screen.getAllByRole("button", { name: "Details" })[1]);
+    expect(await screen.findByLabelText("File details")).toBeInTheDocument();
+    expect(screen.getByText(/Verified/)).toBeInTheDocument();
+  });
+
+  it("signs a document with the connected signer", async () => {
+    signInForTest();
+    const user = userEvent.setup();
+    vi.mocked(defaultSigner).mockReturnValue({
+      kind: "session",
+      getPublicKey: async () => "ab".repeat(32),
+      signEvent: async (template) => ({
+        ...template,
+        id: "11".repeat(32),
+        pubkey: "ab".repeat(32),
+        sig: "cd".repeat(64),
+      }) as never,
+      nip44Encrypt: async () => "",
+      nip44Decrypt: async () => "",
+    });
+    vi.mocked(saveDocument).mockResolvedValue({
+      success: true,
+      document: {
+        ...vaultRows[1],
+        signature_status: { verified_count: 1, unsigned: false, mismatched: false },
+        verified_count: 1,
+      },
+    });
+    render(<App />);
+    await user.selectOptions(await screen.findByLabelText("Principal / Family Office"), "off-1");
+    await user.click((await screen.findAllByRole("button", { name: "Details" }))[1]);
+    await user.click(await screen.findByRole("button", { name: "Sign document" }));
+    expect(saveDocument).toHaveBeenCalledWith(expect.objectContaining({
+      doc_id: "doc-2",
+      signature_event: expect.objectContaining({ kind: 24243 }),
+    }));
+  });
+});
+
+describe("signature helpers", () => {
+  it("labels audience and signature state without alarmist unsigned copy", () => {
+    expect(audienceLabel(vaultRows[1])).toBe("Restricted · 2 people");
+    expect(signatureBadge(vaultRows[0]).label).toBe("Unsigned");
+    expect(signatureBadge(vaultRows[1]).label).toBe("Signed · 1 verified");
+    expect(signatureBadge(vaultRows[2]).label).toBe("File changed since signed");
   });
 });
 

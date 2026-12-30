@@ -6,6 +6,7 @@ under the office owner's npub. Callers reach them by membership role.
 
 from __future__ import annotations
 
+import json
 from typing import Any
 
 from tollbooth.groups import attach_your_roles
@@ -43,12 +44,85 @@ READ_ROLES: dict[str, tuple[str, ...]] = {
     "sop_runs": ("principal", "steward", "staff"),
     "budgets": ("principal", "steward", "staff"),
     "expenses": ("principal", "steward", "staff"),
-    "documents": ("principal", "steward", "staff"),
+    "documents": ("principal", "steward", "staff", "advisor"),
 }
+
+DOCUMENT_VISIBILITIES = ("office", "selected")
+DOCUMENT_OFFICE_READERS = ("principal", "steward", "staff")
 
 
 def read_roles(kind: str) -> tuple[str, ...]:
     return READ_ROLES.get(kind, ALL_ROLES)
+
+
+def document_visibility(row: dict[str, Any]) -> str:
+    text = str(row.get("visibility") or "office").strip().lower()
+    return text if text in DOCUMENT_VISIBILITIES else "office"
+
+
+def document_allowed_npubs(row: dict[str, Any]) -> list[str]:
+    raw = row.get("allowed_npubs") or []
+    if isinstance(raw, str):
+        try:
+            raw = json.loads(raw)
+        except json.JSONDecodeError:
+            raw = []
+    if not isinstance(raw, list):
+        return []
+    found: list[str] = []
+    for item in raw:
+        text = str(item or "").strip()
+        if text and text not in found:
+            found.append(text)
+    return found
+
+
+def is_office_principal(caller: str, owner: str, roles: list[str] | tuple[str, ...]) -> bool:
+    return caller == owner or "principal" in roles
+
+
+def can_read_document(
+    caller: str,
+    roles: list[str] | tuple[str, ...],
+    owner: str,
+    row: dict[str, Any],
+) -> bool:
+    if is_office_principal(caller, owner, roles):
+        return True
+    if document_visibility(row) == "office":
+        return any(role in DOCUMENT_OFFICE_READERS for role in roles)
+    return caller in document_allowed_npubs(row) and any(role in ALL_ROLES for role in roles)
+
+
+def can_manage_document(
+    caller: str,
+    roles: list[str] | tuple[str, ...],
+    owner: str,
+    row: dict[str, Any],
+) -> bool:
+    if not can_read_document(caller, roles, owner, row):
+        return False
+    return is_office_principal(caller, owner, roles) or "steward" in roles
+
+
+def require_document_read(
+    caller: str,
+    roles: list[str] | tuple[str, ...],
+    owner: str,
+    row: dict[str, Any],
+) -> None:
+    if not can_read_document(caller, roles, owner, row):
+        raise FolioError("You cannot open that document.")
+
+
+def require_document_manage(
+    caller: str,
+    roles: list[str] | tuple[str, ...],
+    owner: str,
+    row: dict[str, Any],
+) -> None:
+    if not can_manage_document(caller, roles, owner, row):
+        raise FolioError("You cannot change that document.")
 
 
 async def _groups(runtime: Any) -> Any:
@@ -274,6 +348,11 @@ async def get_record(runtime: Any, folio: FolioStore, kind: str, npub: str, row_
     await require_office_role(runtime, npub, office_id, *read_roles(kind))
     owner = await office_owner(runtime, folio, office_id, npub)
     roles = await roles_in(runtime, npub, office_id)
+    if kind == "documents":
+        require_document_read(npub, roles, owner, row)
+        from foliosteward_mcp.vault import decorate_document
+
+        row = decorate_document(row)
     stamped = await _with_history(folio, owner, kind, row)
     if kind == "staff":
         stamped = await teams.resolve_staff_membership(runtime, office_id, stamped)
@@ -305,6 +384,12 @@ async def owner_for_record(runtime: Any, folio: FolioStore, kind: str, npub: str
     office_id = str(row.get("office_id") or "")
     owner = await office_owner(runtime, folio, office_id, npub)
     await require_office_role(runtime, npub, office_id, *(WRITE_ROLES if write else read_roles(kind)))
+    if kind == "documents":
+        roles = await roles_in(runtime, npub, office_id)
+        if write:
+            require_document_manage(npub, roles, owner, row)
+        else:
+            require_document_read(npub, roles, owner, row)
     return owner, office_id
 
 

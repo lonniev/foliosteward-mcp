@@ -19,6 +19,7 @@ from tollbooth.nostr_credentials import CourierValidationError, _verify_signed_l
 from tollbooth.nostr_publish import load_private_key
 from tollbooth.npub import npub_to_hex
 
+from foliosteward_mcp import access
 from foliosteward_mcp.config import get_settings
 from foliosteward_mcp.domain import _all_kind_rows
 from foliosteward_mcp.errors import FolioError, NotFound
@@ -59,6 +60,9 @@ TICKET_TTL_SECONDS = 300
 MAX_UPLOAD_BYTES = 25 * 1024 * 1024
 R2_KEY_LIMIT = 400
 VAULT_TICKET_KIND = 24242
+DOCUMENT_ATTESTATION_KIND = 24243
+MAX_ALLOWED_NPUBS = 40
+MAX_SIGNATURES = 40
 SAFE_NAME = re.compile(r"[^A-Za-z0-9._-]+")
 FOLDER_SEGMENT = re.compile(r"^[^/\\]{1,80}$")
 TICKET_TAGS = ("office_id", "doc_id", "patron_npub", "r2_key", "method", "exp", "created_at")
@@ -318,6 +322,179 @@ def _sha256(value: Any) -> str:
     return text
 
 
+def _json_list(value: Any) -> list[Any]:
+    if value in (None, ""):
+        return []
+    if isinstance(value, str):
+        try:
+            value = json.loads(value)
+        except json.JSONDecodeError as exc:
+            raise FolioError("that list is not valid JSON") from exc
+    if not isinstance(value, list):
+        raise FolioError("that value must be a list")
+    return value
+
+
+def parse_visibility(value: Any, *, default: str = "office") -> str:
+    text = str(value if value not in (None, "") else default).strip().lower() or default
+    if text not in access.DOCUMENT_VISIBILITIES:
+        raise FolioError("visibility must be office or selected")
+    return text
+
+
+def parse_allowed_npubs(value: Any) -> list[str]:
+    found: list[str] = []
+    for item in _json_list(value):
+        npub = require_npub(str(item or ""), field="allowed_npubs")
+        if npub not in found:
+            found.append(npub)
+    if len(found) > MAX_ALLOWED_NPUBS:
+        raise FolioError(f"allowed_npubs must name at most {MAX_ALLOWED_NPUBS} people")
+    return found
+
+
+def stored_signatures(row: dict[str, Any]) -> list[dict[str, Any]]:
+    raw = row.get("signatures") or []
+    if isinstance(raw, str):
+        try:
+            raw = json.loads(raw)
+        except json.JSONDecodeError:
+            raw = []
+    if not isinstance(raw, list):
+        return []
+    return [dict(item) for item in raw if isinstance(item, dict)]
+
+
+def _signature_sha256(entry: dict[str, Any]) -> str:
+    tagged = _tag_value(entry, "x")
+    if tagged:
+        return tagged.lower()
+    return str(entry.get("sha256") or "").strip().lower()
+
+
+def decorate_signature(entry: dict[str, Any], current_sha256: str) -> dict[str, Any]:
+    signed_hash = _signature_sha256(entry)
+    matches = bool(current_sha256) and signed_hash == current_sha256
+    valid = False
+    try:
+        _verify_signed_layer(entry, "document signature")
+        valid = True
+    except (CourierValidationError, KeyError, TypeError, ValueError):
+        valid = False
+    signed_at = entry.get("verified_at") or entry.get("created_at") or ""
+    return {
+        **entry,
+        "signer_npub": str(entry.get("signer_npub") or ""),
+        "signed_at": signed_at,
+        "sha256": signed_hash,
+        "matches_current_sha256": matches,
+        "valid": valid and matches,
+        "stale": bool(signed_hash) and not matches,
+    }
+
+
+def signature_status(row: dict[str, Any]) -> dict[str, Any]:
+    current = str(row.get("sha256") or "").strip().lower()
+    decorated = [decorate_signature(item, current) for item in stored_signatures(row)]
+    verified = [item for item in decorated if item.get("valid")]
+    stale = [item for item in decorated if item.get("stale")]
+    return {
+        "verified_count": len(verified),
+        "unsigned": not decorated,
+        "mismatched": bool(stale) and not verified,
+        "signatures": decorated,
+    }
+
+
+def decorate_document(row: dict[str, Any]) -> dict[str, Any]:
+    out = dict(row)
+    out["visibility"] = access.document_visibility(out)
+    out["allowed_npubs"] = access.document_allowed_npubs(out)
+    status = signature_status(out)
+    out["signatures"] = status["signatures"]
+    out["signature_status"] = {
+        "verified_count": status["verified_count"],
+        "unsigned": status["unsigned"],
+        "mismatched": status["mismatched"],
+    }
+    out["verified_count"] = status["verified_count"]
+    return out
+
+
+def parse_signature_event(value: Any) -> dict[str, Any]:
+    if value in (None, ""):
+        return {}
+    if isinstance(value, str):
+        try:
+            value = json.loads(value)
+        except json.JSONDecodeError as exc:
+            raise FolioError("signature_event is not valid JSON") from exc
+    if not isinstance(value, dict):
+        raise FolioError("signature_event must be a signed event")
+    return dict(value)
+
+
+def verify_document_signature(
+    event: dict[str, Any],
+    *,
+    caller_npub: str,
+    office_id: str,
+    doc_id: str,
+    filename: str,
+    sha256: str,
+) -> dict[str, Any]:
+    caller_npub = require_npub(caller_npub)
+    digest = _sha256(sha256)
+    if not digest:
+        raise FolioError("this document has no sha256 to sign")
+    try:
+        _verify_signed_layer(event, "document signature")
+    except (CourierValidationError, KeyError, TypeError, ValueError) as exc:
+        raise FolioError("document signature is not valid") from exc
+    if int(event.get("kind") or 0) != DOCUMENT_ATTESTATION_KIND:
+        raise FolioError("document signature is not valid")
+    expected_pubkey = npub_to_hex(caller_npub)
+    if str(event.get("pubkey") or "").strip().lower() != expected_pubkey:
+        raise FolioError("document signature was not signed by the caller")
+    tagged_hash = _tag_value(event, "x").strip().lower()
+    if tagged_hash != digest:
+        raise FolioError("document signature does not match this file")
+    if _tag_value(event, "office_id") != office_id:
+        raise FolioError("document signature is not valid")
+    tagged_doc = _tag_value(event, "doc_id")
+    if tagged_doc and tagged_doc != doc_id:
+        raise FolioError("document signature is not valid")
+    tagged_name = _tag_value(event, "filename")
+    if tagged_name and tagged_name != filename:
+        raise FolioError("document signature is not valid")
+    stored = {
+        "id": str(event.get("id") or ""),
+        "pubkey": str(event.get("pubkey") or ""),
+        "created_at": int(event.get("created_at") or 0),
+        "kind": int(event.get("kind") or 0),
+        "tags": event.get("tags") or [],
+        "content": str(event.get("content") or ""),
+        "sig": str(event.get("sig") or ""),
+        "signer_npub": caller_npub,
+        "verified_at": datetime.now(UTC).replace(microsecond=0).isoformat().replace("+00:00", "Z"),
+        "sha256": digest,
+    }
+    return stored
+
+
+def merge_signature(existing: list[dict[str, Any]], incoming: dict[str, Any]) -> list[dict[str, Any]]:
+    signer = str(incoming.get("signer_npub") or "")
+    digest = _signature_sha256(incoming)
+    kept = [
+        item for item in existing
+        if not (str(item.get("signer_npub") or "") == signer and _signature_sha256(item) == digest)
+    ]
+    kept.append(incoming)
+    if len(kept) > MAX_SIGNATURES:
+        raise FolioError(f"a document may keep at most {MAX_SIGNATURES} signatures")
+    return kept
+
+
 def _file_url(value: Any) -> str:
     text = clip(str(value or ""), field="file_url", limit=500)
     if not text:
@@ -463,8 +640,14 @@ async def list_documents(
     limit: int = 20,
     offset: int = 0,
     cursor: str = "",
+    caller: str = "",
+    roles: list[str] | tuple[str, ...] | None = None,
+    owner: str = "",
 ) -> dict[str, Any]:
     steward = require_npub(steward)
+    caller_npub = require_npub(caller) if caller else ""
+    caller_roles = list(roles or [])
+    office_owner = owner or steward
     if office_id and office_id != "all":
         await store.get_row("offices", steward, require_id(office_id, field="office_id"))
         if subject_ref:
@@ -509,7 +692,9 @@ async def list_documents(
             continue
         if not _matches_date(row, start, end):
             continue
-        kept.append(row)
+        if caller_npub and not access.can_read_document(caller_npub, caller_roles, office_owner, row):
+            continue
+        kept.append(decorate_document(row))
     kept.sort(key=lambda item: (str(item.get("folder_path") or ""), str(item.get("title") or ""), str(item.get("id") or "")))
     page = _page(kept, limit, offset, cursor)
     page["folders"] = sorted(folders)
@@ -519,12 +704,41 @@ async def list_documents(
 async def save_document(store: FolioStore, steward: str, **fields: Any) -> dict[str, Any]:
     office_id = require_id(str(fields.get("office_id") or ""), field="office_id")
     await store.get_row("offices", steward, office_id)
+    caller = str(fields.get("caller") or steward)
+    caller = require_npub(caller)
+    roles = list(fields.get("roles") or [])
+    signature_only = bool(fields.get("signature_only"))
     doc_id = optional_id(fields.get("doc_id") or fields.get("id"), field="doc_id") or new_id("doc")
     existing: dict[str, Any] = {}
     try:
         existing = await store.get_row("documents", steward, doc_id)
     except NotFound:
         existing = {}
+    if existing and roles:
+        if signature_only:
+            access.require_document_read(caller, roles, steward, existing)
+        else:
+            access.require_document_manage(caller, roles, steward, existing)
+    if signature_only:
+        if not existing:
+            raise FolioError("doc_id must name an existing document")
+        event = parse_signature_event(fields.get("signature_event"))
+        if not event:
+            raise FolioError("signature_event is required")
+        verified = verify_document_signature(
+            event,
+            caller_npub=caller,
+            office_id=office_id,
+            doc_id=doc_id,
+            filename=str(existing.get("filename") or ""),
+            sha256=str(existing.get("sha256") or ""),
+        )
+        row = dict(existing)
+        row["signatures"] = merge_signature(stored_signatures(existing), verified)
+        row["visibility"] = access.document_visibility(existing)
+        row["allowed_npubs"] = access.document_allowed_npubs(existing)
+        saved = await store.upsert("documents", steward, row)
+        return {"success": True, "document": decorate_document(saved), "vault_ready": vault_ready()}
     subject_raw = fields.get("subject_ref") if fields.get("subject_ref") not in (None,) else existing.get("subject_ref") or ""
     subject_ref = ""
     parsed: dict[str, str] | None = None
@@ -597,6 +811,27 @@ async def save_document(store: FolioStore, steward: str, **fields: Any) -> dict[
         field="expires_at",
         required=False,
     )
+    visibility = parse_visibility(
+        fields.get("visibility") if fields.get("visibility") not in (None, "") else existing.get("visibility") or "office",
+    )
+    if fields.get("allowed_npubs") not in (None,):
+        allowed_npubs = parse_allowed_npubs(fields.get("allowed_npubs"))
+    else:
+        allowed_npubs = access.document_allowed_npubs(existing)
+    if visibility == "office":
+        allowed_npubs = allowed_npubs if fields.get("allowed_npubs") not in (None,) else access.document_allowed_npubs(existing)
+    signatures = stored_signatures(existing)
+    event = parse_signature_event(fields.get("signature_event"))
+    if event:
+        verified = verify_document_signature(
+            event,
+            caller_npub=caller,
+            office_id=office_id,
+            doc_id=doc_id,
+            filename=filename,
+            sha256=sha256,
+        )
+        signatures = merge_signature(signatures, verified)
     row = {
         "id": doc_id,
         "office_id": office_id,
@@ -612,9 +847,12 @@ async def save_document(store: FolioStore, steward: str, **fields: Any) -> dict[
         "file_url": file_url,
         "expires_at": expires_at,
         "notes": notes,
+        "visibility": visibility,
+        "allowed_npubs": allowed_npubs,
+        "signatures": signatures,
     }
     saved = await store.upsert("documents", steward, row)
-    return {"success": True, "document": saved, "vault_ready": vault_ready()}
+    return {"success": True, "document": decorate_document(saved), "vault_ready": vault_ready()}
 
 
 def mint_ticket(
@@ -678,6 +916,8 @@ async def request_vault_ticket(
     doc_id: str,
     method: str,
     r2_key: str = "",
+    caller: str = "",
+    roles: list[str] | tuple[str, ...] | None = None,
 ) -> dict[str, Any]:
     office_id = require_id(office_id, field="office_id")
     doc_id = require_id(doc_id, field="doc_id")
@@ -689,6 +929,12 @@ async def request_vault_ticket(
     row = await store.get_row("documents", steward, doc_id)
     if str(row.get("office_id") or "") != office_id:
         raise FolioError("doc_id must belong to this office")
+    if caller:
+        caller_roles = list(roles or [])
+        if method == "GET":
+            access.require_document_read(caller, caller_roles, steward, row)
+        else:
+            access.require_document_manage(caller, caller_roles, steward, row)
     supplied = clip(r2_key, field="r2_key", limit=R2_KEY_LIMIT)
     stored = clip(str(row.get("r2_key") or ""), field="r2_key", limit=R2_KEY_LIMIT)
     expected = r2_object_key(steward, office_id, doc_id, str(row.get("filename") or "document"))
@@ -707,9 +953,18 @@ async def request_vault_ticket(
     )
 
 
-async def delete_document(store: FolioStore, steward: str, doc_id: str) -> dict[str, Any]:
+async def delete_document(
+    store: FolioStore,
+    steward: str,
+    doc_id: str,
+    *,
+    caller: str = "",
+    roles: list[str] | tuple[str, ...] | None = None,
+) -> dict[str, Any]:
     doc_id = require_id(doc_id, field="doc_id")
     row = await store.get_row("documents", steward, doc_id)
+    if caller:
+        access.require_document_manage(caller, list(roles or []), steward, row)
     office_id = str(row.get("office_id") or "")
     ticket = None
     r2_key = str(row.get("r2_key") or "")
