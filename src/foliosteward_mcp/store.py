@@ -42,6 +42,7 @@ TABLES = {
     "sop_runs": "foliosteward_sop_runs",
     "budgets": "foliosteward_budgets",
     "expenses": "foliosteward_expenses",
+    "documents": "foliosteward_documents",
     "call_log": "foliosteward_call_log",
     "parcel_candidates": "foliosteward_parcel_candidates",
 }
@@ -204,6 +205,13 @@ _DDL = [
         due_date TEXT, paid_date TEXT, status TEXT NOT NULL, receipt_ref TEXT, notes TEXT,
         created_at TIMESTAMPTZ DEFAULT NOW(), updated_at TIMESTAMPTZ DEFAULT NOW(),
         PRIMARY KEY (steward_npub, id))""",
+    """CREATE TABLE IF NOT EXISTS foliosteward_documents (
+        id TEXT NOT NULL, steward_npub TEXT NOT NULL, office_id TEXT NOT NULL,
+        subject_ref TEXT, folder_path TEXT NOT NULL, filename TEXT NOT NULL,
+        title TEXT NOT NULL, category TEXT NOT NULL, mime_type TEXT, size_bytes BIGINT,
+        sha256 TEXT, r2_key TEXT, file_url TEXT, expires_at TEXT, notes TEXT,
+        created_at TIMESTAMPTZ DEFAULT NOW(), updated_at TIMESTAMPTZ DEFAULT NOW(),
+        PRIMARY KEY (steward_npub, id))""",
     """CREATE TABLE IF NOT EXISTS foliosteward_call_log (
         id TEXT NOT NULL, steward_npub TEXT NOT NULL, tool TEXT NOT NULL,
         office_id TEXT, created_at TIMESTAMPTZ DEFAULT NOW(),
@@ -236,6 +244,11 @@ _INDEXES = [
     "CREATE INDEX IF NOT EXISTS fs_expenses_office_idx ON foliosteward_expenses (steward_npub, office_id, fiscal_year)",
     "CREATE INDEX IF NOT EXISTS fs_expenses_budget_idx ON foliosteward_expenses (steward_npub, office_id, budget_id)",
     "CREATE INDEX IF NOT EXISTS fs_expenses_subject_idx ON foliosteward_expenses (steward_npub, office_id, subject_ref)",
+    "CREATE INDEX IF NOT EXISTS fs_documents_office_idx ON foliosteward_documents (steward_npub, office_id)",
+    "CREATE INDEX IF NOT EXISTS fs_documents_subject_idx ON foliosteward_documents (steward_npub, office_id, subject_ref)",
+    "CREATE INDEX IF NOT EXISTS fs_documents_folder_idx ON foliosteward_documents (steward_npub, office_id, folder_path)",
+    "CREATE INDEX IF NOT EXISTS fs_documents_category_idx ON foliosteward_documents (steward_npub, office_id, category)",
+    "CREATE INDEX IF NOT EXISTS fs_documents_expires_idx ON foliosteward_documents (steward_npub, office_id, expires_at)",
     "CREATE INDEX IF NOT EXISTS fs_parcel_candidates_record_idx ON foliosteward_parcel_candidates (steward_npub, record_id)",
     "CREATE INDEX IF NOT EXISTS fs_parcel_candidates_candidate_idx ON foliosteward_parcel_candidates (steward_npub, candidate_id)",
 ]
@@ -544,7 +557,7 @@ class NeonStore:
                     "category", "status", "property_id", "estate_id", "staff_id", "priority",
                     "jurisdiction_code", "obligation_type", "review", "vendor_id",
                     "subject_ref", "kind", "role", "archived", "cadence", "sop_id",
-                    "fiscal_year", "budget_id",
+                    "fiscal_year", "budget_id", "folder_path",
                 }:
                     raise FolioError(f"cannot filter by {key}")
                 args.append(value)

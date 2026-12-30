@@ -108,6 +108,9 @@ describe("navigation", () => {
     expect(screen.getByRole("heading", { name: "Reporting" })).toBeInTheDocument();
     expect(within(nav).queryByRole("link", { name: "Deadlines" })).not.toBeInTheDocument();
 
+    await user.click(within(nav).getByRole("link", { name: "Vault" }));
+    expect(screen.getByRole("heading", { name: "Vault" })).toBeInTheDocument();
+
     await user.click(within(nav).getByRole("link", { name: "Sources" }));
     expect(screen.getByRole("heading", { name: "Sources" })).toBeInTheDocument();
 

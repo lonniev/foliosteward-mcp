@@ -8,6 +8,7 @@ import People from "./pages/People.tsx";
 import Harness from "./pages/Harness.tsx";
 import Decisions from "./pages/Decisions.tsx";
 import Reporting from "./pages/Reporting.tsx";
+import Vault from "./pages/Vault.tsx";
 import Sources from "./pages/Sources.tsx";
 import Tollbooth from "./pages/Tollbooth.tsx";
 import Welcome from "./pages/Welcome.tsx";
@@ -49,6 +50,14 @@ function Site() {
               element={
                 <Guard>
                   <Reporting />
+                </Guard>
+              }
+            />
+            <Route
+              path="vault"
+              element={
+                <Guard>
+                  <Vault />
                 </Guard>
               }
             />

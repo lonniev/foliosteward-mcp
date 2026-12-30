@@ -12,12 +12,13 @@ vi.mock("./lib/mcp.ts", async (importOriginal) => {
     ...actual,
     listOffices: vi.fn(),
     listPeople: vi.fn(),
+    listDocuments: vi.fn(),
     listOfficeMembers: vi.fn(),
     listPendingOfficeInvites: vi.fn(),
   };
 });
 
-import { listOfficeMembers, listOffices, listPendingOfficeInvites, listPeople } from "./lib/mcp.ts";
+import { listDocuments, listOfficeMembers, listOffices, listPendingOfficeInvites, listPeople } from "./lib/mcp.ts";
 
 function signInForTest() {
   const secret = generateSecretKey();
@@ -43,6 +44,7 @@ beforeEach(() => {
     offset: 0,
   });
   vi.mocked(listPendingOfficeInvites).mockResolvedValue({ success: true, total: 0, limit: 20, offset: 0, rows: [] });
+  vi.mocked(listDocuments).mockResolvedValue({ success: true, total: 0, limit: 20, offset: 0, rows: [], vault_ready: true, folders: [] });
   vi.mocked(listPeople).mockResolvedValue({
     success: true,
     total: 2,

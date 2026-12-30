@@ -65,6 +65,7 @@ const PAGES = [
   ["/people", "People"],
   ["/decisions", "Decisions"],
   ["/reporting", "Reporting"],
+  ["/vault", "Vault"],
   ["/sources", "Sources"],
   ["/harness", "Harness"],
   ["/tollbooth", "Tollbooth"],

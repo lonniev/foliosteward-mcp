@@ -5,7 +5,7 @@
 The grammar is defined in `foliosteward_mcp.refs`:
 
 - `folio://office/<office_id>`
-- `folio://office/<office_id>/<kind>/<id>` where `kind` is `estate`, `property`, `zone`, `asset`, `staff`, `vendor`, `work_order`, or `dispatch`
+- `folio://office/<office_id>/<kind>/<id>` where `kind` is `estate`, `property`, `zone`, `asset`, `staff`, `vendor`, `work_order`, `dispatch`, `sop`, `sop_run`, `budget`, `expense`, `person`, or `document`
 
 Every covered record the tools return carries `ref`. `foliosteward_get_by_ref(ref)` parses that grammar and applies the same office-role checks as the record's get path.
 

@@ -1,0 +1,1 @@
+- The Vault keeps deeds, insurance, COIs, and other estate files in folders, with the same files attached to a property, asset, person, work order, or expense. COIs, policies, and warranties can be filtered when they expire soon.

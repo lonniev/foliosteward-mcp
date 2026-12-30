@@ -74,7 +74,26 @@ BUDGET_CATEGORIES = (
     "utilities",
 )
 EXPENSE_STATUSES = ("planned", "pending", "paid")
+DOCUMENT_CATEGORIES = (
+    "deed",
+    "survey",
+    "insurance",
+    "coi",
+    "w9",
+    "nda",
+    "appraisal",
+    "receipt",
+    "invoice",
+    "warranty",
+    "manual",
+    "photo",
+    "tax",
+    "other",
+)
+VAULT_METHODS = ("PUT", "GET", "DELETE")
 SLUG = re.compile(r"^[a-z][a-z0-9_]{0,40}$")
+SHA256 = re.compile(r"^[a-f0-9]{64}$")
+FILE_URL = re.compile(r"^https?://[^\s]{1,500}$", re.IGNORECASE)
 
 
 def require_npub(value: str, *, field: str = "npub") -> str:

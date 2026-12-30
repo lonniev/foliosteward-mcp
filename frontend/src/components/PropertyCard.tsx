@@ -11,6 +11,8 @@ import { PropertySite } from "./PropertySite.tsx";
 import { PropertyWeather } from "./PropertyWeather.tsx";
 import { ResidenceCard } from "./ResidenceCard.tsx";
 import { SubjectFacts } from "./SubjectFacts.tsx";
+import { AttachmentsPanel } from "./AttachmentsPanel.tsx";
+import { folioRecordRef } from "../lib/mcp.ts";
 
 /** A saved property: its record, where GoodEarth put it, and its HomeData home. */
 export function PropertyCard({
@@ -135,6 +137,13 @@ export function PropertyCard({
       <ResidenceCard propertyId={row.id} homeId={row.homedata_home_id} canLink={canLocate} />
       <CommissionsPanel officeId={row.officeId} kind="property" id={row.id} name={row.name} />
       <HomeDataBadge propertyId={row.id} />
+      <AttachmentsPanel
+        officeId={row.officeId}
+        subjectRef={folioRecordRef(row.officeId, "property", row.id)}
+        kind="property"
+        name={row.name}
+        canWrite={canLocate}
+      />
     </section>
   );
 }

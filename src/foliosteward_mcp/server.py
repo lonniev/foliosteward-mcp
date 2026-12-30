@@ -30,7 +30,19 @@ from tollbooth.tool_identity import (
     ToolIdentity,
 )
 
-from foliosteward_mcp import __version__, access, budgets, catalog, domain, payments, people, reporting, sops, teams
+from foliosteward_mcp import (
+    __version__,
+    access,
+    budgets,
+    catalog,
+    domain,
+    payments,
+    people,
+    reporting,
+    sops,
+    teams,
+    vault,
+)
 from foliosteward_mcp.courier import get_courier
 from foliosteward_mcp.errors import FolioError
 from foliosteward_mcp.fielddata import FIELDDATA
@@ -68,7 +80,8 @@ mcp = FastMCP(
         "Resolve a ref with foliosteward_get_by_ref. "
         "Grammar: folio://office/<office_id> or "
         "folio://office/<office_id>/<kind>/<id> with kind estate, property, "
-        "zone, asset, staff, vendor, work_order, dispatch, sop, sop_run, budget, or expense.\n\n"
+        "zone, asset, staff, vendor, work_order, dispatch, sop, sop_run, budget, expense, "
+        "person, or document.\n\n"
         "## Guardrails\n"
         "Never return alarm codes, gate PINs, camera feeds, or resident schedules. "
         "Every call is logged against the calling npub.\n\n"
@@ -199,6 +212,10 @@ LIST_EXPENSES_UUID = "9c0a4dda-95bd-5d8a-9b0a-f1249a282a2f"
 SAVE_EXPENSE_UUID = "1b915739-37cf-5e09-b0b3-b9733b1eb85e"
 DELETE_EXPENSE_UUID = "71ae27b5-bfda-5c30-ae38-9253a4030752"
 BUDGET_SUMMARY_UUID = "e92f2a05-a12f-59ad-adda-f668f5f5df8c"
+LIST_DOCUMENTS_UUID = "317a9ae2-5a04-58bd-8d40-b06684cd27d3"
+SAVE_DOCUMENT_UUID = "975fda8c-67f0-5b3b-ab6c-ce568eb7b8bc"
+REQUEST_VAULT_TICKET_UUID = "2407e0c0-be97-5106-888d-e31755fb2506"
+DELETE_DOCUMENT_UUID = "96dff663-c1fc-5316-976e-f6ec795a3aac"
 
 
 def _identity(tool_id: str, capability: str, category: str, title: str, behavior: Any, intent: str) -> ToolIdentity:
@@ -313,6 +330,10 @@ _DOMAIN_TOOLS = [
     _identity(SAVE_EXPENSE_UUID, "save_expense", "write", "Save expense", WRITES, "Create or update an expense"),
     _identity(DELETE_EXPENSE_UUID, "delete_expense", "write", "Delete expense", DELETES, "Delete an expense"),
     _identity(BUDGET_SUMMARY_UUID, "budget_summary", "read", "Budget summary", READS, "Budgeted, paid, pending, planned, remaining, and variance by category"),
+    _identity(LIST_DOCUMENTS_UUID, "list_documents", "read", "List documents", READS, "Paginated vault documents by office, folder, subject, category, expiry, or search"),
+    _identity(SAVE_DOCUMENT_UUID, "save_document", "write", "Save document", WRITES, "Create or update document metadata, folder, external URL, or stored file fields"),
+    _identity(REQUEST_VAULT_TICKET_UUID, "request_vault_ticket", "write", "Request vault ticket", WRITES, "Mint a short-lived signed upload, download, or delete ticket"),
+    _identity(DELETE_DOCUMENT_UUID, "delete_document", "write", "Delete document", DELETES, "Delete document metadata and issue a delete ticket when a stored file exists"),
 ]
 
 TOOL_REGISTRY: dict[str, ToolIdentity] = {ti.tool_id: ti for ti in _DOMAIN_TOOLS}
@@ -598,7 +619,7 @@ async def get_by_ref(ref: str, npub: PatronNpub = "") -> dict[str, Any]:
 
     Grammar: ``folio://office/<office_id>`` or
     ``folio://office/<office_id>/<kind>/<id>`` where kind is estate, property,
-    zone, asset, staff, vendor, work_order, dispatch, sop, sop_run, budget, or expense. Permission checks
+    zone, asset, staff, vendor, work_order, dispatch, sop, sop_run, budget, expense, person, or document. Permission checks
     match the record's own get path.
     """
     store = await _ready(npub, "get_by_ref")
@@ -2239,6 +2260,96 @@ async def budget_summary(
         store, owner, office_id=office_id, subject_ref=subject_ref, fiscal_year=fiscal_year,
     )
     return await access.with_roles(runtime, npub, office_id, summary)
+
+
+@tool
+@runtime.paid_tool(LIST_DOCUMENTS_UUID)
+async def list_documents(
+    office_id: str = "all",
+    subject_ref: str = "",
+    folder_path: str = "",
+    category: str = "",
+    expiring_within_days: int = 0,
+    q: str = "",
+    limit: int = 20,
+    offset: int = 0,
+    cursor: str = "",
+    npub: PatronNpub = "",
+) -> dict[str, Any]:
+    """Paginated vault documents. Filter by office_id, subject_ref, folder_path, category, expiring_within_days, and q."""
+    await _ready(npub, "list_documents", office_id)
+
+    async def _load(folio, owner, oid, limit=limit, offset=offset, cursor=cursor):
+        return await vault.list_documents(
+            folio, owner, office_id=oid, subject_ref=subject_ref, folder_path=folder_path,
+            category=category, expiring_within_days=expiring_within_days, q=q,
+            limit=limit, offset=offset, cursor=cursor,
+        )
+
+    return await _owned_page(npub, office_id, "documents", _load, limit=limit, offset=offset, cursor=cursor)
+
+
+@tool
+@runtime.paid_tool(SAVE_DOCUMENT_UUID)
+async def save_document(
+    office_id: str,
+    filename: str = "",
+    title: str = "",
+    category: str = "other",
+    folder_path: str = "",
+    subject_ref: str = "",
+    mime_type: str = "",
+    size_bytes: int | None = None,
+    sha256: str = "",
+    r2_key: str = "",
+    file_url: str = "",
+    expires_at: str = "",
+    notes: str = "",
+    doc_id: str = "",
+    npub: PatronNpub = "",
+) -> dict[str, Any]:
+    """Create or update vault metadata. Move or rename with folder_path. Store an external file_url or uploaded r2_key."""
+    store = await _ready(npub, "save_document", office_id)
+    owner = await access.owner_for_office_write(runtime, store, npub, office_id)
+    saved = await vault.save_document(
+        store, owner, office_id=office_id, filename=filename, title=title, category=category,
+        folder_path=folder_path, subject_ref=subject_ref, mime_type=mime_type, size_bytes=size_bytes,
+        sha256=sha256, r2_key=r2_key, file_url=file_url, expires_at=expires_at, notes=notes, doc_id=doc_id,
+    )
+    return await access.with_roles(runtime, npub, office_id, saved)
+
+
+@tool
+@runtime.paid_tool(REQUEST_VAULT_TICKET_UUID)
+async def request_vault_ticket(
+    office_id: str,
+    doc_id: str,
+    method: str,
+    r2_key: str = "",
+    npub: PatronNpub = "",
+) -> dict[str, Any]:
+    """Mint a short-lived HMAC ticket for PUT, GET, or DELETE of one office document object."""
+    store = await _ready(npub, "request_vault_ticket", office_id)
+    write = (method or "").strip().upper() in {"PUT", "DELETE"}
+    owner, found_office = await access.owner_for_record(runtime, store, "documents", npub, doc_id, write=write)
+    if found_office != office_id:
+        raise FolioError("doc_id must belong to this office")
+    if not write:
+        await access.require_office_role(runtime, npub, office_id, *access.read_roles("documents"))
+    ticket = await vault.request_vault_ticket(
+        store, owner, office_id=office_id, doc_id=doc_id, method=method, r2_key=r2_key,
+    )
+    return await access.with_roles(runtime, npub, office_id, ticket)
+
+
+@tool
+@runtime.paid_tool(DELETE_DOCUMENT_UUID)
+async def delete_document(doc_id: str, npub: PatronNpub = "") -> dict[str, Any]:
+    """Delete document metadata. When a stored file exists, also return a short-lived delete ticket."""
+    store = await _ready(npub, "delete_document")
+    owner, office_id = await access.owner_for_record(runtime, store, "documents", npub, doc_id, write=True)
+    deleted = await vault.delete_document(store, owner, doc_id)
+    return await access.with_roles(runtime, npub, office_id, deleted)
 
 
 def main() -> None:

@@ -1,0 +1,7 @@
+name = "foliosteward"
+pages_build_output_dir = "./dist"
+compatibility_date = "2026-01-01"
+
+[[r2_buckets]]
+binding = "VAULT_BUCKET"
+bucket_name = "foliosteward-vault"

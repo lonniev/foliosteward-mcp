@@ -14,6 +14,7 @@ const PAGES = [
   { href: "/people", label: "People" },
   { href: "/decisions", label: "Decisions" },
   { href: "/reporting", label: "Reporting" },
+  { href: "/vault", label: "Vault" },
   { href: "/sources", label: "Sources" },
   { href: "/harness", label: "Harness" },
   { href: "/tollbooth", label: "Tollbooth" },

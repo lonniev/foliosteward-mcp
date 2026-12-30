@@ -12,6 +12,8 @@ import { useFolioLoad } from "../lib/useFolioLoad.ts";
 import { CommissionsPanel } from "../components/CommissionsPanel.tsx";
 import { ResidenceCard } from "../components/ResidenceCard.tsx";
 import { SubjectFacts } from "../components/SubjectFacts.tsx";
+import { AttachmentsPanel } from "../components/AttachmentsPanel.tsx";
+import { folioRecordRef } from "../lib/mcp.ts";
 import { OfficeBadge, useOffice } from "../office.tsx";
 
 const CATEGORY_LABEL: Record<string, string> = {
@@ -123,6 +125,13 @@ function Spotlight({ asset, live, onClose }: { asset: Asset; live?: LiveAsset; o
         <ResidenceCard assetId={asset.id} canLink />
       ) : null}
       <CommissionsPanel officeId={asset.officeId} kind="asset" id={asset.id} name={asset.name} />
+      <AttachmentsPanel
+        officeId={asset.officeId}
+        subjectRef={folioRecordRef(asset.officeId, "asset", asset.id)}
+        kind="asset"
+        name={asset.name}
+        canWrite={false}
+      />
     </section>
   );
 }
