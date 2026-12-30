@@ -1,10 +1,8 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { Moon, Sun } from "lucide-react";
 import {
-  Avatar,
+  ProfileSettings,
   SiteNav,
-  ThemeToggle,
   matchesPath,
   useAppShell,
   type SiteNavClassNames,
@@ -36,13 +34,27 @@ const NAV_CLASSES: SiteNavClassNames = {
   end: "header-end",
   account: "profile-menu",
   accountButton: "profile-avatar",
-  accountMenu: "site-menu right-0",
+  accountMenu: "site-menu right-0 profile-menu-panel",
   accountHeader: "profile-menu-head",
   accountHeading: "kicker",
   accountNpub: "mono profile-npub",
   accountLink: "site-menu-item",
+  accountSettings: "profile-menu-settings",
   signOut: "site-menu-item profile-signout",
 };
+
+const SETTINGS = (
+  <ProfileSettings
+    fallback="system"
+    classNames={{
+      root: "profile-settings",
+      heading: "kicker",
+      row: "profile-setting",
+      theme: { root: "theme-toggle theme-toggle-compact", chip: "chip", active: "chip chip-on" },
+      textSize: { root: "text-size-toggle", chip: "chip", active: "chip chip-on" },
+    }}
+  />
+);
 
 function usePhoneNav() {
   const [phone, setPhone] = useState(
@@ -67,72 +79,6 @@ function Brand({ to }: { to: string }) {
   );
 }
 
-function ThemeChips() {
-  return (
-    <ThemeToggle
-      themes={["light", "dark"]}
-      fallback="light"
-      labels={{
-        light: (
-          <>
-            <Sun size={14} aria-hidden /> Light
-          </>
-        ),
-        dark: (
-          <>
-            <Moon size={14} aria-hidden /> Dark
-          </>
-        ),
-      }}
-      classNames={{ root: "theme-toggle", chip: "chip", active: "chip chip-on" }}
-    />
-  );
-}
-
-function GuestProfile() {
-  const [open, setOpen] = useState(false);
-  const rootRef = useRef<HTMLDivElement>(null);
-  const menuId = useId();
-
-  useEffect(() => {
-    if (!open) return;
-    function onPointer(event: MouseEvent) {
-      if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
-    }
-    function onKey(event: KeyboardEvent) {
-      if (event.key === "Escape") setOpen(false);
-    }
-    document.addEventListener("mousedown", onPointer);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("mousedown", onPointer);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [open]);
-
-  return (
-    <div className="profile-menu" ref={rootRef}>
-      <button
-        type="button"
-        className="profile-avatar"
-        aria-label="Profile"
-        aria-expanded={open}
-        aria-controls={menuId}
-        onClick={() => setOpen((value) => !value)}
-      >
-        <Avatar size={32} />
-      </button>
-      {open ? (
-        <div id={menuId} className="site-menu right-0" role="menu">
-          <Link to="/signin" className="site-menu-item" role="menuitem" onClick={() => setOpen(false)}>
-            Sign in
-          </Link>
-        </div>
-      ) : null}
-    </div>
-  );
-}
-
 export default function Header() {
   const { session } = useAppShell();
   const { pathname } = useLocation();
@@ -146,20 +92,14 @@ export default function Header() {
           items={[{ href: "/", label: "Welcome", end: true }]}
           isActive={(href, item) => matchesPath(pathname, href, item.end)}
           renderLink={({ href, ...props }) => <Link to={href} {...props} />}
-          trailing={
-            <>
-              {phone ? null : <ThemeChips />}
-              <GuestProfile />
-            </>
-          }
+          account={{
+            label: "Profile",
+            links: [{ href: "/signin", label: "Sign in" }],
+            settings: SETTINGS,
+          }}
           collapse="(max-width: 767px)"
           classNames={NAV_CLASSES}
         />
-        {phone ? (
-          <div className="header-tools">
-            <ThemeChips />
-          </div>
-        ) : null}
       </header>
     );
   }
@@ -171,14 +111,7 @@ export default function Header() {
         items={[...PAGES]}
         isActive={(href, item) => matchesPath(pathname, href, item.end)}
         renderLink={({ href, ...props }) => <Link to={href} {...props} />}
-        trailing={
-          phone ? undefined : (
-            <>
-              <OfficeSelector />
-              <ThemeChips />
-            </>
-          )
-        }
+        trailing={phone ? undefined : <OfficeSelector />}
         account={{
           npub: session.npub,
           label: "Profile",
@@ -186,16 +119,16 @@ export default function Header() {
             { href: "/profile", label: "Profile" },
             { href: "/tollbooth", label: "Tollbooth" },
           ],
+          settings: SETTINGS,
           onSignOut: session.signOut,
           signOutLabel: "Sign out",
         }}
-        collapse="(max-width: 1100px)"
+        collapse="(max-width: 1319px)"
         classNames={NAV_CLASSES}
       />
       {phone ? (
         <div className="header-tools">
           <OfficeSelector />
-          <ThemeChips />
         </div>
       ) : null}
     </header>

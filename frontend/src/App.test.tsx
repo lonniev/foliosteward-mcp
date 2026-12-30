@@ -19,16 +19,32 @@ beforeEach(() => {
 });
 
 describe("theme", () => {
-  it("defaults to light and persists a dark toggle", async () => {
+  it("follows the system until the Profile menu stores a pick", async () => {
     const user = userEvent.setup();
     render(<App />);
-    expect(document.documentElement.getAttribute("data-theme")).toBe("light");
-    await user.click(screen.getByRole("radio", { name: /dark/i }));
     expect(document.documentElement.getAttribute("data-theme")).toBe("dark");
-    expect(localStorage.getItem("foliosteward:theme")).toBe("dark");
+    expect(screen.queryByRole("radio", { name: /light/i })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Profile" }));
+    expect(screen.getByText("Appearance")).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: /^dark$/i })).toHaveAttribute("aria-checked", "true");
     await user.click(screen.getByRole("radio", { name: /light/i }));
     expect(document.documentElement.getAttribute("data-theme")).toBe("light");
     expect(localStorage.getItem("foliosteward:theme")).toBe("light");
+    await user.click(screen.getByRole("radio", { name: /dark/i }));
+    expect(document.documentElement.getAttribute("data-theme")).toBe("dark");
+    expect(localStorage.getItem("foliosteward:theme")).toBe("dark");
+  });
+
+  it("persists text size and scales the root font", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(screen.getByRole("button", { name: "Profile" }));
+    await user.click(screen.getByRole("radio", { name: "Large text" }));
+    expect(localStorage.getItem("foliosteward:text-size")).toBe("large");
+    expect(document.documentElement.style.fontSize).toBe("112.5%");
+    await user.click(screen.getByRole("radio", { name: "Standard text" }));
+    expect(localStorage.getItem("foliosteward:text-size")).toBe("standard");
+    expect(document.documentElement.style.fontSize).toBe("");
   });
 });
 
@@ -46,7 +62,7 @@ describe("site access", () => {
     const user = userEvent.setup();
     render(<App />);
     await user.click(screen.getByRole("button", { name: "Profile" }));
-    await user.click(screen.getByRole("menuitem", { name: "Sign in" }));
+    await user.click(screen.getAllByRole("link", { name: "Sign in" }).find((link) => link.classList.contains("site-menu-item"))!);
     expect(screen.getByRole("heading", { name: "Sign in to FolioSteward" })).toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/NpubGate/);
 
@@ -107,12 +123,18 @@ describe("navigation", () => {
     expect(screen.getByRole("heading", { name: "Cross-Families View" })).toBeInTheDocument();
   });
 
-  it("keeps the family-office select and theme controls in the signed-in header", () => {
+  it("keeps the family-office select in the signed-in header and theme controls in Profile", async () => {
     signInForTest();
+    const user = userEvent.setup();
     render(<App />);
     expect(screen.getByLabelText("Principal / Family Office")).toBeInTheDocument();
-    expect(screen.getByRole("radio", { name: /light/i })).toBeInTheDocument();
-    expect(screen.getByRole("radio", { name: /dark/i })).toBeInTheDocument();
+    expect(screen.queryByRole("radio", { name: /^light$/i })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Profile" }));
+    expect(screen.getByRole("button", { name: "Sign out" })).toBeInTheDocument();
+    expect(screen.getByText("Appearance")).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: /^light$/i })).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: /^dark$/i })).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: /standard/i })).toBeInTheDocument();
   });
 });
 

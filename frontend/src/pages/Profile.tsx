@@ -9,7 +9,7 @@ export default function Profile() {
         heading={null}
         theme={{
           themes: ["light", "dark"],
-          fallback: "light",
+          fallback: "system",
           classNames: { chip: "chip", active: "chip chip-on" },
         }}
         timezone={{ classNames: { select: "field" } }}

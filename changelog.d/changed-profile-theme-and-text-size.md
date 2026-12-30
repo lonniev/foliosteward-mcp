@@ -1,0 +1,1 @@
+- Theme and text size moved off the navbar into the shared Profile menu from @tollbooth-dpyc/web 4.17.0. The office role beside the family-office select stays fully visible.

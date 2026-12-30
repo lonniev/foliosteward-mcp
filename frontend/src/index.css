@@ -94,51 +94,6 @@
   --tb-tile-line: #313a45;
 }
 
-/* Beat the package media query so an iPad in system Dark Mode still paints Light. */
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="dark"]),
-  [data-theme="light"] {
-    color-scheme: light;
-    --page: #f7f2e8;
-    --page-2: #efe7d8;
-    --card: #ffffff;
-    --card-2: #fbf8f2;
-    --line: #ddd2c0;
-    --ink: #23201b;
-    --muted: #5c5549;
-    --sage: #4a6150;
-    --bronze: #a67c3e;
-    --bronze-2: #c59b5f;
-    --on-sage: #f7f2e8;
-    --on-bronze: #23201b;
-    --ok: #3d6b4a;
-    --warn: #8a5a10;
-    --bad: #8f3a32;
-    --tb-accent: #4a6150;
-    --tb-on-accent: #f7f2e8;
-    --tb-surface: #ffffff;
-    --tb-surface-2: #fbf8f2;
-    --tb-ink: #23201b;
-    --tb-muted: #5c5549;
-    --tb-line: #ddd2c0;
-    --tb-ok: #3d6b4a;
-    --tb-warn-bg: #fbf8f2;
-    --tb-warn-line: #ddd2c0;
-    --tb-warn-ink: #8a5a10;
-    --tb-err-bg: #fbf8f2;
-    --tb-err-line: #ddd2c0;
-    --tb-err-ink: #8f3a32;
-    --tb-notice-bg: #fbf8f2;
-    --tb-notice-line: #ddd2c0;
-    --tb-notice-ink: #4a6150;
-    --tb-wallet-card: #ffffff;
-    --tb-wallet-line: #ddd2c0;
-    --tb-tile-bg: #fbf8f2;
-    --tb-tile-ink: #23201b;
-    --tb-tile-line: #ddd2c0;
-  }
-}
-
 html,
 body,
 #root {
@@ -703,7 +658,7 @@ table.data th.num {
 
 .nav-row {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   gap: 0.4rem;
   min-width: 0;
@@ -716,7 +671,7 @@ table.data th.num {
   align-items: center;
   gap: 0.4rem 0.6rem;
   padding: 0.4rem 1rem;
-  max-width: 76rem;
+  max-width: min(92rem, 100%);
   margin-inline: auto;
 }
 
@@ -743,7 +698,7 @@ table.data th.num {
   justify-content: space-between;
   gap: 0.4rem;
   padding: 0 1rem 0.4rem;
-  max-width: 76rem;
+  max-width: min(92rem, 100%);
   margin-inline: auto;
 }
 
@@ -869,25 +824,24 @@ table.data th.num {
 
 @media (max-width: 47.99rem) {
   .header-tools {
-    flex-wrap: wrap;
-    align-items: stretch;
-    row-gap: 0.45rem;
+    flex-wrap: nowrap;
+    align-items: center;
   }
 
   .header-tools .office-select {
-    flex: 1 1 100%;
-    width: 100%;
+    flex: 1 1 auto;
+    width: auto;
     max-width: none;
+  }
+
+  .header-tools .profile-menu {
+    margin-left: auto;
   }
 
   .header-tools .office-select .field {
     flex: 1 1 auto;
     min-width: 0;
     width: auto;
-  }
-
-  .header-tools .theme-toggle {
-    margin-left: auto;
   }
 
   .office-select {
@@ -899,10 +853,6 @@ table.data th.num {
   .office-select .field {
     min-width: 0;
   }
-
-  .theme-toggle .chip {
-    padding-inline: 0.55rem;
-  }
 }
 
 .office-select {
@@ -910,23 +860,53 @@ table.data th.num {
   align-items: center;
   gap: 0.4rem;
   min-width: 0;
-  max-width: 16rem;
+  max-width: min(24rem, 100%);
 }
 
 .office-select .kicker {
+  flex: 0 0 auto;
   white-space: nowrap;
 }
 
 .office-select .field {
   min-height: 2.15rem;
-  min-width: 8.5rem;
+  min-width: 0;
+  flex: 1 1 8rem;
+  max-width: 14rem;
 }
 
 .office-role {
+  flex: 0 0 auto;
   font-size: 0.75rem;
   font-weight: 600;
   color: var(--muted);
   white-space: nowrap;
+}
+
+.profile-menu-panel {
+  min-width: 16rem;
+}
+
+.profile-settings {
+  display: grid;
+  gap: 0.45rem;
+  padding: 0.55rem 0.7rem 0.35rem;
+}
+
+.profile-setting {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.theme-toggle-compact .chip,
+.text-size-toggle .chip {
+  min-width: 2.15rem;
+  padding-inline: 0.45rem;
 }
 
 .members-panel label {
