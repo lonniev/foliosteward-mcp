@@ -50,8 +50,8 @@ def groups(monkeypatch):
     async def _collected(*_args, **_kwargs):
         return ApprovalReply(payload={"confirm": "ok"}, patron_sig="ab" * 64, patron_event_id="seal-1", popped=1)
 
-    monkeypatch.setattr("tollbooth.tools.groups.send_approval_request", _sent)
-    monkeypatch.setattr("tollbooth.tools.groups.collect_signed_approval", _collected)
+    monkeypatch.setattr("tollbooth.tools.teams.send_approval_request", _sent)
+    monkeypatch.setattr("tollbooth.tools.teams.collect_signed_approval", _collected)
     yield memory
 
 

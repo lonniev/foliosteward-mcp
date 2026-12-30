@@ -32,7 +32,7 @@ from foliosteward_mcp.refs import format_ref
 from foliosteward_mcp.services import goodearth_endpoint, resolve_npub
 from foliosteward_mcp.store import FolioStore, new_id, now_iso
 from foliosteward_mcp.taskbooth import UNAVAILABLE as TASKBOOTH_UNAVAILABLE
-from foliosteward_mcp.taskbooth import TaskBoothError, TaskBoothNotConnected, craftsman_npub
+from foliosteward_mcp.taskbooth import TaskBoothError, TaskBoothNotConnected, craftsman_npub, task_team_ref
 from foliosteward_mcp.validate import (
     ASSET_CATEGORIES,
     DECISION_STATUSES,
@@ -1157,7 +1157,8 @@ async def member_purser(purser: Any, caller: str, member_npub: str) -> dict[str,
 
 async def list_commissions(
     store: FolioStore, taskbooth: Any, steward: str, caller: str, *,
-    office_id: str, kind: str, record_id: str, seat: Any = None, limit: int = 20, offset: int = 0,
+    office_id: str, kind: str, record_id: str, seat: Any = None, check: Any = None,
+    limit: int = 20, offset: int = 0,
 ) -> dict[str, Any]:
     """TaskBooth commissions whose refs include this folio URI. Seats craftsmen on the time-boxed team."""
     if kind not in {"property", "asset"}:
@@ -1175,15 +1176,23 @@ async def list_commissions(
         return {"success": False, "ref": ref, "error": TASKBOOTH_UNAVAILABLE, "error_code": "taskbooth_unavailable"}
     tasks = answer.get("tasks") or answer.get("rows") or []
     seated = []
+    checks = []
     for task in tasks:
-        npub = craftsman_npub(task if isinstance(task, dict) else {})
+        payload = task if isinstance(task, dict) else {}
+        npub = craftsman_npub(payload)
         if not npub:
             continue
+        hosted = task_team_ref(payload)
+        if hosted and check is not None:
+            verdict = await check(hosted, npub)
+            checks.append({"team_ref": hosted, "member_npub": npub, **verdict})
+            if verdict.get("success") is not True:
+                continue
         if seat is None:
             continue
         member = await seat(office_id, steward, npub)
         seated.append(member)
-    return {
+    out = {
         "success": True,
         "ref": ref,
         "total": int(answer.get("total") or len(tasks)),
@@ -1192,3 +1201,6 @@ async def list_commissions(
         "rows": tasks,
         "craftsmen": seated,
     }
+    if checks:
+        out["team_checks"] = checks
+    return out

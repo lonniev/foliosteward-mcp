@@ -8,8 +8,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from tollbooth.groups import GroupPolicy, attach_your_roles
-from tollbooth.tools.groups import create_owned_group
+from tollbooth.groups import attach_your_roles
+from tollbooth.tools.teams import create_owned_team
 
 from foliosteward_mcp import domain, payments, teams
 from foliosteward_mcp.errors import FolioError, NotFound
@@ -17,15 +17,10 @@ from foliosteward_mcp.refs import parse_ref, stamp, stamp_payload
 from foliosteward_mcp.store import FolioStore
 from foliosteward_mcp.validate import MAX_PAGE, page_bounds, require_id, require_npub
 
-FOLIO_GROUP_POLICY = GroupPolicy(
-    roles=("principal", "steward", "staff", "advisor"),
-    owner_role="principal",
-    invite_roles=("principal", "steward"),
-    remove_roles=("principal", "steward"),
-)
+FOLIO_TEAM_POLICY = teams.FOLIO_TEAM_POLICY
 
-WRITE_ROLES = ("principal", "steward")
-ALL_ROLES = FOLIO_GROUP_POLICY.roles
+WRITE_ROLES = FOLIO_TEAM_POLICY.roles_with("manage")
+ALL_ROLES = FOLIO_TEAM_POLICY.roles
 
 # Staff keep the operations folio. Advisors keep the directory and consents.
 READ_ROLES: dict[str, tuple[str, ...]] = {
@@ -72,7 +67,7 @@ async def ensure_office_group(runtime: Any, office_id: str, owner_npub: str, nam
     existing = await store.get(office_id)
     if existing is not None:
         return existing
-    created = await create_owned_group(
+    created = await create_owned_team(
         runtime, owner_npub, name or office_id, "family_office", group_id=office_id,
     )
     await teams.ensure_office_teams(runtime, office_id, owner_npub, name or office_id)

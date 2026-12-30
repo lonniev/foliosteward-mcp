@@ -44,6 +44,8 @@ from foliosteward_mcp.purser import PURSER
 from foliosteward_mcp.services import goodearth_endpoint
 from foliosteward_mcp.store import get_store
 from foliosteward_mcp.taskbooth import TASKBOOTH
+from foliosteward_mcp.taskbooth import check_hosted_member as taskbooth_check
+from foliosteward_mcp.taskbooth import team_cache as taskbooth_cache
 
 logger = logging.getLogger(__name__)
 
@@ -300,7 +302,7 @@ runtime = OperatorRuntime(
     service_name="FolioSteward",
     credential_validator=validate_btcpay_creds,
     holder_auth_url="https://foliosteward-mcp.fastmcp.app",
-    group_policy=access.FOLIO_GROUP_POLICY,
+    team_policy=access.FOLIO_TEAM_POLICY,
 )
 
 tool = register_standard_tools(
@@ -1484,6 +1486,7 @@ async def list_teams(office_id: str, npub: PatronNpub = "") -> dict[str, Any]:
             "label": label,
             "name": (group or {}).get("name") or label,
             "member_count": int(page.get("total") or 0),
+            "team_ref": teams.team_ref_for(runtime, office_id, label),
         })
     return await access.with_roles(runtime, npub, office_id, {"success": True, "rows": rows, "total": len(rows)})
 
@@ -1582,9 +1585,24 @@ async def list_commissions(
     async def _seat(oid: str, steward: str, craftsman: str) -> dict[str, Any]:
         return await teams.seat_member(runtime, oid, steward, "craftsmen", craftsman)
 
+    async def _check(team_ref: str, member_npub: str) -> dict[str, Any]:
+        booth = _taskbooth()
+        if hasattr(booth, "check_member"):
+            from tollbooth.team_check import verify_team_capability
+
+            async def fetch(ref: str, member: str, nonce: str) -> dict[str, Any]:
+                return await booth.check_member(ref, member, nonce, aud=runtime.operator_npub())
+
+            return await verify_team_capability(
+                team_ref=team_ref, member_npub=member_npub, capability="view",
+                aud=runtime.operator_npub(), fetch=fetch, cache=taskbooth_cache(),
+                home_label="TaskBooth",
+            )
+        return await taskbooth_check(runtime, team_ref, member_npub)
+
     listed = await domain.list_commissions(
         store, _taskbooth(), owner, npub, office_id=office_id, kind=kind, record_id=record_id,
-        seat=_seat, limit=limit, offset=offset,
+        seat=_seat, check=_check, limit=limit, offset=offset,
     )
     if listed.get("success") is False:
         return listed

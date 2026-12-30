@@ -19,7 +19,7 @@ from foliosteward_mcp.server import (
     configure_taskbooth,
 )
 from foliosteward_mcp.store import MemoryStore, configure_store, reset_store
-from foliosteward_mcp.taskbooth import MemoryTaskBooth
+from foliosteward_mcp.taskbooth import MemoryTaskBooth, reset_team_cache
 
 
 @pytest.fixture
@@ -82,10 +82,12 @@ def purser() -> MemoryPurser:
 
 @pytest.fixture
 def taskbooth() -> MemoryTaskBooth:
+    reset_team_cache()
     memory = MemoryTaskBooth()
     configure_taskbooth(memory)
     yield memory
     configure_taskbooth(None)
+    reset_team_cache()
 
 
 @pytest.fixture(autouse=True)
