@@ -16,6 +16,8 @@ import {
 } from "../lib/mcp.ts";
 import { usdExact } from "../lib/money.ts";
 import { useFolioLoad } from "../lib/useFolioLoad.ts";
+import { AttachmentsPanel } from "./AttachmentsPanel.tsx";
+import { folioRecordRef } from "../lib/mcp.ts";
 
 const CATEGORIES = [
   "grounds_landscaping",
@@ -232,6 +234,23 @@ export function BudgetsPanel({
               ))}
             </tbody>
           </table>
+        </div>
+      ) : null}
+      {!load.failed && expenses.length ? (
+        <div className="stack" style={{ marginTop: "0.7rem" }}>
+          {expenses.map((row) => (
+            <article key={`${row.id}-files`} className="form-card" aria-label={row.description}>
+              <strong>{row.description}</strong>
+              <AttachmentsPanel
+                officeId={officeId}
+                subjectRef={folioRecordRef(officeId, "expense", row.id)}
+                kind="expense"
+                name={row.description}
+                year={row.fiscal_year}
+                canWrite={canWrite}
+              />
+            </article>
+          ))}
         </div>
       ) : null}
       {canWrite && budgets.length ? (

@@ -23,6 +23,8 @@ import { CardActions } from "../components/CardActions.tsx";
 import { OfficeBadge, canManageMembers, useOffice } from "../office.tsx";
 import { SopsPanel } from "../components/SopsPanel.tsx";
 import { BudgetsPanel } from "../components/BudgetsPanel.tsx";
+import { AttachmentsPanel } from "../components/AttachmentsPanel.tsx";
+import { folioRecordRef } from "../lib/mcp.ts";
 
 const PRIORITIES = ["All", "High", "Medium", "Low"] as const;
 const STATUSES = ["All", "Open", "Booked", "Waiting"] as const;
@@ -238,6 +240,13 @@ export default function Steward({ hideHeader = false }: { hideHeader?: boolean }
                         <strong>{row.name}</strong>
                         <OfficeBadge officeId={row.officeId} />
                       </div>
+                      <AttachmentsPanel
+                        officeId={row.officeId}
+                        subjectRef={folioRecordRef(row.officeId, "asset", row.id)}
+                        kind="asset"
+                        name={row.name}
+                        canWrite={canManageMembers(officeRole(row.officeId))}
+                      />
                     </li>
                   ))}
               </ul>
@@ -308,6 +317,21 @@ export default function Steward({ hideHeader = false }: { hideHeader?: boolean }
                 </table>
               </div>
             )}
+            {rows.map((item) => (
+              <article key={`${item.id}-files`} className="card" style={{ padding: "0.9rem", marginTop: "0.7rem" }} aria-label={item.task}>
+                <div className="meta-row">
+                  <strong>{item.task}</strong>
+                  <span className="muted">{item.status}</span>
+                </div>
+                <AttachmentsPanel
+                  officeId={item.officeId}
+                  subjectRef={folioRecordRef(item.officeId, "work_order", item.id)}
+                  kind="work_order"
+                  name={item.task}
+                  canWrite={canManageMembers(officeRole(item.officeId))}
+                />
+              </article>
+            ))}
           </section>
 
           <SopsPanel

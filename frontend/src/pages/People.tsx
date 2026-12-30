@@ -7,6 +7,8 @@ import { MembersPanel } from "../components/MembersPanel.tsx";
 import { listPeople, savePerson, setPersonTeam, type LivePerson } from "../lib/mcp.ts";
 import { useFolioLoad } from "../lib/useFolioLoad.ts";
 import { OfficeBadge, canManageMembers, useOffice } from "../office.tsx";
+import { AttachmentsPanel } from "../components/AttachmentsPanel.tsx";
+import { folioRecordRef } from "../lib/mcp.ts";
 
 const TEAMS = [
   { id: "", label: "All" },
@@ -221,6 +223,15 @@ export default function People() {
               {person.email ? <div className="muted">{person.email}</div> : null}
               {person.phone ? <div className="muted">{person.phone}</div> : null}
               {person.npub ? <div className="mono" style={{ fontSize: "0.75rem", overflowWrap: "anywhere" }}>{person.npub}</div> : <div className="muted">No sign-in</div>}
+              {person.rolodex_id || person.id ? (
+                <AttachmentsPanel
+                  officeId={person.office_id}
+                  subjectRef={folioRecordRef(person.office_id, person.rolodex_id ? "person" : "staff", person.rolodex_id || person.staff_id || person.id)}
+                  kind={person.category === "vendor" ? "vendor" : "person"}
+                  name={person.name || "Person"}
+                  canWrite={manage}
+                />
+              ) : null}
               <div className="nav-row" style={{ marginTop: "0.35rem" }}>
                 {TEAMS.filter((item) => item.id).map((item) => (
                   <button

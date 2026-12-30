@@ -1089,3 +1089,93 @@ export async function budgetSummary(
     "budget_summary",
   );
 }
+
+export interface LiveDocument {
+  id: string;
+  office_id: string;
+  subject_ref?: string;
+  folder_path: string;
+  filename: string;
+  title: string;
+  category: string;
+  mime_type?: string;
+  size_bytes?: number | null;
+  sha256?: string;
+  r2_key?: string;
+  file_url?: string;
+  expires_at?: string;
+  notes?: string;
+  ref?: string;
+}
+
+export interface DocumentPage extends Page<LiveDocument> {
+  vault_ready?: boolean;
+  folders?: string[];
+  cursor?: string;
+}
+
+export interface VaultTicket {
+  success: boolean;
+  method: string;
+  office_id: string;
+  doc_id: string;
+  r2_key: string;
+  exp: number;
+  ticket: string;
+  url: string;
+  vault_ready?: boolean;
+  error?: string;
+  error_code?: string;
+}
+
+export async function listDocuments(
+  officeId: string,
+  filters: {
+    subject_ref?: string;
+    folder_path?: string;
+    category?: string;
+    expiring_within_days?: number;
+    q?: string;
+    limit?: number;
+  } = {},
+): Promise<DocumentPage> {
+  return page<LiveDocument>("list_documents", { office_id: officeId, limit: 100, offset: 0, ...filters }) as Promise<DocumentPage>;
+}
+
+export async function saveDocument(args: Record<string, unknown>): Promise<{ success: boolean; document: LiveDocument; vault_ready?: boolean }> {
+  return refuse(
+    await callTool<{ success: boolean; document: LiveDocument; vault_ready?: boolean }>("save_document", args),
+    "save_document",
+  );
+}
+
+export async function requestVaultTicket(args: {
+  office_id: string;
+  doc_id: string;
+  method: "PUT" | "GET" | "DELETE";
+  r2_key?: string;
+}): Promise<VaultTicket> {
+  return refuse(await callTool<VaultTicket>("request_vault_ticket", args), "request_vault_ticket");
+}
+
+export async function deleteDocument(docId: string): Promise<{
+  success: boolean;
+  doc_id: string;
+  ticket?: VaultTicket;
+  vault_ready?: boolean;
+}> {
+  return refuse(
+    await callTool<{ success: boolean; doc_id: string; ticket?: VaultTicket; vault_ready?: boolean }>("delete_document", {
+      doc_id: docId,
+    }),
+    "delete_document",
+  );
+}
+
+export function folioRecordRef(
+  officeId: string,
+  kind: "property" | "asset" | "person" | "vendor" | "staff" | "work_order" | "budget" | "expense",
+  id: string,
+): string {
+  return `folio://office/${officeId}/${kind}/${id}`;
+}

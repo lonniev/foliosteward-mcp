@@ -1653,3 +1653,72 @@ textarea.field {
   text-align: right;
 }
 
+.vault-layout {
+  display: grid;
+  grid-template-columns: minmax(10rem, 14rem) minmax(0, 1fr);
+  gap: 0.8rem;
+  max-width: 100%;
+}
+
+.vault-tree,
+.vault-main,
+.vault-branch {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.vault-tree {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.35rem;
+}
+
+.vault-branch {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  padding-left: 0.6rem;
+}
+
+.attachments {
+  margin-top: 0.7rem;
+}
+
+.attach-list {
+  list-style: none;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  display: grid;
+  gap: 0.45rem;
+}
+
+.attach-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.vault-preview {
+  margin-top: 0.8rem;
+}
+
+.vault-preview img,
+.vault-preview iframe {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  min-height: 16rem;
+  border: 1px solid var(--line);
+  border-radius: 0.6rem;
+  background: var(--page-2);
+}
+
+@media (max-width: 767px) {
+  .vault-layout {
+    grid-template-columns: 1fr;
+  }
+}
+
