@@ -115,7 +115,7 @@ function Site() {
 export default function App() {
   return (
     <AppShell
-      theme="light"
+      theme="system"
       signedOut={() => <Site />}
       gateOptions={{
         welcome: "Sign in with your npub to open the live folio and Tollbooth credits.",

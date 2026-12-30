@@ -20,7 +20,7 @@ configureTollbooth({
 
 configureDebugLog({ persist: true });
 captureGlobalErrors();
-bootstrapTheme("light");
+bootstrapTheme("system");
 
 const crash = {
   root: "page stack",

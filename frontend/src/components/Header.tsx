@@ -1,15 +1,15 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { Moon, Sun } from "lucide-react";
+import { avatarFor } from "@tollbooth-dpyc/web";
 import {
   Avatar,
   SiteNav,
-  ThemeToggle,
   matchesPath,
   useAppShell,
   type SiteNavClassNames,
 } from "@tollbooth-dpyc/web/react";
 import { OfficeSelector } from "../office.tsx";
+import { ProfileSettings } from "./ProfileSettings.tsx";
 
 const PAGES = [
   { href: "/", label: "Principal", end: true },
@@ -34,14 +34,6 @@ const NAV_CLASSES: SiteNavClassNames = {
   menuItem: "site-menu-item",
   menuItemActive: "site-menu-item chip-on",
   end: "header-end",
-  account: "profile-menu",
-  accountButton: "profile-avatar",
-  accountMenu: "site-menu right-0",
-  accountHeader: "profile-menu-head",
-  accountHeading: "kicker",
-  accountNpub: "mono profile-npub",
-  accountLink: "site-menu-item",
-  signOut: "site-menu-item profile-signout",
 };
 
 function usePhoneNav() {
@@ -67,29 +59,15 @@ function Brand({ to }: { to: string }) {
   );
 }
 
-function ThemeChips() {
-  return (
-    <ThemeToggle
-      themes={["light", "dark"]}
-      fallback="light"
-      labels={{
-        light: (
-          <>
-            <Sun size={14} aria-hidden /> Light
-          </>
-        ),
-        dark: (
-          <>
-            <Moon size={14} aria-hidden /> Dark
-          </>
-        ),
-      }}
-      classNames={{ root: "theme-toggle", chip: "chip", active: "chip chip-on" }}
-    />
-  );
-}
-
-function GuestProfile() {
+function ProfileMenu({
+  npub,
+  links,
+  signOut,
+}: {
+  npub?: string;
+  links: { href: string; label: string }[];
+  signOut?: () => void;
+}) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const menuId = useId();
@@ -120,13 +98,34 @@ function GuestProfile() {
         aria-controls={menuId}
         onClick={() => setOpen((value) => !value)}
       >
-        <Avatar size={32} />
+        <Avatar value={npub ? avatarFor(npub) : undefined} size={32} />
       </button>
       {open ? (
-        <div id={menuId} className="site-menu right-0" role="menu">
-          <Link to="/signin" className="site-menu-item" role="menuitem" onClick={() => setOpen(false)}>
-            Sign in
-          </Link>
+        <div id={menuId} className="site-menu right-0 profile-menu-panel" role="menu">
+          {npub ? (
+            <div className="profile-menu-head">
+              <div className="kicker">Profile</div>
+              <div className="mono profile-npub">{npub}</div>
+            </div>
+          ) : null}
+          {links.map((link) => (
+            <Link key={link.href} to={link.href} className="site-menu-item" role="menuitem" onClick={() => setOpen(false)}>
+              {link.label}
+            </Link>
+          ))}
+          <ProfileSettings />
+          {signOut ? (
+            <button
+              type="button"
+              className="site-menu-item profile-signout"
+              onClick={() => {
+                setOpen(false);
+                signOut();
+              }}
+            >
+              Sign out
+            </button>
+          ) : null}
         </div>
       ) : null}
     </div>
@@ -146,20 +145,10 @@ export default function Header() {
           items={[{ href: "/", label: "Welcome", end: true }]}
           isActive={(href, item) => matchesPath(pathname, href, item.end)}
           renderLink={({ href, ...props }) => <Link to={href} {...props} />}
-          trailing={
-            <>
-              {phone ? null : <ThemeChips />}
-              <GuestProfile />
-            </>
-          }
+          trailing={<ProfileMenu links={[{ href: "/signin", label: "Sign in" }]} />}
           collapse="(max-width: 767px)"
           classNames={NAV_CLASSES}
         />
-        {phone ? (
-          <div className="header-tools">
-            <ThemeChips />
-          </div>
-        ) : null}
       </header>
     );
   }
@@ -175,27 +164,31 @@ export default function Header() {
           phone ? undefined : (
             <>
               <OfficeSelector />
-              <ThemeChips />
+              <ProfileMenu
+                npub={session.npub}
+                links={[
+                  { href: "/profile", label: "Profile" },
+                  { href: "/tollbooth", label: "Tollbooth" },
+                ]}
+                signOut={session.signOut}
+              />
             </>
           )
         }
-        account={{
-          npub: session.npub,
-          label: "Profile",
-          links: [
-            { href: "/profile", label: "Profile" },
-            { href: "/tollbooth", label: "Tollbooth" },
-          ],
-          onSignOut: session.signOut,
-          signOutLabel: "Sign out",
-        }}
-        collapse="(max-width: 1100px)"
+        collapse="(max-width: 1319px)"
         classNames={NAV_CLASSES}
       />
       {phone ? (
         <div className="header-tools">
           <OfficeSelector />
-          <ThemeChips />
+          <ProfileMenu
+            npub={session.npub}
+            links={[
+              { href: "/profile", label: "Profile" },
+              { href: "/tollbooth", label: "Tollbooth" },
+            ]}
+            signOut={session.signOut}
+          />
         </div>
       ) : null}
     </header>

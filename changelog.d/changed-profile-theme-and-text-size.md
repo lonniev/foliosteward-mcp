@@ -1,0 +1,1 @@
+- Theme and text size moved off the navbar into the Profile menu. The theme follows the system until a pick is stored, and the office role beside the family-office select stays fully visible.
