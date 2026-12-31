@@ -6,7 +6,7 @@ import { EmptyState, FolioNotice, FolioSource } from "../components/FolioNotice.
 import { CardActions } from "../components/CardActions.tsx";
 import { PageHeader } from "../components/PageHeader.tsx";
 import { FOLIO_NS } from "../i18n/register.ts";
-import { budgetSummary, listProperties, runReport, type BudgetSummary, type LiveProperty, type ReportResult, type ReportSection } from "../lib/mcp.ts";
+import { budgetSummary, listProperties, runReport, type BudgetSummary, type ReportResult, type ReportSection } from "../lib/mcp.ts";
 import { BudgetSummaryTable } from "../components/BudgetSummaryTable.tsx";
 import {
   DEADLINE_REPORT,
@@ -26,8 +26,9 @@ import {
   type ReportId,
 } from "../lib/reporting.ts";
 import { useFolioLoad } from "../lib/useFolioLoad.ts";
+import { holdingsKey, readHoldings } from "../lib/folioHoldings.ts";
 import { useOffice } from "../office.tsx";
-import { FolioGhost } from "../components/FolioGhost.tsx";
+import { FolioGhost, LoadAction } from "../components/FolioGhost.tsx";
 import { useLens } from "../lens.tsx";
 
 function download(name: string, text: string, type: string) {
@@ -98,26 +99,29 @@ export default function Reporting() {
   const [propertyId, setPropertyId] = useState("");
   const [exportFault, setExportFault] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [asked, setAsked] = useState(false);
 
-  const properties = useFolioLoad(session.signedIn && Boolean(officeId), officeId, async () => {
+  const held = readHoldings(holdingsKey(officeId || "all", "", "all"));
+  const properties = useFolioLoad(session.signedIn && Boolean(officeId) && asked && !held, officeId, async () => {
     const page = await listProperties(officeId);
     return page.rows;
   });
+  const propertyRows = held?.properties.map((row) => ({ id: row.id, office_id: row.officeId, name: row.name })) ?? properties.data ?? [];
 
   const chosen = REPORTS.find((item) => item.id === report) ?? REPORTS[0];
   const previewKey = `${officeId}:${report}:${year}:${month}:${propertyId}`;
-  const preview = useFolioLoad(session.signedIn && Boolean(officeId) && !budgetsView, previewKey, async () => {
+  const preview = useFolioLoad(session.signedIn && Boolean(officeId) && !budgetsView && asked, previewKey, async () => {
     return runReport(report, reportArgs({ officeId, report, year, month, propertyId }));
   });
-  const budgetPreview = useFolioLoad(session.signedIn && Boolean(officeId) && budgetsView, `${officeId}:budgets:${year}:${propertyId}`, async () => {
-    const selected = (properties.data ?? []).find((row) => row.id === propertyId);
+  const budgetPreview = useFolioLoad(session.signedIn && Boolean(officeId) && budgetsView && asked, `${officeId}:budgets:${year}:${propertyId}`, async () => {
+    const selected = propertyRows.find((row) => row.id === propertyId);
     const subject = selected ? `folio://office/${officeId}/property/${selected.id}` : "";
     return budgetSummary(officeId, { fiscal_year: year, subject_ref: subject || undefined });
   });
 
   const calendarNeeded = !budgetsView && report !== DEADLINE_REPORT;
   const calendarKey = `${officeId}:deadlines:${year}:${propertyId}`;
-  const calendar = useFolioLoad(session.signedIn && Boolean(officeId) && calendarNeeded, calendarKey, async () => {
+  const calendar = useFolioLoad(session.signedIn && Boolean(officeId) && calendarNeeded && asked, calendarKey, async () => {
     return runReport(DEADLINE_REPORT, reportArgs({ officeId, report: DEADLINE_REPORT, year, month, propertyId }));
   });
 
@@ -125,7 +129,7 @@ export default function Reporting() {
   const prompt = agentPrompt({
     report,
     officeName: office?.name || office?.short || "this family office",
-    properties: properties.data ?? [],
+    properties: propertyRows,
     propertyId,
     year,
     month,
@@ -149,6 +153,7 @@ export default function Reporting() {
   }, [params, officeId, calendarResult]);
 
   function chooseReport(id: ReportId | "budgets") {
+    setAsked(false);
     if (id === "budgets") {
       setParams({ report: "budgets" }, { replace: true });
       return;
@@ -199,10 +204,10 @@ export default function Reporting() {
       </div>
 
       {officesFailed ? (
-        <>
-          <FolioNotice fault={officesFault} onRetry={retryOffices} />
-          <FolioGhost lens={lens} />
-        </>
+        <FolioGhost lens={lens} banner={<FolioNotice fault={officesFault} onRetry={retryOffices} />} />
+      ) : null}
+      {session.signedIn && !asked && !officesFailed ? (
+        <FolioGhost lens={lens} banner={<LoadAction label={t("action.prepare")} onClick={() => setAsked(true)} />} />
       ) : null}
       {!officesFailed && officesReady && !officeId ? (
         <EmptyState
@@ -265,7 +270,7 @@ export default function Reporting() {
                 {t("field.property")}
                 <select value={propertyId} onChange={(event) => setPropertyId(event.target.value)}>
                   <option value="">{t("property.all")}</option>
-                  {(properties.data ?? []).map((row: LiveProperty) => (
+                  {propertyRows.map((row) => (
                     <option key={row.id} value={row.id}>
                       {propertyPlace(row, row.name)}
                     </option>
@@ -273,7 +278,7 @@ export default function Reporting() {
                 </select>
               </label>
               <CardActions>
-                <button type="button" className="chip chip-accent" onClick={() => generate("json")} disabled={preview.loading}>
+                <button type="button" className="chip chip-accent" onClick={() => { setAsked(true); if (asked) preview.retry(); }} disabled={preview.loading}>
                   {t("action.prepare")}
                 </button>
               </CardActions>
@@ -307,16 +312,10 @@ export default function Reporting() {
 
           {preview.loading ? <FolioSource kind="loading" noun="report" /> : null}
           {properties.failed ? (
-            <>
-              <FolioNotice fault={properties.fault} onRetry={properties.retry} />
-              <FolioGhost lens={lens} />
-            </>
+            <FolioGhost lens={lens} banner={<FolioNotice fault={properties.fault} onRetry={properties.retry} />} />
           ) : null}
           {preview.failed ? (
-            <>
-              <FolioNotice fault={preview.fault} onRetry={preview.retry} />
-              <FolioGhost lens={lens} />
-            </>
+            <FolioGhost lens={lens} banner={<FolioNotice fault={preview.fault} onRetry={preview.retry} />} />
           ) : null}
           {exportFault ? <FolioNotice fault="unreachable" onRetry={() => generate("csv")} /> : null}
 

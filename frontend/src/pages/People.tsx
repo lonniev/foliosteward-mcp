@@ -17,7 +17,8 @@ import { MembersPanel } from "../components/MembersPanel.tsx";
 import { folioRecordRef, listPeople, savePerson, setPersonTeam, type LivePerson } from "../lib/mcp.ts";
 import { useFolioLoad } from "../lib/useFolioLoad.ts";
 import { OfficeBadge, canManageMembers, useOffice } from "../office.tsx";
-import { FolioGhost } from "../components/FolioGhost.tsx";
+import { FolioGhost, LoadAction } from "../components/FolioGhost.tsx";
+import { usePriceSignals } from "../lib/usePriceSignals.ts";
 import { FolioModal } from "../components/FolioModal.tsx";
 import { useLens } from "../lens.tsx";
 import { AttachmentsPanel } from "../components/AttachmentsPanel.tsx";
@@ -212,8 +213,11 @@ export default function People() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [sortCol, setSortCol] = useState("");
   const [sortDir, setSortDir] = useState<SortDir>("asc");
+  const prices = usePriceSignals();
+  const [asked, setAsked] = useState(false);
+  const peopleAuto = prices.mayAutoCall("list_people");
   const folio = useFolioLoad(
-    session.signedIn,
+    session.signedIn && prices.ready && (peopleAuto || asked),
     `${scope}:${team}:${offset}`,
     () => listPeople(scope === "all" ? "all" : scope, team, { limit: PAGE_SIZE, offset }),
     "People could not be loaded.",
@@ -399,10 +403,9 @@ export default function People() {
       {note ? <p className="muted" role="status">{note}</p> : null}
 
       {folio.failed ? (
-        <>
-          <FolioNotice fault={folio.fault} message={folio.message} onRetry={folio.retry} />
-          <FolioGhost lens={lens} kind="people" />
-        </>
+        <FolioGhost lens={lens} kind="people" banner={<FolioNotice fault={folio.fault} message={folio.message} onRetry={folio.retry} />} />
+      ) : session.signedIn && prices.ready && !peopleAuto && !asked ? (
+        <FolioGhost lens={lens} kind="people" banner={<LoadAction label="Load people" onClick={() => setAsked(true)} />} />
       ) : visible.length === 0 && folio.data ? (
         <EmptyState
           scene="falconer"

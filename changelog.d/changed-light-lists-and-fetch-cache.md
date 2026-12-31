@@ -1,0 +1,2 @@
+- Folio lists return light descriptors, and opening a property or asset reads the full record. Lists keep `limit` and `offset`, and also page with `cursor` and `nextCursor`.
+- The Folio frontend keeps loaded holdings in page state, switches lenses without another list call, and calls a priced tool only after the person asks. Free and 1-sat tools may still run on load. Price checks use `mayAutoCallTool` from `@tollbooth-dpyc/web` 4.20.0.

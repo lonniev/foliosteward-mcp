@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { EmptyState, FolioNotice } from "./FolioNotice.tsx";
+import { FolioGhost } from "./FolioGhost.tsx";
 import { CardActions } from "./CardActions.tsx";
 import { BudgetSummaryTable } from "./BudgetSummaryTable.tsx";
 import {
@@ -15,6 +16,7 @@ import {
   type LiveExpense,
 } from "../lib/mcp.ts";
 import { usdExact } from "../lib/money.ts";
+import { rememberSectionCount } from "../lib/folioCounts.ts";
 import { useFolioLoad } from "../lib/useFolioLoad.ts";
 import { AttachmentsPanel } from "./AttachmentsPanel.tsx";
 import { folioRecordRef } from "../lib/mcp.ts";
@@ -61,8 +63,12 @@ export function BudgetsPanel({
       listBudgets(officeId, { fiscal_year: year }),
       listExpenses(officeId, { fiscal_year: year }),
     ]);
-    return { summary, budgets: budgets.rows, expenses: expenses.rows };
+    return { summary, budgets: budgets.rows, expenses: expenses.rows, budgetTotal: budgets.total };
   });
+
+  useEffect(() => {
+    if (load.data) rememberSectionCount("budgets", load.data.budgetTotal);
+  }, [load.data]);
 
   async function saveBudgetDraft() {
     setFault("");
@@ -205,7 +211,7 @@ export function BudgetsPanel({
         </div>
       ) : null}
       {fault ? <p className="muted" role="alert">{fault}</p> : null}
-      {load.failed ? <FolioNotice fault={load.fault} onRetry={load.retry} /> : null}
+      {load.failed ? <FolioGhost lens="steward" banner={<FolioNotice fault={load.fault} onRetry={load.retry} />} /> : null}
       {!load.failed && summary && summary.rows.length === 0 && expenses.length === 0 && load.data ? (
         <EmptyState scene="manor" title="No budgets on this folio yet." />
       ) : null}

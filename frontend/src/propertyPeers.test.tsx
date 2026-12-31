@@ -19,6 +19,7 @@ vi.mock("./lib/mcp.ts", async (importOriginal) => {
     listOfficeMembers: vi.fn(),
     listPendingOfficeInvites: vi.fn(),
     getOfficeServices: vi.fn(),
+    getProperty: vi.fn(),
     checkOfficeServices: vi.fn(),
     propertySite: vi.fn(),
     propertyHomeStatus: vi.fn(),
@@ -35,6 +36,7 @@ vi.mock("./lib/mcp.ts", async (importOriginal) => {
 import {
   checkOfficeServices,
   getOfficeServices,
+  getProperty,
   listAssets,
   listBookings,
   listCommissions,
@@ -85,6 +87,7 @@ beforeEach(() => {
   vi.mocked(listDispatches).mockResolvedValue(page([]) as never);
   vi.mocked(listWorkOrders).mockResolvedValue(page([]) as never);
   vi.mocked(listProperties).mockResolvedValue(page([linkedProperty]) as never);
+  vi.mocked(getProperty).mockResolvedValue(linkedProperty as never);
   vi.mocked(listPendingOfficeInvites).mockResolvedValue(page([]) as never);
   vi.mocked(listOfficeMembers).mockResolvedValue({ success: true, members: [], total: 0, limit: 20, offset: 0 } as never);
   vi.mocked(getOfficeServices).mockResolvedValue({
@@ -207,7 +210,7 @@ describe("property peer status", () => {
     expect(await screen.findByRole("cell", { name: "Primary Residence" })).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "View" }));
     expect((await screen.findAllByText(new RegExp(`GoodEarth plot ${PLOT_ID}`))).length).toBeGreaterThan(0);
-    expect(screen.getByText(new RegExp(`HomeData home ${HOME_ID}`))).toBeInTheDocument();
+    expect(await screen.findByText(new RegExp(`HomeData home ${HOME_ID}`))).toBeInTheDocument();
     expect(screen.getAllByText(/Not enough credits/).length).toBeGreaterThan(0);
     expect(screen.queryByText("GoodEarth is not available. Try later.")).not.toBeInTheDocument();
     expect(screen.queryByText("HomeData is not available. Try later.")).not.toBeInTheDocument();
@@ -223,7 +226,7 @@ describe("property peer status", () => {
     await userEvent.click(screen.getByRole("button", { name: "View" }));
     expect((await screen.findAllByText(new RegExp(`GoodEarth plot ${PLOT_ID}`))).length).toBeGreaterThan(0);
     expect(screen.getByText(/GoodEarth is not available/)).toBeInTheDocument();
-    expect(screen.getByText(new RegExp(`HomeData home ${HOME_ID}`))).toBeInTheDocument();
+    expect(await screen.findByText(new RegExp(`HomeData home ${HOME_ID}`))).toBeInTheDocument();
     expect(screen.getByText(/HomeData is not available/)).toBeInTheDocument();
   });
 });

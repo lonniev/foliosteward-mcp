@@ -25,3 +25,5 @@ FolioSteward prepares inputs. The CPA decides tax treatment. TaskBooth never hol
 16. When the task is owed, call `taskbooth_request_payout` with `task_id`. The performer calls `taskbooth_confirm_paid`.
 17. Call `taskbooth_task_receipts` with `task_id`. For each receipt `{kind, sats, payment_hash, paid_at, payer, payee, refs, cover_page_ip_option}`, call `foliosteward_record_vendor_payment` with `office_id`, `vendor_id`, and the receipt fields plus `source` `taskbooth:<task_id>`. The receipt `refs` carry the asset URI so the payment lands on the asset history.
 18. Call `foliosteward_save_work_order` with `work_order_id` and `status` `done` when the work is finished.
+
+List the folio first with the matching `list_*` tool, then open a record with `get_*` or `get_by_ref`.

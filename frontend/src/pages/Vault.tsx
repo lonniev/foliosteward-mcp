@@ -21,7 +21,8 @@ import {
 import { audienceLabel, signDocumentAttestation, signatureBadge, truncateNpub } from "../lib/documentSign.ts";
 import { useFolioLoad } from "../lib/useFolioLoad.ts";
 import { canManageMembers, useOffice } from "../office.tsx";
-import { FolioGhost } from "../components/FolioGhost.tsx";
+import { FolioGhost, LoadAction } from "../components/FolioGhost.tsx";
+import { usePriceSignals } from "../lib/usePriceSignals.ts";
 import { useLens } from "../lens.tsx";
 import {
   DATE_PRESET_LABELS,
@@ -95,8 +96,11 @@ export default function Vault() {
   }, [folder, officeId]);
   const dateRange = vaultDateRange(datePreset, dateFrom, dateTo);
   const filtersActive = Boolean(name.trim() || content.trim() || datePreset !== "any");
+  const prices = usePriceSignals();
+  const [asked, setAsked] = useState(false);
+  const docsAuto = prices.mayAutoCall("list_documents");
   const load = useFolioLoad(
-    session.signedIn && Boolean(officeId),
+    session.signedIn && Boolean(officeId) && prices.ready && (docsAuto || asked),
     `${officeId}:${folder}:${name}:${content}:${datePreset}:${dateFrom}:${dateTo}:${offset}`,
     () =>
       listDocuments(officeId, {
@@ -431,10 +435,9 @@ export default function Vault() {
           ) : null}
           {fault ? <p className="muted" role="alert">{fault}</p> : null}
           {load.failed ? (
-            <>
-              <FolioNotice fault={load.fault} message={load.message} onRetry={load.retry} />
-              <FolioGhost lens={lens} />
-            </>
+            <FolioGhost lens={lens} banner={<FolioNotice fault={load.fault} message={load.message} onRetry={load.retry} />} />
+          ) : session.signedIn && Boolean(officeId) && prices.ready && !docsAuto && !asked ? (
+            <FolioGhost lens={lens} banner={<LoadAction label="Load files" onClick={() => setAsked(true)} />} />
           ) : null}
           {!load.failed && visible.length === 0 && load.data ? (
             <EmptyState scene="manor" title={filtersActive ? "No files match these filters." : "No files in this folder yet."} />

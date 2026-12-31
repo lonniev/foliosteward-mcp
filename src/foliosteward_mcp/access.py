@@ -16,7 +16,7 @@ from foliosteward_mcp import domain, payments, teams
 from foliosteward_mcp.errors import FolioError, NotFound
 from foliosteward_mcp.refs import parse_ref, stamp, stamp_payload
 from foliosteward_mcp.store import FolioStore
-from foliosteward_mcp.validate import MAX_PAGE, page_bounds, require_id, require_npub
+from foliosteward_mcp.validate import MAX_PAGE, page_bounds, page_cursor, require_id, require_npub
 
 FOLIO_TEAM_POLICY = teams.FOLIO_TEAM_POLICY
 
@@ -296,9 +296,11 @@ async def list_collection(
     office_id: str = "all",
     limit: int = 20,
     offset: int = 0,
+    cursor: str = "",
     filters: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     allowed = read_roles(kind)
+    limit, offset = page_cursor(limit, offset, cursor)
     if office_id and office_id != "all":
         owner = await office_owner(runtime, folio, office_id, npub)
         await require_office_role(runtime, npub, office_id, *allowed)
@@ -333,7 +335,7 @@ async def list_collection(
             if kind in {"properties", "assets"}:
                 item = domain.with_tags(kind, item)
             gathered.append({**item, "your_roles": roles})
-    size, skip = page_bounds(limit, offset)
+    size, skip = page_cursor(limit, offset, cursor)
     page = {
         "success": True,
         "total": len(gathered),

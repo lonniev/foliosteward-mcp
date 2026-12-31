@@ -9,3 +9,5 @@ description: Walk manor, links, and mews against the season card.
 2. Assign grounds and mews tasks.
 3. Record findings.
 4. Roll unfinished work forward.
+
+List the folio first with the matching `list_*` tool, then open a record with `get_*` or `get_by_ref`.

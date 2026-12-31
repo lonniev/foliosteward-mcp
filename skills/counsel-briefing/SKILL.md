@@ -12,3 +12,5 @@ FolioSteward prepares inputs and flags questions. Counsel decides legal treatmen
 3. Call `foliosteward_report_deadline_calendar` for the year and keep trustee-report and entity-filing items for the property states.
 4. Call `foliosteward_list_obligations` for each property state. If the answer says no obligations are recorded yet, say so and use the federal baseline only.
 5. List open questions for counsel. Do not conclude that title, coverage, or a trust report is sufficient.
+
+List the folio first with the matching `list_*` tool, then open a record with `get_*` or `get_by_ref`.

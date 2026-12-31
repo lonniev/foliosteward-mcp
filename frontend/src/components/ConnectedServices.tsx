@@ -13,6 +13,7 @@ import {
 import { seenAt } from "../lib/places.ts";
 import { canManageMembers, useOffice } from "../office.tsx";
 import { PeerConnect } from "./PeerConnect.tsx";
+import { FolioGhost, LoadAction } from "./FolioGhost.tsx";
 
 const SERVICES = [
   {
@@ -39,7 +40,7 @@ type Tone = "ok" | "warn" | "bad" | "off";
 
 /** One service's light: green when it answers and you are connected, amber when you still need to connect. */
 export function serviceLight(name: string, check: ServiceCheck | undefined): { tone: Tone; text: string } {
-  if (!check) return { tone: "off", text: "Checking…" };
+  if (!check) return { tone: "off", text: "Not checked" };
   if (check.mismatch) return { tone: "bad", text: check.error || "HomeData agent key doesn't match its NIP-05" };
   if (!check.linked && name === "HomeData") return { tone: "off", text: "Not linked" };
   if (!check.ok) return { tone: "bad", text: check.error || `${name} is not answering` };
@@ -76,7 +77,7 @@ function short(npub: string): string {
 }
 
 /** Per-office links to the GoodEarth and HomeData services, for the principal or steward. */
-export function ConnectedServices() {
+export function ConnectedServices({ properties: knownProperties }: { properties?: LiveProperty[] } = {}) {
   const { scope, crossOffice, officeRole, officeName } = useOffice();
   const officeId = crossOffice ? "" : scope;
   const manage = canManageMembers(officeId ? officeRole(officeId) : "");
@@ -96,42 +97,44 @@ export function ConnectedServices() {
       .catch((err: unknown) => setProblem(err instanceof Error ? err.message : "The connected services could not be checked."));
   }
 
+  const [servicesAsked, setServicesAsked] = useState(false);
+
+  function loadServices() {
+    if (!officeId || !manage) return;
+    setServicesAsked(true);
+    setNote("");
+    setProblem("");
+    setCheck(null);
+    setLoading(true);
+    if (!knownProperties) {
+      listProperties(officeId)
+        .then((answer) => setProperties(answer.rows))
+        .catch(() => undefined);
+    }
+    getOfficeServices(officeId)
+      .then((answer) => {
+        setSaved(answer.services);
+        setDraft(linksOf(answer.services));
+      })
+      .catch((err: unknown) => {
+        setProblem(err instanceof Error ? err.message : "The connected services could not be read.");
+      })
+      .finally(() => setLoading(false));
+  }
+
   useEffect(() => {
     setNote("");
     setProblem("");
     setCheck(null);
-    if (!officeId || !manage) {
-      setSaved(null);
-      setDraft(linksOf(null));
-      setProperties([]);
-      return;
-    }
-    let cancelled = false;
-    setLoading(true);
-    listProperties(officeId)
-      .then((answer) => {
-        if (!cancelled) setProperties(answer.rows);
-      })
-      .catch(() => undefined);
-    getOfficeServices(officeId)
-      .then((answer) => {
-        if (cancelled) return;
-        setSaved(answer.services);
-        setDraft(linksOf(answer.services));
-        return checkOfficeServices(officeId).then((status) => {
-          if (!cancelled) setCheck(status);
-        });
-      })
-      .catch((err: unknown) => {
-        if (!cancelled) setProblem(err instanceof Error ? err.message : "The connected services could not be read.");
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
+    setServicesAsked(false);
+    setSaved(null);
+    setDraft(linksOf(null));
+    if (!officeId || !manage) setProperties([]);
   }, [officeId, manage]);
+
+  useEffect(() => {
+    if (knownProperties) setProperties(knownProperties);
+  }, [knownProperties]);
 
   async function save() {
     setNote("");
@@ -153,7 +156,6 @@ export function ConnectedServices() {
       setSaved(answer.services);
       setDraft(linksOf(answer.services));
       setNote("Connected services saved.");
-      recheck();
     } catch (err) {
       setProblem(err instanceof Error ? err.message : "The connected services could not be saved.");
     } finally {
@@ -173,6 +175,8 @@ export function ConnectedServices() {
         <p className="muted">Choose one family office to see its connected services.</p>
       ) : !manage ? (
         <p className="muted">The principal or steward links this office's services.</p>
+      ) : !servicesAsked ? (
+        <FolioGhost lens="steward" banner={<LoadAction label="Load services" onClick={loadServices} />} />
       ) : (
         <>
           <div className="two">
@@ -243,6 +247,12 @@ export function ConnectedServices() {
           <div className="nav-row" style={{ marginTop: "0.7rem" }}>
             <button type="button" className="chip chip-accent" onClick={() => void save()} disabled={busy || loading || !dirty}>
               Save
+            </button>
+            <button type="button" className="chip" onClick={loadServices} disabled={loading}>
+              Load services
+            </button>
+            <button type="button" className="chip" onClick={recheck} disabled={loading || !servicesAsked}>
+              Check services
             </button>
             <span className="muted">{officeName(officeId)}</span>
           </div>

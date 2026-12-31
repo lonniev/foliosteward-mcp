@@ -21,6 +21,7 @@ export function AttachmentsPanel({
   name,
   year,
   canWrite,
+  preloaded,
 }: {
   officeId: string;
   subjectRef: string;
@@ -28,6 +29,7 @@ export function AttachmentsPanel({
   name: string;
   year?: number;
   canWrite: boolean;
+  preloaded?: Awaited<ReturnType<typeof listDocuments>> | null;
 }) {
   const [adding, setAdding] = useState(false);
   const [fault, setFault] = useState("");
@@ -40,9 +42,12 @@ export function AttachmentsPanel({
     notes: "",
     file: null as File | null,
   });
-  const load = useFolioLoad(Boolean(officeId && subjectRef), `${officeId}:${subjectRef}`, () =>
+  const fetched = useFolioLoad(Boolean(officeId && subjectRef) && preloaded === undefined, `${officeId}:${subjectRef}`, () =>
     listDocuments(officeId, { subject_ref: subjectRef }),
   );
+  const load = preloaded !== undefined
+    ? { data: preloaded, failed: false, fault: null, message: "", loading: false, retry: fetched.retry }
+    : fetched;
   const rows = load.data?.rows ?? [];
   const vaultReady = load.data?.vault_ready !== false;
 

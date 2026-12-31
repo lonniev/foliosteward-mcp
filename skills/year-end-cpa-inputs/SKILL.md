@@ -13,3 +13,5 @@ FolioSteward prepares inputs and flags questions. The CPA decides tax treatment,
 4. Call `foliosteward_report_deadline_calendar` for the filing year and keep the January and April federal dates, plus each property state's payroll and property-tax items.
 5. Call `foliosteward_list_obligations` for jurisdiction `US` and include the rows whose cadence is `retention`.
 6. Hand the CPA the gaps and questions. Do not classify a cost as a repair or an improvement.
+
+List the folio first with the matching `list_*` tool, then open a record with `get_*` or `get_by_ref`.

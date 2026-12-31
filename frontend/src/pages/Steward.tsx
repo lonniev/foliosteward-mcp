@@ -10,7 +10,7 @@ import {
 } from "../data/folio.ts";
 import { newId } from "../data/store.ts";
 import { EmptyState, FolioNotice } from "../components/FolioNotice.tsx";
-import { FolioGhost } from "../components/FolioGhost.tsx";
+import { FolioGhost, LoadAction } from "../components/FolioGhost.tsx";
 import { FolioModal } from "../components/FolioModal.tsx";
 import { PageHeader } from "../components/PageHeader.tsx";
 import { PublicRecordsFlow } from "../components/PublicRecordsFlow.tsx";
@@ -21,6 +21,7 @@ import type { ParcelCandidate, SavedParcelProperty } from "../data/parcels.ts";
 import {
   deleteProperty,
   folioSubjectRef,
+  getProperty,
   listAssets,
   listDispatches,
   listProperties,
@@ -28,9 +29,13 @@ import {
   listWorkOrders,
   savedPropertyFromLive,
   type LiveAsset,
+  type LiveProperty,
 } from "../lib/mcp.ts";
 import { CommissionMarketCard, PurserCard, type CommissionTarget } from "../components/CompositionCards.tsx";
+import { clearHoldings, holdingsKey, readHoldings, rememberHoldings } from "../lib/folioHoldings.ts";
+import { rememberSectionCount } from "../lib/folioCounts.ts";
 import { useFolioLoad } from "../lib/useFolioLoad.ts";
+import { usePriceSignals } from "../lib/usePriceSignals.ts";
 import { ManualPropertyForm } from "../components/ManualPropertyForm.tsx";
 import { AssetForm } from "../components/AssetForm.tsx";
 import { ConnectedServices } from "../components/ConnectedServices.tsx";
@@ -120,26 +125,67 @@ export default function Steward({ hideHeader = false, section = "properties" }: 
     );
 
   const emptyPage = { success: true, total: 0, limit: PAGE_SIZE, offset: 0, rows: [] as never[], tags_in_use: [] as { tag: string; count: number }[] };
-  const folio = useFolioLoad(session.signedIn, `${section}:${scope}:${holdingOffset}:${holdingTags.join(",")}:${holdingMatch}:${queueOffset}:${dispatchOffset}`, async () => {
+  const prices = usePriceSignals();
+  const [asked, setAsked] = useState(false);
+  const sectionTools = section === "work-orders" ? ["list_work_orders"]
+    : section === "assignments" ? ["list_staff", "list_dispatches"]
+    : section === "purser" ? ["list_staff"]
+    : section === "sops" ? ["list_sops", "list_properties", "list_assets"]
+    : section === "budgets" ? ["list_budgets", "list_expenses", "budget_summary"]
+    : section === "commissions" ? ["list_properties", "list_assets"]
+    : ["list_properties", "list_assets"];
+  const loadLabel = section === "work-orders" ? "Load work orders"
+    : section === "assignments" ? "Load assignments"
+    : section === "purser" ? "Load crew"
+    : section === "sops" ? "Load SOPs"
+    : section === "budgets" ? "Load budgets"
+    : section === "commissions" ? "Load commissions"
+    : section === "renewals" ? "Load offices"
+    : "Load properties";
+  const listsAuto = sectionTools.every((tool) => prices.mayAutoCall(tool));
+  const heldAlready = Boolean(readHoldings(holdingsKey(scope === "all" ? "all" : scope, holdingTags.join(","), holdingMatch)));
+  const folio = useFolioLoad(session.signedIn && prices.ready && (listsAuto || asked || heldAlready), `${section}:${scope}:${holdingOffset}:${holdingTags.join(",")}:${holdingMatch}:${queueOffset}:${dispatchOffset}`, async () => {
     const officeId = scope === "all" ? "all" : scope;
     const needHoldings = section === "properties" || section === "sops" || section === "commissions";
     const holdingPage = section === "properties" ? { limit: PAGE_SIZE, offset: holdingOffset } : SUBJECT_PAGE;
     const tagFilter = section === "properties" && holdingTags.length
       ? { tags: serializeTags(holdingTags), match: holdingMatch }
       : {};
+    const holdKey = holdingsKey(officeId, holdingTags.join(","), holdingMatch);
+    const held = needHoldings && section === "properties" && holdingOffset === 0 ? readHoldings(holdKey) : null;
+    const reuse = held && held.limit >= PAGE_SIZE ? held : null;
     const [orders, staffPage, dispatchPage, propertyPage, assetPage] = await Promise.all([
       section === "work-orders" || section === "commissions"
         ? listWorkOrders(officeId, section === "work-orders" ? { limit: PAGE_SIZE, offset: queueOffset } : SUBJECT_PAGE)
         : Promise.resolve(emptyPage),
       section === "purser" || section === "assignments" ? listLiveStaff(officeId) : Promise.resolve(emptyPage),
       section === "assignments" ? listDispatches(officeId, { limit: PAGE_SIZE, offset: dispatchOffset }) : Promise.resolve(emptyPage),
-      needHoldings
+      reuse
+        ? Promise.resolve({ success: true, total: reuse.propertyTotal, limit: PAGE_SIZE, offset: 0, rows: reuse.properties.slice(0, PAGE_SIZE).map((row) => ({ ...row, office_id: row.officeId })), tags_in_use: reuse.tagsInUse })
+        : needHoldings
         ? listProperties(officeId, { ...holdingPage, ...tagFilter })
         : Promise.resolve(emptyPage),
-      needHoldings
+      reuse
+        ? Promise.resolve({ success: true, total: reuse.assetTotal, limit: PAGE_SIZE, offset: 0, rows: reuse.assets.slice(0, PAGE_SIZE), tags_in_use: reuse.tagsInUse })
+        : needHoldings
         ? listAssets(officeId, { ...holdingPage, ...tagFilter })
         : Promise.resolve(emptyPage),
     ]);
+    if (section === "properties" && holdingOffset === 0) {
+      rememberHoldings({
+        key: holdKey,
+        properties: propertyPage.rows.map(savedPropertyFromLive),
+        assets: assetPage.rows,
+        propertyTotal: propertyPage.total,
+        assetTotal: assetPage.total,
+        tagsInUse: mergeTagCounts(propertyPage.tags_in_use, assetPage.tags_in_use),
+        limit: reuse ? reuse.limit : PAGE_SIZE,
+      });
+      if (!holdingTags.length) rememberSectionCount("properties", propertyPage.total + assetPage.total);
+    }
+    if (section === "work-orders") rememberSectionCount("work-orders", orders.total);
+    if (section === "assignments") rememberSectionCount("assignments", dispatchPage.total);
+    if (section === "purser") rememberSectionCount("purser", staffPage.total);
     return {
       assets: assetPage.rows,
       assetTotal: assetPage.total,
@@ -228,6 +274,10 @@ export default function Steward({ hideHeader = false, section = "properties" }: 
     });
   }, [priority, status, query, matches, folio.data, queueSort, queueDir]);
 
+  const serviceProperties = useMemo(
+    () => savedProperties.map((row) => ({ id: row.id, office_id: row.officeId, name: row.name } as LiveProperty)),
+    [savedProperties],
+  );
   const holdings = useMemo(() => {
     const q = holdingQuery.trim().toLowerCase();
     const propertyRows: HoldingRow[] = savedProperties
@@ -346,19 +396,22 @@ export default function Steward({ hideHeader = false, section = "properties" }: 
 
   async function removeProperty(row: SavedParcelProperty) {
     await deleteProperty(row.id);
+    clearHoldings();
     setSavedProperties((current) => current.filter((item) => item.id !== row.id));
     setEditingProperty(null);
-    folio.retry();
   }
 
   return (
     <div className={hideHeader ? "stack" : "page stack"}>
       <div>
         {hideHeader ? null : <PageHeader title="Folio" />}
-        {folio.failed ? <FolioNotice fault={folio.fault} onRetry={folio.retry} /> : null}
       </div>
 
-      {folio.failed ? <FolioGhost lens={lens} /> : section !== "properties" ? null : (
+      {folio.failed ? (
+        <FolioGhost lens={lens} banner={<FolioNotice fault={folio.fault} onRetry={folio.retry} />} />
+      ) : session.signedIn && prices.ready && !listsAuto && !asked && !heldAlready ? (
+        <FolioGhost lens={lens} banner={<LoadAction label={loadLabel} onClick={() => setAsked(true)} />} />
+      ) : section !== "properties" ? null : (
         <>
           <section className="stack" aria-label="Properties and assets">
             <div className="meta-row">
@@ -448,7 +501,15 @@ export default function Steward({ hideHeader = false, section = "properties" }: 
                       <td>
                         <CardActions>
                           {row.property ? (
-                            <button type="button" className="chip" onClick={() => setViewingProperty(row.property!)}>
+                            <button
+                              type="button"
+                              className="chip"
+                              onClick={() => {
+                                void getProperty(row.property!.id)
+                                  .then((full) => setViewingProperty(savedPropertyFromLive(full)))
+                                  .catch(() => setViewingProperty(row.property!));
+                              }}
+                            >
                               View
                             </button>
                           ) : null}
@@ -457,7 +518,11 @@ export default function Steward({ hideHeader = false, section = "properties" }: 
                               type="button"
                               className="chip"
                               onClick={() => {
-                                if (row.property) setEditingProperty(row.property);
+                                if (row.property) {
+                                  void getProperty(row.property.id)
+                                    .then((full) => setEditingProperty(savedPropertyFromLive(full)))
+                                    .catch(() => setEditingProperty(row.property!));
+                                }
                                 if (row.asset) setEditingAsset(row.asset);
                               }}
                             >
@@ -479,11 +544,11 @@ export default function Steward({ hideHeader = false, section = "properties" }: 
               classNames={PAGE_CONTROLS}
             />
           </section>
-          <ConnectedServices />
+          <ConnectedServices properties={serviceProperties} />
         </>
       )}
 
-      {folio.failed || section !== "work-orders" ? null : (
+      {folio.failed || !folio.data || section !== "work-orders" ? null : (
         <>
           <section className="stack" aria-label="Work orders">
             <TableFilter
@@ -570,7 +635,7 @@ export default function Steward({ hideHeader = false, section = "properties" }: 
         </>
       )}
 
-      {folio.failed || section !== "sops" ? null : (
+      {folio.failed || !folio.data || section !== "sops" ? null : (
           <SopsPanel
             officeId={scope}
             canWrite={canWrite}
@@ -586,25 +651,25 @@ export default function Steward({ hideHeader = false, section = "properties" }: 
           />
       )}
 
-      {folio.failed || section !== "budgets" ? null : (
+      {folio.failed || !folio.data || section !== "budgets" ? null : (
           <BudgetsPanel officeId={scope} canWrite={canWrite} hideHeading />
       )}
 
-      {folio.failed || section !== "renewals" ? null : (
+      {folio.failed || section !== "renewals" || (session.signedIn && prices.ready && !listsAuto && !asked && !heldAlready) ? null : (
           <section className="stack" aria-label="Renewals">
             <EmptyState scene="yacht" title="Renewals and warranties are not on this folio yet." />
           </section>
       )}
 
-      {folio.failed || section !== "commissions" ? null : (
+      {folio.failed || !folio.data || section !== "commissions" ? null : (
             <CommissionMarketCard targets={commissionTargets} loaded={folio.data != null} hideHeading />
       )}
 
-      {folio.failed || section !== "purser" ? null : (
+      {folio.failed || !folio.data || section !== "purser" ? null : (
             <PurserCard crew={visibleStaff} loaded={folio.data != null} hideHeading />
       )}
 
-      {folio.failed || section !== "assignments" ? null : (
+      {folio.failed || !folio.data || section !== "assignments" ? null : (
           <section className="stack" aria-label="Assignments">
             <div className="meta-row">
               <InfoTip label="About assignments" text="An assignment is a task given to one member of the Steward's Crew, with its estate, status, and due date." />

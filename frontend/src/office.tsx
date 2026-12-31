@@ -5,6 +5,7 @@ import type { FamilyOffice, OfficeId } from "./data/folio.ts";
 import { bumpFolioRefresh } from "./lib/folioRefresh.ts";
 import { listOffices, type FolioFault } from "./lib/mcp.ts";
 import { useFolioLoad } from "./lib/useFolioLoad.ts";
+import { usePriceSignals } from "./lib/usePriceSignals.ts";
 
 export const ALL_OFFICES = "all" as const;
 export type OfficeScope = typeof ALL_OFFICES | string;
@@ -23,6 +24,8 @@ interface OfficeContextValue {
   officesFailed: boolean;
   officesFault: FolioFault | null;
   retryOffices: () => void;
+  officesAsked: boolean;
+  askOffices: () => void;
 }
 
 const OfficeContext = createContext<OfficeContextValue | null>(null);
@@ -41,7 +44,10 @@ function readScope(): OfficeScope {
 export function OfficeProvider({ children }: { children: ReactNode }) {
   const { session } = useAppShell();
   const [scope, setScopeState] = useState<OfficeScope>(() => readScope());
-  const folio = useFolioLoad(session.signedIn, "offices", async () => {
+  const prices = usePriceSignals();
+  const [officesAsked, setOfficesAsked] = useState(false);
+  const officesAuto = prices.mayAutoCall("list_family_offices");
+  const folio = useFolioLoad(session.signedIn && prices.ready && (officesAuto || officesAsked), "offices", async () => {
     const page = await listOffices("all");
     return page.rows.map((row) => ({
       id: row.id as OfficeId,
@@ -76,12 +82,14 @@ export function OfficeProvider({ children }: { children: ReactNode }) {
       officeRole: (officeId) => offices.find((office) => office.id === officeId)?.yourRoles?.[0] ?? "",
       crossOffice: scope === ALL_OFFICES,
       offices,
-      officesReady: !session.signedIn || folio.data != null,
+      officesReady: !session.signedIn || folio.data != null || (!officesAuto && !officesAsked && prices.ready),
       officesFailed: session.signedIn && folio.failed,
       officesFault: folio.fault,
       retryOffices: folio.retry,
+      officesAsked: officesAuto || officesAsked || Boolean(folio.data),
+      askOffices: () => setOfficesAsked(true),
     };
-  }, [scope, offices, session.signedIn, folio.data, folio.failed, folio.fault, folio.retry]);
+  }, [scope, offices, session.signedIn, folio.data, folio.failed, folio.fault, folio.retry, officesAuto, officesAsked, prices.ready]);
 
   return <OfficeContext.Provider value={value}>{children}</OfficeContext.Provider>;
 }
@@ -99,7 +107,14 @@ export function OfficeBadge({ officeId }: { officeId: OfficeId | string | undefi
 }
 
 export function OfficeSelector() {
-  const { scope, setScope, offices } = useOffice();
+  const { scope, setScope, offices, officesAsked, askOffices } = useOffice();
+  if (!officesAsked) {
+    return (
+      <button type="button" className="chip" onClick={askOffices}>
+        Load offices
+      </button>
+    );
+  }
   return (
     <label className="office-select">
       <span className="kicker">Family Office</span>

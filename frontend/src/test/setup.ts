@@ -1,6 +1,45 @@
 import "@testing-library/jest-dom/vitest";
 import { configureTollbooth } from "@tollbooth-dpyc/web";
+import { afterEach, beforeEach } from "vitest";
 import { registerFolioI18n } from "../i18n/register.ts";
+import { clearHoldings } from "../lib/folioHoldings.ts";
+import { clearSectionCounts } from "../lib/folioCounts.ts";
+import { clearPriceSignals, setPriceModelForTest } from "../lib/usePriceSignals.ts";
+
+const TEST_AUTO_TOOLS = [
+  "list_family_offices",
+  "list_properties",
+  "list_assets",
+  "list_work_orders",
+  "list_staff",
+  "list_dispatches",
+  "list_sops",
+  "list_budgets",
+  "list_expenses",
+  "list_people",
+  "list_documents",
+  "list_playbooks",
+  "list_obligations",
+  "get_office_services",
+  "list_decisions",
+  "list_rolodex",
+  "list_documents",
+  "budget_summary",
+];
+
+function cheapTestPrices() {
+  setPriceModelForTest({
+    status: "ok",
+    tools: TEST_AUTO_TOOLS.map((name) => ({
+      tool_id: name,
+      tool_name: `foliosteward_${name}`,
+      price_sats: 1,
+      category: "read",
+      intent: "",
+      priced: true,
+    })),
+  });
+}
 
 await registerFolioI18n();
 
@@ -53,4 +92,14 @@ Object.defineProperty(window, "matchMedia", {
     removeEventListener: () => undefined,
     dispatchEvent: () => false,
   }),
+});
+
+beforeEach(() => {
+  cheapTestPrices();
+});
+
+afterEach(() => {
+  clearPriceSignals();
+  clearHoldings();
+  clearSectionCounts();
 });

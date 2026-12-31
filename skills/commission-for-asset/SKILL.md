@@ -19,3 +19,5 @@ FolioSteward prepares inputs and flags questions. The CPA decides tax treatment.
 10. Call `taskbooth_task_receipts` with `task_id`. It returns receipts `{kind: deposit|milestone|award, sats, payment_hash, paid_at, payer, payee, refs, cover_page_ip_option}`.
 11. For each receipt, call `foliosteward_record_vendor_payment` with `office_id`, `vendor_id`, and a receipt that copies `kind`, `sats`, `payment_hash`, `paid_at`, `payer`, `payee`, and `refs`, and sets `source` to `taskbooth:<task_id>`. Recording the same `payment_hash` again changes nothing.
 12. Call `foliosteward_get_asset` and `foliosteward_report_vendor_roster` to confirm the payment is on the asset history and the vendor roster. Do not decide whether Form 1099-NEC applies.
+
+List the folio first with the matching `list_*` tool, then open a record with `get_*` or `get_by_ref`.

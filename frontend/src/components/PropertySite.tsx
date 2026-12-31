@@ -32,18 +32,23 @@ export function PropertySite({
   propertyId,
   officeId,
   plotId = "",
+  preloaded,
 }: {
   propertyId: string;
   officeId: string;
   plotId?: string;
+  preloaded?: Awaited<ReturnType<typeof propertySite>> | null;
 }) {
   const { session } = useAppShell();
-  const load = useFolioLoad(
-    session.signedIn,
+  const fetched = useFolioLoad(
+    session.signedIn && preloaded === undefined,
     propertyId,
     () => propertySite(propertyId),
     "GoodEarth site could not be read.",
   );
+  const load = preloaded !== undefined
+    ? { data: preloaded, failed: false, fault: null, message: "", loading: false, retry: () => undefined }
+    : fetched;
   if (load.loading) return <p className="muted">Reading the site…</p>;
   if (load.failed) {
     const copy = siteCopy(load.fault, load.message);

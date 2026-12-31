@@ -16,3 +16,5 @@ FolioSteward prepares inputs and flags questions. The CPA decides tax treatment,
 7. When the task is owed, call `taskbooth_request_payout` with `task_id`. After the sats arrive, the performer calls `taskbooth_confirm_paid`.
 8. Call `taskbooth_task_receipts` with `task_id`. For each receipt `{kind, sats, payment_hash, paid_at, payer, payee, refs, cover_page_ip_option}`, call `foliosteward_record_vendor_payment` with `office_id`, `vendor_id`, and the receipt fields plus `source` `taskbooth:<task_id>`. Keep the vendor ref in `refs` when recording.
 9. Call `foliosteward_report_tax_package` for the year and hand the CPA the `form_1099_inputs`. Do not decide tax treatment.
+
+List the folio first with the matching `list_*` tool, then open a record with `get_*` or `get_by_ref`.

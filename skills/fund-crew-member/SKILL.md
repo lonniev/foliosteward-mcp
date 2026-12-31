@@ -16,3 +16,5 @@ Capped allowances are coming later. This playbook records the person, the Purser
 7. If the Operators the member uses are missing, call `purser_set_operators` with `org_id` and `operators` as `{url, name}` pairs from the Oracle `list_services` tool.
 8. At each Operator the member uses, complete a peer grant: the member calls that Operator's `request_peer_grant` with `patron_npub` (the member) and `peer_npub` (the Organization owner), the owner replies to the Nostr DM, then the member calls `receive_peer_grant` with `patron_npub`, `peer_npub`, and the `nonce` from the request. FolioSteward's tools are `foliosteward_request_peer_grant` and `foliosteward_receive_peer_grant`. TaskBooth's are `taskbooth_request_peer_grant` and `taskbooth_receive_peer_grant`. Purser's are `purser_request_peer_grant` and `purser_receive_peer_grant`.
 9. Call `purser_record_funding` only after a top-up invoice has settled, with `org_id`, `project_id`, `staff_npub`, `operator_url`, `invoice_id`, and `sats`.
+
+List the folio first with the matching `list_*` tool, then open a record with `get_*` or `get_by_ref`.

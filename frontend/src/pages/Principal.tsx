@@ -1,17 +1,20 @@
 import { useEffect, useMemo, useState } from "react";
 import { TableFilter, useAppShell } from "@tollbooth-dpyc/web/react";
 import { EmptyState, FolioNotice } from "../components/FolioNotice.tsx";
-import { FolioGhost } from "../components/FolioGhost.tsx";
+import { FolioGhost, LoadAction } from "../components/FolioGhost.tsx";
 import { PageHeader } from "../components/PageHeader.tsx";
 import { HoldingSpotlight } from "../components/HoldingSpotlight.tsx";
 import { TagFilter } from "../components/TagFilter.tsx";
 import { TrophyGallery } from "../components/TrophyGallery.tsx";
 import type { SavedParcelProperty } from "../data/parcels.ts";
-import { listAssets, listProperties, saveFamilyOffice, savedPropertyFromLive } from "../lib/mcp.ts";
+import { getProperty, listAssets, listProperties, saveFamilyOffice, savedPropertyFromLive } from "../lib/mcp.ts";
 import { TABLE_FILTER } from "../lib/tableUi.ts";
 import { mergeTagCounts, serializeTags, tagsFromRecord, tagsInUse, type TagMatch } from "../lib/tags.ts";
 import { assetTrophy, propertyTrophy, type TrophyItem } from "../lib/trophy.ts";
+import { holdingsKey, readHoldings, rememberHoldings } from "../lib/folioHoldings.ts";
+import { rememberSectionCount } from "../lib/folioCounts.ts";
 import { useFolioLoad } from "../lib/useFolioLoad.ts";
+import { usePriceSignals } from "../lib/usePriceSignals.ts";
 import { useLens } from "../lens.tsx";
 import { useOffice } from "../office.tsx";
 
@@ -72,9 +75,19 @@ export default function Principal({ hideHeader = false }: { hideHeader?: boolean
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
   const [match, setMatch] = useState<TagMatch>("all");
   const [tagCatalog, setTagCatalog] = useState<{ tag: string; count: number }[]>([]);
-  const folio = useFolioLoad(session.signedIn, `${scope}:${selectedTags.join(",")}:${match}`, async () => {
+  const prices = usePriceSignals();
+  const [asked, setAsked] = useState(false);
+  const listsAuto = prices.mayAutoCall("list_properties") && prices.mayAutoCall("list_assets");
+  const folio = useFolioLoad(session.signedIn && prices.ready && (listsAuto || asked), `${scope}:${selectedTags.join(",")}:${match}`, async () => {
     const officeId = scope === "all" ? "all" : scope;
     const tagFilter = selectedTags.length ? { tags: serializeTags(selectedTags), match } : {};
+    const key = holdingsKey(officeId, selectedTags.join(","), match);
+    const held = readHoldings(key);
+    if (held && held.limit >= 50) {
+      setProperties(held.properties);
+      setTagCatalog(held.tagsInUse);
+      return held.assets;
+    }
     const [page, propertyPage] = await Promise.all([
       listAssets(officeId, { limit: 50, offset: 0, ...tagFilter }),
       listProperties(officeId, { limit: 50, offset: 0, ...tagFilter }),
@@ -82,10 +95,21 @@ export default function Principal({ hideHeader = false }: { hideHeader?: boolean
     const nextProperties = propertyPage.rows.map(savedPropertyFromLive);
     setProperties(nextProperties);
     const catalog = mergeTagCounts(propertyPage.tags_in_use, page.tags_in_use);
-    setTagCatalog(catalog.length ? catalog : tagsInUse([
+    const tagsInUseNow = catalog.length ? catalog : tagsInUse([
       ...nextProperties.map((row) => ({ tags: tagsFromRecord(row, "property") })),
       ...page.rows.map((row) => ({ tags: tagsFromRecord(row, "asset") })),
-    ]));
+    ]);
+    setTagCatalog(tagsInUseNow);
+    rememberHoldings({
+      key,
+      properties: nextProperties,
+      assets: page.rows,
+      propertyTotal: propertyPage.total,
+      assetTotal: page.total,
+      tagsInUse: tagsInUseNow,
+      limit: 50,
+    });
+    if (!selectedTags.length) rememberSectionCount("properties", propertyPage.total + page.total);
     return page.rows;
   });
 
@@ -113,14 +137,14 @@ export default function Principal({ hideHeader = false }: { hideHeader?: boolean
     <div className={hideHeader ? "stack" : "page stack"}>
       <div>
         {hideHeader ? null : <PageHeader title="Properties" />}
-        {folio.failed ? (
-          <FolioNotice fault={folio.fault} onRetry={folio.retry} />
-        ) : officesFailed ? (
-          <FolioNotice fault={officesFault} onRetry={retryOffices} />
-        ) : null}
       </div>
       {loadFailed ? (
-        <FolioGhost lens={lens} />
+        <FolioGhost
+          lens={lens}
+          banner={<FolioNotice fault={folio.failed ? folio.fault : officesFault} onRetry={folio.failed ? folio.retry : retryOffices} />}
+        />
+      ) : session.signedIn && prices.ready && !listsAuto && !asked ? (
+        <FolioGhost lens={lens} banner={<LoadAction label="Load properties" onClick={() => setAsked(true)} />} />
       ) : (
         <>
           {folio.data && (trophies.length > 0 || tagCatalog.length > 0 || selectedTags.length > 0 || query) ? (
@@ -170,7 +194,19 @@ export default function Principal({ hideHeader = false }: { hideHeader?: boolean
               />
             )
           ) : trophies.length ? (
-            <TrophyGallery items={trophies} selectedId={selected?.id} onOpen={setSelected} />
+            <TrophyGallery
+              items={trophies}
+              selectedId={selected?.id}
+              onOpen={(item) => {
+                if (item.kind === "property") {
+                  void getProperty(item.id)
+                    .then((full) => setSelected(propertyTrophy(savedPropertyFromLive(full), full.image_ref)))
+                    .catch(() => setSelected(item));
+                  return;
+                }
+                setSelected(item);
+              }}
+            />
           ) : null}
         </>
       )}

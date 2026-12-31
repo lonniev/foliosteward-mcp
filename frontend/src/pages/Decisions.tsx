@@ -14,7 +14,8 @@ import {
   type RolodexEntry,
 } from "../data/folio.ts";
 import { OfficeBadge, useOffice } from "../office.tsx";
-import { FolioGhost } from "../components/FolioGhost.tsx";
+import { FolioGhost, LoadAction } from "../components/FolioGhost.tsx";
+import { usePriceSignals } from "../lib/usePriceSignals.ts";
 import { useLens } from "../lens.tsx";
 
 const STATUSES: Array<DecisionStatus | "All"> = ["All", "Pending", "Approved", "Declined", "Deferred", "Withdrawn"];
@@ -52,7 +53,10 @@ export default function Decisions() {
   const { session } = useAppShell();
   const [rolodex, setRolodex] = useState<RolodexEntry[]>([]);
   const [rows, setRows] = useState<Decision[]>([]);
-  const folio = useFolioLoad(session.signedIn, scope, async () => {
+  const prices = usePriceSignals();
+  const [asked, setAsked] = useState(false);
+  const decisionsAuto = prices.mayAutoCall("list_decisions") && prices.mayAutoCall("list_rolodex");
+  const folio = useFolioLoad(session.signedIn && prices.ready && (decisionsAuto || asked), scope, async () => {
     const page = await listLiveDecisions(scope === "all" ? "all" : scope);
     return page.rows.map((row) => ({
       id: row.id,
@@ -75,7 +79,7 @@ export default function Decisions() {
     }));
   });
 
-  const rolodexLoad = useFolioLoad(session.signedIn, scope, async () => {
+  const rolodexLoad = useFolioLoad(session.signedIn && prices.ready && (decisionsAuto || asked), scope, async () => {
     const page = await listLiveRolodex(scope === "all" ? "all" : scope);
     return page.rows.map((row) => ({
       id: row.id,
@@ -203,10 +207,9 @@ export default function Decisions() {
         )}
       />
       {folio.failed ? (
-        <>
-          <FolioNotice fault={folio.fault} onRetry={folio.retry} />
-          <FolioGhost lens={lens} />
-        </>
+        <FolioGhost lens={lens} banner={<FolioNotice fault={folio.fault} onRetry={folio.retry} />} />
+      ) : session.signedIn && prices.ready && !decisionsAuto && !asked ? (
+        <FolioGhost lens={lens} banner={<LoadAction label="Load decisions" onClick={() => setAsked(true)} />} />
       ) : null}
 
       {draft ? (

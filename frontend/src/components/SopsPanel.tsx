@@ -1,11 +1,13 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { clampPage } from "@tollbooth-dpyc/web";
 import { PageControls } from "@tollbooth-dpyc/web/react";
 import { EmptyState, FolioNotice } from "./FolioNotice.tsx";
+import { FolioGhost } from "./FolioGhost.tsx";
 import { CardActions } from "./CardActions.tsx";
 import { completeSop, deleteSop, listSops, saveSop, type LiveSop } from "../lib/mcp.ts";
 import { dueTone } from "../lib/money.ts";
 import { PAGE_CONTROLS, pageFromOffset } from "../lib/tableUi.ts";
+import { rememberSectionCount } from "../lib/folioCounts.ts";
 import { useFolioLoad } from "../lib/useFolioLoad.ts";
 import { OfficeBadge } from "../office.tsx";
 
@@ -59,6 +61,9 @@ export function SopsPanel({
 
   const rows = load.data?.rows ?? [];
   const total = load.data?.total ?? rows.length;
+  useEffect(() => {
+    if (load.data && !hideHeading) rememberSectionCount("sops", load.data.total);
+  }, [hideHeading, load.data]);
   const page = clampPage(pageFromOffset(offset, PAGE_SIZE), total, PAGE_SIZE);
   const subjectLabel = useMemo(() => {
     const map = new Map(subjects.map((item) => [item.ref, item.label]));
@@ -179,7 +184,7 @@ export function SopsPanel({
         </div>
       ) : null}
       {fault ? <p className="muted" role="alert">{fault}</p> : null}
-      {load.failed ? <FolioNotice fault={load.fault} onRetry={load.retry} /> : null}
+      {load.failed ? <FolioGhost lens="steward" banner={<FolioNotice fault={load.fault} onRetry={load.retry} />} /> : null}
       {!load.failed && rows.length === 0 && load.data ? (
         <EmptyState scene="oak" title="No SOPs on this folio yet." />
       ) : null}

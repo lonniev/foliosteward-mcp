@@ -220,7 +220,8 @@ export function folioFailureMessage(err: unknown, action: string): string {
 }
 
 async function page<T>(tool: string, args: Record<string, unknown> = {}): Promise<Page<T>> {
-  return refuse(await callTool<Page<T>>(tool, { limit: 20, offset: 0, ...args }), tool);
+  const full = { limit: 20, offset: 0, ...args };
+  return refuse(await callTool<Page<T>>(tool, full), tool);
 }
 
 export async function listOffices(officeId = "all"): Promise<Page<LiveOffice>> {
@@ -289,10 +290,11 @@ export async function saveFamilyOffice(args: {
   principal?: string;
   place?: string;
 }): Promise<{ success: boolean; office: LiveOffice }> {
-  return refuse(
+  const saved = await refuse(
     await callTool<{ success: boolean; office: LiveOffice }>("save_family_office", args),
     "save_family_office",
   );
+  return saved;
 }
 
 export async function listAssets(
@@ -300,6 +302,16 @@ export async function listAssets(
   opts: { limit?: number; offset?: number; category?: string; tags?: string; match?: string } = {},
 ): Promise<Page<LiveAsset>> {
   return page<LiveAsset>("list_assets", { office_id: officeId, ...opts });
+}
+
+export async function getAsset(assetId: string): Promise<LiveAsset> {
+  return (async () => {
+    const answer = refuse(
+      await callTool<{ success: boolean; row: LiveAsset }>("get_asset", { asset_id: assetId }),
+      "get_asset",
+    );
+    return answer.row;
+  })();
 }
 
 export async function saveAsset(args: {
@@ -316,7 +328,8 @@ export async function saveAsset(args: {
   monthly_income_usd?: number;
   monthly_carrying_cost_usd?: number;
 }): Promise<{ success: boolean; asset: LiveAsset }> {
-  return refuse(await callTool<{ success: boolean; asset: LiveAsset }>("save_asset", { ...args }), "save_asset");
+  const saved = await refuse(await callTool<{ success: boolean; asset: LiveAsset }>("save_asset", { ...args }), "save_asset");
+  return saved;
 }
 
 export async function listRolodex(officeId = "all"): Promise<Page<LiveRolodex>> {
@@ -402,7 +415,7 @@ export async function listPlaybooks(): Promise<Page<LivePlaybook>> {
 }
 
 export async function propertyWeather(propertyId: string): Promise<WeatherResult> {
-  return refuse(await callTool<WeatherResult>("property_weather", { property_id: propertyId }), "property_weather");
+  return (refuse(await callTool<WeatherResult>("property_weather", { property_id: propertyId }), "property_weather"));
 }
 
 export interface LiveProperty {
@@ -503,13 +516,25 @@ export async function listProperties(
   return page<LiveProperty>("list_properties", { office_id: officeId, ...opts });
 }
 
+export async function getProperty(propertyId: string): Promise<LiveProperty> {
+  return (async () => {
+    const answer = refuse(
+      await callTool<{ success: boolean; row: LiveProperty }>("get_property", { property_id: propertyId }),
+      "get_property",
+    );
+    return answer.row;
+  })();
+}
+
 export async function deleteProperty(propertyId: string): Promise<{ success: boolean }> {
-  return refuse(await callTool<{ success: boolean }>("delete_property", { property_id: propertyId }), "delete_property");
+  const gone = await refuse(await callTool<{ success: boolean }>("delete_property", { property_id: propertyId }), "delete_property");
+  return gone;
 }
 
 export async function lookupParcel(description: string, officeId = "", limit = 20, offset = 0): Promise<ParcelLookup> {
   const office = officeId ? { office_id: officeId } : {};
-  return refuse(await callTool<ParcelLookup>("lookup_parcel", { description, limit, offset, ...office }), "lookup_parcel");
+  const args = { description, limit, offset, ...office };
+  return (refuse(await callTool<ParcelLookup>("lookup_parcel", args), "lookup_parcel"));
 }
 
 /** Ask GoodEarth where this property is, from its address or its parcel id and town. */
@@ -718,10 +743,11 @@ export interface ManualProperty {
 
 /** Create a property by hand. A public record is optional and never required. */
 export async function saveProperty(args: ManualProperty): Promise<{ success: boolean; property: LiveProperty; locate?: LocateOutcome }> {
-  return refuse(
+  const saved = await refuse(
     await callTool<{ success: boolean; property: LiveProperty; locate?: LocateOutcome }>("save_property", { ...args }),
     "save_property",
   );
+  return saved;
 }
 
 export interface OfficeServices {
@@ -734,20 +760,21 @@ export interface OfficeServices {
 }
 
 export async function getOfficeServices(officeId: string): Promise<{ success: boolean; services: OfficeServices }> {
-  return refuse(
+  return (refuse(
     await callTool<{ success: boolean; services: OfficeServices }>("get_office_services", { office_id: officeId }),
     "get_office_services",
-  );
+  ));
 }
 
 export async function saveOfficeServices(
   officeId: string,
   links: { goodearth_service?: string; homedata_agent?: string; homedata_property_id?: string },
 ): Promise<{ success: boolean; services: OfficeServices }> {
-  return refuse(
+  const saved = await refuse(
     await callTool<{ success: boolean; services: OfficeServices }>("save_office_services", { office_id: officeId, ...links }),
     "save_office_services",
   );
+  return saved;
 }
 
 export interface HomePresence {
@@ -795,7 +822,7 @@ export interface PropertyHome {
 
 /** The office's HomeData home on this property: presence, and counts when the caller may read them. */
 export async function propertyHomeStatus(propertyId: string): Promise<PropertyHome> {
-  return refuse(await callTool<PropertyHome>("property_home_status", { property_id: propertyId }), "property_home_status");
+  return (refuse(await callTool<PropertyHome>("property_home_status", { property_id: propertyId }), "property_home_status"));
 }
 
 export interface ServiceCheck {
@@ -987,7 +1014,7 @@ export interface PropertySite {
 }
 
 export async function propertySite(propertyId: string): Promise<PropertySite> {
-  return refuse(await callTool<PropertySite>("property_site", { property_id: propertyId }), "property_site");
+  return (refuse(await callTool<PropertySite>("property_site", { property_id: propertyId }), "property_site"));
 }
 
 export interface HomePick {
@@ -1001,7 +1028,7 @@ export interface HomePick {
 }
 
 export async function listMyHomes(limit = 20, offset = 0): Promise<Page<HomePick> & { homes?: HomePick[] }> {
-  return refuse(await callTool<Page<HomePick> & { homes?: HomePick[] }>("list_my_homes", { limit, offset }), "list_my_homes");
+  return (refuse(await callTool<Page<HomePick> & { homes?: HomePick[] }>("list_my_homes", { limit, offset }), "list_my_homes"));
 }
 
 export async function linkResidenceHome(args: {
@@ -1011,7 +1038,8 @@ export async function linkResidenceHome(args: {
   label?: string;
   homes?: { home_id: string; label?: string }[];
 }): Promise<{ success: boolean }> {
-  return refuse(await callTool<{ success: boolean }>("link_residence_home", args), "link_residence_home");
+  const saved = await refuse(await callTool<{ success: boolean }>("link_residence_home", args), "link_residence_home");
+  return saved;
 }
 
 export interface ResidenceStatus {
@@ -1042,7 +1070,7 @@ export interface ResidenceStatus {
 }
 
 export async function residenceStatus(args: { property_id?: string; asset_id?: string }): Promise<ResidenceStatus> {
-  return refuse(await callTool<ResidenceStatus>("residence_status", args), "residence_status");
+  return (refuse(await callTool<ResidenceStatus>("residence_status", args), "residence_status"));
 }
 
 export interface MemberPurser {
@@ -1155,11 +1183,13 @@ export async function listSops(
 }
 
 export async function saveSop(args: Record<string, unknown>): Promise<{ success: boolean; sop: LiveSop }> {
-  return refuse(await callTool<{ success: boolean; sop: LiveSop }>("save_sop", args), "save_sop");
+  const saved = await refuse(await callTool<{ success: boolean; sop: LiveSop }>("save_sop", args), "save_sop");
+  return saved;
 }
 
 export async function deleteSop(sopId: string, archive = true): Promise<{ success: boolean; sop_id: string }> {
-  return refuse(await callTool<{ success: boolean; sop_id: string }>("delete_sop", { sop_id: sopId, archive }), "delete_sop");
+  const gone = await refuse(await callTool<{ success: boolean; sop_id: string }>("delete_sop", { sop_id: sopId, archive }), "delete_sop");
+  return gone;
 }
 
 export async function completeSop(args: {
@@ -1168,7 +1198,8 @@ export async function completeSop(args: {
   create_work_order?: boolean;
   next_due?: string;
 }): Promise<{ success: boolean; sop: LiveSop }> {
-  return refuse(await callTool<{ success: boolean; sop: LiveSop }>("complete_sop", args), "complete_sop");
+  const saved = await refuse(await callTool<{ success: boolean; sop: LiveSop }>("complete_sop", args), "complete_sop");
+  return saved;
 }
 
 export async function listBudgets(
@@ -1179,11 +1210,13 @@ export async function listBudgets(
 }
 
 export async function saveBudget(args: Record<string, unknown>): Promise<{ success: boolean; budget: LiveBudget }> {
-  return refuse(await callTool<{ success: boolean; budget: LiveBudget }>("save_budget", args), "save_budget");
+  const saved = await refuse(await callTool<{ success: boolean; budget: LiveBudget }>("save_budget", args), "save_budget");
+  return saved;
 }
 
 export async function deleteBudget(budgetId: string): Promise<{ success: boolean; budget_id: string }> {
-  return refuse(await callTool<{ success: boolean; budget_id: string }>("delete_budget", { budget_id: budgetId }), "delete_budget");
+  const gone = await refuse(await callTool<{ success: boolean; budget_id: string }>("delete_budget", { budget_id: budgetId }), "delete_budget");
+  return gone;
 }
 
 export async function listExpenses(
@@ -1194,21 +1227,24 @@ export async function listExpenses(
 }
 
 export async function saveExpense(args: Record<string, unknown>): Promise<{ success: boolean; expense: LiveExpense }> {
-  return refuse(await callTool<{ success: boolean; expense: LiveExpense }>("save_expense", args), "save_expense");
+  const saved = await refuse(await callTool<{ success: boolean; expense: LiveExpense }>("save_expense", args), "save_expense");
+  return saved;
 }
 
 export async function deleteExpense(expenseId: string): Promise<{ success: boolean; expense_id: string }> {
-  return refuse(await callTool<{ success: boolean; expense_id: string }>("delete_expense", { expense_id: expenseId }), "delete_expense");
+  const gone = await refuse(await callTool<{ success: boolean; expense_id: string }>("delete_expense", { expense_id: expenseId }), "delete_expense");
+  return gone;
 }
 
 export async function budgetSummary(
   officeId: string,
   filters: { subject_ref?: string; fiscal_year?: number } = {},
 ): Promise<BudgetSummary> {
-  return refuse(
-    await callTool<BudgetSummary>("budget_summary", { office_id: officeId, ...filters }),
+  const args = { office_id: officeId, ...filters };
+  return (refuse(
+    await callTool<BudgetSummary>("budget_summary", args),
     "budget_summary",
-  );
+  ));
 }
 
 export interface DocumentSignature {
@@ -1301,10 +1337,11 @@ export async function listDocuments(
 }
 
 export async function saveDocument(args: Record<string, unknown>): Promise<{ success: boolean; document: LiveDocument; vault_ready?: boolean }> {
-  return refuse(
+  const saved = await refuse(
     await callTool<{ success: boolean; document: LiveDocument; vault_ready?: boolean }>("save_document", args),
     "save_document",
   );
+  return saved;
 }
 
 export async function requestVaultTicket(args: {
@@ -1322,12 +1359,13 @@ export async function deleteDocument(docId: string): Promise<{
   ticket?: VaultTicket;
   vault_ready?: boolean;
 }> {
-  return refuse(
+  const gone = await refuse(
     await callTool<{ success: boolean; doc_id: string; ticket?: VaultTicket; vault_ready?: boolean }>("delete_document", {
       doc_id: docId,
     }),
     "delete_document",
   );
+  return gone;
 }
 
 export function folioRecordRef(

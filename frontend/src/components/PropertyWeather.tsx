@@ -5,9 +5,17 @@ import { useFolioLoad } from "../lib/useFolioLoad.ts";
 import { weatherFacts } from "../lib/weatherFacts.ts";
 
 /** Onsite weather from the property's FieldData station. */
-export function PropertyWeather({ propertyId, propertyName }: { propertyId: string; propertyName: string }) {
+export function PropertyWeather({
+  propertyId,
+  propertyName,
+  preloaded,
+}: {
+  propertyId: string;
+  propertyName: string;
+  preloaded?: { readings?: WeatherReading[]; station?: { name?: string } } | null;
+}) {
   const { session } = useAppShell();
-  const live = session.signedIn;
+  const live = session.signedIn && preloaded === undefined;
   const weatherLoad = useFolioLoad(live, propertyId, async () => {
     const answer = await propertyWeather(propertyId);
     return {
@@ -15,11 +23,14 @@ export function PropertyWeather({ propertyId, propertyName }: { propertyId: stri
       station: answer.station?.name ?? "FieldData",
     };
   });
+  const loaded = preloaded !== undefined
+    ? { data: preloaded ? { readings: preloaded.readings ?? [], station: preloaded.station?.name ?? "FieldData" } : null, failed: false, fault: null, loading: false, retry: () => undefined }
+    : weatherLoad;
 
-  const weather: WeatherReading[] = weatherLoad.data?.readings ?? [];
+  const weather: WeatherReading[] = loaded.data?.readings ?? [];
   const facts = weatherFacts(weather);
-  const station = weatherLoad.data?.station ?? "FieldData";
-  const weatherKind = folioKind(weatherLoad.data != null, weatherLoad.failed, weatherLoad.loading, facts.length);
+  const station = loaded.data?.station ?? "FieldData";
+  const weatherKind = folioKind(loaded.data != null, loaded.failed, loaded.loading, facts.length);
 
   return (
     <section className="card" style={{ padding: "0.9rem", marginTop: "0.9rem" }} aria-labelledby="weather-panel">
@@ -31,8 +42,8 @@ export function PropertyWeather({ propertyId, propertyName }: { propertyId: stri
         {propertyName} · {station}
       </p>
       <FolioSource kind={weatherKind} noun="weather" />
-      {weatherLoad.failed ? <FolioNotice fault={weatherLoad.fault} onRetry={weatherLoad.retry} scene="oak" /> : null}
-      {weatherLoad.failed ? null : facts.length === 0 && weatherLoad.data ? (
+      {loaded.failed ? <FolioNotice fault={loaded.fault} onRetry={loaded.retry} scene="oak" /> : null}
+      {loaded.failed ? null : facts.length === 0 && loaded.data ? (
         <EmptyState scene="oak" title="No current readings for this property yet." />
       ) : (
         <div className="weather-grid">

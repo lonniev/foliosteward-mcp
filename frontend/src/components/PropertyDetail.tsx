@@ -8,14 +8,11 @@ import {
   folioRecordRef,
   folioSubjectRef,
   humanError,
-  listBookings,
   listCommissions,
   listDocuments,
-  listSops,
   listStakeholders,
   listValuations,
   locateProperty,
-  propertyHomeStatus,
   propertySite,
   propertyWeather,
   residenceStatus,
@@ -28,6 +25,7 @@ import { TABLE_SHELL_COMPACT } from "../lib/tableUi.ts";
 import { useFolioLoad } from "../lib/useFolioLoad.ts";
 import { weatherFacts } from "../lib/weatherFacts.ts";
 import { useLens, type FolioLens } from "../lens.tsx";
+import { FolioGhost } from "./FolioGhost.tsx";
 
 function useDetailLens(): FolioLens {
   try {
@@ -109,23 +107,20 @@ export function PropertyDetail({
   const weatherLoad = useFolioLoad(live, `weather:${row.id}`, () => propertyWeather(row.id));
   const siteLoad = useFolioLoad(live, `site:${row.id}`, () => propertySite(row.id));
   const homeLoad = useFolioLoad(live, `home:${row.id}`, () => residenceStatus({ property_id: row.id }));
-  const badgeLoad = useFolioLoad(live, `badge:${row.id}`, () => propertyHomeStatus(row.id));
-  const peopleLoad = useFolioLoad(live, `people:${row.id}`, () => listStakeholders(row.officeId, subjectRef));
-  const valuesLoad = useFolioLoad(live, `values:${row.id}`, () => listValuations(row.officeId, subjectRef));
-  const staysLoad = useFolioLoad(live, `stays:${row.id}`, () => listBookings(row.officeId, subjectRef));
-  const filesLoad = useFolioLoad(live, `files:${row.id}`, () => listDocuments(row.officeId, { subject_ref: folioRecordRef(row.officeId, "property", row.id) }));
-  const sopsLoad = useFolioLoad(live, `sops:${row.id}`, () => listSops(row.officeId, { subject_ref: subjectRef }));
-  const budgetLoad = useFolioLoad(live, `budget:${row.id}`, () => budgetSummary(row.officeId, { subject_ref: subjectRef }));
-  const commissionsLoad = useFolioLoad(live, `commissions:${row.id}`, () => listCommissions(row.officeId, "property", row.id));
+  const peopleLoad = useFolioLoad(live && open === "people", `people:${row.id}`, () => listStakeholders(row.officeId, subjectRef));
+  const valuesLoad = useFolioLoad(live && open === "valuation", `values:${row.id}`, () => listValuations(row.officeId, subjectRef));
+  const filesLoad = useFolioLoad(live && open === "files", `files:${row.id}`, () => listDocuments(row.officeId, { subject_ref: folioRecordRef(row.officeId, "property", row.id) }));
+  const commissionsLoad = useFolioLoad(live && open === "commissions", `commissions:${row.id}`, () => listCommissions(row.officeId, "property", row.id));
+  const budgetLoad = useFolioLoad(live && open === "budgets", `budget:${row.id}`, () => budgetSummary(row.officeId, { subject_ref: subjectRef }));
 
   const weather = weatherFacts(weatherLoad.data?.readings);
   const site = siteLoad.data ? siteSummary(siteLoad.data) : [];
   const boundary = row.boundary_description ? parseBoundary(row.boundary_description) : null;
   const home = homeLoad.data;
-  const snapshotAt = home?.last_snapshot_at || badgeLoad.data?.summary?.taken_at || badgeLoad.data?.presence?.last_seen || "";
-  const devices = home?.summary?.devices ?? badgeLoad.data?.summary?.devices;
-  const reachable = home?.summary?.reachable ?? badgeLoad.data?.summary?.reachable;
-  const offline = home?.summary?.unreachable ?? badgeLoad.data?.summary?.unreachable;
+  const snapshotAt = home?.last_snapshot_at || "";
+  const devices = home?.summary?.devices;
+  const reachable = home?.summary?.reachable;
+  const offline = home?.summary?.unreachable;
   const listed = row.estimated_value_usd ?? row.assessed_total;
 
   const tiles = useMemo<TileDef[]>(() => {
@@ -198,10 +193,22 @@ export function PropertyDetail({
         empty: false,
         addLabel: "Add plot",
         summary: siteLoad.failed ? (
-          <span>
-            {row.goodearth_plot_id ? `GoodEarth plot ${row.goodearth_plot_id} is linked.` : null}{" "}
-            {siteLoad.fault === "unfunded" ? "Not enough credits for this folio call." : "GoodEarth is not available. Try later."}
-          </span>
+          siteLoad.fault === "unfunded" ? (
+            <FolioGhost
+              lens="steward"
+              banner={(
+                <span>
+                  {row.goodearth_plot_id ? `GoodEarth plot ${row.goodearth_plot_id} is linked.` : null}{" "}
+                  <FolioNotice fault="unfunded" onRetry={siteLoad.retry} />
+                </span>
+              )}
+            />
+          ) : (
+            <span>
+              {row.goodearth_plot_id ? `GoodEarth plot ${row.goodearth_plot_id} is linked.` : null}{" "}
+              GoodEarth is not available. Try later.
+            </span>
+          )
         ) : site.length ? (
           <span>
             {row.goodearth_plot_id ? `GoodEarth plot ${row.goodearth_plot_id}` : null}{" "}
@@ -210,7 +217,7 @@ export function PropertyDetail({
         ) : (
           <span className="muted">{siteLoad.data?.site_note || "No site data yet"}</span>
         ),
-        detail: <PropertySite propertyId={row.id} officeId={row.officeId} plotId={row.goodearth_plot_id} />,
+        detail: <PropertySite propertyId={row.id} officeId={row.officeId} plotId={row.goodearth_plot_id} preloaded={siteLoad.data} />,
       },
       {
         id: "weather",
@@ -218,13 +225,17 @@ export function PropertyDetail({
         empty: !weatherLoad.failed && weather.length === 0 && Boolean(weatherLoad.data),
         addLabel: "Add station",
         summary: weatherLoad.failed ? (
-          <FolioNotice fault={weatherLoad.fault} onRetry={weatherLoad.retry} />
+          weatherLoad.fault === "unfunded" ? (
+            <FolioGhost lens="steward" banner={<FolioNotice fault="unfunded" onRetry={weatherLoad.retry} />} />
+          ) : (
+            <FolioNotice fault={weatherLoad.fault} onRetry={weatherLoad.retry} />
+          )
         ) : weather.length ? (
           <span className="num">{weather[0].value}</span>
         ) : (
           <span className="muted">No readings yet</span>
         ),
-        detail: <PropertyWeather propertyId={row.id} propertyName={row.name} />,
+        detail: <PropertyWeather propertyId={row.id} propertyName={row.name} preloaded={weatherLoad.data} />,
       },
       {
         id: "home",
@@ -232,13 +243,25 @@ export function PropertyDetail({
         empty: false,
         addLabel: "Link home",
         summary: homeLoad.failed ? (
-          <span>
-            {row.homedata_home_id ? `HomeData home ${row.homedata_home_id} is linked.` : null}{" "}
-            {homeLoad.fault === "unfunded" ? "Not enough credits for this folio call." : "HomeData is not available. Try later."}
-          </span>
+          homeLoad.fault === "unfunded" ? (
+            <FolioGhost
+              lens="steward"
+              banner={(
+                <span>
+                  {row.homedata_home_id ? `HomeData home ${row.homedata_home_id} is linked.` : null}{" "}
+                  <FolioNotice fault="unfunded" onRetry={homeLoad.retry} />
+                </span>
+              )}
+            />
+          ) : (
+            <span>
+              {row.homedata_home_id ? `HomeData home ${row.homedata_home_id} is linked.` : null}{" "}
+              HomeData is not available. Try later.
+            </span>
+          )
         ) : devices != null ? (
           <span>
-            {badgeLoad.data?.presence?.state === "live"
+            {home?.publishing === "live"
               ? "HomeData live"
               : home?.publishing_label || "Home"} ·{" "}
             <span className="num">{reachable ?? 0}</span> reachable · <span className="num">{offline ?? 0}</span> offline
@@ -252,11 +275,7 @@ export function PropertyDetail({
         ),
         detail: (
           <div className="stack">
-            <ResidenceCard
-              propertyId={row.id}
-              homeId={row.homedata_home_id}
-              canLink={canWrite}
-            />
+            <ResidenceCard propertyId={row.id} homeId={row.homedata_home_id} canLink={canWrite} preloaded={homeLoad.data} />
             {snapshotAt ? <p className="muted">Last snapshot {snapshotAt}</p> : null}
             {home?.summary?.attention?.length ? (
               <details>
@@ -276,8 +295,8 @@ export function PropertyDetail({
       {
         id: "people",
         title: "People",
-        empty: !peopleLoad.failed && (peopleLoad.data?.rows.length ?? 0) === 0 && Boolean(peopleLoad.data),
-        addLabel: "Add person",
+        empty: true,
+        addLabel: "Load people",
         summary: peopleLoad.data?.rows.length ? (
           <span>
             <span className="num">{peopleLoad.data.rows.length}</span> stakeholders
@@ -303,20 +322,20 @@ export function PropertyDetail({
       {
         id: "commissions",
         title: "Commissions",
-        empty: !commissionsLoad.failed && (commissionsLoad.data?.rows.length ?? 0) === 0 && Boolean(commissionsLoad.data),
-        addLabel: "Add commission",
+        empty: true,
+        addLabel: "Load commissions",
         summary: commissionsLoad.data?.rows.length ? (
           <span className="num">{commissionsLoad.data.rows.length}</span>
         ) : (
           <span className="muted">None yet</span>
         ),
-        detail: <CommissionsPanel officeId={row.officeId} kind="property" id={row.id} name={row.name} />,
+        detail: <CommissionsPanel officeId={row.officeId} kind="property" id={row.id} name={row.name} preloaded={commissionsLoad.data} />,
       },
       {
         id: "files",
         title: "Files",
-        empty: !filesLoad.failed && (filesLoad.data?.rows.length ?? 0) === 0 && Boolean(filesLoad.data),
-        addLabel: "Add file",
+        empty: true,
+        addLabel: "Load files",
         summary: filesLoad.data?.rows.length ? <span className="num">{filesLoad.data.rows.length}</span> : <span className="muted">None yet</span>,
         detail: (
           <AttachmentsPanel
@@ -325,15 +344,16 @@ export function PropertyDetail({
             kind="property"
             name={row.name}
             canWrite={canWrite}
+            preloaded={filesLoad.data}
           />
         ),
       },
       {
         id: "sops",
         title: "SOPs",
-        empty: !sopsLoad.failed && (sopsLoad.data?.rows.length ?? 0) === 0 && Boolean(sopsLoad.data),
-        addLabel: "Add SOP",
-        summary: sopsLoad.data?.rows.length ? <span className="num">{sopsLoad.data.rows.length}</span> : <span className="muted">None yet</span>,
+        empty: true,
+        addLabel: "Load SOPs",
+        summary: <span className="muted">Open to load</span>,
         detail: (
           <SopsPanel
             officeId={row.officeId}
@@ -345,14 +365,12 @@ export function PropertyDetail({
       {
         id: "budgets",
         title: "Budgets",
-        empty: !budgetLoad.failed && !(budgetLoad.data?.rows.length) && Boolean(budgetLoad.data),
-        addLabel: "Add budget",
-        summary: budgetLoad.data?.rows.length ? (
-          <span className="num">{usdExact(budgetLoad.data.total.budgeted)}</span>
-        ) : (
-          <span className="muted">None yet</span>
-        ),
-        detail: budgetLoad.data?.rows.length ? (
+        empty: true,
+        addLabel: "Load budgets",
+        summary: <span className="muted">Open to load</span>,
+        detail: budgetLoad.loading ? (
+          <p className="muted">Reading the budget…</p>
+        ) : budgetLoad.data?.rows.length ? (
           <dl className="record-dl">
             <div><dt>Budgeted</dt><dd className="num">{usdExact(budgetLoad.data.total.budgeted)}</dd></div>
             <div><dt>Actual</dt><dd className="num">{usdExact(budgetLoad.data.total.paid)}</dd></div>
@@ -373,11 +391,10 @@ export function PropertyDetail({
         detail: <p>{row.notes}</p>,
       });
     }
-    void staysLoad;
     return defs;
   }, [
     boundary, budgetLoad, canWrite, commissionsLoad, devices, filesLoad, home, homeLoad, listed, offline,
-    peopleLoad, reachable, row, site, siteLoad, snapshotAt, sopsLoad, staysLoad, subjectRef, valuesLoad, weather,
+    peopleLoad, reachable, row, site, siteLoad, snapshotAt, subjectRef, valuesLoad, weather,
     weatherLoad,
   ]);
 
