@@ -112,9 +112,9 @@ describe("Folio section routes", () => {
     expect(screen.queryByRole("region", { name: "CommissionMarket" })).not.toBeInTheDocument();
     const side = screen.getByRole("navigation", { name: "Folio sections" });
     expect(within(side).getByRole("link", { name: /Properties/ })).toHaveAttribute("aria-current", "page");
-    expect(within(side).getByRole("link", { name: /Work orders/ })).toHaveTextContent("1");
-    expect(listWorkOrders).toHaveBeenCalledWith("of1", expect.objectContaining({ limit: 1, offset: 0 }));
-    expect(listWorkOrders).not.toHaveBeenCalledWith("of1", expect.objectContaining({ limit: 20 }));
+    expect(within(side).getByRole("link", { name: /Properties/ })).toHaveTextContent("2");
+    expect(within(side).getByRole("link", { name: /Work orders/ })).not.toHaveTextContent("1");
+    expect(listWorkOrders).not.toHaveBeenCalled();
   });
 
   it("opens a deep-linked section, keeps the lens query, and restores the previous section with Back", async () => {

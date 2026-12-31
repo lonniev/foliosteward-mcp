@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { EmptyState, FolioNotice } from "./FolioNotice.tsx";
 import { CardActions } from "./CardActions.tsx";
 import { BudgetSummaryTable } from "./BudgetSummaryTable.tsx";
@@ -15,6 +15,7 @@ import {
   type LiveExpense,
 } from "../lib/mcp.ts";
 import { usdExact } from "../lib/money.ts";
+import { rememberSectionCount } from "../lib/folioCounts.ts";
 import { useFolioLoad } from "../lib/useFolioLoad.ts";
 import { AttachmentsPanel } from "./AttachmentsPanel.tsx";
 import { folioRecordRef } from "../lib/mcp.ts";
@@ -61,8 +62,12 @@ export function BudgetsPanel({
       listBudgets(officeId, { fiscal_year: year }),
       listExpenses(officeId, { fiscal_year: year }),
     ]);
-    return { summary, budgets: budgets.rows, expenses: expenses.rows };
+    return { summary, budgets: budgets.rows, expenses: expenses.rows, budgetTotal: budgets.total };
   });
+
+  useEffect(() => {
+    if (load.data) rememberSectionCount("budgets", load.data.budgetTotal);
+  }, [load.data]);
 
   async function saveBudgetDraft() {
     setFault("");

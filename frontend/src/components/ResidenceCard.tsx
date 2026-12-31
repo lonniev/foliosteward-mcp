@@ -54,16 +54,18 @@ export function ResidenceCard({
   assetId,
   homeId,
   canLink,
+  preloaded,
 }: {
   propertyId?: string;
   assetId?: string;
   homeId?: string;
   canLink: boolean;
+  preloaded?: ResidenceStatus | null;
 }) {
   const { session } = useAppShell();
   const key = propertyId || assetId || "";
   const [offset, setOffset] = useState(0);
-  const load = useFolioLoad(session.signedIn && Boolean(key), `${key}:${homeId || ""}`, async () => {
+  const fetched = useFolioLoad(session.signedIn && Boolean(key) && preloaded === undefined, `${key}:${homeId || ""}`, async () => {
     try {
       return await residenceStatus({ property_id: propertyId, asset_id: assetId });
     } catch (err) {
@@ -73,6 +75,9 @@ export function ResidenceCard({
       throw err;
     }
   }, "HomeData could not be read.");
+  const load = preloaded !== undefined
+    ? { data: preloaded, failed: false, fault: null, message: "", loading: false, retry: fetched.retry }
+    : fetched;
   const homes = useFolioLoad(session.signedIn && canLink, `homes:${key}:${offset}`, () => listMyHomes(PAGE, offset));
   const [note, setNote] = useState("");
   const homeRows = (homes.data?.rows ?? homes.data?.homes ?? []).filter((home) => home.home_id);

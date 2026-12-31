@@ -39,7 +39,7 @@ type Tone = "ok" | "warn" | "bad" | "off";
 
 /** One service's light: green when it answers and you are connected, amber when you still need to connect. */
 export function serviceLight(name: string, check: ServiceCheck | undefined): { tone: Tone; text: string } {
-  if (!check) return { tone: "off", text: "Checking…" };
+  if (!check) return { tone: "off", text: "Not checked" };
   if (check.mismatch) return { tone: "bad", text: check.error || "HomeData agent key doesn't match its NIP-05" };
   if (!check.linked && name === "HomeData") return { tone: "off", text: "Not linked" };
   if (!check.ok) return { tone: "bad", text: check.error || `${name} is not answering` };
@@ -76,7 +76,7 @@ function short(npub: string): string {
 }
 
 /** Per-office links to the GoodEarth and HomeData services, for the principal or steward. */
-export function ConnectedServices() {
+export function ConnectedServices({ properties: knownProperties }: { properties?: LiveProperty[] } = {}) {
   const { scope, crossOffice, officeRole, officeName } = useOffice();
   const officeId = crossOffice ? "" : scope;
   const manage = canManageMembers(officeId ? officeRole(officeId) : "");
@@ -108,19 +108,18 @@ export function ConnectedServices() {
     }
     let cancelled = false;
     setLoading(true);
-    listProperties(officeId)
-      .then((answer) => {
-        if (!cancelled) setProperties(answer.rows);
-      })
-      .catch(() => undefined);
+    if (!knownProperties) {
+      listProperties(officeId)
+        .then((answer) => {
+          if (!cancelled) setProperties(answer.rows);
+        })
+        .catch(() => undefined);
+    }
     getOfficeServices(officeId)
       .then((answer) => {
         if (cancelled) return;
         setSaved(answer.services);
         setDraft(linksOf(answer.services));
-        return checkOfficeServices(officeId).then((status) => {
-          if (!cancelled) setCheck(status);
-        });
       })
       .catch((err: unknown) => {
         if (!cancelled) setProblem(err instanceof Error ? err.message : "The connected services could not be read.");
@@ -131,7 +130,11 @@ export function ConnectedServices() {
     return () => {
       cancelled = true;
     };
-  }, [officeId, manage]);
+  }, [officeId, manage, knownProperties == null]);
+
+  useEffect(() => {
+    if (knownProperties) setProperties(knownProperties);
+  }, [knownProperties]);
 
   async function save() {
     setNote("");
@@ -153,7 +156,6 @@ export function ConnectedServices() {
       setSaved(answer.services);
       setDraft(linksOf(answer.services));
       setNote("Connected services saved.");
-      recheck();
     } catch (err) {
       setProblem(err instanceof Error ? err.message : "The connected services could not be saved.");
     } finally {
@@ -243,6 +245,9 @@ export function ConnectedServices() {
           <div className="nav-row" style={{ marginTop: "0.7rem" }}>
             <button type="button" className="chip chip-accent" onClick={() => void save()} disabled={busy || loading || !dirty}>
               Save
+            </button>
+            <button type="button" className="chip" onClick={recheck} disabled={loading}>
+              Check services
             </button>
             <span className="muted">{officeName(officeId)}</span>
           </div>

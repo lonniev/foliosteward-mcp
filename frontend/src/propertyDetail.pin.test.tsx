@@ -158,9 +158,9 @@ describe("property detail layout", () => {
     expect(screen.queryByText("HomeData silent")).not.toBeInTheDocument();
     expect(screen.queryByText(/No snapshots yet/)).not.toBeInTheDocument();
     expect(screen.queryByText("No files on this record yet.")).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Add file" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Add SOP" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Add commission" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Load files" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Load SOPs" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Load commissions" })).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: /Boundary/ }));
     expect(await screen.findByText("S 71°34' W")).toBeInTheDocument();
     expect(screen.getByText("412.8 ft")).toBeInTheDocument();

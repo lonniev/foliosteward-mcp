@@ -11,14 +11,19 @@ export function CommissionsPanel({
   kind,
   id,
   name,
+  preloaded,
 }: {
   officeId: string;
   kind: Extract<FolioKind, "property" | "asset">;
   id: string;
   name: string;
+  preloaded?: Awaited<ReturnType<typeof listCommissions>> | null;
 }) {
   const { session } = useAppShell();
-  const load = useFolioLoad(session.signedIn, `${officeId}:${kind}:${id}`, () => listCommissions(officeId, kind, id));
+  const fetched = useFolioLoad(session.signedIn && preloaded === undefined, `${officeId}:${kind}:${id}`, () => listCommissions(officeId, kind, id));
+  const load = preloaded !== undefined
+    ? { data: preloaded, failed: false, fault: null, loading: false, retry: () => undefined }
+    : fetched;
   const href = commissionForAssetHref({
     officeId,
     kind,

@@ -98,6 +98,7 @@ export default function Reporting() {
   const [propertyId, setPropertyId] = useState("");
   const [exportFault, setExportFault] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [asked, setAsked] = useState(false);
 
   const properties = useFolioLoad(session.signedIn && Boolean(officeId), officeId, async () => {
     const page = await listProperties(officeId);
@@ -106,10 +107,10 @@ export default function Reporting() {
 
   const chosen = REPORTS.find((item) => item.id === report) ?? REPORTS[0];
   const previewKey = `${officeId}:${report}:${year}:${month}:${propertyId}`;
-  const preview = useFolioLoad(session.signedIn && Boolean(officeId) && !budgetsView, previewKey, async () => {
+  const preview = useFolioLoad(session.signedIn && Boolean(officeId) && !budgetsView && asked, previewKey, async () => {
     return runReport(report, reportArgs({ officeId, report, year, month, propertyId }));
   });
-  const budgetPreview = useFolioLoad(session.signedIn && Boolean(officeId) && budgetsView, `${officeId}:budgets:${year}:${propertyId}`, async () => {
+  const budgetPreview = useFolioLoad(session.signedIn && Boolean(officeId) && budgetsView && asked, `${officeId}:budgets:${year}:${propertyId}`, async () => {
     const selected = (properties.data ?? []).find((row) => row.id === propertyId);
     const subject = selected ? `folio://office/${officeId}/property/${selected.id}` : "";
     return budgetSummary(officeId, { fiscal_year: year, subject_ref: subject || undefined });
@@ -117,7 +118,7 @@ export default function Reporting() {
 
   const calendarNeeded = !budgetsView && report !== DEADLINE_REPORT;
   const calendarKey = `${officeId}:deadlines:${year}:${propertyId}`;
-  const calendar = useFolioLoad(session.signedIn && Boolean(officeId) && calendarNeeded, calendarKey, async () => {
+  const calendar = useFolioLoad(session.signedIn && Boolean(officeId) && calendarNeeded && asked, calendarKey, async () => {
     return runReport(DEADLINE_REPORT, reportArgs({ officeId, report: DEADLINE_REPORT, year, month, propertyId }));
   });
 
@@ -149,6 +150,7 @@ export default function Reporting() {
   }, [params, officeId, calendarResult]);
 
   function chooseReport(id: ReportId | "budgets") {
+    setAsked(false);
     if (id === "budgets") {
       setParams({ report: "budgets" }, { replace: true });
       return;
@@ -273,7 +275,7 @@ export default function Reporting() {
                 </select>
               </label>
               <CardActions>
-                <button type="button" className="chip chip-accent" onClick={() => generate("json")} disabled={preview.loading}>
+                <button type="button" className="chip chip-accent" onClick={() => { setAsked(true); if (asked) preview.retry(); }} disabled={preview.loading}>
                   {t("action.prepare")}
                 </button>
               </CardActions>

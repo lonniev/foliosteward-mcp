@@ -177,6 +177,8 @@ describe("reporting pages", () => {
     expect(screen.queryByText(/Prepare inputs for your CPA/)).not.toBeInTheDocument();
     expect(await screen.findByText("Choose one family office to prepare a report.")).toBeInTheDocument();
     await user.selectOptions(screen.getByLabelText("Principal / Family Office"), "off-1");
+    expect(runReport).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Prepare" }));
     expect(await screen.findByRole("columnheader", { name: "Work order" })).toBeInTheDocument();
     expect(screen.getByRole("columnheader", { name: "Amount" }).className).toMatch(/num/);
     expect(screen.getAllByRole("columnheader", { name: "Due" }).every((header) => header.className.match(/date/))).toBe(true);
@@ -207,6 +209,7 @@ describe("reporting pages", () => {
     expect(await screen.findByText("Choose one family office to prepare a report.")).toBeInTheDocument();
     await user.selectOptions(screen.getByLabelText("Principal / Family Office"), "off-1");
     expect(await screen.findByRole("button", { name: "Deadlines" })).toHaveClass("chip-on");
+    await user.click(screen.getByRole("button", { name: "Prepare" }));
     expect(await screen.findAllByText("Quarterly unemployment wage report")).not.toHaveLength(0);
     expect(screen.queryByText("No report yet.")).not.toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/\{"success"/);

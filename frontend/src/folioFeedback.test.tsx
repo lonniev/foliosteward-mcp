@@ -278,7 +278,7 @@ describe("connected services", () => {
       homedata_agent: "home-data-agent@tollbooth-dpyc.org",
       homedata_property_id: "",
     });
-    expect(checkOfficeServices).toHaveBeenCalledTimes(2);
+    expect(checkOfficeServices).not.toHaveBeenCalled();
     expect(await screen.findByRole("status")).toHaveTextContent("Connected services saved.");
   });
 
@@ -312,6 +312,7 @@ describe("connected service lights", () => {
     vi.mocked(peerConnect).mockResolvedValue({ success: true, phrase: "folio-phrase", relay: "wss://relay.example" });
     vi.mocked(peerConnectFinish).mockResolvedValue({ success: true });
     await openServicesTab();
+    await userEvent.click(await screen.findByRole("button", { name: "Check services" }));
     expect(await screen.findByText("Public GoodEarth · Answering · connect your npub")).toBeInTheDocument();
     expect(screen.getByText("Live · connected")).toBeInTheDocument();
     expect(screen.getByText(/goodearth-mcp\.fastmcp\.app/)).toBeInTheDocument();
@@ -333,6 +334,7 @@ describe("connected service lights", () => {
       homedata: unlinked(),
     });
     await openServicesTab();
+    await userEvent.click(await screen.findByRole("button", { name: "Check services" }));
     expect(await screen.findByText("goodearth_service: no NIP-05 name 'nobody'")).toBeInTheDocument();
     expect(screen.getByText("Not linked")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Connect HomeData" })).toBeInTheDocument();
@@ -358,7 +360,7 @@ describe("property geolocation and HomeData", () => {
     await userEvent.click(document.querySelector('[data-tile="home"]') as HTMLElement);
     expect((await screen.findAllByText(/Last snapshot|Last seen/)).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/reachable/).length).toBeGreaterThan(0);
-    expect(propertyHomeStatus).toHaveBeenCalledWith("prp-1");
+    expect(residenceStatus).toHaveBeenCalledWith({ property_id: "prp-1" });
   });
 
   it("tells a patron who is not a HomeData owner how to read the sensors", async () => {

@@ -1,6 +1,10 @@
 import "@testing-library/jest-dom/vitest";
 import { configureTollbooth } from "@tollbooth-dpyc/web";
+import { afterEach } from "vitest";
 import { registerFolioI18n } from "../i18n/register.ts";
+import { clearHoldings } from "../lib/folioHoldings.ts";
+import { clearSectionCounts } from "../lib/folioCounts.ts";
+import { clearQueryCache } from "../lib/queryCache.ts";
 
 await registerFolioI18n();
 
@@ -53,4 +57,10 @@ Object.defineProperty(window, "matchMedia", {
     removeEventListener: () => undefined,
     dispatchEvent: () => false,
   }),
+});
+
+afterEach(() => {
+  clearQueryCache();
+  clearHoldings();
+  clearSectionCounts();
 });

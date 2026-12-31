@@ -28,8 +28,11 @@ import {
   listWorkOrders,
   savedPropertyFromLive,
   type LiveAsset,
+  type LiveProperty,
 } from "../lib/mcp.ts";
 import { CommissionMarketCard, PurserCard, type CommissionTarget } from "../components/CompositionCards.tsx";
+import { clearHoldings, holdingsKey, readHoldings, rememberHoldings } from "../lib/folioHoldings.ts";
+import { rememberSectionCount } from "../lib/folioCounts.ts";
 import { useFolioLoad } from "../lib/useFolioLoad.ts";
 import { ManualPropertyForm } from "../components/ManualPropertyForm.tsx";
 import { AssetForm } from "../components/AssetForm.tsx";
@@ -127,19 +130,41 @@ export default function Steward({ hideHeader = false, section = "properties" }: 
     const tagFilter = section === "properties" && holdingTags.length
       ? { tags: serializeTags(holdingTags), match: holdingMatch }
       : {};
+    const holdKey = holdingsKey(officeId, holdingTags.join(","), holdingMatch);
+    const held = needHoldings && section === "properties" && holdingOffset === 0 ? readHoldings(holdKey) : null;
+    const reuse = held && held.limit >= PAGE_SIZE ? held : null;
     const [orders, staffPage, dispatchPage, propertyPage, assetPage] = await Promise.all([
       section === "work-orders" || section === "commissions"
         ? listWorkOrders(officeId, section === "work-orders" ? { limit: PAGE_SIZE, offset: queueOffset } : SUBJECT_PAGE)
         : Promise.resolve(emptyPage),
       section === "purser" || section === "assignments" ? listLiveStaff(officeId) : Promise.resolve(emptyPage),
       section === "assignments" ? listDispatches(officeId, { limit: PAGE_SIZE, offset: dispatchOffset }) : Promise.resolve(emptyPage),
-      needHoldings
+      reuse
+        ? Promise.resolve({ success: true, total: reuse.propertyTotal, limit: PAGE_SIZE, offset: 0, rows: reuse.properties.slice(0, PAGE_SIZE).map((row) => ({ ...row, office_id: row.officeId })), tags_in_use: reuse.tagsInUse })
+        : needHoldings
         ? listProperties(officeId, { ...holdingPage, ...tagFilter })
         : Promise.resolve(emptyPage),
-      needHoldings
+      reuse
+        ? Promise.resolve({ success: true, total: reuse.assetTotal, limit: PAGE_SIZE, offset: 0, rows: reuse.assets.slice(0, PAGE_SIZE), tags_in_use: reuse.tagsInUse })
+        : needHoldings
         ? listAssets(officeId, { ...holdingPage, ...tagFilter })
         : Promise.resolve(emptyPage),
     ]);
+    if (section === "properties" && holdingOffset === 0) {
+      rememberHoldings({
+        key: holdKey,
+        properties: propertyPage.rows.map(savedPropertyFromLive),
+        assets: assetPage.rows,
+        propertyTotal: propertyPage.total,
+        assetTotal: assetPage.total,
+        tagsInUse: mergeTagCounts(propertyPage.tags_in_use, assetPage.tags_in_use),
+        limit: reuse ? reuse.limit : PAGE_SIZE,
+      });
+      if (!holdingTags.length) rememberSectionCount("properties", propertyPage.total + assetPage.total);
+    }
+    if (section === "work-orders") rememberSectionCount("work-orders", orders.total);
+    if (section === "assignments") rememberSectionCount("assignments", dispatchPage.total);
+    if (section === "purser") rememberSectionCount("purser", staffPage.total);
     return {
       assets: assetPage.rows,
       assetTotal: assetPage.total,
@@ -228,6 +253,10 @@ export default function Steward({ hideHeader = false, section = "properties" }: 
     });
   }, [priority, status, query, matches, folio.data, queueSort, queueDir]);
 
+  const serviceProperties = useMemo(
+    () => savedProperties.map((row) => ({ id: row.id, office_id: row.officeId, name: row.name } as LiveProperty)),
+    [savedProperties],
+  );
   const holdings = useMemo(() => {
     const q = holdingQuery.trim().toLowerCase();
     const propertyRows: HoldingRow[] = savedProperties
@@ -346,6 +375,7 @@ export default function Steward({ hideHeader = false, section = "properties" }: 
 
   async function removeProperty(row: SavedParcelProperty) {
     await deleteProperty(row.id);
+    clearHoldings();
     setSavedProperties((current) => current.filter((item) => item.id !== row.id));
     setEditingProperty(null);
     folio.retry();
@@ -479,7 +509,7 @@ export default function Steward({ hideHeader = false, section = "properties" }: 
               classNames={PAGE_CONTROLS}
             />
           </section>
-          <ConnectedServices />
+          <ConnectedServices properties={serviceProperties} />
         </>
       )}
 

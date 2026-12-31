@@ -131,7 +131,7 @@ function paidBreakdown(): Record<string, number> {
   return Object.fromEntries(
     Object.entries(PAID)
       .map(([name, fn]) => [name, vi.mocked(fn).mock.calls.length])
-      .filter(([, count]) => count > 0),
+      .filter(([, count]) => Number(count) > 0),
   );
 }
 
@@ -237,7 +237,7 @@ beforeEach(() => {
   vi.mocked(listMyHomes).mockResolvedValue({ ...emptyPage(), homes: [] } as never);
 });
 
-describe("paid folio calls before the fetch cleanup", () => {
+describe("paid folio calls after the fetch cleanup", () => {
   it("counts a cold Principal Folio load", async () => {
     signInForTest();
     window.history.pushState({}, "", "/");
@@ -245,16 +245,13 @@ describe("paid folio calls before the fetch cleanup", () => {
     expect(await screen.findByRole("heading", { level: 1, name: "Properties" })).toBeInTheDocument();
     expect(await screen.findByText("Primary Residence")).toBeInTheDocument();
     const breakdown = paidBreakdown();
-    // Pin: sidebar counts plus the Principal holdings lists.
     expect(breakdown.listOffices).toBe(1);
-    expect(breakdown.listProperties).toBeGreaterThanOrEqual(2);
-    expect(breakdown.listAssets).toBeGreaterThanOrEqual(2);
-    expect(breakdown.listWorkOrders).toBe(1);
-    expect(breakdown.listSops).toBe(1);
-    expect(breakdown.listBudgets).toBe(1);
-    expect(breakdown.listStaff).toBe(1);
-    expect(breakdown.listDispatches).toBe(1);
-    expect(paidCallCount()).toBe(10);
+    expect(breakdown.listProperties).toBe(1);
+    expect(breakdown.listAssets).toBe(1);
+    expect(breakdown.listWorkOrders).toBeUndefined();
+    expect(breakdown.listSops).toBeUndefined();
+    expect(breakdown.listBudgets).toBeUndefined();
+    expect(paidCallCount()).toBe(3);
   });
 
   it("counts a cold Steward Folio load", async () => {
@@ -267,13 +264,14 @@ describe("paid folio calls before the fetch cleanup", () => {
     await screen.findByLabelText("Shows on");
     const breakdown = paidBreakdown();
     expect(breakdown.listOffices).toBe(1);
-    expect(breakdown.listProperties).toBeGreaterThanOrEqual(3);
+    expect(breakdown.listProperties).toBe(1);
+    expect(breakdown.listAssets).toBe(1);
     expect(breakdown.getOfficeServices).toBe(1);
-    expect(breakdown.checkOfficeServices).toBe(1);
-    expect(paidCallCount()).toBe(13);
+    expect(breakdown.checkOfficeServices).toBeUndefined();
+    expect(paidCallCount()).toBe(4);
   });
 
-  it("reloads holdings lists when the lens switches", async () => {
+  it("does not reload holdings lists when the lens switches", async () => {
     signInForTest();
     window.history.pushState({}, "", "/");
     const user = userEvent.setup();
@@ -282,7 +280,7 @@ describe("paid folio calls before the fetch cleanup", () => {
     const before = vi.mocked(listProperties).mock.calls.length;
     await user.click(screen.getByRole("button", { name: "Steward" }));
     expect(await screen.findByRole("cell", { name: /Primary Residence/ })).toBeInTheDocument();
-    expect(vi.mocked(listProperties).mock.calls.length).toBeGreaterThan(before);
+    expect(vi.mocked(listProperties).mock.calls.length).toBe(before);
   });
 
   it("counts opening Primary Residence property detail", async () => {
@@ -300,18 +298,19 @@ describe("paid folio calls before the fetch cleanup", () => {
     expect(breakdown.propertyWeather).toBe(1);
     expect(breakdown.propertySite).toBe(1);
     expect(breakdown.residenceStatus).toBe(1);
-    expect(breakdown.propertyHomeStatus).toBe(1);
-    expect(breakdown.listStakeholders).toBe(1);
-    expect(breakdown.listValuations).toBe(1);
-    expect(breakdown.listBookings).toBe(1);
-    expect(breakdown.listDocuments).toBe(1);
-    expect(breakdown.listSops).toBe(1);
-    expect(breakdown.budgetSummary).toBe(1);
-    expect(breakdown.listCommissions).toBe(1);
-    expect(paidCallCount()).toBe(11);
+    expect(breakdown.propertyHomeStatus).toBeUndefined();
+    expect(breakdown.listStakeholders).toBeUndefined();
+    expect(breakdown.listValuations).toBeUndefined();
+    expect(breakdown.listBookings).toBeUndefined();
+    expect(breakdown.listSops).toBeUndefined();
+    expect(breakdown.budgetSummary).toBeUndefined();
+    expect(breakdown.listCommissions).toBeUndefined();
+    expect(paidCallCount()).toBe(Object.values(breakdown).reduce((sum, n) => sum + n, 0));
+    expect(paidCallCount()).toBeGreaterThanOrEqual(3);
+    expect(paidCallCount()).toBeLessThanOrEqual(4);
   });
 
-  it("refetches the same peer reads when a property tile opens", async () => {
+  it("does not refetch site or weather when those tiles open", async () => {
     signInForTest();
     window.history.pushState({}, "", "/?lens=steward");
     const user = userEvent.setup();
@@ -321,10 +320,10 @@ describe("paid folio calls before the fetch cleanup", () => {
     expect(await screen.findByText(/Well drained/)).toBeInTheDocument();
     await user.click(document.querySelector('[data-tile="site"]') as HTMLElement);
     const siteDialog = await screen.findByRole("dialog", { name: "Site" });
-    expect(vi.mocked(propertySite).mock.calls.length).toBe(2);
+    expect(vi.mocked(propertySite).mock.calls.length).toBe(1);
     await user.click(within(siteDialog).getByRole("button", { name: "Close" }));
     await user.click(document.querySelector('[data-tile="weather"]') as HTMLElement);
     expect(await screen.findByRole("dialog", { name: "Weather" })).toBeInTheDocument();
-    expect(vi.mocked(propertyWeather).mock.calls.length).toBe(2);
+    expect(vi.mocked(propertyWeather).mock.calls.length).toBe(1);
   });
 });

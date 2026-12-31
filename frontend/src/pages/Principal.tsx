@@ -11,6 +11,8 @@ import { listAssets, listProperties, saveFamilyOffice, savedPropertyFromLive } f
 import { TABLE_FILTER } from "../lib/tableUi.ts";
 import { mergeTagCounts, serializeTags, tagsFromRecord, tagsInUse, type TagMatch } from "../lib/tags.ts";
 import { assetTrophy, propertyTrophy, type TrophyItem } from "../lib/trophy.ts";
+import { holdingsKey, readHoldings, rememberHoldings } from "../lib/folioHoldings.ts";
+import { rememberSectionCount } from "../lib/folioCounts.ts";
 import { useFolioLoad } from "../lib/useFolioLoad.ts";
 import { useLens } from "../lens.tsx";
 import { useOffice } from "../office.tsx";
@@ -75,6 +77,13 @@ export default function Principal({ hideHeader = false }: { hideHeader?: boolean
   const folio = useFolioLoad(session.signedIn, `${scope}:${selectedTags.join(",")}:${match}`, async () => {
     const officeId = scope === "all" ? "all" : scope;
     const tagFilter = selectedTags.length ? { tags: serializeTags(selectedTags), match } : {};
+    const key = holdingsKey(officeId, selectedTags.join(","), match);
+    const held = readHoldings(key);
+    if (held && held.limit >= 50) {
+      setProperties(held.properties);
+      setTagCatalog(held.tagsInUse);
+      return held.assets;
+    }
     const [page, propertyPage] = await Promise.all([
       listAssets(officeId, { limit: 50, offset: 0, ...tagFilter }),
       listProperties(officeId, { limit: 50, offset: 0, ...tagFilter }),
@@ -82,10 +91,21 @@ export default function Principal({ hideHeader = false }: { hideHeader?: boolean
     const nextProperties = propertyPage.rows.map(savedPropertyFromLive);
     setProperties(nextProperties);
     const catalog = mergeTagCounts(propertyPage.tags_in_use, page.tags_in_use);
-    setTagCatalog(catalog.length ? catalog : tagsInUse([
+    const tagsInUseNow = catalog.length ? catalog : tagsInUse([
       ...nextProperties.map((row) => ({ tags: tagsFromRecord(row, "property") })),
       ...page.rows.map((row) => ({ tags: tagsFromRecord(row, "asset") })),
-    ]));
+    ]);
+    setTagCatalog(tagsInUseNow);
+    rememberHoldings({
+      key,
+      properties: nextProperties,
+      assets: page.rows,
+      propertyTotal: propertyPage.total,
+      assetTotal: page.total,
+      tagsInUse: tagsInUseNow,
+      limit: 50,
+    });
+    if (!selectedTags.length) rememberSectionCount("properties", propertyPage.total + page.total);
     return page.rows;
   });
 
