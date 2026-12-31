@@ -21,6 +21,10 @@ const TEST_AUTO_TOOLS = [
   "list_playbooks",
   "list_obligations",
   "get_office_services",
+  "list_decisions",
+  "list_rolodex",
+  "list_documents",
+  "budget_summary",
 ];
 
 function cheapTestPrices() {

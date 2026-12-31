@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { TableFilter, useAppShell } from "@tollbooth-dpyc/web/react";
 import { EmptyState, FolioNotice } from "../components/FolioNotice.tsx";
-import { FolioGhost } from "../components/FolioGhost.tsx";
+import { FolioGhost, LoadAction } from "../components/FolioGhost.tsx";
 import { PageHeader } from "../components/PageHeader.tsx";
 import { HoldingSpotlight } from "../components/HoldingSpotlight.tsx";
 import { TagFilter } from "../components/TagFilter.tsx";
@@ -137,18 +137,14 @@ export default function Principal({ hideHeader = false }: { hideHeader?: boolean
     <div className={hideHeader ? "stack" : "page stack"}>
       <div>
         {hideHeader ? null : <PageHeader title="Properties" />}
-        {folio.failed ? (
-          <FolioNotice fault={folio.fault} onRetry={folio.retry} />
-        ) : officesFailed ? (
-          <FolioNotice fault={officesFault} onRetry={retryOffices} />
-        ) : null}
       </div>
       {loadFailed ? (
-        <FolioGhost lens={lens} />
+        <FolioGhost
+          lens={lens}
+          banner={<FolioNotice fault={folio.failed ? folio.fault : officesFault} onRetry={folio.failed ? folio.retry : retryOffices} />}
+        />
       ) : session.signedIn && prices.ready && !listsAuto && !asked ? (
-        <button type="button" className="chip chip-accent" onClick={() => setAsked(true)}>
-          Load properties
-        </button>
+        <FolioGhost lens={lens} banner={<LoadAction label="Load properties" onClick={() => setAsked(true)} />} />
       ) : (
         <>
           {folio.data && (trophies.length > 0 || tagCatalog.length > 0 || selectedTags.length > 0 || query) ? (

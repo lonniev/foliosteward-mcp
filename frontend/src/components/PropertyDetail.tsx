@@ -25,6 +25,7 @@ import { TABLE_SHELL_COMPACT } from "../lib/tableUi.ts";
 import { useFolioLoad } from "../lib/useFolioLoad.ts";
 import { weatherFacts } from "../lib/weatherFacts.ts";
 import { useLens, type FolioLens } from "../lens.tsx";
+import { FolioGhost } from "./FolioGhost.tsx";
 
 function useDetailLens(): FolioLens {
   try {
@@ -192,10 +193,22 @@ export function PropertyDetail({
         empty: false,
         addLabel: "Add plot",
         summary: siteLoad.failed ? (
-          <span>
-            {row.goodearth_plot_id ? `GoodEarth plot ${row.goodearth_plot_id} is linked.` : null}{" "}
-            {siteLoad.fault === "unfunded" ? "Not enough credits for this folio call." : "GoodEarth is not available. Try later."}
-          </span>
+          siteLoad.fault === "unfunded" ? (
+            <FolioGhost
+              lens="steward"
+              banner={(
+                <span>
+                  {row.goodearth_plot_id ? `GoodEarth plot ${row.goodearth_plot_id} is linked.` : null}{" "}
+                  <FolioNotice fault="unfunded" onRetry={siteLoad.retry} />
+                </span>
+              )}
+            />
+          ) : (
+            <span>
+              {row.goodearth_plot_id ? `GoodEarth plot ${row.goodearth_plot_id} is linked.` : null}{" "}
+              GoodEarth is not available. Try later.
+            </span>
+          )
         ) : site.length ? (
           <span>
             {row.goodearth_plot_id ? `GoodEarth plot ${row.goodearth_plot_id}` : null}{" "}
@@ -226,10 +239,22 @@ export function PropertyDetail({
         empty: false,
         addLabel: "Link home",
         summary: homeLoad.failed ? (
-          <span>
-            {row.homedata_home_id ? `HomeData home ${row.homedata_home_id} is linked.` : null}{" "}
-            {homeLoad.fault === "unfunded" ? "Not enough credits for this folio call." : "HomeData is not available. Try later."}
-          </span>
+          homeLoad.fault === "unfunded" ? (
+            <FolioGhost
+              lens="steward"
+              banner={(
+                <span>
+                  {row.homedata_home_id ? `HomeData home ${row.homedata_home_id} is linked.` : null}{" "}
+                  <FolioNotice fault="unfunded" onRetry={homeLoad.retry} />
+                </span>
+              )}
+            />
+          ) : (
+            <span>
+              {row.homedata_home_id ? `HomeData home ${row.homedata_home_id} is linked.` : null}{" "}
+              HomeData is not available. Try later.
+            </span>
+          )
         ) : devices != null ? (
           <span>
             {home?.publishing === "live"

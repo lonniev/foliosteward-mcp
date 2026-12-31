@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { clampPage } from "@tollbooth-dpyc/web";
 import { PageControls } from "@tollbooth-dpyc/web/react";
 import { EmptyState, FolioNotice } from "./FolioNotice.tsx";
+import { FolioGhost } from "./FolioGhost.tsx";
 import { CardActions } from "./CardActions.tsx";
 import { completeSop, deleteSop, listSops, saveSop, type LiveSop } from "../lib/mcp.ts";
 import { dueTone } from "../lib/money.ts";
@@ -183,7 +184,7 @@ export function SopsPanel({
         </div>
       ) : null}
       {fault ? <p className="muted" role="alert">{fault}</p> : null}
-      {load.failed ? <FolioNotice fault={load.fault} onRetry={load.retry} /> : null}
+      {load.failed ? <FolioGhost lens="steward" banner={<FolioNotice fault={load.fault} onRetry={load.retry} />} /> : null}
       {!load.failed && rows.length === 0 && load.data ? (
         <EmptyState scene="oak" title="No SOPs on this folio yet." />
       ) : null}

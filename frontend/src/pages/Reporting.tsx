@@ -204,10 +204,10 @@ export default function Reporting() {
       </div>
 
       {officesFailed ? (
-        <>
-          <FolioNotice fault={officesFault} onRetry={retryOffices} />
-          <FolioGhost lens={lens} />
-        </>
+        <FolioGhost lens={lens} banner={<FolioNotice fault={officesFault} onRetry={retryOffices} />} />
+      ) : null}
+      {session.signedIn && !asked && !officesFailed ? (
+        <FolioGhost lens={lens} />
       ) : null}
       {!officesFailed && officesReady && !officeId ? (
         <EmptyState
@@ -312,16 +312,10 @@ export default function Reporting() {
 
           {preview.loading ? <FolioSource kind="loading" noun="report" /> : null}
           {properties.failed ? (
-            <>
-              <FolioNotice fault={properties.fault} onRetry={properties.retry} />
-              <FolioGhost lens={lens} />
-            </>
+            <FolioGhost lens={lens} banner={<FolioNotice fault={properties.fault} onRetry={properties.retry} />} />
           ) : null}
           {preview.failed ? (
-            <>
-              <FolioNotice fault={preview.fault} onRetry={preview.retry} />
-              <FolioGhost lens={lens} />
-            </>
+            <FolioGhost lens={lens} banner={<FolioNotice fault={preview.fault} onRetry={preview.retry} />} />
           ) : null}
           {exportFault ? <FolioNotice fault="unreachable" onRetry={() => generate("csv")} /> : null}
 

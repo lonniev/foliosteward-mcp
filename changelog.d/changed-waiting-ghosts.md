@@ -1,0 +1,1 @@
+- A Folio view that is waiting for a priced Load, or that is out of credits, shows the ghosted layout of that page with a compact Load or Buy credits action.

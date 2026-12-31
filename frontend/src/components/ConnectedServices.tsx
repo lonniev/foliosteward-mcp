@@ -13,6 +13,7 @@ import {
 import { seenAt } from "../lib/places.ts";
 import { canManageMembers, useOffice } from "../office.tsx";
 import { PeerConnect } from "./PeerConnect.tsx";
+import { FolioGhost, LoadAction } from "./FolioGhost.tsx";
 
 const SERVICES = [
   {
@@ -174,6 +175,8 @@ export function ConnectedServices({ properties: knownProperties }: { properties?
         <p className="muted">Choose one family office to see its connected services.</p>
       ) : !manage ? (
         <p className="muted">The principal or steward links this office's services.</p>
+      ) : !servicesAsked ? (
+        <FolioGhost lens="steward" banner={<LoadAction label="Load services" onClick={loadServices} />} />
       ) : (
         <>
           <div className="two">

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { EmptyState, FolioNotice } from "./FolioNotice.tsx";
+import { FolioGhost } from "./FolioGhost.tsx";
 import { CardActions } from "./CardActions.tsx";
 import { BudgetSummaryTable } from "./BudgetSummaryTable.tsx";
 import {
@@ -210,7 +211,7 @@ export function BudgetsPanel({
         </div>
       ) : null}
       {fault ? <p className="muted" role="alert">{fault}</p> : null}
-      {load.failed ? <FolioNotice fault={load.fault} onRetry={load.retry} /> : null}
+      {load.failed ? <FolioGhost lens="steward" banner={<FolioNotice fault={load.fault} onRetry={load.retry} />} /> : null}
       {!load.failed && summary && summary.rows.length === 0 && expenses.length === 0 && load.data ? (
         <EmptyState scene="manor" title="No budgets on this folio yet." />
       ) : null}

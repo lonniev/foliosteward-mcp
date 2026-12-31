@@ -10,7 +10,7 @@ import {
 } from "../data/folio.ts";
 import { newId } from "../data/store.ts";
 import { EmptyState, FolioNotice } from "../components/FolioNotice.tsx";
-import { FolioGhost } from "../components/FolioGhost.tsx";
+import { FolioGhost, LoadAction } from "../components/FolioGhost.tsx";
 import { FolioModal } from "../components/FolioModal.tsx";
 import { PageHeader } from "../components/PageHeader.tsx";
 import { PublicRecordsFlow } from "../components/PublicRecordsFlow.tsx";
@@ -130,8 +130,18 @@ export default function Steward({ hideHeader = false, section = "properties" }: 
   const sectionTools = section === "work-orders" ? ["list_work_orders"]
     : section === "assignments" ? ["list_staff", "list_dispatches"]
     : section === "purser" ? ["list_staff"]
-    : section === "sops" || section === "commissions" ? ["list_properties", "list_assets"]
+    : section === "sops" ? ["list_sops", "list_properties", "list_assets"]
+    : section === "budgets" ? ["list_budgets", "list_expenses", "budget_summary"]
+    : section === "commissions" ? ["list_properties", "list_assets"]
     : ["list_properties", "list_assets"];
+  const loadLabel = section === "work-orders" ? "Load work orders"
+    : section === "assignments" ? "Load assignments"
+    : section === "purser" ? "Load crew"
+    : section === "sops" ? "Load SOPs"
+    : section === "budgets" ? "Load budgets"
+    : section === "commissions" ? "Load commissions"
+    : section === "renewals" ? "Load offices"
+    : "Load properties";
   const listsAuto = sectionTools.every((tool) => prices.mayAutoCall(tool));
   const heldAlready = Boolean(readHoldings(holdingsKey(scope === "all" ? "all" : scope, holdingTags.join(","), holdingMatch)));
   const folio = useFolioLoad(session.signedIn && prices.ready && (listsAuto || asked || heldAlready), `${section}:${scope}:${holdingOffset}:${holdingTags.join(",")}:${holdingMatch}:${queueOffset}:${dispatchOffset}`, async () => {
@@ -395,16 +405,13 @@ export default function Steward({ hideHeader = false, section = "properties" }: 
     <div className={hideHeader ? "stack" : "page stack"}>
       <div>
         {hideHeader ? null : <PageHeader title="Folio" />}
-        {folio.failed ? <FolioNotice fault={folio.fault} onRetry={folio.retry} /> : null}
       </div>
 
-      {session.signedIn && prices.ready && !listsAuto && !asked && !heldAlready ? (
-        <button type="button" className="chip chip-accent" onClick={() => setAsked(true)}>
-          {section === "work-orders" ? "Load work orders" : section === "assignments" ? "Load assignments" : section === "purser" ? "Load crew" : "Load properties"}
-        </button>
-      ) : null}
-
-      {folio.failed ? <FolioGhost lens={lens} /> : section !== "properties" ? null : (
+      {folio.failed ? (
+        <FolioGhost lens={lens} banner={<FolioNotice fault={folio.fault} onRetry={folio.retry} />} />
+      ) : session.signedIn && prices.ready && !listsAuto && !asked && !heldAlready ? (
+        <FolioGhost lens={lens} banner={<LoadAction label={loadLabel} onClick={() => setAsked(true)} />} />
+      ) : section !== "properties" ? null : (
         <>
           <section className="stack" aria-label="Properties and assets">
             <div className="meta-row">
@@ -541,7 +548,7 @@ export default function Steward({ hideHeader = false, section = "properties" }: 
         </>
       )}
 
-      {folio.failed || section !== "work-orders" ? null : (
+      {folio.failed || !folio.data || section !== "work-orders" ? null : (
         <>
           <section className="stack" aria-label="Work orders">
             <TableFilter
@@ -628,7 +635,7 @@ export default function Steward({ hideHeader = false, section = "properties" }: 
         </>
       )}
 
-      {folio.failed || section !== "sops" ? null : (
+      {folio.failed || !folio.data || section !== "sops" ? null : (
           <SopsPanel
             officeId={scope}
             canWrite={canWrite}
@@ -644,25 +651,25 @@ export default function Steward({ hideHeader = false, section = "properties" }: 
           />
       )}
 
-      {folio.failed || section !== "budgets" ? null : (
+      {folio.failed || !folio.data || section !== "budgets" ? null : (
           <BudgetsPanel officeId={scope} canWrite={canWrite} hideHeading />
       )}
 
-      {folio.failed || section !== "renewals" ? null : (
+      {folio.failed || section !== "renewals" || (session.signedIn && prices.ready && !listsAuto && !asked && !heldAlready) ? null : (
           <section className="stack" aria-label="Renewals">
             <EmptyState scene="yacht" title="Renewals and warranties are not on this folio yet." />
           </section>
       )}
 
-      {folio.failed || section !== "commissions" ? null : (
+      {folio.failed || !folio.data || section !== "commissions" ? null : (
             <CommissionMarketCard targets={commissionTargets} loaded={folio.data != null} hideHeading />
       )}
 
-      {folio.failed || section !== "purser" ? null : (
+      {folio.failed || !folio.data || section !== "purser" ? null : (
             <PurserCard crew={visibleStaff} loaded={folio.data != null} hideHeading />
       )}
 
-      {folio.failed || section !== "assignments" ? null : (
+      {folio.failed || !folio.data || section !== "assignments" ? null : (
           <section className="stack" aria-label="Assignments">
             <div className="meta-row">
               <InfoTip label="About assignments" text="An assignment is a task given to one member of the Steward's Crew, with its estate, status, and due date." />

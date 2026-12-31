@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { clampPage } from "@tollbooth-dpyc/web";
 import { PageControls, TableShell, useAppShell, useT } from "@tollbooth-dpyc/web/react";
 import { FolioNotice } from "../components/FolioNotice.tsx";
+import { FolioGhost } from "../components/FolioGhost.tsx";
 import { PageHeader } from "../components/PageHeader.tsx";
 import { FOLIO_NS } from "../i18n/register.ts";
 import { listObligations, type ObligationRow } from "../lib/mcp.ts";
@@ -45,7 +46,7 @@ export default function Sources() {
         <PageHeader title="Sources" />
       </div>
 
-      {sources.failed ? <FolioNotice fault={sources.fault} onRetry={sources.retry} /> : null}
+      {sources.failed ? <FolioGhost lens="steward" banner={<FolioNotice fault={sources.fault} onRetry={sources.retry} />} /> : null}
 
       <section className="card report-controls">
         <label>
