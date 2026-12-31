@@ -21,7 +21,7 @@ _LIGHT: dict[str, tuple[str, ...]] = {
     ),
     "staff": ("id", "office_id", "name", "role", "status", "your_roles"),
     "dispatches": ("id", "office_id", "title", "status", "staff_id", "your_roles"),
-    "work_orders": ("id", "office_id", "task", "status", "priority", "asset", "your_roles"),
+    "work_orders": ("id", "office_id", "task", "status", "priority", "asset", "due", "your_roles"),
     "vendors": ("id", "office_id", "name", "category", "your_roles"),
     "rolodex": ("id", "office_id", "name", "category", "role", "your_roles"),
     "people": ("id", "office_id", "name", "role", "teams", "category"),
@@ -33,7 +33,7 @@ _LIGHT: dict[str, tuple[str, ...]] = {
         "id", "office_id", "subject_ref", "status", "starts_on", "ends_on",
         "holder_name", "booked_for_npub", "timezone", "your_roles",
     ),
-    "sops": ("id", "office_id", "title", "category", "next_due", "your_roles"),
+    "sops": ("id", "office_id", "title", "category", "next_due", "subject_ref", "your_roles"),
     "budgets": ("id", "office_id", "category", "fiscal_year", "amount_usd", "your_roles"),
     "expenses": ("id", "office_id", "category", "status", "amount_usd", "your_roles"),
     "documents": (

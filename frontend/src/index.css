@@ -3162,6 +3162,10 @@ th.num .table-sort {
   overflow: hidden;
 }
 
+.meta-row.is-conflict {
+  color: var(--bronze);
+}
+
 .schedule-swatch {
   display: inline-block;
   width: 0.65rem;

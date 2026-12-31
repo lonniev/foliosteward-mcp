@@ -159,6 +159,102 @@ def _in_range(row: dict[str, Any], starts_on: str, ends_on: str, timezone: str) 
     return ranges_overlap(row, window)
 
 
+def _day(value: str) -> str:
+    return (value or "").strip()[:10]
+
+
+def _covers_day(starts_on: str, ends_on: str, day: str) -> bool:
+    start = _day(starts_on)
+    end = _day(ends_on)
+    return bool(start and end and day and start <= day <= end)
+
+
+def _asset_matches(order_asset: str, subject_ref: str, subject_id: str, subject_name: str) -> bool:
+    text = (order_asset or "").strip()
+    if not text:
+        return False
+    names = {subject_ref, subject_id, subject_name, subject_name.lower()}
+    return text in names or text.lower() == subject_name.lower()
+
+
+async def _office_rows(store: FolioStore, kind: str, steward: str, office_id: str) -> list[dict[str, Any]]:
+    found: list[dict[str, Any]] = []
+    offset = 0
+    while True:
+        page = await store.list_rows(kind, steward, office_id=office_id, limit=MAX_PAGE, offset=offset)
+        found.extend(page["rows"])
+        offset += len(page["rows"])
+        if offset >= int(page["total"]) or not page["rows"]:
+            return found
+
+
+async def find_maintenance_conflict(
+    store: FolioStore,
+    steward: str,
+    office_id: str,
+    candidate: dict[str, Any],
+) -> dict[str, Any] | None:
+    """A work-order due day or SOP next_due on the same subject inside the booking."""
+    subject_ref = str(candidate.get("subject_ref") or "")
+    parsed = parse_ref(subject_ref)
+    try:
+        subject = await store.get_row(parsed["table"], steward, parsed["id"])
+    except NotFound:
+        return None
+    subject_name = str(subject.get("name") or "")
+    subject_id = str(subject.get("id") or "")
+    for order in await _office_rows(store, "work_orders", steward, office_id):
+        if str(order.get("status") or "") == "done":
+            continue
+        due = _day(str(order.get("due") or ""))
+        if not due or not _covers_day(str(candidate.get("starts_on") or ""), str(candidate.get("ends_on") or ""), due):
+            continue
+        if _asset_matches(str(order.get("asset") or ""), subject_ref, subject_id, subject_name):
+            return {
+                "kind": "work_order",
+                "id": order.get("id"),
+                "title": order.get("task") or "Work order",
+                "due": due,
+                "asset": order.get("asset") or "",
+            }
+    for sop in await _office_rows(store, "sops", steward, office_id):
+        if sop.get("archived"):
+            continue
+        due = _day(str(sop.get("next_due") or ""))
+        if not due or str(sop.get("subject_ref") or "") != subject_ref:
+            continue
+        if _covers_day(str(candidate.get("starts_on") or ""), str(candidate.get("ends_on") or ""), due):
+            return {
+                "kind": "sop",
+                "id": sop.get("id"),
+                "title": sop.get("title") or "SOP",
+                "due": due,
+                "asset": subject_name,
+            }
+    return None
+
+
+def maintenance_message(row: dict[str, Any]) -> str:
+    title = row.get("title") or "Maintenance"
+    return f"Conflicts with maintenance {title} on {row.get('due')}"
+
+
+async def require_no_maintenance_conflict(
+    store: FolioStore,
+    steward: str,
+    office_id: str,
+    candidate: dict[str, Any],
+    *,
+    override: bool = False,
+) -> None:
+    if override:
+        return
+    found = await find_maintenance_conflict(store, steward, office_id, candidate)
+    if found is None:
+        return
+    raise BookingConflict(maintenance_message(found), found)
+
+
 async def find_confirmed_conflict(
     store: FolioStore,
     steward: str,
@@ -304,6 +400,7 @@ async def request_booking(
     kind: str = "",
     confirm: bool = False,
     can_confirm: bool = False,
+    override: bool = False,
 ) -> dict[str, Any]:
     office = await _office(store, steward, office_id)
     wanted_ref = _subject_from_asset(office["id"], asset_id, subject_ref)
@@ -337,6 +434,9 @@ async def request_booking(
     conflict = await find_confirmed_conflict(store, steward, office["id"], row)
     if conflict is not None:
         raise BookingConflict(conflict_message(conflict), conflict_summary(conflict))
+    await require_no_maintenance_conflict(
+        store, steward, office["id"], row, override=bool(override and can_confirm),
+    )
     saved = normalize_booking(await store.upsert("bookings", steward, row))
     return {"success": True, "booking": saved}
 
@@ -396,6 +496,9 @@ async def update_booking(
     await require_no_confirmed_conflict(
         store, steward, str(row.get("office_id") or ""), row, ignore_id=str(row.get("id") or ""),
     )
+    await require_no_maintenance_conflict(
+        store, steward, str(row.get("office_id") or ""), row, override=can_manage,
+    )
     saved = normalize_booking(await store.upsert("bookings", steward, row))
     return {"success": True, "booking": saved}
 
@@ -423,6 +526,7 @@ async def confirm_booking(
     steward: str,
     *,
     booking_id: str,
+    override: bool = False,
 ) -> dict[str, Any]:
     current = normalize_booking(await store.get_row("bookings", steward, require_id(booking_id, field="booking_id")))
     if str(current.get("status") or "") == "canceled":
@@ -431,6 +535,9 @@ async def confirm_booking(
         return {"success": True, "booking": current}
     await require_no_confirmed_conflict(
         store, steward, str(current.get("office_id") or ""), current, ignore_id=str(current.get("id") or ""),
+    )
+    await require_no_maintenance_conflict(
+        store, steward, str(current.get("office_id") or ""), current, override=override,
     )
     current["status"] = "confirmed"
     saved = normalize_booking(await store.upsert("bookings", steward, current))

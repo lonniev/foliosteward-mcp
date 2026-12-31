@@ -766,6 +766,7 @@ export async function requestBooking(args: {
   notes?: string;
   kind?: string;
   confirm?: boolean;
+  override?: boolean;
 }): Promise<{ success: boolean; booking: LiveBooking }> {
   return refuse(
     await callTool<{ success: boolean; booking: LiveBooking }>("request_booking", { kind: "family_stay", ...args }),
@@ -794,9 +795,9 @@ export async function cancelBooking(bookingId: string): Promise<{ success: boole
   );
 }
 
-export async function confirmBooking(bookingId: string): Promise<{ success: boolean; booking: LiveBooking }> {
+export async function confirmBooking(bookingId: string, override = false): Promise<{ success: boolean; booking: LiveBooking }> {
   return refuse(
-    await callTool<{ success: boolean; booking: LiveBooking }>("confirm_booking", { booking_id: bookingId }),
+    await callTool<{ success: boolean; booking: LiveBooking }>("confirm_booking", { booking_id: bookingId, override }),
     "confirm_booking",
   );
 }

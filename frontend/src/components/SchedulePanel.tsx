@@ -1,6 +1,7 @@
-import { useCallback, useMemo, useState } from "react";
-import { MonthCalendar, PageControls, TableShell } from "@tollbooth-dpyc/web/react";
+import { useMemo, useState } from "react";
+import { PageControls, TableShell } from "@tollbooth-dpyc/web/react";
 import { BookAssetDialog, bookableFromAsset, type BookableAsset } from "./BookAssetDialog.tsx";
+import { FolioCalendar, type FolioCalendarEvent } from "./FolioCalendar.tsx";
 import { EmptyState, FolioNotice } from "./FolioNotice.tsx";
 import { FolioGhost, LoadAction } from "./FolioGhost.tsx";
 import { TagFilter } from "./TagFilter.tsx";
@@ -10,19 +11,19 @@ import {
   listAssets,
   listBookings,
   listProperties,
+  listSops,
+  listWorkOrders,
   type LiveBooking,
+  type LiveSop,
+  type LiveWorkOrder,
 } from "../lib/mcp.ts";
 import {
-  addDays,
   assetColor,
   bookingDay,
   coversDay,
-  isoDate,
   localTimeZone,
-  parseIsoDate,
   subjectId,
   visibleRange,
-  weekLabel,
   type ScheduleView,
 } from "../lib/schedule.ts";
 import { PAGE_CONTROLS, TABLE_SHELL_COMPACT, pageFromOffset } from "../lib/tableUi.ts";
@@ -52,10 +53,21 @@ async function loadAllBookings(officeId: string, startsOn: string, endsOn: strin
   }
 }
 
+function dayOf(value: string | undefined): string {
+  return (value || "").slice(0, 10);
+}
+
+function workOrderMatches(order: LiveWorkOrder, subjectRef: string, id: string, name: string): boolean {
+  const asset = (order.asset || "").trim();
+  if (!asset) return false;
+  return asset === subjectRef || asset === id || asset.toLowerCase() === name.toLowerCase();
+}
+
 export function SchedulePanel() {
   const { scope, officeRole } = useOffice();
   const { lens } = useLens();
   const prices = usePriceSignals();
+  const principal = lens !== "steward";
   const [asked, setAsked] = useState(false);
   const [view, setView] = useState<ScheduleView>("month");
   const [anchor, setAnchor] = useState(() => new Date());
@@ -64,23 +76,39 @@ export function SchedulePanel() {
   const [booking, setBooking] = useState(false);
   const [pendingOffset, setPendingOffset] = useState(0);
   const [actionError, setActionError] = useState("");
+  const [overrideId, setOverrideId] = useState("");
   const officeId = scope === "all" ? "all" : scope;
   const range = visibleRange(anchor, view);
-  const tools = ["list_bookings", "list_assets", "list_properties"];
+  const tools = principal
+    ? ["list_bookings", "list_assets", "list_properties"]
+    : ["list_bookings", "list_assets", "list_properties", "list_work_orders", "list_sops"];
   const auto = tools.every((tool) => prices.mayAutoCall(tool));
-  const canConfirm = canManageMembers(officeRole(scope === "all" ? "" : scope)) || (scope === "all" && lens === "steward");
+  const canConfirm = principal && (canManageMembers(officeRole(scope === "all" ? "" : scope)) || scope === "all");
 
   const load = useFolioLoad(
     prices.ready && (auto || asked),
-    `schedule:${officeId}:${range.start}:${range.end}`,
+    `schedule:${lens}:${officeId}:${range.start}:${range.end}`,
     async () => {
-      const [bookings, assets, properties] = await Promise.all([
+      const [bookings, assets, properties, orders, sops] = await Promise.all([
         loadAllBookings(officeId, range.start, range.end),
         listAssets(officeId, { limit: 100, offset: 0 }),
         listProperties(officeId, { limit: 100, offset: 0 }),
+        principal ? Promise.resolve({ rows: [] as LiveWorkOrder[] }) : listWorkOrders(officeId, { limit: 100, offset: 0 }),
+        principal ? Promise.resolve({ rows: [] as LiveSop[] }) : listSops(officeId, { limit: 100, offset: 0 }),
       ]);
-      rememberSectionCount("schedule", bookings.filter((row) => row.status !== "canceled").length);
-      return { bookings, assets: assets.rows, properties: properties.rows };
+      rememberSectionCount(
+        "schedule",
+        principal
+          ? bookings.filter((row) => row.status !== "canceled").length
+          : orders.rows.filter((row) => dayOf(row.due)).length + sops.rows.filter((row) => dayOf(row.next_due)).length,
+      );
+      return {
+        bookings,
+        assets: assets.rows,
+        properties: properties.rows,
+        orders: orders.rows,
+        sops: sops.rows,
+      };
     },
   );
 
@@ -109,24 +137,89 @@ export function SchedulePanel() {
   const pending = bookings.filter((row) => row.status === "requested");
   const pendingPage = pending.slice(pendingOffset, pendingOffset + PAGE_SIZE);
 
-  const onMonth = useCallback((shown: { year: number; month: number }) => {
-    setAnchor(new Date(shown.year, shown.month, 1));
-  }, []);
-
-  function shift(delta: number) {
-    const next = new Date(anchor);
-    if (view === "week") next.setDate(next.getDate() + delta * 7);
-    else next.setMonth(next.getMonth() + delta);
-    setAnchor(next);
+  const maintenance: FolioCalendarEvent[] = [];
+  for (const order of load.data?.orders ?? []) {
+    const due = dayOf(order.due);
+    if (!due || order.status === "done") continue;
+    maintenance.push({
+      id: `wo-${order.id}`,
+      title: order.task,
+      starts_on: due,
+      ends_on: due,
+      detail: order.asset || order.task,
+      color: "hsl(28 42% 42%)",
+    });
+  }
+  for (const sop of load.data?.sops ?? []) {
+    const due = dayOf(sop.next_due);
+    if (!due || sop.archived) continue;
+    maintenance.push({
+      id: `sop-${sop.id}`,
+      title: sop.title,
+      starts_on: due,
+      ends_on: due,
+      detail: sop.title,
+      color: "hsl(200 36% 38%)",
+    });
   }
 
-  async function confirm(id: string) {
+  function bookingConflicts(row: LiveBooking): boolean {
+    const id = subjectId(row.subject_ref);
+    const name = names.get(id) || "";
+    for (const order of load.data?.orders ?? []) {
+      const due = dayOf(order.due);
+      if (!due || order.status === "done") continue;
+      if (!coversDay(row.starts_on, row.ends_on, due)) continue;
+      if (workOrderMatches(order, row.subject_ref, id, name)) return true;
+    }
+    for (const sop of load.data?.sops ?? []) {
+      const due = dayOf(sop.next_due);
+      if (!due || sop.archived) continue;
+      if (sop.subject_ref !== row.subject_ref) continue;
+      if (coversDay(row.starts_on, row.ends_on, due)) return true;
+    }
+    return false;
+  }
+
+  const calendarEvents: FolioCalendarEvent[] = principal
+    ? bookings.map((row) => {
+        const id = subjectId(row.subject_ref);
+        return {
+          id: row.id,
+          title: names.get(id) || row.holder_name,
+          starts_on: row.starts_on,
+          ends_on: row.ends_on,
+          color: assetColor(id),
+          detail: `${names.get(id) || id} · ${row.holder_name} · ${row.status}`,
+        };
+      })
+    : [
+        ...maintenance,
+        ...bookings.map((row) => {
+          const id = subjectId(row.subject_ref);
+          const flagged = bookingConflicts(row);
+          return {
+            id: row.id,
+            title: names.get(id) || row.holder_name,
+            starts_on: row.starts_on,
+            ends_on: row.ends_on,
+            color: assetColor(id),
+            detail: `${names.get(id) || id} · ${row.holder_name} · ${row.status}`,
+            flagged,
+          };
+        }),
+      ];
+
+  async function confirm(id: string, override = false) {
     setActionError("");
+    setOverrideId("");
     try {
-      await confirmBooking(id);
+      await confirmBooking(id, override);
       load.retry();
     } catch (err) {
-      setActionError(err instanceof Error ? err.message : "Could not confirm this booking.");
+      const message = err instanceof Error ? err.message : "Could not confirm this booking.";
+      setActionError(message);
+      if (/maintenance/i.test(message)) setOverrideId(id);
     }
   }
 
@@ -147,42 +240,40 @@ export function SchedulePanel() {
     return <FolioGhost lens={lens} banner={<LoadAction label="Load schedule" onClick={() => setAsked(true)} />} />;
   }
 
+  const empty = principal
+    ? selectedTags.length
+      ? "No bookings match these tags."
+      : "No bookings in this range."
+    : "No maintenance in this range.";
+
   return (
     <section className="stack schedule-panel" aria-label="Schedule">
       <div className="schedule-toolbar">
-        <div className="nav-row wrap-row" role="group" aria-label="Calendar view">
-          <button type="button" className={view === "month" ? "chip chip-on" : "chip"} aria-pressed={view === "month"} onClick={() => setView("month")}>
-            Month
+        {principal ? (
+          <button type="button" className="chip chip-accent" onClick={() => setBooking(true)}>
+            Book
           </button>
-          <button type="button" className={view === "week" ? "chip chip-on" : "chip"} aria-pressed={view === "week"} onClick={() => setView("week")}>
-            Week
-          </button>
-        </div>
-        {view === "week" ? (
-          <div className="nav-row wrap-row">
-            <button type="button" className="chip" onClick={() => shift(-1)} aria-label="Previous">
-              Prev
-            </button>
-            <strong className="schedule-range">{weekLabel(anchor)}</strong>
-            <button type="button" className="chip" onClick={() => shift(1)} aria-label="Next">
-              Next
-            </button>
-          </div>
-        ) : null}
-        <button type="button" className="chip chip-accent" onClick={() => setBooking(true)}>
-          Book
-        </button>
+        ) : (
+          <span className="kicker">Maintenance</span>
+        )}
       </div>
-      <TagFilter
-        tags={tagCatalog}
-        selected={selectedTags}
-        match={match}
-        onSelected={setSelectedTags}
-        onMatch={setMatch}
-      />
+      {principal ? (
+        <TagFilter
+          tags={tagCatalog}
+          selected={selectedTags}
+          match={match}
+          onSelected={setSelectedTags}
+          onMatch={setMatch}
+        />
+      ) : null}
       {actionError ? (
         <p className="field-error" role="alert">
           {actionError}
+          {overrideId ? (
+            <button type="button" className="chip" onClick={() => void confirm(overrideId, true)}>
+              Override
+            </button>
+          ) : null}
         </p>
       ) : null}
       {load.loading || load.fetching || !load.data ? (
@@ -191,88 +282,19 @@ export function SchedulePanel() {
             <span key={index} />
           ))}
         </div>
+      ) : calendarEvents.length === 0 ? (
+        <EmptyState scene="yacht" title={empty} action={principal ? { label: "Book", onClick: () => setBooking(true) } : undefined} />
       ) : (
-        <>
-          {bookings.length === 0 ? (
-            <EmptyState
-              scene="yacht"
-              title={selectedTags.length ? "No bookings match these tags." : "No bookings in this range."}
-              action={{ label: "Book", onClick: () => setBooking(true) }}
-            />
-          ) : null}
-          {view === "month" ? (
-            <MonthCalendar
-              events={bookings.flatMap((row) => {
-                const days: Array<LiveBooking & { at: number }> = [];
-                let cursor = parseIsoDate(row.starts_on);
-                const end = parseIsoDate(row.ends_on);
-                while (cursor <= end) {
-                  days.push({ ...row, at: Math.floor(cursor.getTime() / 1000) + 12 * 3600 });
-                  cursor = addDays(cursor, 1);
-                }
-                return days;
-              })}
-              at={(event) => event.at}
-              now={Math.floor(Date.now() / 1000)}
-              timeZone={localTimeZone()}
-              marks={(events) => events.map((event) => names.get(subjectId(event.subject_ref)) || event.holder_name)}
-              dayLabel={(events) => events.map((event) => `${names.get(subjectId(event.subject_ref)) || event.holder_name} ${event.holder_name}`)}
-              words={{ nothing: "No bookings this day." }}
-              classNames={{ title: "display" }}
-              onMonth={onMonth}
-              renderDay={(events) => (
-                <ul className="fact-list">
-                  {events.map((row) => {
-                    const id = subjectId(row.subject_ref);
-                    return (
-                      <li key={`${row.id}-${row.at}`} className="meta-row">
-                        <span>
-                          <span className="schedule-swatch" style={{ background: assetColor(id) }} />
-                          {names.get(id) || id} · {row.holder_name} · {row.status}
-                        </span>
-                        <span className="num">
-                          {bookingDay(row.starts_on)} – {bookingDay(row.ends_on)}
-                        </span>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-            />
-          ) : (
-            <div className="schedule-grid is-week" role="grid" aria-label="Week">
-              {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((day) => (
-                <div key={day} className="schedule-dow">
-                  {day}
-                </div>
-              ))}
-              {range.days.map((day) => {
-                const key = isoDate(day);
-                const dayBookings = bookings.filter((row) => coversDay(row.starts_on, row.ends_on, key));
-                return (
-                  <div key={key} className="schedule-day" role="gridcell">
-                    <div className="schedule-day-num num">{day.getDate()}</div>
-                    {dayBookings.map((row) => {
-                      const id = subjectId(row.subject_ref);
-                      return (
-                        <div
-                          key={`${row.id}-${key}`}
-                          className={row.status === "requested" ? "schedule-chip is-requested" : "schedule-chip"}
-                          style={{ background: assetColor(id) }}
-                          title={`${names.get(id) || id} · ${row.holder_name}`}
-                        >
-                          {names.get(id) || row.holder_name}
-                        </div>
-                      );
-                    })}
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </>
+        <FolioCalendar
+          events={calendarEvents}
+          view={view}
+          anchor={anchor}
+          empty={principal ? "No bookings this day." : "No maintenance this day."}
+          onView={setView}
+          onAnchor={setAnchor}
+        />
       )}
-      {lens === "steward" ? (
+      {principal ? (
         <section className="stack" aria-label="Pending">
           <div className="kicker">Pending</div>
           {load.data && pending.length === 0 ? (
@@ -326,12 +348,37 @@ export function SchedulePanel() {
             </>
           ) : null}
         </section>
-      ) : null}
-      {booking ? (
+      ) : (
+        <section className="stack" aria-label="Occupancy">
+          <div className="kicker">Bookings</div>
+          {bookings.length === 0 ? (
+            <p className="muted">No bookings in this range.</p>
+          ) : (
+            <ul className="fact-list">
+              {bookings.map((row) => {
+                const id = subjectId(row.subject_ref);
+                const flagged = bookingConflicts(row);
+                return (
+                  <li key={row.id} className="meta-row">
+                    <span>
+                      {names.get(id) || id} · {row.holder_name} · {row.status}
+                      {flagged ? " · Conflict" : ""}
+                    </span>
+                    <span className="num">
+                      {bookingDay(row.starts_on)} – {bookingDay(row.ends_on)}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </section>
+      )}
+      {booking && principal ? (
         <BookAssetDialog
           assets={visibleAssets.length ? visibleAssets : bookable}
           officeId={officeId === "all" ? bookable[0]?.officeId || "" : officeId}
-          canConfirm={lens === "steward" && (canConfirm || bookable.some((row) => canManageMembers(officeRole(row.officeId))))}
+          canConfirm={canConfirm || bookable.some((row) => canManageMembers(officeRole(row.officeId)))}
           onClose={() => setBooking(false)}
           onSaved={() => {
             setBooking(false);

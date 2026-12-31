@@ -1,3 +1,3 @@
-- Family members can schedule use of office assets from a Schedule section with month and week calendars, tag filters, and a Book dialog. Bookings keep a local time zone, a booked-for person, and requested, confirmed, or canceled status.
-- Office members may request and see bookings. A principal or steward confirms a request. A member may cancel their own booking. A confirmed overlap is refused and named.
-- Asset and property detail show upcoming bookings with a Book button. The steward lens lists pending requests.
+- Principal lens Schedule is the family reservation calendar: Book asset, upcoming bookings on asset detail, and pending requests the Principal confirms.
+- Steward lens Schedule is a maintenance calendar from work-order due dates and SOP next-due dates, with family bookings shown as read-only context.
+- A booking that overlaps a maintenance window is refused and named. The Principal may override. The Steward calendar flags bookings that overlap planned maintenance.

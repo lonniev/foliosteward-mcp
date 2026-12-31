@@ -60,7 +60,8 @@ export function UpcomingBookings({
     const page = await listBookings(officeId, subjectRef, { limit: 20, offset: 0 });
     return upcoming(page.rows);
   });
-  const canConfirm = lens === "steward" && canManageMembers(role);
+  const canBook = lens !== "steward";
+  const canConfirm = canBook && canManageMembers(role);
   const assets: BookableAsset[] = [{ id, officeId, name, tags, kind }];
 
   useEffect(() => {
@@ -71,9 +72,11 @@ export function UpcomingBookings({
     <section className="upcoming-bookings" aria-label="Upcoming bookings">
       <div className="meta-row">
         <div className="kicker">Upcoming</div>
-        <button type="button" className="chip chip-accent" onClick={() => setBooking(true)}>
-          Book
-        </button>
+        {canBook ? (
+          <button type="button" className="chip chip-accent" onClick={() => setBooking(true)}>
+            Book
+          </button>
+        ) : null}
       </div>
       {load.failed ? (
         <FolioGhost lens={lens} banner={<FolioNotice fault={load.fault} onRetry={load.retry} />} />

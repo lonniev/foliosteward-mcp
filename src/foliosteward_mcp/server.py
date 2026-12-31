@@ -1039,9 +1039,9 @@ async def request_booking(
     office_id: str, starts_on: str, ends_on: str, holder_name: str = "",
     subject_ref: str = "", asset_id: str = "", holder_person_id: str = "",
     booked_for_npub: str = "", timezone: str = "", purpose: str = "", notes: str = "",
-    kind: str = "", confirm: bool = False, npub: PatronNpub = "",
+    kind: str = "", confirm: bool = False, override: bool = False, npub: PatronNpub = "",
 ) -> dict[str, Any]:
-    """Request use of an asset. A confirmed overlap is refused and named in the error."""
+    """Request use of an asset. A confirmed overlap or maintenance window is refused and named."""
     store = await _ready(npub, "request_booking", office_id)
     owner = await access.owner_for_booking_member(runtime, store, npub, office_id)
     can_confirm = await access.can_manage_bookings(runtime, npub, office_id)
@@ -1050,6 +1050,7 @@ async def request_booking(
         asset_id=asset_id, starts_on=starts_on, ends_on=ends_on, holder_name=holder_name,
         holder_person_id=holder_person_id, booked_for_npub=booked_for_npub, timezone=timezone,
         purpose=purpose, notes=notes, kind=kind, confirm=confirm, can_confirm=can_confirm,
+        override=override,
     )
     return await access.with_roles(runtime, npub, office_id, saved)
 
@@ -1094,15 +1095,15 @@ async def cancel_booking(booking_id: str, npub: PatronNpub = "") -> dict[str, An
 
 @tool
 @runtime.paid_tool(CONFIRM_BOOKING_UUID)
-async def confirm_booking(booking_id: str, npub: PatronNpub = "") -> dict[str, Any]:
-    """Confirm a requested booking. Principal or steward only. Confirmed overlaps are refused."""
+async def confirm_booking(booking_id: str, override: bool = False, npub: PatronNpub = "") -> dict[str, Any]:
+    """Confirm a requested booking. Principal or steward only. Overlaps and maintenance windows are refused unless override."""
     store = await _ready(npub, "confirm_booking")
     row = await store.find_row("bookings", booking_id)
     office_id = str(row.get("office_id") or "")
     owner = await access.owner_for_booking_member(runtime, store, npub, office_id)
     if not await access.can_manage_bookings(runtime, npub, office_id):
         raise FolioError("Only a principal or steward can confirm a booking.")
-    saved = await bookings.confirm_booking(store, owner, booking_id=booking_id)
+    saved = await bookings.confirm_booking(store, owner, booking_id=booking_id, override=override)
     return await access.with_roles(runtime, npub, office_id, saved)
 
 

@@ -56,6 +56,7 @@ export function BookAssetDialog({
   const [people, setPeople] = useState<LivePerson[]>(peopleProp ?? []);
   const [busy, setBusy] = useState(false);
   const [errors, setErrors] = useState<string[]>([]);
+  const [overrideReady, setOverrideReady] = useState(false);
   const zone = useMemo(() => localTimeZone(), []);
 
   useEffect(() => {
@@ -80,7 +81,7 @@ export function BookAssetDialog({
   const selected = assets.find((row) => row.id === assetId) ?? null;
   const selectedPerson = people.find((row) => row.id === personKey || row.npub === personKey) ?? null;
 
-  async function save() {
+  async function save(override = false) {
     const next: string[] = [];
     if (!selected) next.push("Choose an asset.");
     if (!selectedPerson && !personKey.trim()) next.push("Choose a person.");
@@ -108,7 +109,9 @@ export function BookAssetDialog({
         purpose: note.trim(),
         notes: note.trim(),
         confirm: canConfirm,
+        override,
       });
+      setOverrideReady(false);
       onSaved(saved.booking);
     } catch (err) {
       const message =
@@ -116,6 +119,7 @@ export function BookAssetDialog({
           ? err.message
           : folioFailureMessage(err, "Could not save this booking.");
       setErrors([message]);
+      setOverrideReady(canConfirm && /maintenance/i.test(message));
     } finally {
       setBusy(false);
     }
@@ -134,6 +138,11 @@ export function BookAssetDialog({
                 <p key={item}>{item}</p>
               ))}
             </div>
+          ) : null}
+          {overrideReady ? (
+            <button type="button" className="chip" onClick={() => void save(true)} disabled={busy}>
+              Override
+            </button>
           ) : null}
           <button type="button" className="chip chip-accent" onClick={() => void save()} disabled={busy}>
             Save

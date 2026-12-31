@@ -20,6 +20,8 @@ vi.mock("./lib/mcp.ts", async (importOriginal) => {
     cancelBooking: vi.fn(),
     listOfficeMembers: vi.fn(),
     listPendingOfficeInvites: vi.fn(),
+    listWorkOrders: vi.fn(),
+    listSops: vi.fn(),
   };
 });
 
@@ -39,6 +41,8 @@ import {
   listPendingOfficeInvites,
   listOfficeMembers,
   listProperties,
+  listSops,
+  listWorkOrders,
   requestBooking,
 } from "./lib/mcp.ts";
 
@@ -53,14 +57,14 @@ function signInForTest() {
 beforeEach(() => {
   localStorage.clear();
   localStorage.setItem("foliosteward:office", "of1");
-  localStorage.setItem("foliosteward:lens", "steward");
-  window.history.pushState({}, "", "/folio/schedule?lens=steward");
+  localStorage.setItem("foliosteward:lens", "principal");
+  window.history.pushState({}, "", "/folio/schedule?lens=principal");
   vi.mocked(listOffices).mockResolvedValue({
     success: true,
     total: 1,
     limit: 20,
     offset: 0,
-    rows: [{ id: "of1", name: "Hill House", short: "Hill", principal: "Pat", place: "Vermont", your_roles: ["steward"] }],
+    rows: [{ id: "of1", name: "Hill House", short: "Hill", principal: "Pat", place: "Vermont", your_roles: ["principal"] }],
   } as never);
   vi.mocked(listProperties).mockResolvedValue({
     ...empty,
@@ -80,6 +84,8 @@ beforeEach(() => {
   } as never);
   vi.mocked(listOfficeMembers).mockResolvedValue({ success: true, members: [], total: 0, limit: 20, offset: 0 } as never);
   vi.mocked(listPendingOfficeInvites).mockResolvedValue(empty as never);
+  vi.mocked(listWorkOrders).mockResolvedValue(empty as never);
+  vi.mocked(listSops).mockResolvedValue(empty as never);
   vi.mocked(requestBooking).mockReset();
   vi.mocked(confirmBooking).mockReset();
   vi.mocked(cancelBooking).mockReset();
@@ -109,7 +115,7 @@ describe("Schedule", () => {
     expect(requestBooking).not.toHaveBeenCalled();
   });
 
-  it("shows a conflict on Save and lists pending requests for the steward", async () => {
+  it("shows a conflict on Save and lists pending requests for the principal", async () => {
     signInForTest();
     const user = userEvent.setup();
     vi.mocked(listBookings).mockResolvedValue({
@@ -138,5 +144,51 @@ describe("Schedule", () => {
     await user.type(screen.getByLabelText("End"), "2026-12-31");
     await user.click(screen.getByRole("button", { name: "Save" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Conflicts with Pat");
+  });
+
+  it("shows the steward maintenance calendar and flags a booking that overlaps a work order", async () => {
+    signInForTest();
+    localStorage.setItem("foliosteward:lens", "steward");
+    window.history.pushState({}, "", "/folio/schedule?lens=steward");
+    vi.mocked(listOffices).mockResolvedValue({
+      success: true,
+      total: 1,
+      limit: 20,
+      offset: 0,
+      rows: [{ id: "of1", name: "Hill House", short: "Hill", principal: "Pat", place: "Vermont", your_roles: ["steward"] }],
+    } as never);
+    vi.mocked(listWorkOrders).mockResolvedValue({
+      ...empty,
+      total: 1,
+      rows: [{ id: "wo1", office_id: "of1", task: "Yard service", asset: "Land Rover", due: "2026-12-31", status: "open" }],
+    } as never);
+    vi.mocked(listBookings).mockResolvedValue({
+      ...empty,
+      total: 1,
+      rows: [{
+        id: "bkg-1",
+        office_id: "of1",
+        subject_ref: "folio://office/of1/asset/as1",
+        starts_on: "2026-12-30",
+        ends_on: "2026-12-31",
+        holder_name: "Ada",
+        kind: "family_stay",
+        status: "confirmed",
+      }],
+    } as never);
+    render(<App />);
+    expect(await screen.findByText("Maintenance")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Book" })).not.toBeInTheDocument();
+    expect(screen.queryByText("Pending")).not.toBeInTheDocument();
+    expect(await screen.findByText(/Ada · confirmed · Conflict/)).toBeInTheDocument();
+  });
+
+  it("shows an honest empty maintenance state on the steward lens", async () => {
+    signInForTest();
+    localStorage.setItem("foliosteward:lens", "steward");
+    window.history.pushState({}, "", "/folio/schedule?lens=steward");
+    render(<App />);
+    expect(await screen.findByText("No maintenance in this range.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Book" })).not.toBeInTheDocument();
   });
 });

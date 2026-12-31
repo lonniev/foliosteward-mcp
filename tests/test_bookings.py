@@ -12,7 +12,7 @@ from tollbooth.tools.proof import ApprovalReply
 
 os.environ.setdefault("TOLLBOOTH_NOSTR_OPERATOR_NSEC", PrivateKey().nsec)
 
-from foliosteward_mcp import access, bookings, domain, server
+from foliosteward_mcp import access, bookings, domain, server, sops
 from foliosteward_mcp.errors import FolioError
 from foliosteward_mcp.refs import format_ref
 from tests.memory_groups import MemoryGroupStore
@@ -242,6 +242,44 @@ async def test_list_bookings_pages_with_cursor_and_date_range(store, groups):
     )
     assert window["total"] == 2
     assert {row["starts_on"] for row in window["rows"]} == {"2027-04-03", "2027-04-04"}
+
+
+async def test_maintenance_window_blocks_a_booking_until_principal_overrides(store, groups):
+    owner = _npub()
+    member = _npub()
+    office, asset_id, ref = await _office_with_asset(store, owner)
+    await _join(owner, member, office, "staff")
+    asset = await store.get_row("assets", owner, asset_id)
+    await domain.save_work_order(
+        store, owner, office_id=office, task="Yard service", asset=asset["name"], due="2027-06-05",
+    )
+    with pytest.raises(bookings.BookingConflict, match="Yard service") as caught:
+        await bookings.request_booking(
+            store, owner, office_id=office, created_by=member, asset_id=asset_id,
+            starts_on="2027-06-01", ends_on="2027-06-10", holder_name="Member",
+        )
+    assert caught.value.conflict["due"] == "2027-06-05"
+    with pytest.raises(bookings.BookingConflict, match="Yard service"):
+        await bookings.request_booking(
+            store, owner, office_id=office, created_by=member, asset_id=asset_id,
+            starts_on="2027-06-01", ends_on="2027-06-10", holder_name="Member",
+            override=True, can_confirm=False,
+        )
+    saved = await bookings.request_booking(
+        store, owner, office_id=office, created_by=owner, asset_id=asset_id,
+        starts_on="2027-06-01", ends_on="2027-06-10", holder_name="Principal",
+        confirm=True, can_confirm=True, override=True,
+    )
+    assert saved["booking"]["status"] == "confirmed"
+    await sops.save_sop(
+        store, owner, office_id=office, subject_ref=ref, title="Oil change",
+        category="maintenance", cadence="on_demand", next_due="2027-07-04",
+    )
+    with pytest.raises(bookings.BookingConflict, match="Oil change"):
+        await bookings.request_booking(
+            store, owner, office_id=office, created_by=member, subject_ref=ref,
+            starts_on="2027-07-04", ends_on="2027-07-04", holder_name="Member",
+        )
 
 
 async def test_save_booking_is_absent_and_new_tools_keep_stable_ids():
