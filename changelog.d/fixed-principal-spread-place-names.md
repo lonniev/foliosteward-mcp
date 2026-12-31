@@ -1,0 +1,1 @@
+- The Principal asset page sets place names from public records in ordinary capitals, so "PANTON" reads as "Panton".

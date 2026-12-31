@@ -16,6 +16,13 @@ export function polygonRings(geometry: PolygonGeom | null | undefined): number[]
 export const IMAGERY = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}";
 export const IMAGERY_ATTRIBUTION = "Imagery © Esri";
 
+/** Public records shout their place names. "PANTON" reads as "Panton"; a name with its own capitals is left alone. */
+export function placeText(value: string | null | undefined): string {
+  const text = (value ?? "").trim();
+  if (text.length < 3 || /\p{Ll}/u.test(text)) return text;
+  return text.toLowerCase().replace(/(^|[\s\-/(])(\p{L})/gu, (_all, before: string, letter: string) => before + letter.toUpperCase());
+}
+
 /** A moment with its four-digit year and zone, in the patron's chosen time zone. */
 export function seenAt(iso: string): string {
   return formatDateTime(iso, displayTimeZone(), {

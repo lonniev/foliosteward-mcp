@@ -3865,3 +3865,75 @@ main:has(> .folio-page[data-lens="principal"]) {
     max-width: none;
   }
 }
+
+/* The Principal lens can slide its section list off to the left. On a phone the
+   list is a single row across the top, so it stays. */
+.folio-side-tab {
+  display: none;
+}
+
+@media (min-width: 48rem) {
+  .folio-page[data-lens="principal"] .folio-layout {
+    transition: grid-template-columns 0.3s ease, column-gap 0.3s ease;
+  }
+
+  .folio-page[data-lens="principal"] .folio-side-nav {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .folio-page[data-lens="principal"] .folio-side-list {
+    width: 12.25rem;
+    transition: transform 0.3s ease, visibility 0.3s;
+  }
+
+  /* The one button keeps its height on the page, open or tucked, so it stays under the finger. */
+  .folio-side-tab {
+    display: grid;
+    place-items: center;
+    width: 2.75rem;
+    height: 2.75rem;
+    margin-top: 0.75rem;
+    border: 1px solid transparent;
+    border-radius: 0.7rem;
+    background: none;
+    color: var(--muted);
+    cursor: pointer;
+  }
+
+  .folio-side-tab:hover {
+    background-color: var(--card);
+    color: var(--ink);
+  }
+
+  .folio-side-tab:focus-visible {
+    outline: 2px solid #c99b62;
+    outline-offset: -2px;
+  }
+
+  .folio-page[data-lens="principal"] .folio-layout.is-tucked {
+    grid-template-columns: 1.25rem minmax(0, 1fr);
+    column-gap: 1rem;
+  }
+
+  .is-tucked .folio-side-list {
+    transform: translateX(calc(-100% - 3rem));
+    visibility: hidden;
+  }
+
+  .is-tucked .folio-side-tab {
+    /* Out to the window's edge, however wide the window is. */
+    margin-left: calc(-1rem - max(0px, (100vw - 92rem) / 2));
+    border-color: var(--line);
+    border-left: 0;
+    border-radius: 0 0.7rem 0.7rem 0;
+    background-color: var(--card);
+    color: var(--ink);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .folio-page[data-lens="principal"] :is(.folio-layout, .folio-side-list) {
+    transition: none;
+  }
+}
