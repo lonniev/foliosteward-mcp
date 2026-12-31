@@ -28,7 +28,7 @@ import {
 import { useFolioLoad } from "../lib/useFolioLoad.ts";
 import { holdingsKey, readHoldings } from "../lib/folioHoldings.ts";
 import { useOffice } from "../office.tsx";
-import { FolioGhost } from "../components/FolioGhost.tsx";
+import { FolioGhost, LoadAction } from "../components/FolioGhost.tsx";
 import { useLens } from "../lens.tsx";
 
 function download(name: string, text: string, type: string) {
@@ -207,7 +207,7 @@ export default function Reporting() {
         <FolioGhost lens={lens} banner={<FolioNotice fault={officesFault} onRetry={retryOffices} />} />
       ) : null}
       {session.signedIn && !asked && !officesFailed ? (
-        <FolioGhost lens={lens} />
+        <FolioGhost lens={lens} banner={<LoadAction label={t("action.prepare")} onClick={() => setAsked(true)} />} />
       ) : null}
       {!officesFailed && officesReady && !officeId ? (
         <EmptyState

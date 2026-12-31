@@ -4,7 +4,7 @@ import { generateSecretKey, getPublicKey, nip19 } from "nostr-tools";
 import { setSessionNsec, setStoredNpub } from "@tollbooth-dpyc/web";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App.tsx";
-import { setPriceModelForTest } from "./lib/priceSignals.ts";
+import { setPriceModelForTest } from "./lib/usePriceSignals.ts";
 import type { SavedParcelProperty } from "./data/parcels.ts";
 
 vi.mock("./lib/mcp.ts", async (importOriginal) => {

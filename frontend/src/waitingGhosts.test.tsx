@@ -4,7 +4,7 @@ import { setSessionNsec, setStoredNpub } from "@tollbooth-dpyc/web";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App.tsx";
 import { FolioError } from "./lib/mcp.ts";
-import { setPriceModelForTest } from "./lib/priceSignals.ts";
+import { setPriceModelForTest } from "./lib/usePriceSignals.ts";
 
 vi.mock("./lib/mcp.ts", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./lib/mcp.ts")>();

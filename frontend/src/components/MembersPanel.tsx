@@ -134,10 +134,7 @@ export function MembersPanel() {
         <>
           <FolioSource kind={folioKind(members.data != null, members.failed, members.loading, members.data?.members.length ?? 0)} noun="member list" />
           {members.failed ? (
-            <>
-              <FolioNotice fault={members.fault} onRetry={members.retry} />
-              <FolioGhost lens={lens} kind="people" />
-            </>
+            <FolioGhost lens={lens} kind="people" banner={<FolioNotice fault={members.fault} onRetry={members.retry} />} />
           ) : null}
           <div className="form-grid" style={{ marginBottom: "0.8rem" }}>
             <label>

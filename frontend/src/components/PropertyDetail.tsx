@@ -225,7 +225,11 @@ export function PropertyDetail({
         empty: !weatherLoad.failed && weather.length === 0 && Boolean(weatherLoad.data),
         addLabel: "Add station",
         summary: weatherLoad.failed ? (
-          <FolioNotice fault={weatherLoad.fault} onRetry={weatherLoad.retry} />
+          weatherLoad.fault === "unfunded" ? (
+            <FolioGhost lens="steward" banner={<FolioNotice fault="unfunded" onRetry={weatherLoad.retry} />} />
+          ) : (
+            <FolioNotice fault={weatherLoad.fault} onRetry={weatherLoad.retry} />
+          )
         ) : weather.length ? (
           <span className="num">{weather[0].value}</span>
         ) : (

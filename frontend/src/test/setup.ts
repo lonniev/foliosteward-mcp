@@ -4,7 +4,7 @@ import { afterEach, beforeEach } from "vitest";
 import { registerFolioI18n } from "../i18n/register.ts";
 import { clearHoldings } from "../lib/folioHoldings.ts";
 import { clearSectionCounts } from "../lib/folioCounts.ts";
-import { clearPriceSignals, setPriceModelForTest } from "../lib/priceSignals.ts";
+import { clearPriceSignals, setPriceModelForTest } from "../lib/usePriceSignals.ts";
 
 const TEST_AUTO_TOOLS = [
   "list_family_offices",
