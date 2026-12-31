@@ -1,10 +1,9 @@
-import { useAppShell } from "@tollbooth-dpyc/web/react";
+import { useAppShell, useUnits } from "@tollbooth-dpyc/web/react";
 import { EmptyState, FolioNotice, FolioSource, folioKind } from "./FolioNotice.tsx";
 import { LoadingQuotes } from "./LoadingQuotes.tsx";
 import { propertyWeather, type WeatherReading } from "../lib/mcp.ts";
 import { useFolioLoad } from "../lib/useFolioLoad.ts";
 import { weatherFacts } from "../lib/weatherFacts.ts";
-import { useUnits } from "../lib/useUnits.ts";
 import { WeatherStrip } from "./WeatherStrip.tsx";
 
 /** Onsite weather from the property's FieldData station. */

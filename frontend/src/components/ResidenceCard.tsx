@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { PageControls, useAppShell } from "@tollbooth-dpyc/web/react";
-import { clampPage } from "@tollbooth-dpyc/web";
+import { PageControls, useAppShell, useUnits } from "@tollbooth-dpyc/web/react";
+import { clampPage, formatHumidity, formatTemperatureRange } from "@tollbooth-dpyc/web";
 import { PAGE_CONTROLS, pageFromOffset } from "../lib/tableUi.ts";
 import { EmptyState } from "./FolioNotice.tsx";
 import { LoadingQuotes } from "./LoadingQuotes.tsx";
@@ -18,8 +18,6 @@ import {
 } from "../lib/mcp.ts";
 import { useFolioLoad } from "../lib/useFolioLoad.ts";
 import { seenAt } from "../lib/places.ts";
-import { formatHumidity, formatTemperatureRange } from "../lib/units.ts";
-import { useUnits } from "../lib/useUnits.ts";
 
 const PAGE = 20;
 

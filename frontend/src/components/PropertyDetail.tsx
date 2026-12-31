@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactNode } from "react";
-import { TableShell, useAppShell } from "@tollbooth-dpyc/web/react";
+import { TableShell, useAppShell, useUnits } from "@tollbooth-dpyc/web/react";
 import type { SavedParcelProperty } from "../data/parcels.ts";
 import { parseBoundary } from "../lib/boundary.ts";
 import {
@@ -24,7 +24,6 @@ import { siteSummary } from "../lib/siteFacts.ts";
 import { TABLE_SHELL_COMPACT } from "../lib/tableUi.ts";
 import { useFolioLoad } from "../lib/useFolioLoad.ts";
 import { weatherFacts } from "../lib/weatherFacts.ts";
-import { useUnits } from "../lib/useUnits.ts";
 import { PlotChip } from "./PlotChip.tsx";
 import { useLens, type FolioLens } from "../lens.tsx";
 import { FolioGhost } from "./FolioGhost.tsx";

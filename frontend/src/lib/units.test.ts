@@ -1,5 +1,5 @@
+import { formatPressure, formatTemperature, formatTemperatureRange, formatWind } from "@tollbooth-dpyc/web";
 import { describe, expect, it } from "vitest";
-import { formatPressure, formatTemperature, formatTemperatureRange, formatWind } from "./units.ts";
 import { weatherGlyph } from "./weatherGlyph.ts";
 
 describe("display units", () => {

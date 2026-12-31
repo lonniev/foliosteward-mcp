@@ -1196,7 +1196,8 @@ table.data th.date {
 }
 
 .theme-toggle-compact .chip,
-.text-size-toggle .chip {
+.text-size-toggle .chip,
+.units-toggle .chip {
   min-width: 2.15rem;
   padding-inline: 0.45rem;
 }

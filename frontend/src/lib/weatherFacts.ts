@@ -1,10 +1,10 @@
-import type { WeatherReading } from "./mcp.ts";
 import {
   formatPressure,
   formatTemperature,
   formatWind,
   type UnitsSystem,
-} from "./units.ts";
+} from "@tollbooth-dpyc/web";
+import type { WeatherReading } from "./mcp.ts";
 import { weatherGlyph, windGlyph } from "./weatherGlyph.ts";
 
 export interface WeatherFact {

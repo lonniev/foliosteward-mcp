@@ -138,6 +138,18 @@ describe("navigation", () => {
     expect(screen.getByRole("radio", { name: /^light$/i })).toBeInTheDocument();
     expect(screen.getByRole("radio", { name: /^dark$/i })).toBeInTheDocument();
     expect(screen.getByRole("radio", { name: /standard/i })).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: /imperial/i })).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: /metric/i })).toBeInTheDocument();
+  });
+
+  it("stores the Profile units pick", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(screen.getByRole("button", { name: "Profile" }));
+    await user.click(screen.getByRole("radio", { name: /metric/i }));
+    expect(localStorage.getItem("foliosteward:units")).toBe("metric");
+    await user.click(screen.getByRole("radio", { name: /imperial/i }));
+    expect(localStorage.getItem("foliosteward:units")).toBe("imperial");
   });
 });
 
