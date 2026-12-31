@@ -1,6 +1,16 @@
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { useAppShell } from "@tollbooth-dpyc/web/react";
+import { clampPage, filterRows, type SortDir } from "@tollbooth-dpyc/web";
+import {
+  CardGallery,
+  PageControls,
+  SortHeader,
+  TableFilter,
+  TableShell,
+  monogramFrom,
+  useAppShell,
+  type GalleryItem,
+} from "@tollbooth-dpyc/web/react";
 import { EmptyState, FolioNotice } from "../components/FolioNotice.tsx";
 import { PageHeader } from "../components/PageHeader.tsx";
 import { MembersPanel } from "../components/MembersPanel.tsx";
@@ -12,6 +22,7 @@ import { FolioModal } from "../components/FolioModal.tsx";
 import { useLens } from "../lens.tsx";
 import { AttachmentsPanel } from "../components/AttachmentsPanel.tsx";
 import { CardActions } from "../components/CardActions.tsx";
+import { PAGE_CONTROLS, PEOPLE_GALLERY, SORT_HEADER, TABLE_FILTER, TABLE_SHELL, pageFromOffset, sortRows } from "../lib/tableUi.ts";
 
 const TEAMS = [
   { id: "", label: "All" },
@@ -54,13 +65,7 @@ function personLabel(person: LivePerson): string {
 }
 
 function personMonogram(person: LivePerson): string {
-  const source = (person.name || person.role || person.category || "").trim();
-  const parts = source.split(/\s+/).filter(Boolean);
-  if (!parts.length) return "·";
-  return parts
-    .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase() ?? "")
-    .join("");
+  return monogramFrom(person.name || person.role || person.category || "");
 }
 
 function categoryLabel(category: string): string {
@@ -126,6 +131,74 @@ function draftFromPerson(person: LivePerson): PersonDraft {
   };
 }
 
+function PersonDetails({
+  selected,
+  manage,
+  onEdit,
+  onClose,
+  onToggleTeam,
+}: {
+  selected: LivePerson;
+  manage: boolean;
+  onEdit: () => void;
+  onClose: () => void;
+  onToggleTeam: (person: LivePerson, label: string) => void;
+}) {
+  return (
+    <section className="card people-spotlight" aria-label="Person details">
+      <div className="meta-row" style={{ marginBottom: "0.7rem" }}>
+        <div>
+          <div className="kicker">{selected.role || categoryLabel(selected.category) || "Person"}</div>
+          <h2 className="display" style={{ fontSize: "1.35rem", margin: 0 }}>
+            {personLabel(selected)}
+          </h2>
+        </div>
+        <CardActions>
+          {manage ? (
+            <button type="button" className="chip" onClick={onEdit}>
+              Edit
+            </button>
+          ) : null}
+          <button type="button" className="chip" onClick={onClose}>
+            Close
+          </button>
+        </CardActions>
+      </div>
+      <div className="muted">{[selected.role, selected.category].filter(Boolean).join(" · ")}</div>
+      {selected.email ? <div className="muted">{selected.email}</div> : null}
+      {selected.phone ? <div className="muted">{selected.phone}</div> : null}
+      {selected.notes ? <p className="muted">{selected.notes}</p> : null}
+      {selected.npub ? (
+        <div className="mono" style={{ fontSize: "0.75rem", overflowWrap: "anywhere" }}>{selected.npub}</div>
+      ) : (
+        <div className="muted">No sign-in</div>
+      )}
+      {selected.rolodex_id || selected.id ? (
+        <AttachmentsPanel
+          officeId={selected.office_id}
+          subjectRef={folioRecordRef(selected.office_id, selected.rolodex_id ? "person" : "staff", selected.rolodex_id || selected.staff_id || selected.id)}
+          kind={selected.category === "vendor" ? "vendor" : "person"}
+          name={selected.name || "Person"}
+          canWrite={manage}
+        />
+      ) : null}
+      <div className="nav-row" style={{ marginTop: "0.35rem" }}>
+        {TEAMS.filter((item) => item.id).map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            className={selected.teams.includes(item.id) ? "chip chip-on" : "chip"}
+            disabled={!manage}
+            onClick={() => onToggleTeam(selected, item.id)}
+          >
+            {item.label}
+          </button>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 export default function People() {
   const { scope, offices, officeRole, crossOffice } = useOffice();
   const { lens } = useLens();
@@ -137,13 +210,16 @@ export default function People() {
   const [query, setQuery] = useState("");
   const [offset, setOffset] = useState(0);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [sortCol, setSortCol] = useState("");
+  const [sortDir, setSortDir] = useState<SortDir>("asc");
   const folio = useFolioLoad(
     session.signedIn,
-    `${scope}:${team}`,
-    () => listPeople(scope === "all" ? "all" : scope, team),
+    `${scope}:${team}:${offset}`,
+    () => listPeople(scope === "all" ? "all" : scope, team, { limit: PAGE_SIZE, offset }),
     "People could not be loaded.",
   );
   const rows = folio.data?.rows ?? [];
+  const total = folio.data?.total ?? 0;
   const officeId = scope === "all" ? (offices[0]?.id ?? "") : scope;
   const manage = officeId ? canManageMembers(officeRole(officeId)) : false;
   const group = TEAMS.find((item) => item.id === team)?.label ?? "All";
@@ -156,20 +232,58 @@ export default function People() {
   }, [scope, team, lens]);
 
   const visible = useMemo(() => {
-    const needle = query.trim().toLowerCase();
-    if (!needle || principal) return rows;
-    return rows.filter((person) =>
-      [person.name, person.role, person.category, person.email, person.phone, person.npub, person.notes, ...person.teams]
-        .join(" ")
-        .toLowerCase()
-        .includes(needle),
-    );
-  }, [rows, query, principal]);
+    const filtered = principal
+      ? rows
+      : filterRows(rows, { search: query }, {
+          text: (person) =>
+            [person.name, person.role, person.category, person.email, person.phone, person.npub, person.notes, ...person.teams].join(" "),
+        });
+    return sortRows(filtered, sortCol, sortDir, (person, col) => {
+      if (col === "name") return personLabel(person);
+      if (col === "role") return person.role;
+      if (col === "category") return categoryLabel(person.category);
+      if (col === "team") return person.teams.join(", ");
+      if (col === "contact") return person.email || person.phone || (person.npub ? "Keyed" : "No sign-in");
+      return "";
+    });
+  }, [rows, query, principal, sortCol, sortDir]);
 
-  const pageRows = principal ? visible : visible.slice(offset, offset + PAGE_SIZE);
   const selected = rows.find((person) => person.id === selectedId) ?? null;
-  const pageStart = visible.length === 0 ? 0 : offset + 1;
-  const pageEnd = Math.min(offset + PAGE_SIZE, visible.length);
+  const page = clampPage(pageFromOffset(offset, PAGE_SIZE), total, PAGE_SIZE);
+
+  const galleryItems: GalleryItem[] = visible.map((person) => ({
+    id: person.id,
+    alt: personLabel(person),
+    monogram: personMonogram(person),
+    badge: (
+      <div className="meta-row">
+        <div className="kicker">{person.role || categoryLabel(person.category) || "Person"}</div>
+        <OfficeBadge officeId={person.office_id} />
+      </div>
+    ),
+    caption: personLabel(person),
+    meta: (
+      <>
+        <div className="muted">{[person.role, person.category].filter(Boolean).join(" · ")}</div>
+        <dl className="trophy-stats">
+          <div>
+            <dt>Team</dt>
+            <dd>{person.teams.length ? person.teams.join(", ") : "—"}</dd>
+          </div>
+          <div>
+            <dt>Category</dt>
+            <dd>{categoryLabel(person.category) || "—"}</dd>
+          </div>
+          <div>
+            <dt>Sign-in</dt>
+            <dd>
+              <span className="badge badge-ok">{person.npub ? "Keyed" : "None"}</span>
+            </dd>
+          </div>
+        </dl>
+      </>
+    ),
+  }));
 
   async function save() {
     if (!draft) return;
@@ -223,6 +337,11 @@ export default function People() {
     if (next) nextParams.set("team", next);
     else nextParams.delete("team");
     setParams(nextParams);
+  }
+
+  function onSort(col: string, dir: SortDir) {
+    setSortCol(col);
+    setSortDir(dir);
   }
 
   return (
@@ -298,221 +417,106 @@ export default function People() {
         />
       ) : principal ? (
         <>
-          <section className="people-gallery" aria-label="People gallery">
-            {pageRows.map((person) => (
-              <button
-                key={person.id}
-                type="button"
-                className="trophy-card people-card"
-                onClick={() => setSelectedId(person.id)}
-                aria-pressed={selectedId === person.id}
-                aria-label={personLabel(person)}
-              >
-                <div className="people-monogram-frame" aria-hidden="true">
-                  <span className="people-monogram">{personMonogram(person)}</span>
-                </div>
-                <div className="trophy-body">
-                  <div className="meta-row">
-                    <div className="kicker">{person.role || categoryLabel(person.category) || "Person"}</div>
-                    <OfficeBadge officeId={person.office_id} />
-                  </div>
-                  <div className="trophy-name">{personLabel(person)}</div>
-                  <div className="muted">{[person.role, person.category].filter(Boolean).join(" · ")}</div>
-                  <dl className="trophy-stats">
-                    <div>
-                      <dt>Team</dt>
-                      <dd>{person.teams.length ? person.teams.join(", ") : "—"}</dd>
-                    </div>
-                    <div>
-                      <dt>Category</dt>
-                      <dd>{categoryLabel(person.category) || "—"}</dd>
-                    </div>
-                    <div>
-                      <dt>Sign-in</dt>
-                      <dd>
-                        <span className="badge badge-ok">{person.npub ? "Keyed" : "None"}</span>
-                      </dd>
-                    </div>
-                  </dl>
-                </div>
-              </button>
-            ))}
-          </section>
+          <CardGallery
+            items={galleryItems}
+            layout="grid"
+            selectedId={selectedId ?? undefined}
+            onSelect={(item) => setSelectedId(item.id)}
+            aspectRatio="4 / 5"
+            objectPosition="center top"
+            label="People gallery"
+            classNames={PEOPLE_GALLERY}
+          />
+          {total > PAGE_SIZE ? (
+            <PageControls
+              page={page}
+              pageSize={PAGE_SIZE}
+              total={total}
+              onPage={(next) => setOffset(next * PAGE_SIZE)}
+              hideSinglePage
+              classNames={PAGE_CONTROLS}
+            />
+          ) : null}
           {selected ? (
-            <section className="card people-spotlight" aria-label="Person details">
-              <div className="meta-row" style={{ marginBottom: "0.7rem" }}>
-                <div>
-                  <div className="kicker">{selected.role || categoryLabel(selected.category) || "Person"}</div>
-                  <h2 className="display" style={{ fontSize: "1.35rem", margin: 0 }}>
-                    {personLabel(selected)}
-                  </h2>
-                </div>
-                <CardActions>
-                  {manage ? (
-                    <button type="button" className="chip" onClick={() => setDraft(draftFromPerson(selected))}>
-                      Edit
-                    </button>
-                  ) : null}
-                  <button type="button" className="chip" onClick={() => setSelectedId(null)}>
-                    Close
-                  </button>
-                </CardActions>
-              </div>
-              <div className="muted">{[selected.role, selected.category].filter(Boolean).join(" · ")}</div>
-              {selected.email ? <div className="muted">{selected.email}</div> : null}
-              {selected.phone ? <div className="muted">{selected.phone}</div> : null}
-              {selected.notes ? <p className="muted">{selected.notes}</p> : null}
-              {selected.npub ? (
-                <div className="mono" style={{ fontSize: "0.75rem", overflowWrap: "anywhere" }}>{selected.npub}</div>
-              ) : (
-                <div className="muted">No sign-in</div>
-              )}
-              {selected.rolodex_id || selected.id ? (
-                <AttachmentsPanel
-                  officeId={selected.office_id}
-                  subjectRef={folioRecordRef(selected.office_id, selected.rolodex_id ? "person" : "staff", selected.rolodex_id || selected.staff_id || selected.id)}
-                  kind={selected.category === "vendor" ? "vendor" : "person"}
-                  name={selected.name || "Person"}
-                  canWrite={manage}
-                />
-              ) : null}
-              <div className="nav-row" style={{ marginTop: "0.35rem" }}>
-                {TEAMS.filter((item) => item.id).map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    className={selected.teams.includes(item.id) ? "chip chip-on" : "chip"}
-                    disabled={!manage}
-                    onClick={() => void toggleTeam(selected, item.id)}
-                  >
-                    {item.label}
-                  </button>
-                ))}
-              </div>
-            </section>
+            <PersonDetails
+              selected={selected}
+              manage={manage}
+              onEdit={() => setDraft(draftFromPerson(selected))}
+              onClose={() => setSelectedId(null)}
+              onToggleTeam={(person, label) => void toggleTeam(person, label)}
+            />
           ) : null}
         </>
       ) : (
         <section className="stack" aria-label="People directory">
-          <div className="nav-row wrap-row">
-            <input
-              className="field"
-              style={{ maxWidth: "16rem" }}
-              value={query}
-              onChange={(e) => {
-                setQuery(e.target.value);
-                setOffset(0);
-              }}
-              placeholder="Search"
-              aria-label="Search people"
-            />
-          </div>
-          <div className="table-wrap">
-            <table className="data">
-              <thead>
-                <tr>
-                  {crossOffice ? <th>Office</th> : null}
-                  <th>Name</th>
-                  <th>Role</th>
-                  <th>Category</th>
-                  <th>Team</th>
-                  <th>Contact</th>
-                  <th></th>
-                </tr>
-              </thead>
-              <tbody>
-                {pageRows.map((person) => (
-                  <tr key={person.id}>
-                    {crossOffice ? (
-                      <td>
-                        <OfficeBadge officeId={person.office_id} />
-                      </td>
-                    ) : null}
-                    <td>{personLabel(person)}</td>
-                    <td>{person.role || "—"}</td>
-                    <td>{categoryLabel(person.category) || "—"}</td>
-                    <td>{person.teams.length ? person.teams.join(", ") : "—"}</td>
-                    <td>{person.email || person.phone || (person.npub ? "Keyed" : "No sign-in")}</td>
+          <TableFilter
+            search={{
+              value: query,
+              onSearch: (text) => {
+                setQuery(text);
+              },
+              placeholder: "Search",
+              label: "Search people",
+            }}
+            onClear={() => setQuery("")}
+            classNames={TABLE_FILTER}
+          />
+          <TableShell classNames={TABLE_SHELL}>
+            <thead>
+              <tr>
+                {crossOffice ? <th>Office</th> : null}
+                <SortHeader label="Name" col="name" activeCol={sortCol} dir={sortDir} onSort={onSort} initialDir="asc" classNames={SORT_HEADER} />
+                <SortHeader label="Role" col="role" activeCol={sortCol} dir={sortDir} onSort={onSort} initialDir="asc" classNames={SORT_HEADER} />
+                <SortHeader label="Category" col="category" activeCol={sortCol} dir={sortDir} onSort={onSort} initialDir="asc" classNames={SORT_HEADER} />
+                <SortHeader label="Team" col="team" activeCol={sortCol} dir={sortDir} onSort={onSort} initialDir="asc" classNames={SORT_HEADER} />
+                <SortHeader label="Contact" col="contact" activeCol={sortCol} dir={sortDir} onSort={onSort} initialDir="asc" classNames={SORT_HEADER} />
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              {visible.map((person) => (
+                <tr key={person.id}>
+                  {crossOffice ? (
                     <td>
-                      <CardActions>
-                        <button type="button" className="chip" onClick={() => setSelectedId(person.id)}>
-                          View
-                        </button>
-                        {manage ? (
-                          <button type="button" className="chip" onClick={() => setDraft(draftFromPerson(person))}>
-                            Edit
-                          </button>
-                        ) : null}
-                      </CardActions>
+                      <OfficeBadge officeId={person.office_id} />
                     </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <div className="meta-row">
-            <span className="muted num">{pageStart}–{pageEnd} of {visible.length}</span>
-            <CardActions>
-              <button type="button" className="chip" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - PAGE_SIZE))}>
-                Prev
-              </button>
-              <button type="button" className="chip" disabled={offset + PAGE_SIZE >= visible.length} onClick={() => setOffset(offset + PAGE_SIZE)}>
-                Next
-              </button>
-            </CardActions>
-          </div>
-          {selected ? (
-            <section className="card people-spotlight" aria-label="Person details">
-              <div className="meta-row" style={{ marginBottom: "0.7rem" }}>
-                <div>
-                  <div className="kicker">{selected.role || categoryLabel(selected.category) || "Person"}</div>
-                  <h2 className="display" style={{ fontSize: "1.35rem", margin: 0 }}>
-                    {personLabel(selected)}
-                  </h2>
-                </div>
-                <CardActions>
-                  {manage ? (
-                    <button type="button" className="chip" onClick={() => setDraft(draftFromPerson(selected))}>
-                      Edit
-                    </button>
                   ) : null}
-                  <button type="button" className="chip" onClick={() => setSelectedId(null)}>
-                    Close
-                  </button>
-                </CardActions>
-              </div>
-              <div className="muted">{[selected.role, selected.category].filter(Boolean).join(" · ")}</div>
-              {selected.email ? <div className="muted">{selected.email}</div> : null}
-              {selected.phone ? <div className="muted">{selected.phone}</div> : null}
-              {selected.notes ? <p className="muted">{selected.notes}</p> : null}
-              {selected.npub ? (
-                <div className="mono" style={{ fontSize: "0.75rem", overflowWrap: "anywhere" }}>{selected.npub}</div>
-              ) : (
-                <div className="muted">No sign-in</div>
-              )}
-              {selected.rolodex_id || selected.id ? (
-                <AttachmentsPanel
-                  officeId={selected.office_id}
-                  subjectRef={folioRecordRef(selected.office_id, selected.rolodex_id ? "person" : "staff", selected.rolodex_id || selected.staff_id || selected.id)}
-                  kind={selected.category === "vendor" ? "vendor" : "person"}
-                  name={selected.name || "Person"}
-                  canWrite={manage}
-                />
-              ) : null}
-              <div className="nav-row" style={{ marginTop: "0.35rem" }}>
-                {TEAMS.filter((item) => item.id).map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    className={selected.teams.includes(item.id) ? "chip chip-on" : "chip"}
-                    disabled={!manage}
-                    onClick={() => void toggleTeam(selected, item.id)}
-                  >
-                    {item.label}
-                  </button>
-                ))}
-              </div>
-            </section>
+                  <td>{personLabel(person)}</td>
+                  <td>{person.role || "—"}</td>
+                  <td>{categoryLabel(person.category) || "—"}</td>
+                  <td>{person.teams.length ? person.teams.join(", ") : "—"}</td>
+                  <td>{person.email || person.phone || (person.npub ? "Keyed" : "No sign-in")}</td>
+                  <td>
+                    <CardActions>
+                      <button type="button" className="chip" onClick={() => setSelectedId(person.id)}>
+                        View
+                      </button>
+                      {manage ? (
+                        <button type="button" className="chip" onClick={() => setDraft(draftFromPerson(person))}>
+                          Edit
+                        </button>
+                      ) : null}
+                    </CardActions>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </TableShell>
+          <PageControls
+            page={page}
+            pageSize={PAGE_SIZE}
+            total={total}
+            onPage={(next) => setOffset(next * PAGE_SIZE)}
+            classNames={PAGE_CONTROLS}
+          />
+          {selected ? (
+            <PersonDetails
+              selected={selected}
+              manage={manage}
+              onEdit={() => setDraft(draftFromPerson(selected))}
+              onClose={() => setSelectedId(null)}
+              onToggleTeam={(person, label) => void toggleTeam(person, label)}
+            />
           ) : null}
         </section>
       )}

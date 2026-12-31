@@ -1,10 +1,12 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { useAppShell, useT } from "@tollbooth-dpyc/web/react";
+import { clampPage } from "@tollbooth-dpyc/web";
+import { PageControls, TableShell, useAppShell, useT } from "@tollbooth-dpyc/web/react";
 import { FolioNotice } from "../components/FolioNotice.tsx";
 import { PageHeader } from "../components/PageHeader.tsx";
 import { FOLIO_NS } from "../i18n/register.ts";
 import { listObligations, type ObligationRow } from "../lib/mcp.ts";
+import { PAGE_CONTROLS, TABLE_SHELL_COMPACT, pageFromOffset } from "../lib/tableUi.ts";
 import { useFolioLoad } from "../lib/useFolioLoad.ts";
 
 const JURISDICTIONS = [
@@ -78,52 +80,49 @@ export default function Sources() {
       ) : null}
 
       {showTable ? (
-        <div className="table-wrap">
-          <table className="data data-compact">
-            <thead>
-              <tr>
-                <th>{t("sources.obligation")}</th>
-                <th>{t("sources.place")}</th>
-                <th className="date">{t("sources.asOf")}</th>
-                <th>{t("sources.review")}</th>
-                <th>{t("sources.source")}</th>
+        <TableShell classNames={TABLE_SHELL_COMPACT}>
+          <thead>
+            <tr>
+              <th>{t("sources.obligation")}</th>
+              <th>{t("sources.place")}</th>
+              <th className="date">{t("sources.asOf")}</th>
+              <th>{t("sources.review")}</th>
+              <th>{t("sources.source")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {(rows.length ? rows : [{ id: "empty" } as ObligationRow]).map((row) => (
+              <tr key={row.id}>
+                <td>{row.title || ""}</td>
+                <td>{row.jurisdiction_code || ""}</td>
+                <td className="date">{row.as_of || ""}</td>
+                <td>{row.title ? t(reviewKey(row)) : ""}</td>
+                <td>
+                  {row.source_url ? (
+                    <a href={row.source_url} target="_blank" rel="noreferrer">
+                      {row.source_title || t("sources.source")}
+                    </a>
+                  ) : row.title ? (
+                    t("sources.noSource")
+                  ) : (
+                    ""
+                  )}
+                </td>
               </tr>
-            </thead>
-            <tbody>
-              {(rows.length ? rows : [{ id: "empty" } as ObligationRow]).map((row) => (
-                <tr key={row.id}>
-                  <td>{row.title || ""}</td>
-                  <td>{row.jurisdiction_code || ""}</td>
-                  <td className="date">{row.as_of || ""}</td>
-                  <td>{row.title ? t(reviewKey(row)) : ""}</td>
-                  <td>
-                    {row.source_url ? (
-                      <a href={row.source_url} target="_blank" rel="noreferrer">
-                        {row.source_title || t("sources.source")}
-                      </a>
-                    ) : row.title ? (
-                      t("sources.noSource")
-                    ) : (
-                      ""
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+            ))}
+          </tbody>
+        </TableShell>
       ) : null}
 
       {total > 50 ? (
-        <div className="nav-row">
-          <button type="button" className="chip" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - 50))}>
-            {t("action.previous")}
-          </button>
-          <button type="button" className="chip" disabled={offset + 50 >= total} onClick={() => setOffset(offset + 50)}>
-            {t("action.next")}
-          </button>
-          <span className="muted">{t("count.of", { shown: Math.min(offset + rows.length, total), total })}</span>
-        </div>
+        <PageControls
+          page={clampPage(pageFromOffset(offset, 50), total, 50)}
+          pageSize={50}
+          total={total}
+          onPage={(next) => setOffset(next * 50)}
+          hideSinglePage
+          classNames={PAGE_CONTROLS}
+        />
       ) : null}
 
       <p className="muted report-note">{t("note.advice")}</p>

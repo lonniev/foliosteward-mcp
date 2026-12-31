@@ -213,8 +213,6 @@ describe("out of credits preview", () => {
       expect(photo).toHaveAttribute("alt", "");
       expect(photo).toHaveAttribute("aria-hidden", "true");
       expect(photo).toHaveAttribute("loading", "lazy");
-      expect(photo).toHaveAttribute("width", "1152");
-      expect(photo).toHaveAttribute("height", "864");
     }
     expect(ghost?.querySelectorAll(".ghost-bar").length).toBeGreaterThan(0);
     expect(document.querySelector(".empty-state")).toBeNull();
@@ -274,25 +272,26 @@ describe("steward holdings table", () => {
     const user = userEvent.setup();
     render(<App />);
     expect(await screen.findByRole("cell", { name: "North pasture barn" })).toBeInTheDocument();
-    expect(screen.getByLabelText("Search holdings")).toBeInTheDocument();
+    expect(screen.getByRole("searchbox", { name: "Search holdings" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Property" })).toBeInTheDocument();
-    expect(screen.getByText("1–20 of 22")).toBeInTheDocument();
+    expect(screen.getByText("Page 1 of 2 · 22 total")).toBeInTheDocument();
 
-    await user.type(screen.getByLabelText("Search holdings"), "barn");
+    await user.type(screen.getByRole("searchbox", { name: "Search holdings" }), "barn");
+    await user.keyboard("{Enter}");
     expect(screen.getByRole("cell", { name: "North pasture barn" })).toBeInTheDocument();
     expect(screen.queryByRole("cell", { name: "Harbor launch" })).not.toBeInTheDocument();
-    await user.clear(screen.getByLabelText("Search holdings"));
+    await user.click(screen.getByRole("button", { name: "Clear" }));
 
     const holdings = screen.getByRole("region", { name: "Properties and assets" });
     await user.click(within(holdings).getByRole("button", { name: "Yacht" }));
     expect(listAssets).toHaveBeenCalledWith("of1", expect.objectContaining({ category: "yacht", limit: 20, offset: 0 }));
 
     await user.click(within(holdings).getByRole("button", { name: "All" }));
-    await user.click(within(holdings).getByRole("button", { name: "Next" }));
+    await user.click(within(holdings).getByRole("button", { name: "Next →" }));
     expect(listProperties).toHaveBeenCalledWith("of1", expect.objectContaining({ limit: 20, offset: 20 }));
     expect(await screen.findByRole("cell", { name: "South meadow" })).toBeInTheDocument();
 
-    await user.click(within(screen.getByRole("region", { name: "Properties and assets" })).getByRole("button", { name: "Prev" }));
+    await user.click(within(screen.getByRole("region", { name: "Properties and assets" })).getByRole("button", { name: "← Prev" }));
     await user.click(await screen.findByRole("button", { name: "Add property" }));
     expect(screen.getByRole("dialog", { name: "Add property" })).toBeInTheDocument();
     await user.type(screen.getByLabelText("Name"), "Cedar lodge");

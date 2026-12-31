@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { useAppShell } from "@tollbooth-dpyc/web/react";
+import { clampPage, filterRows, type SortDir } from "@tollbooth-dpyc/web";
+import { PageControls, SortHeader, TableFilter, TableShell, useAppShell } from "@tollbooth-dpyc/web/react";
 import {
   type Dispatch,
   type DispatchStatus,
@@ -40,6 +41,15 @@ import { AttachmentsPanel } from "../components/AttachmentsPanel.tsx";
 import { folioRecordRef } from "../lib/mcp.ts";
 import { CATEGORY_LABEL, usd } from "../lib/trophy.ts";
 import { useLens } from "../lens.tsx";
+import {
+  PAGE_CONTROLS,
+  SORT_HEADER,
+  TABLE_FILTER,
+  TABLE_SHELL,
+  TABLE_SHELL_COMPACT,
+  pageFromOffset,
+  sortRows,
+} from "../lib/tableUi.ts";
 
 const PRIORITIES = ["All", "High", "Medium", "Low"] as const;
 const STATUSES = ["All", "Open", "Booked", "Waiting"] as const;
@@ -79,6 +89,14 @@ export default function Steward({ hideHeader = false }: { hideHeader?: boolean }
   const [holdingQuery, setHoldingQuery] = useState("");
   const [holdingType, setHoldingType] = useState<(typeof TYPE_CHIPS)[number]>("All");
   const [holdingOffset, setHoldingOffset] = useState(0);
+  const [holdingSort, setHoldingSort] = useState("");
+  const [holdingDir, setHoldingDir] = useState<SortDir>("asc");
+  const [queueSort, setQueueSort] = useState("");
+  const [queueDir, setQueueDir] = useState<SortDir>("asc");
+  const [queueOffset, setQueueOffset] = useState(0);
+  const [dispatchSort, setDispatchSort] = useState("");
+  const [dispatchDir, setDispatchDir] = useState<SortDir>("asc");
+  const [dispatchOffset, setDispatchOffset] = useState(0);
   const [staff, setStaff] = useState<StaffMember[]>([]);
   const [dispatches, setDispatches] = useState<Dispatch[]>([]);
   const [dispatchDraft, setDispatchDraft] = useState<Dispatch | null>(null);
@@ -93,15 +111,15 @@ export default function Steward({ hideHeader = false }: { hideHeader?: boolean }
       current.some((item) => item.id === row.id) ? current.map((item) => (item.id === row.id ? row : item)) : [row, ...current],
     );
 
-  const folio = useFolioLoad(session.signedIn, `${scope}:${holdingOffset}:${holdingType}`, async () => {
+  const folio = useFolioLoad(session.signedIn, `${scope}:${holdingOffset}:${holdingType}:${queueOffset}:${dispatchOffset}`, async () => {
     const officeId = scope === "all" ? "all" : scope;
     const assetCategory = holdingType !== "All" && holdingType !== "Property" ? holdingType : "";
     const skipProperties = holdingType !== "All" && holdingType !== "Property";
     const skipAssets = holdingType === "Property";
     const [orders, staffPage, dispatchPage, propertyPage, assetPage] = await Promise.all([
-      listWorkOrders(officeId),
+      listWorkOrders(officeId, { limit: PAGE_SIZE, offset: queueOffset }),
       listLiveStaff(officeId),
-      listDispatches(officeId),
+      listDispatches(officeId, { limit: PAGE_SIZE, offset: dispatchOffset }),
       skipProperties ? Promise.resolve({ success: true, total: 0, limit: PAGE_SIZE, offset: holdingOffset, rows: [] }) : listProperties(officeId, { limit: PAGE_SIZE, offset: holdingOffset }),
       skipAssets ? Promise.resolve({ success: true, total: 0, limit: PAGE_SIZE, offset: holdingOffset, rows: [] }) : listAssets(officeId, { limit: PAGE_SIZE, offset: holdingOffset, category: assetCategory }),
     ]);
@@ -110,6 +128,8 @@ export default function Steward({ hideHeader = false }: { hideHeader?: boolean }
       assetTotal: assetPage.total,
       properties: propertyPage.rows.map(savedPropertyFromLive),
       propertyTotal: propertyPage.total,
+      queueTotal: orders.total,
+      dispatchTotal: dispatchPage.total,
       queue: orders.rows.map((row) => ({
         id: row.id,
         officeId: row.office_id,
@@ -163,15 +183,23 @@ export default function Steward({ hideHeader = false }: { hideHeader?: boolean }
   }, [folio.data]);
 
   const rows = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return (folio.data?.queue ?? []).filter((item) => {
+    const scoped = (folio.data?.queue ?? []).filter((item) => {
       if (!matches(item.officeId)) return false;
       if (priority !== "All" && item.priority !== priority) return false;
       if (status !== "All" && item.status !== status) return false;
-      if (!q) return true;
-      return `${item.asset} ${item.task} ${item.assignee}`.toLowerCase().includes(q);
+      return true;
     });
-  }, [priority, status, query, matches, folio.data]);
+    const filtered = filterRows(scoped, { search: query }, { text: (item) => `${item.asset} ${item.task} ${item.assignee}` });
+    return sortRows(filtered, queueSort, queueDir, (item, col) => {
+      if (col === "asset") return item.asset;
+      if (col === "task") return item.task;
+      if (col === "priority") return item.priority;
+      if (col === "assignee") return item.assignee;
+      if (col === "due") return item.due;
+      if (col === "status") return item.status;
+      return "";
+    });
+  }, [priority, status, query, matches, folio.data, queueSort, queueDir]);
 
   const holdings = useMemo(() => {
     const q = holdingQuery.trim().toLowerCase();
@@ -201,20 +229,43 @@ export default function Steward({ hideHeader = false }: { hideHeader?: boolean }
         spec: "—",
         asset: row,
       }));
-    return [...propertyRows, ...assetRows].filter((row) => {
+    const combined = [...propertyRows, ...assetRows].filter((row) => {
       if (holdingType === "Property" && row.kind !== "property") return false;
       if (holdingType !== "All" && holdingType !== "Property" && row.asset?.category !== holdingType) return false;
-      if (!q) return true;
-      return `${row.name} ${row.type} ${row.place}`.toLowerCase().includes(q);
+      return true;
     });
-  }, [savedProperties, liveAssets, matches, holdingQuery, holdingType]);
+    const filtered = filterRows(combined, { search: q }, { text: (row) => `${row.name} ${row.type} ${row.place}` });
+    return sortRows(filtered, holdingSort, holdingDir, (row, col) => {
+      if (col === "name") return row.name;
+      if (col === "type") return row.type;
+      if (col === "place") return row.place;
+      if (col === "acres") return row.spec === "—" ? null : Number(row.spec);
+      if (col === "value") return row.value;
+      return "";
+    });
+  }, [savedProperties, liveAssets, matches, holdingQuery, holdingType, holdingSort, holdingDir]);
 
   const holdingTotal = (folio.data?.propertyTotal ?? 0) + (folio.data?.assetTotal ?? 0);
-  const pageStart = holdingTotal === 0 ? 0 : holdingOffset + 1;
-  const pageEnd = Math.min(holdingOffset + PAGE_SIZE, holdingTotal);
+  const holdingPage = clampPage(pageFromOffset(holdingOffset, PAGE_SIZE), holdingTotal, PAGE_SIZE);
+  const queueTotal = folio.data?.queueTotal ?? 0;
+  const queuePage = clampPage(pageFromOffset(queueOffset, PAGE_SIZE), queueTotal, PAGE_SIZE);
+  const dispatchTotal = folio.data?.dispatchTotal ?? 0;
+  const dispatchPage = clampPage(pageFromOffset(dispatchOffset, PAGE_SIZE), dispatchTotal, PAGE_SIZE);
 
   const visibleStaff = staff.filter((row) => matches(row.officeId) || crossOffice);
-  const visibleDispatches = dispatches.filter((row) => matches(row.officeId));
+  const visibleDispatches = sortRows(
+    dispatches.filter((row) => matches(row.officeId)),
+    dispatchSort,
+    dispatchDir,
+    (row, col) => {
+      if (col === "task") return row.title;
+      if (col === "estate") return row.estate;
+      if (col === "staff") return staff.find((member) => member.id === row.staffId)?.name ?? row.staffId;
+      if (col === "status") return row.status;
+      if (col === "due") return row.due;
+      return "";
+    },
+  );
   const commissionTargets: CommissionTarget[] = [
     ...liveAssets
       .filter((row) => matches(row.office_id))
@@ -304,15 +355,18 @@ export default function Steward({ hideHeader = false }: { hideHeader?: boolean }
                 ) : null}
               </CardActions>
             </div>
+            <TableFilter
+              search={{
+                value: holdingQuery,
+                onSearch: setHoldingQuery,
+                placeholder: "Search",
+                label: "Search holdings",
+              }}
+              onClear={() => setHoldingQuery("")}
+              classNames={TABLE_FILTER}
+            />
+            {/* Type chips stay local: TableFilter questions are toggles and numbers, not an exclusive type row. */}
             <div className="nav-row wrap-row">
-              <input
-                className="field"
-                style={{ maxWidth: "16rem" }}
-                value={holdingQuery}
-                onChange={(e) => setHoldingQuery(e.target.value)}
-                placeholder="Search"
-                aria-label="Search holdings"
-              />
               {TYPE_CHIPS.map((chip) => (
                 <button
                   key={chip}
@@ -331,70 +385,64 @@ export default function Steward({ hideHeader = false }: { hideHeader?: boolean }
             {holdings.length === 0 && folio.data ? (
               <EmptyState scene="manor" title="No saved properties yet." />
             ) : (
-              <div className="table-wrap">
-                <table className="data">
-                  <thead>
-                    <tr>
-                      {crossOffice ? <th>Office</th> : null}
-                      <th>Name</th>
-                      <th>Type</th>
-                      <th>Place</th>
-                      <th className="num">Acres</th>
-                      <th className="num">Value</th>
-                      <th></th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {holdings.map((row) => (
-                      <tr key={`${row.kind}-${row.id}`}>
-                        {crossOffice ? (
-                          <td>
-                            <OfficeBadge officeId={row.officeId} />
-                          </td>
-                        ) : null}
-                        <td>{row.name}</td>
-                        <td>{row.type}</td>
-                        <td>{row.place}</td>
-                        <td className="num">{row.spec}</td>
-                        <td className="num">{row.value == null ? "—" : usd(row.value)}</td>
+              <TableShell classNames={TABLE_SHELL}>
+                <thead>
+                  <tr>
+                    {crossOffice ? <th>Office</th> : null}
+                    <SortHeader label="Name" col="name" activeCol={holdingSort} dir={holdingDir} onSort={(col, dir) => { setHoldingSort(col); setHoldingDir(dir); }} initialDir="asc" classNames={SORT_HEADER} />
+                    <SortHeader label="Type" col="type" activeCol={holdingSort} dir={holdingDir} onSort={(col, dir) => { setHoldingSort(col); setHoldingDir(dir); }} initialDir="asc" classNames={SORT_HEADER} />
+                    <SortHeader label="Place" col="place" activeCol={holdingSort} dir={holdingDir} onSort={(col, dir) => { setHoldingSort(col); setHoldingDir(dir); }} initialDir="asc" classNames={SORT_HEADER} />
+                    <SortHeader label="Acres" col="acres" activeCol={holdingSort} dir={holdingDir} onSort={(col, dir) => { setHoldingSort(col); setHoldingDir(dir); }} initialDir="asc" classNames={{ ...SORT_HEADER, cell: "num" }} />
+                    <SortHeader label="Value" col="value" activeCol={holdingSort} dir={holdingDir} onSort={(col, dir) => { setHoldingSort(col); setHoldingDir(dir); }} initialDir="desc" classNames={{ ...SORT_HEADER, cell: "num" }} />
+                    <th></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {holdings.map((row) => (
+                    <tr key={`${row.kind}-${row.id}`}>
+                      {crossOffice ? (
                         <td>
-                          <CardActions>
-                            {row.property ? (
-                              <button type="button" className="chip" onClick={() => setViewingProperty(row.property!)}>
-                                View
-                              </button>
-                            ) : null}
-                            {canManageMembers(officeRole(row.officeId)) ? (
-                              <button
-                                type="button"
-                                className="chip"
-                                onClick={() => {
-                                  if (row.property) setEditingProperty(row.property);
-                                  if (row.asset) setEditingAsset(row.asset);
-                                }}
-                              >
-                                Edit
-                              </button>
-                            ) : null}
-                          </CardActions>
+                          <OfficeBadge officeId={row.officeId} />
                         </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                      ) : null}
+                      <td>{row.name}</td>
+                      <td>{row.type}</td>
+                      <td>{row.place}</td>
+                      <td className="num">{row.spec}</td>
+                      <td className="num">{row.value == null ? "—" : usd(row.value)}</td>
+                      <td>
+                        <CardActions>
+                          {row.property ? (
+                            <button type="button" className="chip" onClick={() => setViewingProperty(row.property!)}>
+                              View
+                            </button>
+                          ) : null}
+                          {canManageMembers(officeRole(row.officeId)) ? (
+                            <button
+                              type="button"
+                              className="chip"
+                              onClick={() => {
+                                if (row.property) setEditingProperty(row.property);
+                                if (row.asset) setEditingAsset(row.asset);
+                              }}
+                            >
+                              Edit
+                            </button>
+                          ) : null}
+                        </CardActions>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </TableShell>
             )}
-            <div className="meta-row">
-              <span className="muted num">{pageStart}–{pageEnd} of {holdingTotal}</span>
-              <CardActions>
-                <button type="button" className="chip" disabled={holdingOffset === 0} onClick={() => setHoldingOffset(Math.max(0, holdingOffset - PAGE_SIZE))}>
-                  Prev
-                </button>
-                <button type="button" className="chip" disabled={holdingOffset + PAGE_SIZE >= holdingTotal} onClick={() => setHoldingOffset(holdingOffset + PAGE_SIZE)}>
-                  Next
-                </button>
-              </CardActions>
-            </div>
+            <PageControls
+              page={holdingPage}
+              pageSize={PAGE_SIZE}
+              total={holdingTotal}
+              onPage={(next) => setHoldingOffset(next * PAGE_SIZE)}
+              classNames={PAGE_CONTROLS}
+            />
           </section>
         </>
       )}
@@ -405,15 +453,18 @@ export default function Steward({ hideHeader = false }: { hideHeader?: boolean }
             <summary>
               <h2 className="display" style={{ fontSize: "1.15rem", margin: 0 }}>Work orders</h2>
             </summary>
+            <TableFilter
+              search={{
+                value: query,
+                onSearch: setQuery,
+                placeholder: "Filter",
+                label: "Filter queue",
+              }}
+              onClear={() => setQuery("")}
+              classNames={TABLE_FILTER}
+            />
+            {/* Priority and status chips stay local: TableFilter has no exclusive chip row. */}
             <div className="nav-row wrap-row" style={{ marginBottom: "0.7rem" }}>
-              <input
-                className="field"
-                style={{ maxWidth: "16rem" }}
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="Filter"
-                aria-label="Filter queue"
-              />
               {PRIORITIES.map((p) => (
                 <button key={p} type="button" className={priority === p ? "chip chip-on" : "chip"} onClick={() => setPriority(p)}>
                   {p}
@@ -428,39 +479,45 @@ export default function Steward({ hideHeader = false }: { hideHeader?: boolean }
             {rows.length === 0 && folio.data ? (
               <EmptyState scene="oak" title="No work orders on this folio yet." />
             ) : (
-              <div className="table-wrap">
-                <table className="data">
-                  <thead>
-                    <tr>
-                      {crossOffice ? <th>Office</th> : null}
-                      <th>Asset</th>
-                      <th>Task</th>
-                      <th>Priority</th>
-                      <th>Assignee</th>
-                      <th className="num">Due</th>
-                      <th>Status</th>
+              <TableShell classNames={TABLE_SHELL}>
+                <thead>
+                  <tr>
+                    {crossOffice ? <th>Office</th> : null}
+                    <SortHeader label="Asset" col="asset" activeCol={queueSort} dir={queueDir} onSort={(col, dir) => { setQueueSort(col); setQueueDir(dir); }} initialDir="asc" classNames={SORT_HEADER} />
+                    <SortHeader label="Task" col="task" activeCol={queueSort} dir={queueDir} onSort={(col, dir) => { setQueueSort(col); setQueueDir(dir); }} initialDir="asc" classNames={SORT_HEADER} />
+                    <SortHeader label="Priority" col="priority" activeCol={queueSort} dir={queueDir} onSort={(col, dir) => { setQueueSort(col); setQueueDir(dir); }} initialDir="asc" classNames={SORT_HEADER} />
+                    <SortHeader label="Assignee" col="assignee" activeCol={queueSort} dir={queueDir} onSort={(col, dir) => { setQueueSort(col); setQueueDir(dir); }} initialDir="asc" classNames={SORT_HEADER} />
+                    <SortHeader label="Due" col="due" activeCol={queueSort} dir={queueDir} onSort={(col, dir) => { setQueueSort(col); setQueueDir(dir); }} initialDir="asc" classNames={{ ...SORT_HEADER, cell: "num" }} />
+                    <SortHeader label="Status" col="status" activeCol={queueSort} dir={queueDir} onSort={(col, dir) => { setQueueSort(col); setQueueDir(dir); }} initialDir="asc" classNames={SORT_HEADER} />
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((item) => (
+                    <tr key={item.id}>
+                      {crossOffice ? (
+                        <td>
+                          <OfficeBadge officeId={item.officeId} />
+                        </td>
+                      ) : null}
+                      <td>{item.asset}</td>
+                      <td>{item.task}</td>
+                      <td>{item.priority}</td>
+                      <td>{item.assignee}</td>
+                      <td className="num">{item.due}</td>
+                      <td>{item.status}</td>
                     </tr>
-                  </thead>
-                  <tbody>
-                    {rows.map((item) => (
-                      <tr key={item.id}>
-                        {crossOffice ? (
-                          <td>
-                            <OfficeBadge officeId={item.officeId} />
-                          </td>
-                        ) : null}
-                        <td>{item.asset}</td>
-                        <td>{item.task}</td>
-                        <td>{item.priority}</td>
-                        <td>{item.assignee}</td>
-                        <td className="num">{item.due}</td>
-                        <td>{item.status}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                  ))}
+                </tbody>
+              </TableShell>
             )}
+            <PageControls
+              page={queuePage}
+              pageSize={PAGE_SIZE}
+              total={queueTotal}
+              onPage={(next) => setQueueOffset(next * PAGE_SIZE)}
+              hideSinglePage
+              classNames={PAGE_CONTROLS}
+            />
             {rows.map((item) => (
               <article key={`${item.id}-files`} className="card" style={{ padding: "0.9rem", marginTop: "0.7rem" }} aria-label={item.task}>
                 <div className="meta-row">
@@ -520,16 +577,16 @@ export default function Steward({ hideHeader = false }: { hideHeader?: boolean }
             {visibleDispatches.length === 0 && folio.data ? (
               <EmptyState scene="jet" title="No assignments on this folio yet." action={{ label: "New assignment", onClick: startDispatch }} />
             ) : (
-              <div className="table-wrap">
-                <table className="data data-compact">
+              <>
+                <TableShell classNames={TABLE_SHELL_COMPACT}>
                   <thead>
                     <tr>
                       {crossOffice ? <th>Office</th> : null}
-                      <th>Task</th>
-                      <th>Estate</th>
-                      <th>Staff</th>
-                      <th>Status</th>
-                      <th className="num">Due</th>
+                      <SortHeader label="Task" col="task" activeCol={dispatchSort} dir={dispatchDir} onSort={(col, dir) => { setDispatchSort(col); setDispatchDir(dir); }} initialDir="asc" classNames={SORT_HEADER} />
+                      <SortHeader label="Estate" col="estate" activeCol={dispatchSort} dir={dispatchDir} onSort={(col, dir) => { setDispatchSort(col); setDispatchDir(dir); }} initialDir="asc" classNames={SORT_HEADER} />
+                      <SortHeader label="Staff" col="staff" activeCol={dispatchSort} dir={dispatchDir} onSort={(col, dir) => { setDispatchSort(col); setDispatchDir(dir); }} initialDir="asc" classNames={SORT_HEADER} />
+                      <SortHeader label="Status" col="status" activeCol={dispatchSort} dir={dispatchDir} onSort={(col, dir) => { setDispatchSort(col); setDispatchDir(dir); }} initialDir="asc" classNames={SORT_HEADER} />
+                      <SortHeader label="Due" col="due" activeCol={dispatchSort} dir={dispatchDir} onSort={(col, dir) => { setDispatchSort(col); setDispatchDir(dir); }} initialDir="asc" classNames={{ ...SORT_HEADER, cell: "num" }} />
                       <th></th>
                     </tr>
                   </thead>
@@ -553,15 +610,25 @@ export default function Steward({ hideHeader = false }: { hideHeader?: boolean }
                         </td>
                         <td className="num">{row.due || "—"}</td>
                         <td>
-                          <button type="button" className="chip" onClick={() => setDispatchDraft({ ...row })}>
-                            Edit
-                          </button>
+                          <CardActions>
+                            <button type="button" className="chip" onClick={() => setDispatchDraft({ ...row })}>
+                              Edit
+                            </button>
+                          </CardActions>
                         </td>
                       </tr>
                     ))}
                   </tbody>
-                </table>
-              </div>
+                </TableShell>
+                <PageControls
+                  page={dispatchPage}
+                  pageSize={PAGE_SIZE}
+                  total={dispatchTotal}
+                  onPage={(next) => setDispatchOffset(next * PAGE_SIZE)}
+                  hideSinglePage
+                  classNames={PAGE_CONTROLS}
+                />
+              </>
             )}
           </details>
 

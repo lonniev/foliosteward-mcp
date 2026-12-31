@@ -88,7 +88,7 @@ describe("People", () => {
     await user.click(within(screen.getByRole("group", { name: "Team" })).getByRole("button", { name: "Crew" }));
     expect(await screen.findByText("Bea Crew")).toBeInTheDocument();
     expect(screen.queryByText("Ada Counsel")).not.toBeInTheDocument();
-    expect(listPeople).toHaveBeenCalledWith("off-ash", "crew");
+    expect(listPeople).toHaveBeenCalledWith("off-ash", "crew", { limit: 20, offset: 0 });
   });
 
   it("shows a specific load error and no large art", async () => {
@@ -154,16 +154,17 @@ describe("People layouts by lens", () => {
     const user = userEvent.setup();
     render(<App />);
     expect(await screen.findByRole("region", { name: "People directory" })).toBeInTheDocument();
-    expect(screen.getByLabelText("Search people")).toBeInTheDocument();
+    expect(screen.getByRole("searchbox", { name: "Search people" })).toBeInTheDocument();
     expect(screen.getByRole("cell", { name: "Ada Counsel" })).toBeInTheDocument();
     expect(screen.getByRole("cell", { name: "Bea Crew" })).toBeInTheDocument();
     expect(document.querySelector(".people-gallery")).toBeNull();
-    expect(screen.getByText("1–2 of 2")).toBeInTheDocument();
+    expect(screen.getByText("Page 1 of 1 · 2 total")).toBeInTheDocument();
 
-    await user.type(screen.getByLabelText("Search people"), "Ada");
+    await user.type(screen.getByRole("searchbox", { name: "Search people" }), "Ada");
+    await user.keyboard("{Enter}");
     expect(screen.getByRole("cell", { name: "Ada Counsel" })).toBeInTheDocument();
     expect(screen.queryByRole("cell", { name: "Bea Crew" })).not.toBeInTheDocument();
-    await user.clear(screen.getByLabelText("Search people"));
+    await user.click(screen.getByRole("button", { name: "Clear" }));
 
     await user.click(screen.getByRole("button", { name: "Add" }));
     expect(screen.getByRole("dialog", { name: "Add person" })).toBeInTheDocument();
@@ -184,7 +185,7 @@ describe("People layouts by lens", () => {
     );
     render(<App />);
     expect(await screen.findByText(/does not have enough credits/)).toBeInTheDocument();
-    const ghost = document.querySelector(".folio-ghost.people-ghost.people-gallery");
+    const ghost = document.querySelector(".folio-ghost.people-ghost");
     expect(ghost).not.toBeNull();
     expect(ghost).toHaveAttribute("aria-hidden", "true");
     expect(ghost?.querySelectorAll(".trophy-card.ghost-card.people-card")).toHaveLength(6);

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { useAppShell } from "@tollbooth-dpyc/web/react";
+import { TableShell, useAppShell } from "@tollbooth-dpyc/web/react";
+import { TABLE_SHELL_COMPACT } from "../lib/tableUi.ts";
 import { formatStamp, newId, nowIso } from "../data/store.ts";
 import { EmptyState, FolioNotice } from "../components/FolioNotice.tsx";
 import { PageHeader } from "../components/PageHeader.tsx";
@@ -348,40 +349,38 @@ export default function Decisions() {
         {folio.failed ? null : visible.length === 0 && folio.data ? (
           <EmptyState scene="falconer" title="No decisions on this folio yet." action={{ label: "New decision", onClick: () => setDraft({ ...emptyDraft(rolodex.filter((e) => matches(e.officeId)), scope === "all" ? (offices[0]?.id ?? "") : scope), requesterNpub: session.npub ?? "" }) }} />
         ) : (
-        <div className="table-wrap">
-          <table className="data data-compact">
-            <thead>
-              <tr>
-                {crossOffice ? <th>Office</th> : null}
-                <th>Title</th>
-                <th>Status</th>
-                <th>Decider</th>
-                <th>Asked</th>
-                <th className="num">Due</th>
-              </tr>
-            </thead>
-            <tbody>
-              {visible.map((row) => (
-                <tr key={row.id}>
-                  {crossOffice ? (
-                    <td>
-                      <OfficeBadge officeId={row.officeId} />
-                    </td>
-                  ) : null}
+        <TableShell classNames={TABLE_SHELL_COMPACT}>
+          <thead>
+            <tr>
+              {crossOffice ? <th>Office</th> : null}
+              <th>Title</th>
+              <th>Status</th>
+              <th>Decider</th>
+              <th>Asked</th>
+              <th className="num">Due</th>
+            </tr>
+          </thead>
+          <tbody>
+            {visible.map((row) => (
+              <tr key={row.id}>
+                {crossOffice ? (
                   <td>
-                    <button type="button" className="linkish" onClick={() => setInspectId(row.id)}>
-                      {row.title}
-                    </button>
+                    <OfficeBadge officeId={row.officeId} />
                   </td>
-                  <td>{row.status}</td>
-                  <td>{nameOf(row.deciderId)}</td>
-                  <td className="num">{formatStamp(row.requestedAt)}</td>
-                  <td className="num">{row.due || "—"}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+                ) : null}
+                <td>
+                  <button type="button" className="linkish" onClick={() => setInspectId(row.id)}>
+                    {row.title}
+                  </button>
+                </td>
+                <td>{row.status}</td>
+                <td>{nameOf(row.deciderId)}</td>
+                <td className="num">{formatStamp(row.requestedAt)}</td>
+                <td className="num">{row.due || "—"}</td>
+              </tr>
+            ))}
+          </tbody>
+        </TableShell>
         )}
       </section>
 

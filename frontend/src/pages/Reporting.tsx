@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { useAppShell, useT } from "@tollbooth-dpyc/web/react";
+import { TableShell, useAppShell, useT } from "@tollbooth-dpyc/web/react";
+import { TABLE_SHELL_COMPACT } from "../lib/tableUi.ts";
 import { EmptyState, FolioNotice, FolioSource } from "../components/FolioNotice.tsx";
 import { CardActions } from "../components/CardActions.tsx";
 import { PageHeader } from "../components/PageHeader.tsx";
@@ -53,30 +54,28 @@ function PackageTable({
   return (
     <section className="report-section" id={id}>
       <h2 className="display report-section-title">{sectionTitle(section, t)}</h2>
-      <div className="table-wrap">
-        <table className="data data-compact">
-          <thead>
-            <tr>
+      <TableShell classNames={TABLE_SHELL_COMPACT}>
+        <thead>
+          <tr>
+            {columns.map((column) => (
+              <th key={column} className={columnClass(column)}>
+                {columnLabel(column, t)}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row, index) => (
+            <tr key={String(row.id ?? row.work_order_id ?? row.vendor_id ?? row.staff_id ?? row.asset_id ?? index)}>
               {columns.map((column) => (
-                <th key={column} className={columnClass(column)}>
-                  {columnLabel(column, t)}
-                </th>
+                <td key={column} className={columnClass(column)}>
+                  {showCell(row[column])}
+                </td>
               ))}
             </tr>
-          </thead>
-          <tbody>
-            {rows.map((row, index) => (
-              <tr key={String(row.id ?? row.work_order_id ?? row.vendor_id ?? row.staff_id ?? row.asset_id ?? index)}>
-                {columns.map((column) => (
-                  <td key={column} className={columnClass(column)}>
-                    {showCell(row[column])}
-                  </td>
-                ))}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+          ))}
+        </tbody>
+      </TableShell>
       <p className="muted report-count">
         {t("count.of", { shown: section.rows.length, total: section.total })}
       </p>

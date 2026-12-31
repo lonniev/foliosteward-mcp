@@ -1,5 +1,6 @@
-import { useMemo, useState } from "react";
-import { useAppShell } from "@tollbooth-dpyc/web/react";
+import { useEffect, useMemo, useState } from "react";
+import { DATE_PRESET_IDS, clampPage, type SortDir } from "@tollbooth-dpyc/web";
+import { PageControls, SortHeader, TableFilter, TableShell, useAppShell } from "@tollbooth-dpyc/web/react";
 import { EmptyState, FolioNotice } from "../components/FolioNotice.tsx";
 import { PageHeader } from "../components/PageHeader.tsx";
 import { CardActions } from "../components/CardActions.tsx";
@@ -22,6 +23,18 @@ import { useFolioLoad } from "../lib/useFolioLoad.ts";
 import { canManageMembers, useOffice } from "../office.tsx";
 import { FolioGhost } from "../components/FolioGhost.tsx";
 import { useLens } from "../lens.tsx";
+import {
+  DATE_PRESET_LABELS,
+  PAGE_CONTROLS,
+  SORT_HEADER,
+  TABLE_SHELL_COMPACT,
+  VAULT_FILTER,
+  pageFromOffset,
+  sortRows,
+} from "../lib/tableUi.ts";
+
+const PAGE_SIZE = 20;
+const DATE_PRESETS = DATE_PRESET_IDS.map((id) => ({ value: id, label: DATE_PRESET_LABELS[id] ?? id }));
 
 const DEFAULT_FOLDERS = ["/Properties", "/Insurance", "/Vendors/COIs", "/Tax & CPA"];
 
@@ -64,6 +77,9 @@ export default function Vault() {
   const [datePreset, setDatePreset] = useState<VaultDatePreset>("any");
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
+  const [offset, setOffset] = useState(0);
+  const [sortCol, setSortCol] = useState("");
+  const [sortDir, setSortDir] = useState<SortDir>("asc");
   const [adding, setAdding] = useState(false);
   const [fault, setFault] = useState("");
   const [preview, setPreview] = useState<{ title: string; url: string; mime: string } | null>(null);
@@ -74,36 +90,55 @@ export default function Vault() {
   const [editAllowed, setEditAllowed] = useState<string[]>([]);
   const [draft, setDraft] = useState(EMPTY_DRAFT);
 
+  useEffect(() => {
+    setOffset(0);
+  }, [folder, officeId]);
   const dateRange = vaultDateRange(datePreset, dateFrom, dateTo);
   const filtersActive = Boolean(name.trim() || content.trim() || datePreset !== "any");
   const load = useFolioLoad(
     session.signedIn && Boolean(officeId),
-    `${officeId}:${folder}:${name}:${content}:${datePreset}:${dateFrom}:${dateTo}`,
+    `${officeId}:${folder}:${name}:${content}:${datePreset}:${dateFrom}:${dateTo}:${offset}`,
     () =>
       listDocuments(officeId, {
         folder_path: folder === "/" ? "" : folder,
         name: name.trim(),
         content: content.trim(),
+        limit: PAGE_SIZE,
+        offset,
         ...dateRange,
       }),
   );
   const members = useFolioLoad(session.signedIn && Boolean(officeId) && canWrite, officeId, () =>
     listOfficeMembers(officeId, "active", 0),
   );
+  // Audience picker needs the office roster, not one table page. Cap at 100 rather than walking every page.
   const people = useFolioLoad(session.signedIn && Boolean(officeId) && canWrite, `${officeId}:people`, () =>
-    listPeople(officeId),
+    listPeople(officeId, "", { limit: 100 }),
   );
   const audience = useMemo(
     () => audiencePeople(members.data?.members ?? [], people.data?.rows ?? []),
     [members.data, people.data],
   );
   const rows = load.data?.rows ?? [];
+  const total = load.data?.total ?? 0;
   const folders = useMemo(() => {
     const found = new Set([...(load.data?.folders ?? []), ...DEFAULT_FOLDERS]);
     return [...found];
   }, [load.data]);
   const vaultReady = load.data?.vault_ready !== false;
-  const visible = rows.filter((row) => folder === "/" || row.folder_path === folder || row.folder_path.startsWith(`${folder}/`));
+  const visible = sortRows(
+    rows.filter((row) => folder === "/" || row.folder_path === folder || row.folder_path.startsWith(`${folder}/`)),
+    sortCol,
+    sortDir,
+    (row, col) => {
+      if (col === "title") return row.title;
+      if (col === "folder") return row.folder_path;
+      if (col === "category") return row.category;
+      if (col === "expires") return row.expires_at || "";
+      return "";
+    },
+  );
+  const page = clampPage(pageFromOffset(offset, PAGE_SIZE), total, PAGE_SIZE);
 
   async function pickFile(file: File | null) {
     if (!file) {
@@ -279,69 +314,57 @@ export default function Vault() {
           onDrop={onDrop}
           aria-label="Vault files"
         >
-          <div className="vault-filters" role="search" aria-label="Filter files">
-            <label className="vault-filter">
-              Name
-              <input
-                className="field"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="Title or file"
-                aria-label="Name"
-              />
-            </label>
-            <label className="vault-filter vault-filter-date">
-              Date
-              <select
-                className="field"
-                value={datePreset}
-                onChange={(e) => setDatePreset(e.target.value as VaultDatePreset)}
-                aria-label="Date"
-              >
-                <option value="any">Any time</option>
-                <option value="30">Last 30 days</option>
-                <option value="90">Last 90 days</option>
-                <option value="year">This year</option>
-                <option value="custom">Custom</option>
-              </select>
-            </label>
-            {datePreset === "custom" ? (
-              <>
-                <label className="vault-filter vault-filter-day">
-                  From
-                  <input className="field" type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} aria-label="From" />
-                </label>
-                <label className="vault-filter vault-filter-day">
-                  To
-                  <input className="field" type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} aria-label="To" />
-                </label>
-              </>
-            ) : null}
-            <label className="vault-filter">
-              Content
-              <input
-                className="field"
-                value={content}
-                onChange={(e) => setContent(e.target.value)}
-                placeholder="Notes or tags"
-                aria-label="Content"
-              />
-            </label>
-            {filtersActive ? (
-              <button
-                type="button"
-                className="chip vault-filter-clear"
-                onClick={() => {
-                  setName("");
-                  setContent("");
-                  setDatePreset("any");
-                  setDateFrom("");
-                  setDateTo("");
-                }}
-              >
-                Clear
-              </button>
-            ) : null}
+          <div role="search" aria-label="Filter files">
+            <TableFilter
+              searches={[
+                {
+                  value: name,
+                  onSearch: (text) => {
+                    setName(text);
+                    setOffset(0);
+                  },
+                  placeholder: "Title or file",
+                  label: "Name",
+                },
+                {
+                  value: content,
+                  onSearch: (text) => {
+                    setContent(text);
+                    setOffset(0);
+                  },
+                  placeholder: "Notes or tags",
+                  label: "Content",
+                },
+              ]}
+              dates={{
+                from: dateFrom,
+                to: dateTo,
+                onFrom: (value) => {
+                  setDateFrom(value);
+                  setOffset(0);
+                },
+                onTo: (value) => {
+                  setDateTo(value);
+                  setOffset(0);
+                },
+                preset: datePreset,
+                presets: DATE_PRESETS,
+                onPreset: (value) => {
+                  setDatePreset(value as VaultDatePreset);
+                  setOffset(0);
+                },
+              }}
+              onClear={() => {
+                setName("");
+                setContent("");
+                setDatePreset("any");
+                setDateFrom("");
+                setDateTo("");
+                setOffset(0);
+              }}
+              clearAlign="end"
+              classNames={VAULT_FILTER}
+            />
           </div>
           {adding ? (
             <div className="form-card" aria-label="Add file">
@@ -417,14 +440,14 @@ export default function Vault() {
             <EmptyState scene="manor" title={filtersActive ? "No files match these filters." : "No files in this folder yet."} />
           ) : null}
           {!load.failed && visible.length ? (
-            <div className="table-wrap">
-              <table className="data data-compact">
+            <>
+              <TableShell classNames={TABLE_SHELL_COMPACT}>
                 <thead>
                   <tr>
-                    <th>Title</th>
-                    <th>Folder</th>
-                    <th>Category</th>
-                    <th className="num">Expires</th>
+                    <SortHeader label="Title" col="title" activeCol={sortCol} dir={sortDir} onSort={(col, dir) => { setSortCol(col); setSortDir(dir); }} initialDir="asc" classNames={SORT_HEADER} />
+                    <SortHeader label="Folder" col="folder" activeCol={sortCol} dir={sortDir} onSort={(col, dir) => { setSortCol(col); setSortDir(dir); }} initialDir="asc" classNames={SORT_HEADER} />
+                    <SortHeader label="Category" col="category" activeCol={sortCol} dir={sortDir} onSort={(col, dir) => { setSortCol(col); setSortDir(dir); }} initialDir="asc" classNames={SORT_HEADER} />
+                    <SortHeader label="Expires" col="expires" activeCol={sortCol} dir={sortDir} onSort={(col, dir) => { setSortCol(col); setSortDir(dir); }} initialDir="asc" classNames={{ ...SORT_HEADER, cell: "num" }} />
                     <th></th>
                   </tr>
                 </thead>
@@ -466,8 +489,16 @@ export default function Vault() {
                     );
                   })}
                 </tbody>
-              </table>
-            </div>
+              </TableShell>
+              <PageControls
+                page={page}
+                pageSize={PAGE_SIZE}
+                total={total}
+                onPage={(next) => setOffset(next * PAGE_SIZE)}
+                hideSinglePage
+                classNames={PAGE_CONTROLS}
+              />
+            </>
           ) : null}
           {detail ? (
             <div className="form-card vault-detail" aria-label="File details">

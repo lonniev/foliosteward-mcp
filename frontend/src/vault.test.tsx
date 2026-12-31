@@ -244,9 +244,9 @@ describe("vault page", () => {
     expect(await screen.findByText("Vendor COI")).toBeInTheDocument();
     expect(screen.getByText("Deed")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Expiring soon" })).not.toBeInTheDocument();
-    expect(screen.getByLabelText("Name")).toBeInTheDocument();
-    expect(screen.getByLabelText("Date")).toBeInTheDocument();
-    expect(screen.getByLabelText("Content")).toBeInTheDocument();
+    expect(screen.getByRole("searchbox", { name: "Name" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Date range")).toBeInTheDocument();
+    expect(screen.getByRole("searchbox", { name: "Content" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Clear" })).not.toBeInTheDocument();
   });
 
@@ -257,15 +257,17 @@ describe("vault page", () => {
     await user.selectOptions(await screen.findByLabelText("Principal / Family Office"), "off-1");
     expect(await screen.findByText("Vendor COI")).toBeInTheDocument();
 
-    await user.type(screen.getByLabelText("Name"), "Deed");
+    await user.type(screen.getByRole("searchbox", { name: "Name" }), "Deed");
+    await user.keyboard("{Enter}");
     await waitFor(() => {
       expect(listDocuments).toHaveBeenCalledWith("off-1", expect.objectContaining({ name: "Deed" }));
     });
     expect(await screen.findByText("Deed")).toBeInTheDocument();
     expect(screen.queryByText("Vendor COI")).not.toBeInTheDocument();
 
-    await user.clear(screen.getByLabelText("Name"));
-    await user.selectOptions(screen.getByLabelText("Date"), "30");
+    await user.clear(screen.getByRole("searchbox", { name: "Name" }));
+    await user.keyboard("{Enter}");
+    await user.selectOptions(screen.getByLabelText("Date range"), "30");
     const recent = vaultDateRange("30");
     await waitFor(() => {
       expect(listDocuments).toHaveBeenCalledWith("off-1", expect.objectContaining(recent));
@@ -273,11 +275,11 @@ describe("vault page", () => {
     expect(await screen.findByText("Vendor COI")).toBeInTheDocument();
     expect(screen.queryByText("Deed")).not.toBeInTheDocument();
 
-    await user.selectOptions(screen.getByLabelText("Date"), "custom");
-    expect(screen.getByLabelText("From")).toBeInTheDocument();
-    expect(screen.getByLabelText("To")).toBeInTheDocument();
-    await user.type(screen.getByLabelText("From"), "2024-03-01");
-    await user.type(screen.getByLabelText("To"), "2024-03-31");
+    await user.selectOptions(screen.getByLabelText("Date range"), "custom");
+    expect(screen.getByLabelText("From date")).toBeInTheDocument();
+    expect(screen.getByLabelText("To date")).toBeInTheDocument();
+    await user.type(screen.getByLabelText("From date"), "2024-03-01");
+    await user.type(screen.getByLabelText("To date"), "2024-03-31");
     await waitFor(() => {
       expect(listDocuments).toHaveBeenCalledWith(
         "off-1",
@@ -287,8 +289,9 @@ describe("vault page", () => {
     expect(await screen.findByText("Deed")).toBeInTheDocument();
     expect(screen.queryByText("Vendor COI")).not.toBeInTheDocument();
 
-    await user.selectOptions(screen.getByLabelText("Date"), "any");
-    await user.type(screen.getByLabelText("Content"), "flood");
+    await user.selectOptions(screen.getByLabelText("Date range"), "any");
+    await user.type(screen.getByRole("searchbox", { name: "Content" }), "flood");
+    await user.keyboard("{Enter}");
     await waitFor(() => {
       expect(listDocuments).toHaveBeenCalledWith("off-1", expect.objectContaining({ content: "flood" }));
     });
@@ -305,9 +308,9 @@ describe("vault page", () => {
     expect(await screen.findByText("Homeowners policy")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Clear" }));
-    expect(screen.getByLabelText("Name")).toHaveValue("");
-    expect(screen.getByLabelText("Content")).toHaveValue("");
-    expect(screen.getByLabelText("Date")).toHaveValue("any");
+    expect(screen.getByRole("searchbox", { name: "Name" })).toHaveValue("");
+    expect(screen.getByRole("searchbox", { name: "Content" })).toHaveValue("");
+    expect(screen.getByLabelText("Date range")).toHaveValue("any");
     expect(screen.queryByRole("button", { name: "Clear" })).not.toBeInTheDocument();
     expect(await screen.findByText("Homeowners policy")).toBeInTheDocument();
   });
