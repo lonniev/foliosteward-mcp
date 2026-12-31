@@ -877,7 +877,7 @@ async def _goodearth_status(link: str, caller: str, goodearth_for: Any) -> dict[
 async def _homedata_status(link: str, homedata: Any, caller: str) -> dict[str, Any]:
     out: dict[str, Any] = {"linked": bool(link), "link": link, "npub": ""}
     if not link:
-        return {**out, "ok": False, "error": ""}
+        return {**out, "ok": True}
     try:
         out["npub"] = await resolve_npub(link, field="homedata_agent")
         presence = agent_presence(await homedata.free("agent_status", {"agent_npub": out["npub"]}))
@@ -1406,7 +1406,7 @@ async def property_site(
         except (GoodEarthNotConnected, GoodEarthError) as exc:
             message, code = _goodearth_site_fault(exc)
             out["errors"]["parcel"] = message
-            out["error_code"] = code
+            out["site_code"] = code
     else:
         out["parcel"] = {
             "parcel_id": prop.get("parcel_id") or "",
@@ -1422,7 +1422,7 @@ async def property_site(
         except (GoodEarthNotConnected, GoodEarthError) as exc:
             message, code = _goodearth_site_fault(exc)
             out["errors"][key] = message
-            out["error_code"] = code
+            out["site_code"] = code
     return out
 
 
@@ -1580,7 +1580,7 @@ async def residence_status(
         if is_no_access(exc):
             return {
                 "success": True, "linked": True, "ref": ref, "record_id": record_id, "kind": kind,
-                "home_id": home_id, "access": "none", "error": NO_ACCESS, "error_code": "homedata_no_access",
+                "home_id": home_id, "access": "none", "message": NO_ACCESS,
             }
         if is_missing_tool(exc) or str(getattr(exc, "code", "") or "") == "homedata_unavailable":
             try:
@@ -1594,7 +1594,7 @@ async def residence_status(
                 if is_no_access(fallback):
                     return {
                         "success": True, "linked": True, "ref": ref, "record_id": record_id, "kind": kind,
-                        "home_id": home_id, "access": "none", "error": NO_ACCESS, "error_code": "homedata_no_access",
+                        "home_id": home_id, "access": "none", "message": NO_ACCESS,
                     }
                 message, code = _homedata_fault(fallback)
                 return {"success": False, "linked": True, "ref": ref, "home_id": home_id, "error": message, "error_code": code}

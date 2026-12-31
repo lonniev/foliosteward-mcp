@@ -108,6 +108,8 @@ async def test_report_tools_accept_period_and_address_for_agent_prompts():
 def test_playbooks_are_listed_and_readable():
     listed = catalog.list_playbooks(limit=2, offset=0)
     assert listed["total"] >= 8
+    assert listed["rows"][0]["body"].startswith("# ")
+    assert listed["rows"][0]["steps"]
     research = catalog.get_playbook("jurisdiction-obligations")
     assert "source_url" in research["body"]
     briefing = catalog.get_playbook("counsel-briefing")
@@ -129,3 +131,6 @@ def test_playbooks_are_listed_and_readable():
     assert "taskbooth_draft_task" in consultant["body"]
     artisan = catalog.get_playbook("dispatch-artisan")
     assert "taskbooth_request_payout" in artisan["body"]
+    assert artisan["body"].lstrip().startswith("# Dispatch Vetted Artisan")
+    assert artisan["steps"][0].startswith("Call `foliosteward_list_vendors`")
+    assert any("taskbooth_request_payout" in step for step in artisan["steps"])

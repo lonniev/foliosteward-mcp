@@ -5,7 +5,7 @@ description: Walk manor, links, and mews against the season card.
 
 # Seasonal Grounds Walkthrough
 
-- Open the seasonal queue
-- Assign grounds and mews tasks
-- Record findings
-- Roll unfinished work forward
+1. Open the seasonal queue.
+2. Assign grounds and mews tasks.
+3. Record findings.
+4. Roll unfinished work forward.

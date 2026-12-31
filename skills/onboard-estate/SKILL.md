@@ -5,7 +5,7 @@ description: Capture the folio, seats, and first care calendar.
 
 # Onboard a New Estate
 
-- Name the principal and steward
-- Register each asset class
-- Load insurance and warranties
-- Set spend thresholds
+1. Name the principal and steward.
+2. Register each asset class.
+3. Load insurance and warranties.
+4. Set spend thresholds.

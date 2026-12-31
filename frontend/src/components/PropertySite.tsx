@@ -59,7 +59,7 @@ export function PropertySite({
   const site = load.data;
   if (!site) return null;
   const linkedPlot = plotId || site.plot_id || "";
-  if (site.error_code === "goodearth_connect") {
+  if ((site.site_code || site.error_code) === "goodearth_connect") {
     return (
       <div className="stack" style={{ marginTop: "0.7rem" }}>
         {linkedPlot ? <p className="muted">GoodEarth plot {linkedPlot} is linked.</p> : null}
@@ -79,7 +79,7 @@ export function PropertySite({
         <div><dt>Soil</dt><dd>{site.soil ? cell((site.soil as { drainage?: string; coverage?: string }).drainage || (site.soil as { coverage?: string }).coverage) : site.errors?.soil || "—"}</dd></div>
         <div><dt>Climate</dt><dd>{site.climate ? "Read" : site.errors?.climate || "—"}</dd></div>
       </dl>
-      {site.error_code === "insufficient_balance" ? (
+      {(site.site_code || site.error_code) === "insufficient_balance" ? (
         <p className="muted" role="alert">
           Not enough credits for this folio call.
         </p>

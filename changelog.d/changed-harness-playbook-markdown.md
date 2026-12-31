@@ -1,0 +1,1 @@
+- Harness playbooks render as Markdown, with numbered steps and inline code for tool and argument names. Successful GoodEarth and HomeData status answers no longer carry Debug-log error markers.
