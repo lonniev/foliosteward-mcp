@@ -546,6 +546,11 @@ def onboard_estate_prompt() -> str:
     return catalog.get_playbook("onboard-estate")["body"]
 
 
+@mcp.prompt(name="property_from_parcel", title="Property from Parcel", description="Add a property from a public parcel lookup and link its GoodEarth plot.")
+def property_from_parcel_prompt() -> str:
+    return catalog.get_playbook("property-from-parcel")["body"]
+
+
 @mcp.prompt(name="renewal_audit", title="90-Day Renewal Audit", description="Surface every cover that expires inside ninety days.")
 def renewal_audit_prompt() -> str:
     return catalog.get_playbook("renewal-audit")["body"]
