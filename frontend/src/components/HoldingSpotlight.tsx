@@ -78,6 +78,7 @@ export function HoldingSpotlight({
         officeId={asset.office_id}
         kind="asset"
         id={asset.id}
+        name={asset.name}
         economics={{
           estimated_value_usd: asset.estimated_value_usd,
           valuation_source: asset.valuation_source,

@@ -2,15 +2,14 @@ import { useEffect, useState } from "react";
 import {
   folioSubjectRef,
   budgetSummary,
-  listBookings,
   listSops,
   listStakeholders,
   listValuations,
   type BudgetSummary,
-  type LiveBooking,
   type LiveSop,
   type LiveStakeholder,
 } from "../lib/mcp.ts";
+import { UpcomingBookings } from "./UpcomingBookings.tsx";
 import { usdExact, varianceLabel } from "../lib/money.ts";
 
 export interface SubjectEconomics {
@@ -30,31 +29,21 @@ function netCash(row: SubjectEconomics): number | null {
   return (row.monthly_income_usd ?? 0) - (row.monthly_carrying_cost_usd ?? 0);
 }
 
-function todayIso(): string {
-  return new Date().toISOString().slice(0, 10);
-}
-
-function upcoming(rows: LiveBooking[]): LiveBooking[] {
-  const today = todayIso();
-  return rows
-    .filter((row) => row.status !== "canceled" && (row.ends_on || "").slice(0, 10) >= today)
-    .sort((a, b) => a.starts_on.localeCompare(b.starts_on) || a.id.localeCompare(b.id));
-}
-
 /** Economics, stakeholders, and upcoming stays. Unpriced tools leave the card intact. */
 export function SubjectFacts({
   officeId,
   kind,
   id,
   economics,
+  name = "",
 }: {
   officeId: string;
   kind: "property" | "asset";
   id: string;
   economics: SubjectEconomics;
+  name?: string;
 }) {
   const [stakeholders, setStakeholders] = useState<LiveStakeholder[]>([]);
-  const [bookings, setBookings] = useState<LiveBooking[]>([]);
   const [valuationCount, setValuationCount] = useState<number | null>(null);
   const [sops, setSops] = useState<LiveSop[]>([]);
   const [budget, setBudget] = useState<BudgetSummary | null>(null);
@@ -66,20 +55,17 @@ export function SubjectFacts({
   useEffect(() => {
     let cancelled = false;
     setStakeholders([]);
-    setBookings([]);
     setValuationCount(null);
     setSops([]);
     setBudget(null);
     void Promise.allSettled([
       listStakeholders(officeId, subjectRef),
-      listBookings(officeId, subjectRef),
       listValuations(officeId, subjectRef),
       listSops(officeId, { subject_ref: subjectRef }),
       budgetSummary(officeId, { subject_ref: subjectRef }),
-    ]).then(([holders, stays, values, manuals, summary]) => {
+    ]).then(([holders, values, manuals, summary]) => {
       if (cancelled) return;
       if (holders.status === "fulfilled") setStakeholders(holders.value.rows);
-      if (stays.status === "fulfilled") setBookings(upcoming(stays.value.rows));
       if (values.status === "fulfilled") setValuationCount(values.value.total);
       if (manuals.status === "fulfilled") setSops(manuals.value.rows);
       if (summary.status === "fulfilled") setBudget(summary.value);
@@ -93,7 +79,6 @@ export function SubjectFacts({
     .filter((row) => row.next_due)
     .sort((a, b) => String(a.next_due).localeCompare(String(b.next_due)))
     .slice(0, 5);
-  if (!hasEconomics && stakeholders.length === 0 && bookings.length === 0 && !valuationCount && upcomingSops.length === 0 && !(budget && budget.rows.length)) return null;
 
   return (
     <section className="subject-facts" aria-label="Holdings">
@@ -182,23 +167,7 @@ export function SubjectFacts({
           </dl>
         </div>
       ) : null}
-      {bookings.length ? (
-        <div>
-          <div className="kicker">Upcoming</div>
-          <ul className="fact-list">
-            {bookings.map((row) => (
-              <li key={row.id} className="meta-row">
-                <span>
-                  {row.holder_name} · {row.kind.replaceAll("_", " ")}
-                </span>
-                <span className="num">
-                  {row.starts_on.slice(0, 10)} – {row.ends_on.slice(0, 10)}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
+      <UpcomingBookings officeId={officeId} kind={kind} id={id} name={name || id} />
     </section>
   );
 }

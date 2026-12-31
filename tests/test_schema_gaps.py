@@ -9,7 +9,7 @@ import pytest
 from pynostr.key import PrivateKey
 from tollbooth.tools.proof import ApprovalReply
 
-from foliosteward_mcp import access, domain, people, server
+from foliosteward_mcp import access, bookings, domain, people, server
 from foliosteward_mcp.errors import FolioError
 from foliosteward_mcp.goodearth import MemoryGoodEarth
 from foliosteward_mcp.refs import format_ref
@@ -119,9 +119,10 @@ async def test_delete_property_removes_child_rows_and_unlinks_assets(store, stew
         store, npub, office_id=office, subject_ref=ref, value_usd=100, kind="appraisal", as_of="2026-12-01",
     )
     await domain.save_stakeholder(store, npub, office_id=office, subject_ref=ref, name="Ada Owner", role="owner")
-    await domain.save_booking(
-        store, npub, office_id=office, subject_ref=ref, starts_on="2027-06-01", ends_on="2027-06-10",
-        holder_name="Family", kind="family_stay",
+    await bookings.request_booking(
+        store, npub, office_id=office, created_by=npub, subject_ref=ref,
+        starts_on="2027-06-01", ends_on="2027-06-10", holder_name="Family", kind="family_stay",
+        confirm=True, can_confirm=True,
     )
     await domain.record_valuation(
         store, npub, office_id=office, subject_ref=other_ref, value_usd=50, kind="assessed", as_of="2026-12-01",

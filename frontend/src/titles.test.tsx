@@ -21,6 +21,7 @@ vi.mock("./lib/mcp.ts", async (importOriginal) => {
     listPendingOfficeInvites: vi.fn(),
     listSops: vi.fn(),
     listBudgets: vi.fn(),
+    listBookings: vi.fn(),
   };
 });
 
@@ -36,6 +37,7 @@ import {
   listProperties,
   listSops,
   listBudgets,
+  listBookings,
   listStaff,
   listWorkOrders,
 } from "./lib/mcp.ts";
@@ -61,6 +63,7 @@ beforeEach(() => {
   vi.mocked(listPlaybooks).mockResolvedValue(empty);
   vi.mocked(listSops).mockResolvedValue(empty);
   vi.mocked(listBudgets).mockResolvedValue(empty);
+  vi.mocked(listBookings).mockResolvedValue(empty);
   vi.mocked(listOfficeMembers).mockResolvedValue({ success: true, members: [], total: 0, limit: 20, offset: 0 });
   vi.mocked(listPendingOfficeInvites).mockResolvedValue(empty);
 });
@@ -69,6 +72,7 @@ const PAGES = [
   ["/", "Assets"],
   ["/folio", "Assets"],
   ["/folio/properties", "Assets"],
+  ["/folio/schedule", "Schedule"],
   ["/folio/work-orders", "Work orders"],
   ["/folio/sops", "SOPs"],
   ["/folio/budgets", "Budgets"],

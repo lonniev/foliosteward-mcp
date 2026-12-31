@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import date
 from typing import Any
 
 from foliosteward_mcp.refs import TABLE_KIND, format_ref, stamp
@@ -21,7 +22,7 @@ _LIGHT: dict[str, tuple[str, ...]] = {
     ),
     "staff": ("id", "office_id", "name", "role", "status", "your_roles"),
     "dispatches": ("id", "office_id", "title", "status", "staff_id", "your_roles"),
-    "work_orders": ("id", "office_id", "task", "status", "priority", "asset", "your_roles"),
+    "work_orders": ("id", "office_id", "task", "status", "priority", "asset", "due", "your_roles"),
     "vendors": ("id", "office_id", "name", "category", "your_roles"),
     "rolodex": ("id", "office_id", "name", "category", "role", "your_roles"),
     "people": ("id", "office_id", "name", "role", "teams", "category"),
@@ -29,13 +30,16 @@ _LIGHT: dict[str, tuple[str, ...]] = {
     "decisions": ("id", "office_id", "title", "status", "your_roles"),
     "valuations": ("id", "office_id", "subject_ref", "kind", "value_usd", "your_roles"),
     "stakeholders": ("id", "office_id", "subject_ref", "name", "role", "your_roles"),
-    "bookings": ("id", "office_id", "subject_ref", "status", "starts_on", "your_roles"),
-    "sops": ("id", "office_id", "title", "category", "next_due", "your_roles"),
+    "bookings": (
+        "id", "office_id", "subject_ref", "status", "starts_on", "ends_on",
+        "holder_name", "booked_for_npub", "timezone", "your_roles",
+    ),
+    "sops": ("id", "office_id", "title", "category", "next_due", "subject_ref", "your_roles"),
     "budgets": ("id", "office_id", "category", "fiscal_year", "amount_usd", "your_roles"),
     "expenses": ("id", "office_id", "category", "status", "amount_usd", "your_roles"),
     "documents": (
         "id", "office_id", "title", "filename", "category", "subject_ref",
-        "display_photo", "your_roles",
+        "expires_at", "display_photo", "your_roles",
     ),
     "commissions": ("id", "task_id", "title", "status", "ref"),
     "playbooks": ("id", "title", "summary", "uri"),
@@ -56,6 +60,32 @@ _HEADLINE: dict[str, tuple[str, ...]] = {
 
 def _kind_name(kind: str) -> str:
     return TABLE_KIND.get(kind, kind) if kind != "people" else "person"
+
+
+def _iso_day(value: Any) -> str:
+    text = str(value or "").strip()[:10]
+    if len(text) != 10:
+        return ""
+    try:
+        date.fromisoformat(text)
+    except ValueError:
+        return ""
+    return text
+
+
+def asset_renewal_day(row: dict[str, Any]) -> str:
+    """Renewal day already stored on an asset, using the insurance-schedule keys."""
+    found: dict[str, str] = {}
+    for entry in row.get("custom_fields") or []:
+        if isinstance(entry, dict):
+            key = str(entry.get("key") or "").strip().lower()
+            if key:
+                found[key] = str(entry.get("value") or "").strip()
+    payload = row.get("payload")
+    if isinstance(payload, dict):
+        for key, value in payload.items():
+            found.setdefault(str(key).strip().lower(), "" if value is None else str(value).strip())
+    return _iso_day(found.get("renewal") or found.get("renewal_date") or row.get("renewal") or "")
 
 
 def light_row(kind: str, row: dict[str, Any]) -> dict[str, Any]:
@@ -82,6 +112,10 @@ def light_row(kind: str, row: dict[str, Any]) -> dict[str, Any]:
             break
     if kind == "properties" and "tags" not in out:
         out["tags"] = row.get("tags") or ["Property"]
+    if kind == "assets":
+        renewal = asset_renewal_day(row)
+        if renewal:
+            out["renewal"] = renewal
     return out
 
 

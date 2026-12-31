@@ -35,6 +35,7 @@ from tollbooth.tool_identity import (
 from foliosteward_mcp import (
     __version__,
     access,
+    bookings,
     budgets,
     catalog,
     descriptors,
@@ -61,7 +62,7 @@ from foliosteward_mcp.store import get_store
 from foliosteward_mcp.taskbooth import TASKBOOTH
 from foliosteward_mcp.taskbooth import check_hosted_member as taskbooth_check
 from foliosteward_mcp.taskbooth import team_cache as taskbooth_cache
-from foliosteward_mcp.validate import optional_npub, page_cursor
+from foliosteward_mcp.validate import MAX_PAGE, optional_npub, page_cursor
 
 logger = logging.getLogger(__name__)
 
@@ -200,7 +201,6 @@ RECORD_VALUATION_UUID = "1c0cbf66-60fe-5a08-af3f-b725f7b7ac1d"
 LIST_STAKEHOLDERS_UUID = "ea52dba4-11dd-5a4b-b151-af49ffff0f6a"
 SAVE_STAKEHOLDER_UUID = "7e6aede0-bb12-531c-a71e-05adb8572276"
 LIST_BOOKINGS_UUID = "ccbad465-67d5-536d-bc4a-43e3efa5c0f1"
-SAVE_BOOKING_UUID = "0de7bb2a-f72e-5354-9ecf-561dc45d06ec"
 DELETE_PROPERTY_UUID = "f4134fe4-8b53-51da-a7d2-fe16326f10c4"
 LIST_GOODEARTH_PLOTS_UUID = "f54a7c2c-6578-5d19-b585-7b8486b13556"
 LINK_GOODEARTH_PLOT_UUID = "646b8d9e-aaa6-5c8b-8e53-10e61d80854e"
@@ -219,6 +219,11 @@ LIST_DOCUMENTS_UUID = "317a9ae2-5a04-58bd-8d40-b06684cd27d3"
 SAVE_DOCUMENT_UUID = "975fda8c-67f0-5b3b-ab6c-ce568eb7b8bc"
 REQUEST_VAULT_TICKET_UUID = "2407e0c0-be97-5106-888d-e31755fb2506"
 DELETE_DOCUMENT_UUID = "96dff663-c1fc-5316-976e-f6ec795a3aac"
+GET_BOOKING_UUID = "a7c31e90-4b2d-4f18-9e55-6b0a8d2c4f81"
+REQUEST_BOOKING_UUID = "b8d42f01-5c3e-4029-8f66-7c1b9e3d5a92"
+UPDATE_BOOKING_UUID = "c9e53012-6d4f-413a-9077-8d2c0f4e6b03"
+CANCEL_BOOKING_UUID = "d0f64123-7e50-424b-a188-9e3d105f7c14"
+CONFIRM_BOOKING_UUID = "e1075234-8f61-435c-b299-0f4e21608d25"
 
 
 def _listed(kind: str, page: dict[str, Any]) -> dict[str, Any]:
@@ -323,7 +328,11 @@ _DOMAIN_TOOLS = [
     _identity(LIST_STAKEHOLDERS_UUID, "list_stakeholders", "read", "List stakeholders", READS, "Paginated stakeholders for a property or asset"),
     _identity(SAVE_STAKEHOLDER_UUID, "save_stakeholder", "write", "Save stakeholder", WRITES, "Create or update a stakeholder on a property or asset"),
     _identity(LIST_BOOKINGS_UUID, "list_bookings", "read", "List bookings", READS, "Paginated availability bookings for a property or asset"),
-    _identity(SAVE_BOOKING_UUID, "save_booking", "write", "Save booking", WRITES, "Create or update an availability booking"),
+    _identity(GET_BOOKING_UUID, "get_booking", "read", "Get booking", READS, "Read one full booking record"),
+    _identity(REQUEST_BOOKING_UUID, "request_booking", "write", "Request booking", WRITES, "Request use of an office asset"),
+    _identity(UPDATE_BOOKING_UUID, "update_booking", "write", "Update booking", WRITES, "Update a booking the caller may change"),
+    _identity(CANCEL_BOOKING_UUID, "cancel_booking", "write", "Cancel booking", WRITES, "Cancel a booking the caller may cancel"),
+    _identity(CONFIRM_BOOKING_UUID, "confirm_booking", "write", "Confirm booking", WRITES, "Confirm a requested booking"),
     _identity(DELETE_PROPERTY_UUID, "delete_property", "write", "Delete property", DELETES, "Delete a property and the child rows keyed by it"),
     _identity(LIST_GOODEARTH_PLOTS_UUID, "list_goodearth_plots", "read", "List GoodEarth plots", READS_REMOTE, "GoodEarth plots the caller has saved, for linking an existing plot"),
     _identity(LINK_GOODEARTH_PLOT_UUID, "link_goodearth_plot", "write", "Link GoodEarth plot", WRITES_REMOTE, "Link a property to an existing GoodEarth plot"),
@@ -974,38 +983,127 @@ async def save_stakeholder(
 @tool
 @runtime.paid_tool(LIST_BOOKINGS_UUID)
 async def list_bookings(
-    office_id: str = "all", subject_ref: str = "", limit: int = 20, offset: int = 0, cursor: str = "", npub: PatronNpub = "",
+    office_id: str = "all", subject_ref: str = "", asset_id: str = "",
+    starts_on: str = "", ends_on: str = "", status: str = "", timezone: str = "",
+    limit: int = 20, offset: int = 0, cursor: str = "", npub: PatronNpub = "",
 ) -> dict[str, Any]:
-    """Light booking descriptors. subject_ref is a property or asset folio URI."""
+    """Light booking descriptors. Filter by asset, subject, status, and date range."""
     store = await _ready(npub, "list_bookings", office_id)
     if office_id and office_id != "all":
-        owner = await access.office_owner(runtime, store, office_id, npub)
-        await access.require_office_role(runtime, npub, office_id, *access.read_roles("bookings"))
-        page = await domain.list_bookings(
-            store, owner, office_id=office_id, subject_ref=subject_ref, limit=limit, offset=offset,
+        owner = await access.owner_for_booking_member(runtime, store, npub, office_id)
+        page = await bookings.list_bookings(
+            store, owner, office_id=office_id, subject_ref=subject_ref, asset_id=asset_id,
+            starts_on=starts_on, ends_on=ends_on, status=status, timezone=timezone,
+            limit=limit, offset=offset, cursor=cursor,
         )
         return _listed("bookings", await access.with_roles(runtime, npub, office_id, page, row_kind="bookings"))
-    return _listed("bookings", await access.list_collection(
-        runtime, store, "bookings", npub, office_id=office_id, limit=limit, offset=offset, cursor=cursor,
-        filters={"subject_ref": subject_ref} if subject_ref else None,
-    ))
+    gathered: list[dict[str, Any]] = []
+    for office in await access.member_offices(runtime, store, npub):
+        roles = list(office.get("your_roles") or [])
+        if not roles or roles[0] not in access.read_roles("bookings"):
+            continue
+        owner = await access.office_owner(runtime, store, office["id"], npub)
+        skip_office = 0
+        while True:
+            page = await bookings.list_bookings(
+                store, owner, office_id=office["id"], subject_ref=subject_ref, asset_id=asset_id,
+                starts_on=starts_on, ends_on=ends_on, status=status, timezone=timezone,
+                limit=MAX_PAGE, offset=skip_office,
+            )
+            gathered.extend({**row, "your_roles": roles} for row in page["rows"])
+            skip_office += len(page["rows"])
+            if skip_office >= int(page["total"]) or not page["rows"]:
+                break
+    size, skip = page_cursor(limit, offset, cursor)
+    return _listed("bookings", {
+        "success": True, "total": len(gathered), "limit": size, "offset": skip,
+        "rows": gathered[skip : skip + size], "your_roles": [],
+    })
 
 
 @tool
-@runtime.paid_tool(SAVE_BOOKING_UUID)
-async def save_booking(
-    office_id: str, subject_ref: str, starts_on: str, ends_on: str, holder_name: str, kind: str,
-    holder_person_id: str = "", status: str = "confirmed", notes: str = "", booking_id: str = "",
-    npub: PatronNpub = "",
+@runtime.paid_tool(GET_BOOKING_UUID)
+async def get_booking(booking_id: str, npub: PatronNpub = "") -> dict[str, Any]:
+    """Read one full booking. List first with list_bookings."""
+    store = await _ready(npub, "get_booking")
+    row = await store.find_row("bookings", booking_id)
+    office_id = str(row.get("office_id") or "")
+    owner = await access.owner_for_booking_member(runtime, store, npub, office_id)
+    found = await bookings.get_booking(store, owner, booking_id)
+    return await access.with_roles(runtime, npub, office_id, found, row_kind="bookings")
+
+
+@tool
+@runtime.paid_tool(REQUEST_BOOKING_UUID)
+async def request_booking(
+    office_id: str, starts_on: str, ends_on: str, holder_name: str = "",
+    subject_ref: str = "", asset_id: str = "", holder_person_id: str = "",
+    booked_for_npub: str = "", timezone: str = "", purpose: str = "", notes: str = "",
+    kind: str = "", confirm: bool = False, override: bool = False, npub: PatronNpub = "",
 ) -> dict[str, Any]:
-    """Create or update a booking. Non-canceled bookings cannot overlap on the same subject."""
-    store = await _ready(npub, "save_booking", office_id)
-    owner = await access.owner_for_office_write(runtime, store, npub, office_id)
-    saved = await domain.save_booking(
-        store, owner, office_id=office_id, subject_ref=subject_ref, starts_on=starts_on,
-        ends_on=ends_on, holder_name=holder_name, kind=kind, holder_person_id=holder_person_id,
-        status=status, notes=notes, booking_id=booking_id,
+    """Request use of an asset. A confirmed overlap or maintenance window is refused and named."""
+    store = await _ready(npub, "request_booking", office_id)
+    owner = await access.owner_for_booking_member(runtime, store, npub, office_id)
+    can_confirm = await access.can_manage_bookings(runtime, npub, office_id)
+    saved = await bookings.request_booking(
+        store, owner, office_id=office_id, created_by=npub, subject_ref=subject_ref,
+        asset_id=asset_id, starts_on=starts_on, ends_on=ends_on, holder_name=holder_name,
+        holder_person_id=holder_person_id, booked_for_npub=booked_for_npub, timezone=timezone,
+        purpose=purpose, notes=notes, kind=kind, confirm=confirm, can_confirm=can_confirm,
+        override=override,
     )
+    return await access.with_roles(runtime, npub, office_id, saved)
+
+
+@tool
+@runtime.paid_tool(UPDATE_BOOKING_UUID)
+async def update_booking(
+    booking_id: str, starts_on: str = "", ends_on: str = "", holder_name: str = "",
+    holder_person_id: str = "", booked_for_npub: str = "", timezone: str = "",
+    purpose: str = "", notes: str = "", kind: str = "", npub: PatronNpub = "",
+) -> dict[str, Any]:
+    """Update a booking. Members may change their own requested booking. Principal and steward may override."""
+    store = await _ready(npub, "update_booking")
+    row = await store.find_row("bookings", booking_id)
+    office_id = str(row.get("office_id") or "")
+    owner = await access.owner_for_booking_member(runtime, store, npub, office_id)
+    can_manage = await access.can_manage_bookings(runtime, npub, office_id)
+    saved = await bookings.update_booking(
+        store, owner, booking_id=booking_id, caller=npub, can_manage=can_manage,
+        starts_on=starts_on, ends_on=ends_on, holder_name=holder_name,
+        holder_person_id=holder_person_id, booked_for_npub=booked_for_npub,
+        timezone=timezone, purpose=purpose if purpose else None, notes=notes if notes else None,
+        kind=kind,
+    )
+    return await access.with_roles(runtime, npub, office_id, saved)
+
+
+@tool
+@runtime.paid_tool(CANCEL_BOOKING_UUID)
+async def cancel_booking(booking_id: str, npub: PatronNpub = "") -> dict[str, Any]:
+    """Cancel a booking. Members cancel their own. Principal and steward may cancel any."""
+    store = await _ready(npub, "cancel_booking")
+    row = await store.find_row("bookings", booking_id)
+    office_id = str(row.get("office_id") or "")
+    owner = await access.owner_for_booking_member(runtime, store, npub, office_id)
+    can_manage = await access.can_manage_bookings(runtime, npub, office_id)
+    saved = await bookings.cancel_booking(
+        store, owner, booking_id=booking_id, caller=npub, can_manage=can_manage,
+    )
+    return await access.with_roles(runtime, npub, office_id, saved)
+
+
+@tool
+@runtime.paid_tool(CONFIRM_BOOKING_UUID)
+async def confirm_booking(booking_id: str, override: bool = False, npub: PatronNpub = "") -> dict[str, Any]:
+    """Confirm a requested booking. Principal or steward only. Overlaps and maintenance windows are refused unless override."""
+    store = await _ready(npub, "confirm_booking")
+    row = await store.find_row("bookings", booking_id)
+    office_id = str(row.get("office_id") or "")
+    owner = await access.owner_for_booking_member(runtime, store, npub, office_id)
+    if not await access.can_manage_bookings(runtime, npub, office_id):
+        raise FolioError("Only a principal or steward can confirm a booking.")
+    saved = await bookings.confirm_booking(store, owner, booking_id=booking_id, override=override)
     return await access.with_roles(runtime, npub, office_id, saved)
 
 

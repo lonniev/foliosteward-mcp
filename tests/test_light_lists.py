@@ -12,7 +12,7 @@ from tollbooth.tools.proof import ApprovalReply
 
 os.environ.setdefault("TOLLBOOTH_NOSTR_OPERATOR_NSEC", PrivateKey().nsec)
 
-from foliosteward_mcp import access, domain, server
+from foliosteward_mcp import access, domain, server, vault
 from tests.memory_groups import MemoryGroupStore
 
 
@@ -96,3 +96,29 @@ async def test_list_properties_cursor_and_limit_offset_both_page(store, steward,
     assert second["rows"][0]["id"] != first["rows"][0]["id"]
     by_offset = await _body("list_properties", office_id=office, limit=1, offset=1, npub=npub)
     assert by_offset["rows"][0]["id"] == second["rows"][0]["id"]
+
+
+async def test_list_rows_carry_stored_renewal_and_expiry_dates(store, steward, groups):
+    _, npub = steward
+    office = (await access.save_office(server.runtime, store, npub, name="VanZandt Family Estate"))["office"]["id"]
+    asset = (await domain.save_asset(
+        store, npub, office_id=office, category="auto", name="Land Rover",
+        payload={"insurance_carrier": "Sample Mutual", "renewal": "2026-12-31"},
+    ))["asset"]
+    bare = (await domain.save_asset(
+        store, npub, office_id=office, category="auto", name="Skiff",
+        payload={"renewal": "next spring"},
+    ))["asset"]
+    listed = await _body("list_assets", office_id=office, limit=20, offset=0, npub=npub)
+    by_id = {row["id"]: row for row in listed["rows"]}
+    assert by_id[asset["id"]]["renewal"] == "2026-12-31"
+    assert "payload" not in by_id[asset["id"]]
+    assert "renewal" not in by_id[bare["id"]]
+    saved = await vault.save_document(
+        store, npub, office_id=office, filename="policy.pdf", title="Hull policy",
+        category="insurance", expires_at="2026-12-31", file_url="https://example.com/policy.pdf",
+    )
+    docs = await _body("list_documents", office_id=office, limit=20, offset=0, npub=npub)
+    row = next(item for item in docs["rows"] if item["id"] == saved["document"]["id"])
+    assert row["expires_at"] == "2026-12-31"
+    assert "notes" not in row

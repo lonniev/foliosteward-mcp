@@ -36,6 +36,10 @@ vi.mock("@tollbooth-dpyc/web/react", async (importOriginal) => {
   return { ...actual, useAppShell: () => ({ session: { signedIn: true } }) };
 });
 
+vi.mock("./lib/usePriceSignals.ts", () => ({
+  usePriceSignals: () => ({ ready: true, mayAutoCall: () => true }),
+}));
+
 import {
   budgetSummary,
   listBookings,
@@ -121,8 +125,9 @@ describe("subject facts", () => {
     expect(await screen.findByText("Ada Owner · owner")).toBeInTheDocument();
     expect(screen.getByText("$1,250,000")).toBeInTheDocument();
     expect(screen.getByText("$2,400")).toBeInTheDocument();
-    expect(screen.getByText("Family · family stay")).toBeInTheDocument();
+    expect(await screen.findByText("Family · confirmed")).toBeInTheDocument();
     expect(screen.getByText("2027-06-01 – 2027-06-10")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Book" })).toBeInTheDocument();
     expect(screen.getByText("60%")).toBeInTheDocument();
   });
 

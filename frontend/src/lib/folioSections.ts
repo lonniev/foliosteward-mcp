@@ -1,5 +1,6 @@
 export const FOLIO_SECTIONS = [
   { id: "properties", path: "/folio/properties", label: "Assets" },
+  { id: "schedule", path: "/folio/schedule", label: "Schedule" },
   { id: "work-orders", path: "/folio/work-orders", label: "Work orders" },
   { id: "sops", path: "/folio/sops", label: "SOPs" },
   { id: "budgets", path: "/folio/budgets", label: "Budgets" },

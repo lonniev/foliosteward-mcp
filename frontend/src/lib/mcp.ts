@@ -50,6 +50,7 @@ export interface LiveAsset {
   name: string;
   image_ref?: string;
   payload?: Record<string, unknown>;
+  renewal?: string;
   estimated_value_usd?: number | null;
   valuation_source?: string;
   valuation_as_of?: string;
@@ -685,8 +686,27 @@ export interface LiveBooking {
   starts_on: string;
   ends_on: string;
   holder_name: string;
+  holder_person_id?: string;
+  booked_for_npub?: string;
   kind: string;
   status: string;
+  timezone?: string;
+  purpose?: string;
+  notes?: string;
+  created_by?: string;
+  ref?: string;
+}
+
+export interface BookingListOpts {
+  subject_ref?: string;
+  asset_id?: string;
+  starts_on?: string;
+  ends_on?: string;
+  status?: string;
+  timezone?: string;
+  limit?: number;
+  offset?: number;
+  cursor?: string;
 }
 
 export interface LiveValuation {
@@ -703,8 +723,84 @@ export async function listStakeholders(officeId: string, subjectRef: string): Pr
   return page<LiveStakeholder>("list_stakeholders", { office_id: officeId, subject_ref: subjectRef, limit: 20, offset: 0 });
 }
 
-export async function listBookings(officeId: string, subjectRef: string): Promise<Page<LiveBooking>> {
-  return page<LiveBooking>("list_bookings", { office_id: officeId, subject_ref: subjectRef, limit: 20, offset: 0 });
+export async function listBookings(
+  officeId: string,
+  subjectRefOrOpts: string | BookingListOpts = "",
+  opts: BookingListOpts = {},
+): Promise<Page<LiveBooking>> {
+  const extra = typeof subjectRefOrOpts === "string" ? { ...opts, subject_ref: subjectRefOrOpts } : subjectRefOrOpts;
+  return page<LiveBooking>("list_bookings", {
+    office_id: officeId,
+    limit: extra.limit ?? 20,
+    offset: extra.offset ?? 0,
+    cursor: extra.cursor ?? "",
+    subject_ref: extra.subject_ref ?? "",
+    asset_id: extra.asset_id ?? "",
+    starts_on: extra.starts_on ?? "",
+    ends_on: extra.ends_on ?? "",
+    status: extra.status ?? "",
+    timezone: extra.timezone ?? "",
+  });
+}
+
+export async function getBooking(bookingId: string): Promise<LiveBooking> {
+  const answer = refuse(
+    await callTool<{ success: boolean; booking?: LiveBooking; row?: LiveBooking }>("get_booking", { booking_id: bookingId }),
+    "get_booking",
+  );
+  const row = answer.booking ?? answer.row;
+  if (!row) throw new FolioError("", "get_booking refused");
+  return row;
+}
+
+export async function requestBooking(args: {
+  office_id: string;
+  starts_on: string;
+  ends_on: string;
+  holder_name: string;
+  subject_ref?: string;
+  asset_id?: string;
+  holder_person_id?: string;
+  booked_for_npub?: string;
+  timezone?: string;
+  purpose?: string;
+  notes?: string;
+  kind?: string;
+  confirm?: boolean;
+  override?: boolean;
+}): Promise<{ success: boolean; booking: LiveBooking }> {
+  return refuse(
+    await callTool<{ success: boolean; booking: LiveBooking }>("request_booking", { kind: "family_stay", ...args }),
+    "request_booking",
+  );
+}
+
+export async function updateBooking(args: {
+  booking_id: string;
+  starts_on?: string;
+  ends_on?: string;
+  holder_name?: string;
+  holder_person_id?: string;
+  booked_for_npub?: string;
+  timezone?: string;
+  purpose?: string;
+  notes?: string;
+}): Promise<{ success: boolean; booking: LiveBooking }> {
+  return refuse(await callTool<{ success: boolean; booking: LiveBooking }>("update_booking", args), "update_booking");
+}
+
+export async function cancelBooking(bookingId: string): Promise<{ success: boolean; booking: LiveBooking }> {
+  return refuse(
+    await callTool<{ success: boolean; booking: LiveBooking }>("cancel_booking", { booking_id: bookingId }),
+    "cancel_booking",
+  );
+}
+
+export async function confirmBooking(bookingId: string, override = false): Promise<{ success: boolean; booking: LiveBooking }> {
+  return refuse(
+    await callTool<{ success: boolean; booking: LiveBooking }>("confirm_booking", { booking_id: bookingId, override }),
+    "confirm_booking",
+  );
 }
 
 export async function listValuations(officeId: string, subjectRef: string): Promise<Page<LiveValuation>> {

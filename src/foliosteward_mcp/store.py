@@ -177,6 +177,7 @@ _DDL = [
         subject_ref TEXT NOT NULL, starts_on TEXT NOT NULL, ends_on TEXT NOT NULL,
         holder_person_id TEXT, holder_name TEXT NOT NULL, kind TEXT NOT NULL,
         status TEXT NOT NULL DEFAULT 'confirmed', notes TEXT,
+        timezone TEXT, purpose TEXT, created_by TEXT, booked_for_npub TEXT,
         created_at TIMESTAMPTZ DEFAULT NOW(), updated_at TIMESTAMPTZ DEFAULT NOW(),
         PRIMARY KEY (steward_npub, id))""",
     """CREATE TABLE IF NOT EXISTS foliosteward_sops (
@@ -327,6 +328,10 @@ _PROPERTY_COLUMNS = [
     "ALTER TABLE foliosteward_documents ADD COLUMN IF NOT EXISTS visibility TEXT NOT NULL DEFAULT 'office'",
     "ALTER TABLE foliosteward_documents ADD COLUMN IF NOT EXISTS allowed_npubs JSONB NOT NULL DEFAULT '[]'::jsonb",
     "ALTER TABLE foliosteward_documents ADD COLUMN IF NOT EXISTS signatures JSONB NOT NULL DEFAULT '[]'::jsonb",
+    "ALTER TABLE foliosteward_bookings ADD COLUMN IF NOT EXISTS timezone TEXT",
+    "ALTER TABLE foliosteward_bookings ADD COLUMN IF NOT EXISTS purpose TEXT",
+    "ALTER TABLE foliosteward_bookings ADD COLUMN IF NOT EXISTS created_by TEXT",
+    "ALTER TABLE foliosteward_bookings ADD COLUMN IF NOT EXISTS booked_for_npub TEXT",
 ]
 
 

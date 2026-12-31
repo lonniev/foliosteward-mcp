@@ -306,6 +306,7 @@ export function PropertyDetail({
             officeId={row.officeId}
             kind="property"
             id={row.id}
+            name={row.name}
             economics={{
               estimated_value_usd: row.estimated_value_usd,
               valuation_source: row.valuation_source,
