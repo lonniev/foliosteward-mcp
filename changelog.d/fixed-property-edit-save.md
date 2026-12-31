@@ -1,0 +1,3 @@
+- Saving a property from the edit sheet now stores a new display photo. The vault document call had passed the office id where the caller npub belongs, so Save stopped with "npub must be a Nostr npub".
+- The edit sheet can be resized, remembers its width, and expands to full width. The redundant Image URL field is gone; a saved image still shows until a display photo replaces it.
+- Blank optional npubs on owners and stakeholders stay allowed. A present npub or NIP-05 is checked.

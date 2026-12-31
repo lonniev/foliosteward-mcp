@@ -2364,7 +2364,7 @@ async def save_document(
 ) -> dict[str, Any]:
     """Create or update vault metadata. Move or rename with folder_path. Store an external file_url or uploaded r2_key. Attach a verified signature_event, including a co-signature from a member who can read the document."""
     store = await _ready(npub, "save_document", office_id)
-    owner = await access.office_owner(runtime, store, npub, office_id)
+    owner = await access.office_owner(runtime, store, office_id, npub)
     roles = await access.roles_in(runtime, npub, office_id)
     if not any(role in access.WRITE_ROLES for role in roles):
         if not signature_event or not doc_id:
