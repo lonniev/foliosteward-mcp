@@ -37,6 +37,7 @@ import {
   type Page,
 } from "../lib/mcp.ts";
 import { usd } from "../lib/money.ts";
+import { goodEarthPlotUrl } from "../lib/goodearth.ts";
 import { loadDisplayPhoto } from "../lib/propertyPhoto.ts";
 import { placeText } from "../lib/places.ts";
 import { localTimeZone, parseIsoDate } from "../lib/schedule.ts";
@@ -49,8 +50,6 @@ import { weatherFacts } from "../lib/weatherFacts.ts";
 
 const HOLD_MS = 550;
 const HOLD_SLIP_PX = 10;
-/** GoodEarth has no published address for a single plot yet, so this opens its front page. */
-const GOODEARTH_URL = "https://goodearth.tollbooth-dpyc.com";
 
 type CardId = "health" | "outdoors" | "indoors" | "safety" | "devices" | "value" | "place" | "day" | "care";
 
@@ -588,7 +587,7 @@ export function AssetSpread({
           <SpreadName name={item.name} canEdit={canManage} onRename={onRename} />
           <hr />
           {place && property?.goodearth_plot_id ? (
-            <a className="spread-place spread-touch is-rest" href={GOODEARTH_URL} target="_blank" rel="noopener noreferrer" aria-label={`${place}. Opens GoodEarth in a new tab`}>
+            <a className="spread-place spread-touch is-rest" href={goodEarthPlotUrl(property.goodearth_plot_id)} target="_blank" rel="noopener noreferrer" aria-label={`${place}. Opens its GoodEarth plot in a new tab`}>
               <span className="spread-line">{place}</span>
               <svg className="spread-more" aria-hidden="true" width="11" height="11" viewBox="0 0 11 11"><path d="M1 10L10 1M3 1h7v7" /></svg>
             </a>

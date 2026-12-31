@@ -89,7 +89,9 @@ describe("asset spread on the Principal lens", () => {
   it("shows the few facts and reads no document or full record until asked", async () => {
     const user = await openManor();
     expect(await screen.findByRole("button", { name: /All is well/ })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /Woodstock, VT. Opens GoodEarth/ })).toHaveAttribute("rel", "noopener noreferrer");
+    const plot = screen.getByRole("link", { name: /Woodstock, VT. Opens its GoodEarth plot/ });
+    expect(plot).toHaveAttribute("rel", "noopener noreferrer");
+    expect(plot).toHaveAttribute("href", "https://goodearth.tollbooth-dpyc.com/#/plots?block=plot-1");
     expect(screen.getByRole("button", { name: /\$4,850,000.*Estimated value, March 2027/ })).toBeInTheDocument();
     expect(await screen.findByText("Eleanor and James")).toBeInTheDocument();
     expect(screen.queryByText("Valuation")).not.toBeInTheDocument();

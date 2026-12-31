@@ -12,12 +12,12 @@ export function PlotPicker({
   onChange: (plotId: string) => void;
 }) {
   const plots = useFolioLoad(Boolean(officeId), `plots:${officeId}`, () => listGoodEarthPlots(officeId, 50, 0), "GoodEarth plots could not be listed.");
-  const rows = (plots.data?.rows ?? []).filter((row) => row.block_id);
-  const known = rows.some((row) => row.block_id === value);
+  const rows = (plots.data?.rows ?? []).filter((row) => row.plot_id);
+  const known = rows.some((row) => row.plot_id === value);
 
   return (
     <div className="stack">
-      {value ? <PlotChip plotId={value} name={rows.find((row) => row.block_id === value)?.name} /> : null}
+      {value ? <PlotChip plotId={value} name={rows.find((row) => row.plot_id === value)?.name} /> : null}
       {plots.failed ? <p className="muted">GoodEarth is not available. Try later.</p> : null}
       <select
         className="field"
@@ -28,8 +28,8 @@ export function PlotPicker({
       >
         <option value="">No plot</option>
         {rows.map((row) => (
-          <option key={row.block_id} value={row.block_id}>
-            {row.name || row.block_id}
+          <option key={row.plot_id} value={row.plot_id}>
+            {row.name || row.plot_id}
           </option>
         ))}
         {value && !known ? <option value={value}>{value}</option> : null}

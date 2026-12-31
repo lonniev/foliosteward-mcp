@@ -587,9 +587,9 @@ export async function getByRef(ref: string): Promise<{ success: boolean; row?: L
   return refuse(await callTool("get_by_ref", { ref }), "get_by_ref");
 }
 
-export async function listGoodEarthPlots(officeId = "", limit = 20, offset = 0): Promise<Page<{ block_id?: string; name?: string }>> {
+export async function listGoodEarthPlots(officeId = "", limit = 20, offset = 0): Promise<Page<{ plot_id?: string; name?: string }>> {
   return refuse(
-    await callTool<Page<{ block_id?: string; name?: string }>>("list_goodearth_plots", { office_id: officeId, limit, offset }),
+    await callTool<Page<{ plot_id?: string; name?: string }>>("list_goodearth_plots", { office_id: officeId, limit, offset }),
     "list_goodearth_plots",
   );
 }
