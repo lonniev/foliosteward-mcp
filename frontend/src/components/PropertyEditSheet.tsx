@@ -16,41 +16,20 @@ import { imageMime, isImageFile } from "../lib/imageFile.ts";
 import { usd } from "../lib/money.ts";
 import { folderForRecord, uploadVaultFile } from "../lib/vault.ts";
 import { forgetDisplayPhoto } from "../lib/propertyPhoto.ts";
+import {
+  errorsFromServerMessage,
+  parseNumber,
+  summaryForErrors,
+  validatePropertyDraft,
+  type FieldErrors,
+  type PropertyDraft,
+} from "../lib/propertyEditForm.ts";
 import { CardActions } from "./CardActions.tsx";
-import { FolioDrawer } from "./FolioDrawer.tsx";
+import { FolioDialog } from "./FolioDialog.tsx";
 import { PropertyPhoto } from "./PropertyPhoto.tsx";
 import { TagInput } from "./TagInput.tsx";
 
-type Draft = {
-  name: string;
-  land_use: string;
-  owner_name: string;
-  address: string;
-  town: string;
-  county: string;
-  state: string;
-  parcel_id: string;
-  acreage: string;
-  deed_book: string;
-  deed_page: string;
-  assessed_land: string;
-  assessed_improvements: string;
-  assessed_total: string;
-  assessed_year: string;
-  estimated_value_usd: string;
-  valuation_source: string;
-  valuation_as_of: string;
-  monthly_income_usd: string;
-  monthly_carrying_cost_usd: string;
-  boundary_description: string;
-  notes: string;
-  goodearth_plot_id: string;
-  homedata_home_id: string;
-  fielddata_station_id: string;
-  fielddata_station_name: string;
-};
-
-type FieldErrors = Partial<Record<keyof Draft | "photo", string>>;
+type Draft = PropertyDraft;
 
 function fromRow(row: SavedParcelProperty): Draft {
   const num = (value: number | null | undefined) => (value == null ? "" : String(value));
@@ -82,15 +61,6 @@ function fromRow(row: SavedParcelProperty): Draft {
     fielddata_station_id: row.fielddata_station_id || "",
     fielddata_station_name: row.fielddata_station_name || "",
   };
-}
-
-function parseNumber(value: string, label: string, whole = false): number | undefined {
-  const text = value.replace(/[$,\s]/g, "").trim();
-  if (!text) return undefined;
-  const number = Number(text);
-  if (!Number.isFinite(number) || number < 0) throw new Error(`${label} must be a number, zero or more.`);
-  if (whole && !Number.isInteger(number)) throw new Error(`${label} must be a whole year.`);
-  return number;
 }
 
 async function cropToJpeg(file: File): Promise<File> {
@@ -167,6 +137,7 @@ export function PropertyEditSheet({
       return "";
     }
   }, [draft.assessed_total]);
+  const summary = problem || summaryForErrors(errors);
 
   function focusFirst(next: FieldErrors) {
     const key = Object.keys(next).find((name) => next[name as keyof FieldErrors]);
@@ -174,6 +145,15 @@ export function PropertyEditSheet({
     const field = formRef.current.querySelector<HTMLElement>(`[data-field="${key}"]`);
     field?.scrollIntoView?.({ block: "center" });
     field?.focus();
+  }
+
+  function showFailure(message: string) {
+    const mapped = errorsFromServerMessage(message);
+    setProblem(message);
+    if (Object.keys(mapped).length) {
+      setErrors((current) => ({ ...current, ...mapped }));
+      focusFirst(mapped);
+    }
   }
 
   async function onPick(file: File | undefined) {
@@ -193,35 +173,17 @@ export function PropertyEditSheet({
   async function save() {
     setProblem("");
     setSavedNote("");
-    const nextErrors: FieldErrors = {};
-    const name = draft.name.trim();
-    if (!name) nextErrors.name = "Give the property a name.";
-    const numbers: Record<string, number | undefined> = {};
-    const checks: [keyof Draft, string, boolean?][] = [
-      ["acreage", "Acres"],
-      ["assessed_land", "Land value"],
-      ["assessed_improvements", "Improvements"],
-      ["assessed_total", "Listed value"],
-      ["assessed_year", "Grand List year", true],
-      ["estimated_value_usd", "Estimate"],
-      ["monthly_income_usd", "Income"],
-      ["monthly_carrying_cost_usd", "Carrying cost"],
-    ];
-    for (const [key, label, whole] of checks) {
-      try {
-        const value = parseNumber(draft[key], label, whole);
-        if (value !== undefined) numbers[key] = value;
-      } catch (err) {
-        nextErrors[key] = err instanceof Error ? err.message : `Check ${label}.`;
-      }
-    }
+    const { errors: nextErrors, numbers } = validatePropertyDraft(draft);
     if (Object.keys(nextErrors).length) {
       setErrors(nextErrors);
+      setProblem(summaryForErrors(nextErrors));
       focusFirst(nextErrors);
       return;
     }
+    setErrors({});
     setBusy(true);
     try {
+      const name = draft.name.trim();
       let photoId = removePhoto ? "" : row.display_photo_document_id || "";
       if (pendingPhoto) {
         const savedDoc = await saveDocument({
@@ -268,7 +230,10 @@ export function PropertyEditSheet({
         await linkResidenceHome({ home_id: draft.homedata_home_id.trim(), property_id: row.id });
         next = { ...next, homedata_home_id: draft.homedata_home_id.trim() };
       }
-      if (draft.fielddata_station_id !== (row.fielddata_station_id || "")) {
+      if (
+        draft.fielddata_station_id !== (row.fielddata_station_id || "") ||
+        draft.fielddata_station_name !== (row.fielddata_station_name || "")
+      ) {
         const linked = await linkPropertyStation(row.id, draft.fielddata_station_id.trim(), draft.fielddata_station_name.trim());
         if (linked.property) next = savedPropertyFromLive(linked.property);
       }
@@ -279,39 +244,51 @@ export function PropertyEditSheet({
         err instanceof FolioError
           ? folioFailureMessage(err, "Could not save this property.")
           : folioFailureMessage(err, "Could not save this property.");
-      setProblem(message);
-      queueMicrotask(() => {
-        formRef.current?.querySelector<HTMLElement>("[data-save-error]")?.scrollIntoView?.({ block: "center" });
-      });
+      showFailure(message);
     } finally {
       setBusy(false);
     }
   }
 
   return (
-    <FolioDrawer
+    <FolioDialog
       title="Edit property"
       onClose={onClose}
       wide
+      storageKey="foliosteward:dialog-rect:property-edit"
       footer={
-        <CardActions>
-          {onDelete ? (
-            <button type="button" className="chip" onClick={onDelete} disabled={busy}>
-              Delete
-            </button>
+        <div className="folio-dialog-save">
+          {summary ? (
+            <p className="field-error save-error-summary" data-save-error role="alert">
+              {summary}
+            </p>
           ) : null}
-          <button type="button" className="chip" onClick={onClose} disabled={busy}>
-            Cancel
-          </button>
-          <button type="button" className="chip chip-accent" onClick={() => void save()} disabled={busy}>
-            {busy ? "Saving…" : "Save"}
-          </button>
-        </CardActions>
+          {savedNote ? <p className="muted" role="status">{savedNote}</p> : null}
+          <div className="folio-dialog-actions">
+            <div>
+              {onDelete ? (
+                <button type="button" className="chip" onClick={onDelete} disabled={busy}>
+                  Delete
+                </button>
+              ) : null}
+            </div>
+            <CardActions>
+              <button type="button" className="chip" onClick={onClose} disabled={busy}>
+                Cancel
+              </button>
+              <button type="submit" form="property-edit-form" className="chip chip-accent" disabled={busy}>
+                {busy ? "Saving…" : "Save"}
+              </button>
+            </CardActions>
+          </div>
+        </div>
       }
     >
       <form
+        id="property-edit-form"
         ref={formRef}
         className="property-edit"
+        noValidate
         onSubmit={(event) => {
           event.preventDefault();
           void save();
@@ -324,29 +301,29 @@ export function PropertyEditSheet({
               <input className="field" data-field="name" value={draft.name} onChange={(e) => set("name", e.target.value)} />
             </Field>
             <TagInput value={tags} onChange={setTags} />
-            <Field label="Land use">
-              <input className="field" value={draft.land_use} onChange={(e) => set("land_use", e.target.value)} />
+            <Field label="Land use" error={errors.land_use}>
+              <input className="field" data-field="land_use" value={draft.land_use} onChange={(e) => set("land_use", e.target.value)} />
             </Field>
-            <Field label="Owner">
-              <input className="field" value={draft.owner_name} onChange={(e) => set("owner_name", e.target.value)} />
+            <Field label="Owner" error={errors.owner_name}>
+              <input className="field" data-field="owner_name" value={draft.owner_name} onChange={(e) => set("owner_name", e.target.value)} />
             </Field>
           </div>
         </section>
         <section>
           <h3 className="kicker">Parcel and location</h3>
           <div className="form-grid">
-            <Field label="Address" span>
-              <input className="field" value={draft.address} onChange={(e) => set("address", e.target.value)} />
+            <Field label="Address" error={errors.address} span>
+              <input className="field" data-field="address" value={draft.address} onChange={(e) => set("address", e.target.value)} />
             </Field>
-            <Field label="Town"><input className="field" value={draft.town} onChange={(e) => set("town", e.target.value)} /></Field>
-            <Field label="County"><input className="field" value={draft.county} onChange={(e) => set("county", e.target.value)} /></Field>
-            <Field label="State"><input className="field" value={draft.state} onChange={(e) => set("state", e.target.value)} /></Field>
-            <Field label="Parcel"><input className="field" value={draft.parcel_id} onChange={(e) => set("parcel_id", e.target.value)} /></Field>
+            <Field label="Town" error={errors.town}><input className="field" data-field="town" value={draft.town} onChange={(e) => set("town", e.target.value)} /></Field>
+            <Field label="County" error={errors.county}><input className="field" data-field="county" value={draft.county} onChange={(e) => set("county", e.target.value)} /></Field>
+            <Field label="State" error={errors.state}><input className="field" data-field="state" value={draft.state} onChange={(e) => set("state", e.target.value)} /></Field>
+            <Field label="Parcel" error={errors.parcel_id}><input className="field" data-field="parcel_id" value={draft.parcel_id} onChange={(e) => set("parcel_id", e.target.value)} /></Field>
             <Field label="Acres" error={errors.acreage}>
               <input className="field num" data-field="acreage" inputMode="decimal" value={draft.acreage} onChange={(e) => set("acreage", e.target.value)} />
             </Field>
-            <Field label="Deed book"><input className="field" value={draft.deed_book} onChange={(e) => set("deed_book", e.target.value)} /></Field>
-            <Field label="Deed page"><input className="field" value={draft.deed_page} onChange={(e) => set("deed_page", e.target.value)} /></Field>
+            <Field label="Deed book" error={errors.deed_book}><input className="field" data-field="deed_book" value={draft.deed_book} onChange={(e) => set("deed_book", e.target.value)} /></Field>
+            <Field label="Deed page" error={errors.deed_page}><input className="field" data-field="deed_page" value={draft.deed_page} onChange={(e) => set("deed_page", e.target.value)} /></Field>
             <Field label="Coordinates" span>
               <input className="field mono property-coords" readOnly value={coords || "Not on the map yet"} />
             </Field>
@@ -371,8 +348,10 @@ export function PropertyEditSheet({
             <Field label="Estimate" error={errors.estimated_value_usd}>
               <input className="field num" data-field="estimated_value_usd" inputMode="decimal" value={draft.estimated_value_usd} onChange={(e) => set("estimated_value_usd", e.target.value)} />
             </Field>
-            <Field label="Source"><input className="field" value={draft.valuation_source} onChange={(e) => set("valuation_source", e.target.value)} /></Field>
-            <Field label="As of"><input className="field" type="date" value={draft.valuation_as_of} onChange={(e) => set("valuation_as_of", e.target.value)} /></Field>
+            <Field label="Source" error={errors.valuation_source}><input className="field" data-field="valuation_source" value={draft.valuation_source} onChange={(e) => set("valuation_source", e.target.value)} /></Field>
+            <Field label="As of" error={errors.valuation_as_of}>
+              <input className="field" data-field="valuation_as_of" type="date" value={draft.valuation_as_of} onChange={(e) => set("valuation_as_of", e.target.value)} />
+            </Field>
             <Field label="Income / mo" error={errors.monthly_income_usd}>
               <input className="field num" data-field="monthly_income_usd" inputMode="decimal" value={draft.monthly_income_usd} onChange={(e) => set("monthly_income_usd", e.target.value)} />
             </Field>
@@ -384,21 +363,29 @@ export function PropertyEditSheet({
         <section>
           <h3 className="kicker">Boundary and notes</h3>
           <div className="form-grid">
-            <Field label="Boundary" span>
-              <textarea className="field" rows={5} value={draft.boundary_description} onChange={(e) => set("boundary_description", e.target.value)} />
+            <Field label="Boundary" error={errors.boundary_description} span>
+              <textarea className="field" data-field="boundary_description" rows={5} value={draft.boundary_description} onChange={(e) => set("boundary_description", e.target.value)} />
             </Field>
-            <Field label="Notes" span>
-              <textarea className="field" rows={3} value={draft.notes} onChange={(e) => set("notes", e.target.value)} />
+            <Field label="Notes" error={errors.notes} span>
+              <textarea className="field" data-field="notes" rows={3} value={draft.notes} onChange={(e) => set("notes", e.target.value)} />
             </Field>
           </div>
         </section>
         <section>
           <h3 className="kicker">Links</h3>
           <div className="form-grid">
-            <Field label="GoodEarth plot"><input className="field" value={draft.goodearth_plot_id} onChange={(e) => set("goodearth_plot_id", e.target.value)} /></Field>
-            <Field label="HomeData home"><input className="field" value={draft.homedata_home_id} onChange={(e) => set("homedata_home_id", e.target.value)} /></Field>
-            <Field label="FieldData station"><input className="field" value={draft.fielddata_station_id} onChange={(e) => set("fielddata_station_id", e.target.value)} /></Field>
-            <Field label="Station name"><input className="field" value={draft.fielddata_station_name} onChange={(e) => set("fielddata_station_name", e.target.value)} /></Field>
+            <Field label="GoodEarth plot" error={errors.goodearth_plot_id}>
+              <input className="field" data-field="goodearth_plot_id" value={draft.goodearth_plot_id} onChange={(e) => set("goodearth_plot_id", e.target.value)} />
+            </Field>
+            <Field label="HomeData home" error={errors.homedata_home_id}>
+              <input className="field" data-field="homedata_home_id" value={draft.homedata_home_id} onChange={(e) => set("homedata_home_id", e.target.value)} />
+            </Field>
+            <Field label="FieldData station" error={errors.fielddata_station_id}>
+              <input className="field" data-field="fielddata_station_id" value={draft.fielddata_station_id} onChange={(e) => set("fielddata_station_id", e.target.value)} />
+            </Field>
+            <Field label="Station name" error={errors.fielddata_station_name}>
+              <input className="field" data-field="fielddata_station_name" value={draft.fielddata_station_name} onChange={(e) => set("fielddata_station_name", e.target.value)} />
+            </Field>
           </div>
         </section>
         <section>
@@ -436,9 +423,7 @@ export function PropertyEditSheet({
             </CardActions>
           </div>
         </section>
-        {problem ? <p className="field-error" data-save-error role="alert">{problem}</p> : null}
-        {savedNote ? <p className="muted" role="status">{savedNote}</p> : null}
       </form>
-    </FolioDrawer>
+    </FolioDialog>
   );
 }

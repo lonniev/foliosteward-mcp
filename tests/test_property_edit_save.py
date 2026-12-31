@@ -158,3 +158,121 @@ async def test_office_owner_rejects_an_npub_passed_as_office_id(store, groups):
         await access.office_owner(server.runtime, store, owner, office_id)
     found = await access.office_owner(server.runtime, store, office_id, owner)
     assert found == owner
+
+
+SCREENSHOT_BOUNDARY = """Primary Residence, 205 Ridgeline Road, Panton, VT — Vermont VCGI parcel SPAN 462-146-10253.
+Beginning at the southeast corner, thence clockwise (true north):
+1. S 73°48' W (azimuth 253.8°), 1,420.6 ft along the south line to the southwest corner;
+2. N 7°14' E (azimuth 7.2°), 734.4 ft along the west line;
+3. N 12°19' E (azimuth 12.3°), 62.1 ft to the northwest corner;
+4. N 82°02' E (azimuth 82.0°), 1,503.4 ft along the north line to the northeast corner;
+5. S 10°32' W (azimuth 190.5°), 184.7 ft along the east line;
+6. S 29°25' W (azimuth 209.4°), 315.8 ft;
+7. S 16°02' W (azimuth 196.0°), 150.3 ft to the southeast corner, the point of beginning.
+Perimeter 4,371.6 ft. Listed acreage 21.8 acres; acreage computed from the polygon 21.80 acres.
+Caveat: derived from the Vermont VCGI public GIS parcel polygon, not a surveyed deed description. Nearly collinear GIS vertices were combined into single courses."""
+
+SCREENSHOT_NOTES = (
+    "2025 Vermont VCGI grand list assessment: land $228,100, improvements $546,000, "
+    "total $774,100. No public Zillow sale Zestimate available."
+)
+
+
+async def test_screenshot_property_values_save_and_link(store, groups, goodearth):
+    _, owner = _person()
+    goodearth.connected.add(owner)
+    goodearth.plots.append({"block_id": "map-mtgjwprp", "name": "Primary Residence"})
+    office_id = await _office(store, owner)
+    created = await _call(
+        "save_property",
+        npub=owner,
+        office_id=office_id,
+        name="Primary Residence",
+        address="205 RIDGELINE ROAD",
+        town="PANTON",
+        county="Addison County",
+        state="VT",
+        parcel_id="462-146-10253",
+        acreage=21.8,
+        land_use="R2",
+        owner_name="VANZANDT III LONNIE L",
+        assessed_land=228100,
+        assessed_improvements=546000,
+        assessed_total=774100,
+        assessed_year=2025,
+        boundary_description=SCREENSHOT_BOUNDARY,
+        notes=SCREENSHOT_NOTES,
+        tags="Property",
+    )
+    assert created["success"] is True, created
+    prop = created["property"]
+    linked_plot = await _call(
+        "link_goodearth_plot",
+        npub=owner,
+        office_id=office_id,
+        property_id=prop["id"],
+        goodearth_plot_id="map-mtgjwprp",
+    )
+    assert linked_plot["success"] is True, linked_plot
+    linked_home = await _call(
+        "link_residence_home",
+        npub=owner,
+        property_id=prop["id"],
+        home_id="2b7723d4-1905-44b2-b7fa-a91fd2a40330",
+    )
+    assert linked_home["success"] is True, linked_home
+    linked_station = await _call(
+        "link_property_station",
+        npub=owner,
+        property_id=prop["id"],
+        station_id="ec6d3180-df8b-5d66-9ec4-1fd715563bf3",
+        station_name="TheDellie",
+    )
+    assert linked_station["success"] is True, linked_station
+    saved = await _call(
+        "save_property",
+        npub=owner,
+        office_id=office_id,
+        property_id=prop["id"],
+        name="Primary Residence",
+        address="205 RIDGELINE ROAD",
+        town="PANTON",
+        county="Addison County",
+        state="VT",
+        parcel_id="462-146-10253",
+        acreage=21.8,
+        land_use="R2",
+        owner_name="VANZANDT III LONNIE L",
+        assessed_land=228100,
+        assessed_improvements=546000,
+        assessed_total=774100,
+        assessed_year=2025,
+        boundary_description=SCREENSHOT_BOUNDARY,
+        notes=SCREENSHOT_NOTES,
+        tags="Property",
+    )
+    assert saved["success"] is True, saved
+    row = saved["property"]
+    assert row["boundary_description"] == SCREENSHOT_BOUNDARY
+    assert row["notes"] == SCREENSHOT_NOTES
+    stored = await store.get_row("properties", owner, prop["id"])
+    assert stored["goodearth_plot_id"] == "map-mtgjwprp"
+    assert stored["homedata_home_id"] == "2b7723d4-1905-44b2-b7fa-a91fd2a40330"
+    assert stored["fielddata_station_id"] == "ec6d3180-df8b-5d66-9ec4-1fd715563bf3"
+    assert stored["fielddata_station_name"] == "TheDellie"
+    assert len(SCREENSHOT_BOUNDARY) < 2000
+
+
+async def test_overlong_boundary_is_refused_with_a_clear_limit(store, groups):
+    _, owner = _person()
+    office_id = await _office(store, owner)
+    prop = (await _call("save_property", npub=owner, office_id=office_id, name="Primary Residence"))["property"]
+    with pytest.raises(FolioError, match="boundary_description must be at most 2000 characters"):
+        await _call(
+            "save_property",
+            npub=owner,
+            office_id=office_id,
+            property_id=prop["id"],
+            name="Primary Residence",
+            boundary_description="x" * 2001,
+        )

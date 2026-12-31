@@ -2360,23 +2360,6 @@ html[data-theme="dark"] .ghost-portrait {
   pointer-events: none;
 }
 
-.folio-modal-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 50;
-  display: grid;
-  place-items: center;
-  padding: 1rem;
-  background: color-mix(in srgb, var(--ink) 35%, transparent);
-}
-
-.folio-modal {
-  width: min(42rem, 100%);
-  max-height: min(90dvh, 52rem);
-  overflow: auto;
-  padding: 0.9rem;
-}
-
 .workbench-panel {
   padding: 0.9rem;
 }
@@ -2628,61 +2611,46 @@ th.num .table-sort {
   overflow-wrap: anywhere;
 }
 
-.folio-drawer-backdrop {
+.folio-dialog-backdrop {
   position: fixed;
   inset: 0;
   z-index: 60;
   background: color-mix(in srgb, var(--ink) 35%, transparent);
-  display: flex;
-  justify-content: flex-end;
 }
 
-.folio-drawer {
-  position: relative;
-  width: min(36rem, 100%);
-  height: 100%;
-  max-height: 100dvh;
-  border-radius: 0;
+.folio-dialog {
+  position: fixed;
   display: grid;
   grid-template-rows: auto 1fr auto;
   overflow: hidden;
+  min-width: 20rem;
+  min-height: 17.5rem;
+  box-shadow: 0 1.2rem 2.4rem color-mix(in srgb, var(--ink) 22%, transparent);
 }
 
-.folio-drawer-handle {
-  position: absolute;
-  left: 0;
-  top: 0;
-  bottom: 0;
-  width: 0.7rem;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  cursor: ew-resize;
-  touch-action: none;
-}
-
-.folio-drawer-full {
+.folio-dialog-full,
+.folio-dialog-phone {
+  inset: 0;
   width: 100% !important;
+  height: 100% !important;
+  max-height: 100dvh;
+  border-radius: 0;
 }
 
-.field-error {
-  color: var(--danger, #9b2c2c);
-  font-size: 0.75rem;
-  font-weight: 600;
-}
-
-.folio-drawer-wide {
-  width: min(52rem, 100%);
-}
-
-.folio-drawer-head,
-.folio-drawer-foot {
+.folio-dialog-head {
   padding: 0.75rem 0.9rem;
   border-bottom: 1px solid var(--line);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
 }
 
-.folio-drawer-foot {
-  border-bottom: 0;
+.folio-dialog-head:active {
+  cursor: grabbing;
+}
+
+.folio-dialog-foot {
+  padding: 0.75rem 0.9rem;
   border-top: 1px solid var(--line);
   position: sticky;
   bottom: 0;
@@ -2690,10 +2658,81 @@ th.num .table-sort {
   padding-bottom: calc(0.75rem + env(safe-area-inset-bottom, 0px));
 }
 
-.folio-drawer-body {
+.folio-dialog-body {
   overflow: auto;
   padding: 0.75rem 0.9rem 1rem;
   min-width: 0;
+}
+
+.folio-dialog-resize {
+  position: absolute;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  touch-action: none;
+  z-index: 2;
+}
+
+.folio-dialog-resize-n,
+.folio-dialog-resize-s {
+  left: 0.7rem;
+  right: 0.7rem;
+  height: 0.55rem;
+  cursor: ns-resize;
+}
+
+.folio-dialog-resize-n { top: 0; }
+.folio-dialog-resize-s { bottom: 0; }
+
+.folio-dialog-resize-e,
+.folio-dialog-resize-w {
+  top: 0.7rem;
+  bottom: 0.7rem;
+  width: 0.55rem;
+  cursor: ew-resize;
+}
+
+.folio-dialog-resize-e { right: 0; }
+.folio-dialog-resize-w { left: 0; }
+
+.folio-dialog-resize-ne,
+.folio-dialog-resize-nw,
+.folio-dialog-resize-se,
+.folio-dialog-resize-sw {
+  width: 0.9rem;
+  height: 0.9rem;
+}
+
+.folio-dialog-resize-ne { top: 0; right: 0; cursor: nesw-resize; }
+.folio-dialog-resize-nw { top: 0; left: 0; cursor: nwse-resize; }
+.folio-dialog-resize-se { bottom: 0; right: 0; cursor: nwse-resize; }
+.folio-dialog-resize-sw { bottom: 0; left: 0; cursor: nesw-resize; }
+
+.folio-dialog-save {
+  display: grid;
+  gap: 0.45rem;
+}
+
+.folio-dialog-actions {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.folio-dialog-actions .card-actions {
+  width: auto;
+  margin-left: auto;
+}
+
+.save-error-summary {
+  margin: 0;
+}
+
+.field-error {
+  color: var(--danger, #9b2c2c);
+  font-size: 0.75rem;
+  font-weight: 600;
 }
 
 .property-edit {
@@ -2733,14 +2772,17 @@ th.num .table-sort {
 }
 
 @media (max-width: 47.99rem) {
-  .folio-drawer,
-  .folio-drawer-wide {
-    width: 100%;
+  .folio-dialog,
+  .folio-dialog-wide {
+    inset: 0;
+    width: 100% !important;
+    height: 100% !important;
+    border-radius: 0;
   }
 }
 
-.folio-modal:has(.property-detail) {
-  width: min(72rem, 100%);
+.folio-dialog:has(.property-detail) {
+  min-width: min(72rem, calc(100vw - 1.5rem));
 }
 
 .tag-list {
