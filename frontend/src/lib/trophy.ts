@@ -1,5 +1,6 @@
 import type { SavedParcelProperty } from "../data/parcels.ts";
 import type { LiveAsset } from "./mcp.ts";
+import { fallbackPhoto } from "./propertyPhoto.ts";
 
 export const CATEGORY_PHOTO: Record<string, string> = {
   house: "/images/houses.jpg",
@@ -61,7 +62,7 @@ export function propertyTrophy(row: SavedParcelProperty, imageRef?: string | nul
     kind: "property",
     name: row.name,
     category: "property",
-    photo: photoFor("property", imageRef),
+    photo: fallbackPhoto({ ...row, image_ref: imageRef || row.image_ref }),
     valueUsd: value,
     specLabel: "Acres",
     specValue: row.acreage == null ? "—" : String(row.acreage),

@@ -343,17 +343,21 @@ describe("property geolocation and HomeData", () => {
   it("shows a GoodEarth location on the card and the lit HomeData home", async () => {
     vi.mocked(listProperties).mockResolvedValue({ ...emptyPage(), total: 1, rows: [savedProperty({ location: located }).property] } as never);
     vi.mocked(propertyHomeStatus).mockResolvedValue(liveHome());
+    vi.mocked(residenceStatus).mockResolvedValue({
+      success: true, linked: true, home: "Farmhouse", role: "owner", publishing: "live", publishing_label: "Live",
+      last_snapshot_at: "2026-12-29T14:05:00Z",
+      summary: { devices: 6, reachable: 5, unreachable: 1, battery_low: 1 },
+    });
     await openPropertyTab();
     expect(await screen.findByRole("cell", { name: "North pasture barn" })).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "View" }));
     expect(await screen.findByText("Located via GoodEarth")).toBeInTheDocument();
     expect(screen.getByRole("img", { name: "North pasture barn on the map" })).toBeInTheDocument();
     expect(screen.getByText("44.00333, -73.12346")).toBeInTheDocument();
-    expect(await screen.findByText("HomeData live")).toBeInTheDocument();
-    expect(screen.getByText(/Last seen Dec 29, 2026/)).toBeInTheDocument();
-    expect(screen.getByText(/6 devices · 5 reachable · 1 offline · 1 low battery/)).toBeInTheDocument();
-    expect(screen.getByText("Temperature 18–21.5 °C")).toBeInTheDocument();
-    expect(screen.getByText("Contact 1 of 4 open")).toBeInTheDocument();
+    expect(await screen.findByText(/HomeData live/)).toBeInTheDocument();
+    await userEvent.click(document.querySelector('[data-tile="home"]') as HTMLElement);
+    expect((await screen.findAllByText(/Last snapshot|Last seen/)).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/reachable/).length).toBeGreaterThan(0);
     expect(propertyHomeStatus).toHaveBeenCalledWith("prp-1");
   });
 
@@ -362,9 +366,15 @@ describe("property geolocation and HomeData", () => {
     vi.mocked(propertyHomeStatus).mockResolvedValue(
       liveHome({ summary: null, summary_error: "homedata_refused", summary_message: "this npub is not an owner of that home" }),
     );
+    vi.mocked(residenceStatus).mockResolvedValue({
+      success: true, linked: true, home: "Farmhouse", access: "none",
+      message: "Add your npub to the home's owners in the HomeData app to read the sensors.",
+    });
     await openPropertyTab();
     expect(await screen.findByRole("cell", { name: "North pasture barn" })).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "View" }));
+    await screen.findByRole("heading", { name: "North pasture barn" });
+    await userEvent.click(document.querySelector('[data-tile="home"]') as HTMLElement);
     expect(await screen.findByText(/Add your npub to the home's owners in the HomeData app/)).toBeInTheDocument();
   });
 

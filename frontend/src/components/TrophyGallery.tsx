@@ -1,5 +1,7 @@
+import { useEffect, useState } from "react";
 import { GalleryCarousel, type GalleryItem } from "@tollbooth-dpyc/web/react";
 import { usd, type TrophyItem } from "../lib/trophy.ts";
+import { loadDisplayPhoto } from "../lib/propertyPhoto.ts";
 import { TROPHY_GALLERY } from "../lib/tableUi.ts";
 import { OfficeBadge } from "../office.tsx";
 
@@ -37,10 +39,24 @@ export function TrophyGallery({
   selectedId?: string;
   onOpen: (item: TrophyItem) => void;
 }) {
+  const [photos, setPhotos] = useState<Record<string, string>>({});
+  useEffect(() => {
+    let cancelled = false;
+    for (const item of items) {
+      if (item.kind !== "property" || !item.property) continue;
+      void loadDisplayPhoto(item.property).then((src) => {
+        if (!cancelled) setPhotos((current) => ({ ...current, [trophyKey(item)]: src }));
+      });
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [items]);
+
   const byKey = new Map(items.map((item) => [trophyKey(item), item]));
   const cards: GalleryItem[] = items.map((item) => ({
     id: trophyKey(item),
-    src: item.photo,
+    src: photos[trophyKey(item)] || item.photo,
     alt: item.name,
     badge: (
       <div className="meta-row">

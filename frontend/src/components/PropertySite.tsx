@@ -2,6 +2,7 @@ import { useAppShell } from "@tollbooth-dpyc/web/react";
 import { FOLIO_UNFUNDED, FolioError, propertySite } from "../lib/mcp.ts";
 import { useFolioLoad } from "../lib/useFolioLoad.ts";
 import { PeerConnect } from "./PeerConnect.tsx";
+import { climateFacts, soilFacts, terrainFacts } from "../lib/siteFacts.ts";
 
 function cell(value: unknown): string {
   if (value == null || value === "") return "—";
@@ -68,16 +69,27 @@ export function PropertySite({
     );
   }
   const parcel = site.parcel ?? {};
+  const facts = [
+    { label: "Parcel", value: cell(parcel.parcel_id), mono: true },
+    { label: "Acres", value: cell(parcel.acreage), num: true },
+    ...terrainFacts(site.terrain).map((fact) => ({ ...fact, num: true })),
+    ...soilFacts(site.soil),
+    ...climateFacts(site.climate).map((fact) => ({ ...fact, num: true })),
+  ];
   return (
     <section aria-label="Site" className="stack" style={{ marginTop: "0.7rem" }}>
       <div className="kicker">Site</div>
       {linkedPlot ? <p className="muted">GoodEarth plot {linkedPlot}</p> : null}
       <dl className="record-dl">
-        <div><dt>Parcel</dt><dd className="mono">{cell(parcel.parcel_id)}</dd></div>
-        <div><dt>Acres</dt><dd className="num">{cell(parcel.acreage)}</dd></div>
-        <div><dt>Terrain</dt><dd>{site.terrain ? cell((site.terrain as { source?: string }).source) || "Read" : site.errors?.terrain || site.site_note || "—"}</dd></div>
-        <div><dt>Soil</dt><dd>{site.soil ? cell((site.soil as { drainage?: string; coverage?: string }).drainage || (site.soil as { coverage?: string }).coverage) : site.errors?.soil || "—"}</dd></div>
-        <div><dt>Climate</dt><dd>{site.climate ? "Read" : site.errors?.climate || "—"}</dd></div>
+        {facts.map((fact) => (
+          <div key={fact.label}>
+            <dt>{fact.label}</dt>
+            <dd className={"num" in fact && fact.num ? "num" : "mono" in fact && fact.mono ? "mono" : undefined}>{fact.value}</dd>
+          </div>
+        ))}
+        {!terrainFacts(site.terrain).length ? <div><dt>Terrain</dt><dd>{site.errors?.terrain || site.site_note || "No terrain data yet"}</dd></div> : null}
+        {!soilFacts(site.soil).length ? <div><dt>Soil</dt><dd>{site.errors?.soil || "No soil data yet"}</dd></div> : null}
+        {!climateFacts(site.climate).length ? <div><dt>Climate</dt><dd>{site.errors?.climate || "No climate data yet"}</dd></div> : null}
       </dl>
       {(site.site_code || site.error_code) === "insufficient_balance" ? (
         <p className="muted" role="alert">
