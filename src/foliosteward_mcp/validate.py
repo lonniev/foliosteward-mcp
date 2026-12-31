@@ -107,6 +107,17 @@ def optional_npub(value: str | None, *, field: str = "npub") -> str:
     text = (value or "").strip()
     if not text:
         return ""
+    if "@" in text:
+        try:
+            from tollbooth.nip05 import Nip05ResolutionError, looks_like_nip05, resolve_nip05
+        except ImportError as exc:
+            raise FolioError(f"{field} must be a Nostr npub or a NIP-05 address") from exc
+        if not looks_like_nip05(text):
+            raise FolioError(f"{field} must be a Nostr npub or a NIP-05 address")
+        try:
+            text = resolve_nip05(text)
+        except Nip05ResolutionError as exc:
+            raise FolioError(f"{field} could not be resolved from that NIP-05 address") from exc
     return require_npub(text, field=field)
 
 

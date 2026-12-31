@@ -168,6 +168,10 @@ async def bootstrap_owned_offices(runtime: Any, folio: FolioStore, npub: str) ->
 
 async def office_owner(runtime: Any, folio: FolioStore, office_id: str, caller: str) -> str:
     office_id = require_id(office_id, field="office_id")
+    if office_id.startswith("npub1"):
+        raise FolioError("office_id is missing or malformed")
+    if caller:
+        caller = require_npub(caller)
     group = await (await _groups(runtime)).get(office_id)
     if group is None:
         await bootstrap_owned_offices(runtime, folio, caller)
