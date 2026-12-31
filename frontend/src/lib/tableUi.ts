@@ -76,8 +76,8 @@ export const GHOST_FOLIO: GhostedPreviewClassNames = {
 };
 
 export const GHOST_PEOPLE: GhostedPreviewClassNames = {
-  preview: "folio-ghost people-ghost people-gallery has-photos",
-  gallery: "people-gallery",
+  preview: "folio-ghost people-ghost has-photos",
+  gallery: "people-gallery-track",
   card: "trophy-card ghost-card people-card",
   image: "ghost-portrait people-portrait",
   bar: "ghost-bar",

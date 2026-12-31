@@ -115,7 +115,7 @@ describe("ghosted placeholder imagery", () => {
 
     expect(await screen.findByText(/does not have enough credits/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Buy credits" })).toBeInTheDocument();
-    const ghost = document.querySelector(".folio-ghost.people-ghost.people-gallery");
+    const ghost = document.querySelector(".folio-ghost.people-ghost");
     expect(ghost).not.toBeNull();
     expect(ghost).toHaveAttribute("aria-hidden", "true");
     expect(ghost).toHaveClass("has-photos");

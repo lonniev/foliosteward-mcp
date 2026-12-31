@@ -185,7 +185,7 @@ describe("People layouts by lens", () => {
     );
     render(<App />);
     expect(await screen.findByText(/does not have enough credits/)).toBeInTheDocument();
-    const ghost = document.querySelector(".folio-ghost.people-ghost.people-gallery");
+    const ghost = document.querySelector(".folio-ghost.people-ghost");
     expect(ghost).not.toBeNull();
     expect(ghost).toHaveAttribute("aria-hidden", "true");
     expect(ghost?.querySelectorAll(".trophy-card.ghost-card.people-card")).toHaveLength(6);
