@@ -11,7 +11,9 @@ import {
   useAppShell,
   type GalleryItem,
 } from "@tollbooth-dpyc/web/react";
+import { ConnectedServices } from "../components/ConnectedServices.tsx";
 import { EmptyState, FolioNotice } from "../components/FolioNotice.tsx";
+import { LoadingQuotes } from "../components/LoadingQuotes.tsx";
 import { PageHeader } from "../components/PageHeader.tsx";
 import { MembersPanel } from "../components/MembersPanel.tsx";
 import { folioRecordRef, listPeople, savePerson, setPersonTeam, type LivePerson } from "../lib/mcp.ts";
@@ -406,7 +408,10 @@ export default function People() {
         <FolioGhost lens={lens} kind="people" banner={<FolioNotice fault={folio.fault} message={folio.message} onRetry={folio.retry} />} />
       ) : session.signedIn && prices.ready && !peopleAuto && !asked ? (
         <FolioGhost lens={lens} kind="people" banner={<LoadAction label="Load people" onClick={() => setAsked(true)} />} />
-      ) : visible.length === 0 && folio.data ? (
+      ) : (
+        <>
+          {!folio.data || folio.loading || folio.fetching ? <LoadingQuotes heading="Reading the people…" /> : null}
+          {!folio.data ? null : visible.length === 0 ? (
         <EmptyState
           scene="falconer"
           title={
@@ -522,9 +527,12 @@ export default function People() {
             />
           ) : null}
         </section>
+          )}
+        </>
       )}
 
       {team === "family" ? <MembersPanel /> : null}
+      <ConnectedServices />
     </div>
   );
 }

@@ -17,6 +17,7 @@ vi.mock("./lib/mcp.ts", async (importOriginal) => {
     listDispatches: vi.fn(),
     listWorkOrders: vi.fn(),
     listProperties: vi.fn(),
+    listPeople: vi.fn(),
     listOfficeMembers: vi.fn(),
     listPendingOfficeInvites: vi.fn(),
     saveProperty: vi.fn(),
@@ -64,6 +65,7 @@ import {
   listOfficeMembers,
   listOffices,
   listPendingOfficeInvites,
+  listPeople,
   listProperties,
   listStaff,
   listWorkOrders,
@@ -108,7 +110,20 @@ async function openStewardLens() {
 }
 
 const openPropertyTab = () => openStewardLens();
-const openServicesTab = () => openStewardLens();
+
+async function openAddProperty() {
+  await userEvent.click(await screen.findByRole("button", { name: "Add" }));
+  await userEvent.click(await screen.findByRole("button", { name: "#Property" }));
+}
+
+async function openServicesTab() {
+  signInForTest();
+  window.history.pushState({}, "", "/people");
+  render(<App />);
+  expect(await screen.findByRole("heading", { level: 1, name: "People" })).toBeInTheDocument();
+  const loadOffices = screen.queryByRole("button", { name: "Load offices" });
+  if (loadOffices) await userEvent.click(loadOffices);
+}
 
 beforeEach(() => {
   localStorage.clear();
@@ -119,6 +134,7 @@ beforeEach(() => {
   vi.mocked(listDispatches).mockResolvedValue(emptyPage() as never);
   vi.mocked(listWorkOrders).mockResolvedValue(emptyPage() as never);
   vi.mocked(listProperties).mockResolvedValue(emptyPage() as never);
+  vi.mocked(listPeople).mockResolvedValue(emptyPage() as never);
   vi.mocked(listSops).mockResolvedValue(emptyPage() as never);
   vi.mocked(listBudgets).mockResolvedValue(emptyPage() as never);
   vi.mocked(listExpenses).mockResolvedValue(emptyPage() as never);
@@ -196,8 +212,8 @@ describe("manual property creation", () => {
   it("saves a property by hand with no public record", async () => {
     vi.mocked(saveProperty).mockResolvedValue(savedProperty() as never);
     await openPropertyTab();
-    await userEvent.click(await screen.findByRole("button", { name: "Add property" }));
-    await screen.findByRole("heading", { name: /Add property/ });
+    await openAddProperty();
+    expect(screen.getByRole("dialog", { name: "Add" })).toBeInTheDocument();
     await userEvent.type(screen.getByLabelText("Name"), "North pasture barn");
     await userEvent.type(screen.getByLabelText("Address"), "12 Town Hill Rd");
     await userEvent.type(screen.getByLabelText("Acres"), "12.5");
@@ -208,12 +224,12 @@ describe("manual property creation", () => {
     });
     expect(savePropertyFromParcel).not.toHaveBeenCalled();
     expect(await screen.findByRole("status")).toHaveTextContent("Saved North pasture barn.");
-    expect(screen.queryByRole("heading", { name: /Add property/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: "Add" })).not.toBeInTheDocument();
   });
 
   it("asks for a name and refuses a bad acreage before calling the folio", async () => {
     await openPropertyTab();
-    await userEvent.click(await screen.findByRole("button", { name: "Add property" }));
+    await openAddProperty();
     await userEvent.click(screen.getByRole("button", { name: "Save property" }));
     expect(screen.getByRole("alert")).toHaveTextContent("Give the property a name.");
     await userEvent.type(screen.getByLabelText("Name"), "Cabin");
@@ -236,7 +252,7 @@ describe("manual property creation", () => {
     vi.mocked(saveProperty).mockResolvedValue(savedProperty({ id: "prp-9", name: "Case Street house" }) as never);
     vi.mocked(listProperties).mockResolvedValue(emptyPage() as never);
     await openPropertyTab();
-    await userEvent.click(await screen.findByRole("button", { name: "Add property" }));
+    await openAddProperty();
     await userEvent.type(screen.getByLabelText("Description"), "4029 Case Street");
     await userEvent.click(screen.getByRole("button", { name: "Look up" }));
     await userEvent.click(await screen.findByRole("button", { name: "Pick" }));
@@ -277,14 +293,14 @@ describe("connected services", () => {
     expect(inputs[0]).toHaveValue("goodearth@tollbooth-dpyc.org");
     expect(getOfficeServices).toHaveBeenCalledWith("of1");
     await userEvent.type(inputs[1], "home-data-agent@tollbooth-dpyc.org");
-    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save links" }));
     expect(saveOfficeServices).toHaveBeenCalledWith("of1", {
       goodearth_service: "goodearth@tollbooth-dpyc.org",
       homedata_agent: "home-data-agent@tollbooth-dpyc.org",
       homedata_property_id: "",
     });
     expect(checkOfficeServices).not.toHaveBeenCalled();
-    expect(await screen.findByRole("status")).toHaveTextContent("Connected services saved.");
+    expect(await screen.findByRole("status")).toHaveTextContent("Office links saved.");
   });
 
   it("does not save an identity that is neither alias nor npub", async () => {
@@ -296,7 +312,7 @@ describe("connected services", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Load services" }));
     const inputs = await screen.findAllByRole("textbox", { name: /NIP-05 or npub/ });
     await userEvent.type(inputs[0], "good earth");
-    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save links" }));
     expect(screen.getByRole("alert")).toHaveTextContent("GoodEarth: Use a NIP-05 alias");
     expect(saveOfficeServices).not.toHaveBeenCalled();
   });
@@ -324,7 +340,6 @@ describe("connected service lights", () => {
     expect(screen.getByText("Live · connected")).toBeInTheDocument();
     expect(screen.getByText(/goodearth-mcp\.fastmcp\.app/)).toBeInTheDocument();
     expect(screen.getByText(/Last seen Dec 29, 2026/)).toBeInTheDocument();
-    expect(screen.getByLabelText("Shows on")).toHaveValue("prp-1");
     await userEvent.click(screen.getByRole("button", { name: "Connect GoodEarth" }));
     expect(peerConnect).toHaveBeenCalledWith("goodearth", "of1");
     expect(await screen.findByText(/Approve it in your Nostr client/)).toBeInTheDocument();
@@ -420,7 +435,7 @@ describe("property geolocation and HomeData", () => {
   it("says when a saved property was located", async () => {
     vi.mocked(saveProperty).mockResolvedValue({ ...savedProperty({ location: located }), locate: { success: true, status: "located" } } as never);
     await openPropertyTab();
-    await userEvent.click(await screen.findByRole("button", { name: "Add property" }));
+    await openAddProperty();
     await userEvent.type(await screen.findByLabelText("Name"), "North pasture barn");
     await userEvent.click(screen.getByRole("button", { name: "Save property" }));
     expect(await screen.findByRole("status")).toHaveTextContent("Saved North pasture barn.");
@@ -435,15 +450,18 @@ describe("steward labels", () => {
     expect(await screen.findByRole("heading", { level: 1, name: "Properties" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Steward" })).toHaveAttribute("aria-pressed", "true");
     expect(document.body.textContent).not.toMatch(/seneschal|sensechal/i);
-    expect(screen.queryByRole("heading", { name: /Add property/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: "Add" })).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("link", { name: /Assignments/ }));
     expect(await screen.findByRole("heading", { level: 1, name: "Assignments" })).toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/dispatch/i);
     await userEvent.click(screen.getByRole("link", { name: /Properties/ }));
-    await userEvent.click(await screen.findByRole("button", { name: "Add property" }));
-    expect(await screen.findByRole("heading", { name: /Add property/ })).toBeInTheDocument();
+    await userEvent.click(await screen.findByRole("button", { name: "Add" }));
+    expect(await screen.findByRole("dialog", { name: "Add" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Public records" })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "#Property" }));
     expect(screen.getByRole("heading", { name: "Public records" })).toBeInTheDocument();
-    expect(await screen.findByRole("heading", { name: /Connected services/ })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: /Office services/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: /Connected services/ })).not.toBeInTheDocument();
   });
 
   it("lays out Profile with the SDK AccountPage masonry and padded cards", async () => {

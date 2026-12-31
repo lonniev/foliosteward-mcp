@@ -1,0 +1,5 @@
+- Folio Properties shows the shared quote scroller while a holdings list, record get, or Load is in flight, and keeps the empty table and 0-total paginator off the page until that load finishes.
+- Steward Properties has one Add. The dialog starts with starter tags; choosing #Property reveals the address, parcel, and other property fields. A property remains an asset tagged #Property.
+- Search, tag chips, and Add share one wrapping toolbar. Each tag chip shows the tag and a separate count badge, including the Principal gallery filter.
+- The Steward holdings table still uses TableShell, PageControls, and TableFilter from @tollbooth-dpyc/web. The tag chip row with counts stays local because TableFilter has no exclusive chip row yet.
+- Office-wide GoodEarth and HomeData links live on People as Office services. Per-property plot and home links stay on the property view and the Edit Links section. Each form saves with its own label, including Save links.

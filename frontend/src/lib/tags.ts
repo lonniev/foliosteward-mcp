@@ -36,6 +36,10 @@ export function tagKey(value: string): string {
   return value.trim().replace(/^#/, "").trim().replace(/\s+/g, " ").toLowerCase();
 }
 
+export function isPropertyTag(tags: readonly string[]): boolean {
+  return tags.some((tag) => tagKey(tag) === "property");
+}
+
 export function normalizeTag(value: string): string {
   return value.trim().replace(/^#/, "").trim().replace(/\s+/g, " ");
 }

@@ -109,7 +109,7 @@ describe("HomeData many-to-many links", () => {
     await userEvent.click(screen.getByRole("button", { name: "Add home" }));
     expect(screen.getByLabelText("HomeData home 3")).toBeInTheDocument();
     await userEvent.type(screen.getByLabelText("HomeData home 3"), "home-shop");
-    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save property" }));
     expect(linkResidenceHome).toHaveBeenCalledWith({
       homes: [
         { home_id: "home-main", label: "Main house" },
@@ -135,6 +135,6 @@ describe("HomeData many-to-many links", () => {
     const { container } = render(<PropertyEditSheet row={row} onClose={() => undefined} onSaved={() => undefined} />);
     expect(container.querySelector(".card-actions")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Add home" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Save" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save property" })).toBeInTheDocument();
   });
 });

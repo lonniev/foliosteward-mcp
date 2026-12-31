@@ -3,15 +3,14 @@ import { InfoTip } from "@tollbooth-dpyc/web/react";
 import {
   checkOfficeServices,
   getOfficeServices,
-  listProperties,
   saveOfficeServices,
-  type LiveProperty,
   type OfficeServices,
   type ServiceCheck,
   type ServicesCheck,
 } from "../lib/mcp.ts";
 import { seenAt } from "../lib/places.ts";
 import { canManageMembers, useOffice } from "../office.tsx";
+import { LoadingQuotes } from "./LoadingQuotes.tsx";
 import { PeerConnect } from "./PeerConnect.tsx";
 import { FolioGhost, LoadAction } from "./FolioGhost.tsx";
 
@@ -77,18 +76,18 @@ function short(npub: string): string {
 }
 
 /** Per-office links to the GoodEarth and HomeData services, for the principal or steward. */
-export function ConnectedServices({ properties: knownProperties }: { properties?: LiveProperty[] } = {}) {
+export function ConnectedServices() {
   const { scope, crossOffice, officeRole, officeName } = useOffice();
   const officeId = crossOffice ? "" : scope;
   const manage = canManageMembers(officeId ? officeRole(officeId) : "");
   const [saved, setSaved] = useState<OfficeServices | null>(null);
   const [draft, setDraft] = useState<Draft>(linksOf(null));
   const [check, setCheck] = useState<ServicesCheck | null>(null);
-  const [properties, setProperties] = useState<LiveProperty[]>([]);
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
   const [problem, setProblem] = useState("");
+  const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "error">("idle");
 
   function recheck() {
     setCheck(null);
@@ -106,11 +105,6 @@ export function ConnectedServices({ properties: knownProperties }: { properties?
     setProblem("");
     setCheck(null);
     setLoading(true);
-    if (!knownProperties) {
-      listProperties(officeId)
-        .then((answer) => setProperties(answer.rows))
-        .catch(() => undefined);
-    }
     getOfficeServices(officeId)
       .then((answer) => {
         setSaved(answer.services);
@@ -129,12 +123,8 @@ export function ConnectedServices({ properties: knownProperties }: { properties?
     setServicesAsked(false);
     setSaved(null);
     setDraft(linksOf(null));
-    if (!officeId || !manage) setProperties([]);
+    setSaveState("idle");
   }, [officeId, manage]);
-
-  useEffect(() => {
-    if (knownProperties) setProperties(knownProperties);
-  }, [knownProperties]);
 
   async function save() {
     setNote("");
@@ -147,6 +137,7 @@ export function ConnectedServices({ properties: knownProperties }: { properties?
       }
     }
     setBusy(true);
+    setSaveState("saving");
     try {
       const answer = await saveOfficeServices(officeId, {
         goodearth_service: draft.goodearth_service.trim(),
@@ -155,9 +146,11 @@ export function ConnectedServices({ properties: knownProperties }: { properties?
       });
       setSaved(answer.services);
       setDraft(linksOf(answer.services));
-      setNote("Connected services saved.");
+      setNote("Office links saved.");
+      setSaveState("saved");
     } catch (err) {
-      setProblem(err instanceof Error ? err.message : "The connected services could not be saved.");
+      setProblem(err instanceof Error ? err.message : "The office links could not be saved.");
+      setSaveState("error");
     } finally {
       setBusy(false);
     }
@@ -166,10 +159,10 @@ export function ConnectedServices({ properties: knownProperties }: { properties?
   const dirty = (Object.keys(draft) as (keyof Draft)[]).some((key) => draft[key].trim() !== (saved?.[key] ?? ""));
 
   return (
-    <section className="card" style={{ padding: "0.9rem" }} aria-labelledby="connected-services-heading">
+    <section className="card office-services" style={{ padding: "0.9rem" }} aria-labelledby="connected-services-heading">
       <h2 id="connected-services-heading" className="display" style={{ fontSize: "1.15rem", margin: "0 0 0.7rem" }}>
-        Connected services
-        <InfoTip label="About connected services" text="Link this family office to the GoodEarth and HomeData services it uses. A NIP-05 alias is easiest to remember." />
+        Office services
+        <InfoTip label="About office services" text="Link this family office to the GoodEarth operator and HomeData agent it uses. Plot and home links live on each property." />
       </h2>
       {!officeId ? (
         <p className="muted">Choose one family office to see its connected services.</p>
@@ -177,6 +170,8 @@ export function ConnectedServices({ properties: knownProperties }: { properties?
         <p className="muted">The principal or steward links this office's services.</p>
       ) : !servicesAsked ? (
         <FolioGhost lens="steward" banner={<LoadAction label="Load services" onClick={loadServices} />} />
+      ) : loading ? (
+        <LoadingQuotes heading="Reading the office services…" />
       ) : (
         <>
           <div className="two">
@@ -216,27 +211,6 @@ export function ConnectedServices({ properties: knownProperties }: { properties?
                       {status.presence?.last_seen ? <span>Last seen {seenAt(status.presence.last_seen)}</span> : null}
                     </p>
                   ) : null}
-                  {service.peer === "homedata" ? (
-                    <>
-                      <div className="kicker" style={{ marginTop: "0.4rem" }}>
-                        <label htmlFor="service-homedata-property">Shows on</label>
-                      </div>
-                      <select
-                        id="service-homedata-property"
-                        className="field"
-                        value={draft.homedata_property_id}
-                        disabled={loading}
-                        onChange={(e) => setDraft((current) => ({ ...current, homedata_property_id: e.target.value }))}
-                      >
-                        <option value="">Every property</option>
-                        {properties.map((prop) => (
-                          <option key={prop.id} value={prop.id}>
-                            {prop.name}
-                          </option>
-                        ))}
-                      </select>
-                    </>
-                  ) : null}
                   {(service.peer === "homedata" ? Boolean(status && !status.connected) : Boolean(status?.ok && !status.connected)) ? (
                     <PeerConnect peer={service.peer} officeId={service.peer === "goodearth" ? officeId : ""} onConnected={recheck} />
                   ) : null}
@@ -245,9 +219,6 @@ export function ConnectedServices({ properties: knownProperties }: { properties?
             })}
           </div>
           <div className="nav-row" style={{ marginTop: "0.7rem" }}>
-            <button type="button" className="chip chip-accent" onClick={() => void save()} disabled={busy || loading || !dirty}>
-              Save
-            </button>
             <button type="button" className="chip" onClick={loadServices} disabled={loading}>
               Load services
             </button>
@@ -255,11 +226,15 @@ export function ConnectedServices({ properties: knownProperties }: { properties?
               Check services
             </button>
             <span className="muted">{officeName(officeId)}</span>
+            <button type="button" className="chip chip-accent" onClick={() => void save()} disabled={busy || loading || !dirty}>
+              {saveState === "saving" ? "Saving…" : "Save links"}
+            </button>
           </div>
+          {saveState === "saving" ? <p className="muted" role="status">Saving links…</p> : null}
+          {note ? <p className="muted" role="status">{note}</p> : null}
+          {problem ? <p role="alert">{problem}</p> : null}
         </>
       )}
-      {note ? <p className="muted" role="status">{note}</p> : null}
-      {problem ? <p role="alert">{problem}</p> : null}
     </section>
   );
 }

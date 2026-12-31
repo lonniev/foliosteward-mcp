@@ -9,6 +9,7 @@ export function useFolioLoad<T>(enabled: boolean, key: string, load: () => Promi
   const [fault, setFault] = useState<FolioFault | null>(null);
   const [message, setMessage] = useState("");
   const [tick, setTick] = useState(0);
+  const [fetching, setFetching] = useState(false);
   const faultRef = useRef<FolioFault | null>(null);
   faultRef.current = fault;
   const retry = useCallback(() => setTick((n) => n + 1), []);
@@ -22,11 +23,13 @@ export function useFolioLoad<T>(enabled: boolean, key: string, load: () => Promi
       setData(null);
       setFault(null);
       setMessage("");
+      setFetching(false);
       return;
     }
     let cancelled = false;
     setFault(null);
     setMessage("");
+    setFetching(true);
     loadRef
       .current()
       .then((value) => {
@@ -40,6 +43,9 @@ export function useFolioLoad<T>(enabled: boolean, key: string, load: () => Promi
         setData(null);
         setFault(classifyFolioFault(err));
         setMessage(folioFailureMessage(err, failedAction));
+      })
+      .finally(() => {
+        if (!cancelled) setFetching(false);
       });
     return () => {
       cancelled = true;
@@ -51,6 +57,7 @@ export function useFolioLoad<T>(enabled: boolean, key: string, load: () => Promi
     fault,
     message,
     failed: fault != null,
+    fetching: enabled && fetching,
     loading: enabled && data == null && fault == null,
     retry,
   };

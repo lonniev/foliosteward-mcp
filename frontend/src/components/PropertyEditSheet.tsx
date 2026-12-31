@@ -26,6 +26,7 @@ import {
 } from "../lib/propertyEditForm.ts";
 import { CardActions } from "./CardActions.tsx";
 import { FolioDialog } from "./FolioDialog.tsx";
+import { PeerConnect } from "./PeerConnect.tsx";
 import { PropertyPhoto } from "./PropertyPhoto.tsx";
 import { TagInput } from "./TagInput.tsx";
 
@@ -292,7 +293,7 @@ export function PropertyEditSheet({
                 Cancel
               </button>
               <button type="submit" form="property-edit-form" className="chip chip-accent" disabled={busy}>
-                {busy ? "Saving…" : "Save"}
+                {busy ? "Saving…" : "Save property"}
               </button>
             </CardActions>
           </div>
@@ -438,6 +439,8 @@ export function PropertyEditSheet({
             <Field label="Station name" error={errors.fielddata_station_name}>
               <input className="field" data-field="fielddata_station_name" value={draft.fielddata_station_name} onChange={(e) => set("fielddata_station_name", e.target.value)} />
             </Field>
+            <PeerConnect peer="goodearth" officeId={row.officeId} />
+            <PeerConnect peer="homedata" />
           </div>
         </section>
         <section>

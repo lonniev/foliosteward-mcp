@@ -12,8 +12,9 @@ import { newId } from "../data/store.ts";
 import { EmptyState, FolioNotice } from "../components/FolioNotice.tsx";
 import { FolioGhost, LoadAction } from "../components/FolioGhost.tsx";
 import { FolioModal } from "../components/FolioModal.tsx";
+import { HoldingAddForm } from "../components/HoldingAddForm.tsx";
+import { LoadingQuotes } from "../components/LoadingQuotes.tsx";
 import { PageHeader } from "../components/PageHeader.tsx";
-import { PublicRecordsFlow } from "../components/PublicRecordsFlow.tsx";
 import { PropertyCard } from "../components/PropertyCard.tsx";
 import { PropertyEditSheet } from "../components/PropertyEditSheet.tsx";
 import { PropertyPhoto } from "../components/PropertyPhoto.tsx";
@@ -29,16 +30,13 @@ import {
   listWorkOrders,
   savedPropertyFromLive,
   type LiveAsset,
-  type LiveProperty,
 } from "../lib/mcp.ts";
 import { CommissionMarketCard, PurserCard, type CommissionTarget } from "../components/CompositionCards.tsx";
 import { clearHoldings, holdingsKey, readHoldings, rememberHoldings } from "../lib/folioHoldings.ts";
 import { rememberSectionCount } from "../lib/folioCounts.ts";
 import { useFolioLoad } from "../lib/useFolioLoad.ts";
 import { usePriceSignals } from "../lib/usePriceSignals.ts";
-import { ManualPropertyForm } from "../components/ManualPropertyForm.tsx";
 import { AssetForm } from "../components/AssetForm.tsx";
-import { ConnectedServices } from "../components/ConnectedServices.tsx";
 import { InfoTip } from "@tollbooth-dpyc/web/react";
 import { CardActions } from "../components/CardActions.tsx";
 import { OfficeBadge, canManageMembers, useOffice } from "../office.tsx";
@@ -87,10 +85,10 @@ export default function Steward({ hideHeader = false, section = "properties" }: 
   const { matches, scope, crossOffice, offices, officeRole } = useOffice();
   const { session } = useAppShell();
   const { lens } = useLens();
-  const [addingProperty, setAddingProperty] = useState(false);
-  const [addingAsset, setAddingAsset] = useState(false);
+  const [adding, setAdding] = useState(false);
   const [editingProperty, setEditingProperty] = useState<SavedParcelProperty | null>(null);
   const [viewingProperty, setViewingProperty] = useState<SavedParcelProperty | null>(null);
+  const [openingRecord, setOpeningRecord] = useState(false);
   const [editingAsset, setEditingAsset] = useState<LiveAsset | null>(null);
   const [savedNote, setSavedNote] = useState("");
   const [prefill, setPrefill] = useState<ParcelCandidate | null>(null);
@@ -274,10 +272,6 @@ export default function Steward({ hideHeader = false, section = "properties" }: 
     });
   }, [priority, status, query, matches, folio.data, queueSort, queueDir]);
 
-  const serviceProperties = useMemo(
-    () => savedProperties.map((row) => ({ id: row.id, office_id: row.officeId, name: row.name } as LiveProperty)),
-    [savedProperties],
-  );
   const holdings = useMemo(() => {
     const q = holdingQuery.trim().toLowerCase();
     const propertyRows: HoldingRow[] = savedProperties
@@ -401,6 +395,32 @@ export default function Steward({ hideHeader = false, section = "properties" }: 
     setEditingProperty(null);
   }
 
+  async function openProperty(row: SavedParcelProperty, mode: "view" | "edit") {
+    setOpeningRecord(true);
+    try {
+      const full = savedPropertyFromLive(await getProperty(row.id));
+      if (mode === "view") setViewingProperty(full);
+      else setEditingProperty(full);
+    } catch {
+      if (mode === "view") setViewingProperty(row);
+      else setEditingProperty(row);
+    } finally {
+      setOpeningRecord(false);
+    }
+  }
+
+  const waitingToAsk = session.signedIn && prices.ready && !listsAuto && !asked && !heldAlready;
+  const fetching = folio.loading || folio.fetching;
+  const loadingHeading = openingRecord
+    ? "Reading the record…"
+    : section === "work-orders"
+      ? "Reading the work orders…"
+      : section === "assignments"
+        ? "Reading the assignments…"
+        : section === "purser"
+          ? "Reading the crew…"
+          : "Reading the folio…";
+
   return (
     <div className={hideHeader ? "stack" : "page stack"}>
       <div>
@@ -409,65 +429,65 @@ export default function Steward({ hideHeader = false, section = "properties" }: 
 
       {folio.failed ? (
         <FolioGhost lens={lens} banner={<FolioNotice fault={folio.fault} onRetry={folio.retry} />} />
-      ) : session.signedIn && prices.ready && !listsAuto && !asked && !heldAlready ? (
+      ) : waitingToAsk ? (
         <FolioGhost lens={lens} banner={<LoadAction label={loadLabel} onClick={() => setAsked(true)} />} />
-      ) : section !== "properties" ? null : (
+      ) : (
         <>
+      {openingRecord || (!folio.failed && session.signedIn && (!folio.data || fetching)) ? (
+        <LoadingQuotes heading={loadingHeading} />
+      ) : null}
+
+      {waitingToAsk || !folio.data || section !== "properties" ? null : (
           <section className="stack" aria-label="Properties and assets">
-            <div className="meta-row">
-              {hideHeader ? <span /> : (
-                <h2 className="display" style={{ fontSize: "1.15rem", margin: 0 }}>
-                  Properties
-                </h2>
-              )}
-              <CardActions>
-                {canWrite ? (
-                  <>
-                    <button type="button" className="chip chip-accent" onClick={() => { setAddingProperty(true); setSavedNote(""); }}>
-                      Add property
-                    </button>
-                    <button type="button" className="chip chip-accent" onClick={() => { setAddingAsset(true); setSavedNote(""); }}>
-                      Add asset
-                    </button>
-                  </>
-                ) : null}
-              </CardActions>
+            {hideHeader ? null : (
+              <h2 className="display" style={{ fontSize: "1.15rem", margin: 0 }}>
+                Properties
+              </h2>
+            )}
+            <div className="holdings-toolbar">
+              <TableFilter
+                search={{
+                  value: holdingQuery,
+                  onSearch: setHoldingQuery,
+                  placeholder: "Search",
+                  label: "Search holdings",
+                }}
+                onClear={() => {
+                  setHoldingQuery("");
+                  setHoldingTags([]);
+                  setHoldingMatch("all");
+                  setHoldingOffset(0);
+                }}
+                classNames={TABLE_FILTER}
+              />
+              <TagFilter
+                tags={tagCatalog}
+                selected={holdingTags}
+                match={holdingMatch}
+                onSelected={(next) => {
+                  setHoldingTags(next);
+                  setHoldingOffset(0);
+                }}
+                onMatch={(next) => {
+                  setHoldingMatch(next);
+                  setHoldingOffset(0);
+                }}
+              />
+              {canWrite ? (
+                <CardActions>
+                  <button type="button" className="chip chip-accent" onClick={() => { setAdding(true); setSavedNote(""); }}>
+                    Add
+                  </button>
+                </CardActions>
+              ) : null}
             </div>
-            <TableFilter
-              search={{
-                value: holdingQuery,
-                onSearch: setHoldingQuery,
-                placeholder: "Search",
-                label: "Search holdings",
-              }}
-              onClear={() => {
-                setHoldingQuery("");
-                setHoldingTags([]);
-                setHoldingMatch("all");
-                setHoldingOffset(0);
-              }}
-              classNames={TABLE_FILTER}
-            />
-            <TagFilter
-              tags={tagCatalog}
-              selected={holdingTags}
-              match={holdingMatch}
-              onSelected={(next) => {
-                setHoldingTags(next);
-                setHoldingOffset(0);
-              }}
-              onMatch={(next) => {
-                setHoldingMatch(next);
-                setHoldingOffset(0);
-              }}
-            />
             {savedNote ? <p className="muted" role="status">{savedNote}</p> : null}
             {holdings.length === 0 && folio.data ? (
               <EmptyState
                 scene="manor"
                 title={holdingTags.length || holdingQuery ? "No holdings match these tags." : "No saved properties yet."}
               />
-            ) : (
+            ) : folio.data ? (
               <TableShell classNames={TABLE_SHELL}>
                 <thead>
                   <tr>
@@ -504,11 +524,7 @@ export default function Steward({ hideHeader = false, section = "properties" }: 
                             <button
                               type="button"
                               className="chip"
-                              onClick={() => {
-                                void getProperty(row.property!.id)
-                                  .then((full) => setViewingProperty(savedPropertyFromLive(full)))
-                                  .catch(() => setViewingProperty(row.property!));
-                              }}
+                              onClick={() => void openProperty(row.property!, "view")}
                             >
                               View
                             </button>
@@ -518,11 +534,7 @@ export default function Steward({ hideHeader = false, section = "properties" }: 
                               type="button"
                               className="chip"
                               onClick={() => {
-                                if (row.property) {
-                                  void getProperty(row.property.id)
-                                    .then((full) => setEditingProperty(savedPropertyFromLive(full)))
-                                    .catch(() => setEditingProperty(row.property!));
-                                }
+                                if (row.property) void openProperty(row.property, "edit");
                                 if (row.asset) setEditingAsset(row.asset);
                               }}
                             >
@@ -535,17 +547,17 @@ export default function Steward({ hideHeader = false, section = "properties" }: 
                   ))}
                 </tbody>
               </TableShell>
-            )}
-            <PageControls
-              page={holdingPage}
-              pageSize={PAGE_SIZE}
-              total={holdingTotal}
-              onPage={(next) => setHoldingOffset(next * PAGE_SIZE)}
-              classNames={PAGE_CONTROLS}
-            />
+            ) : null}
+            {folio.data && holdings.length > 0 ? (
+              <PageControls
+                page={holdingPage}
+                pageSize={PAGE_SIZE}
+                total={holdingTotal}
+                onPage={(next) => setHoldingOffset(next * PAGE_SIZE)}
+                classNames={PAGE_CONTROLS}
+              />
+            ) : null}
           </section>
-          <ConnectedServices properties={serviceProperties} />
-        </>
       )}
 
       {folio.failed || !folio.data || section !== "work-orders" ? null : (
@@ -576,7 +588,7 @@ export default function Steward({ hideHeader = false, section = "properties" }: 
             </div>
             {rows.length === 0 && folio.data ? (
               <EmptyState scene="oak" title="No work orders on this folio yet." />
-            ) : (
+            ) : folio.data ? (
               <TableShell classNames={TABLE_SHELL}>
                 <thead>
                   <tr>
@@ -607,7 +619,8 @@ export default function Steward({ hideHeader = false, section = "properties" }: 
                   ))}
                 </tbody>
               </TableShell>
-            )}
+            ) : null}
+            {folio.data && rows.length > 0 ? (
             <PageControls
               page={queuePage}
               pageSize={PAGE_SIZE}
@@ -616,6 +629,7 @@ export default function Steward({ hideHeader = false, section = "properties" }: 
               hideSinglePage
               classNames={PAGE_CONTROLS}
             />
+            ) : null}
             {rows.map((item) => (
               <article key={`${item.id}-files`} className="card" style={{ padding: "0.9rem", marginTop: "0.7rem" }} aria-label={item.task}>
                 <div className="meta-row">
@@ -655,7 +669,7 @@ export default function Steward({ hideHeader = false, section = "properties" }: 
           <BudgetsPanel officeId={scope} canWrite={canWrite} hideHeading />
       )}
 
-      {folio.failed || section !== "renewals" || (session.signedIn && prices.ready && !listsAuto && !asked && !heldAlready) ? null : (
+      {folio.failed || !folio.data || section !== "renewals" ? null : (
           <section className="stack" aria-label="Renewals">
             <EmptyState scene="yacht" title="Renewals and warranties are not on this folio yet." />
           </section>
@@ -681,7 +695,7 @@ export default function Steward({ hideHeader = false, section = "properties" }: 
             </div>
             {visibleDispatches.length === 0 && folio.data ? (
               <EmptyState scene="jet" title="No assignments on this folio yet." action={{ label: "New assignment", onClick: startDispatch }} />
-            ) : (
+            ) : folio.data ? (
               <>
                 <TableShell classNames={TABLE_SHELL_COMPACT}>
                   <thead>
@@ -725,6 +739,7 @@ export default function Steward({ hideHeader = false, section = "properties" }: 
                     ))}
                   </tbody>
                 </TableShell>
+                {visibleDispatches.length > 0 ? (
                 <PageControls
                   page={dispatchPage}
                   pageSize={PAGE_SIZE}
@@ -733,28 +748,36 @@ export default function Steward({ hideHeader = false, section = "properties" }: 
                   hideSinglePage
                   classNames={PAGE_CONTROLS}
                 />
+                ) : null}
               </>
-            )}
+            ) : null}
           </section>
       )}
+        </>
+      )}
 
-      {addingProperty || prefill ? (
-        <FolioModal title="Add property" onClose={() => { setAddingProperty(false); setPrefill(null); }}>
-          <ManualPropertyForm
+      {adding || prefill ? (
+        <FolioModal title="Add" onClose={() => { setAdding(false); setPrefill(null); }}>
+          <HoldingAddForm
             prefill={prefill}
             suggestions={tagCatalog.map((item) => item.tag)}
             onCancel={() => {
-              setAddingProperty(false);
+              setAdding(false);
               setPrefill(null);
             }}
-            onSaved={(row) => {
+            onSavedProperty={(row) => {
               setPrefill(null);
-              setAddingProperty(false);
+              setAdding(false);
               rememberProperty(row);
               setSavedNote(`Saved ${row.name}.`);
             }}
+            onSavedAsset={(row) => {
+              rememberAsset(row);
+              setAdding(false);
+              setSavedNote(`Saved ${row.name}.`);
+            }}
+            onPrefill={(candidate) => { setPrefill(candidate); setAdding(true); }}
           />
-          <PublicRecordsFlow onPrefill={(candidate) => { setPrefill(candidate); setAddingProperty(true); }} onSaved={rememberProperty} />
         </FolioModal>
       ) : null}
 
@@ -782,20 +805,6 @@ export default function Steward({ hideHeader = false, section = "properties" }: 
           }}
           onDelete={() => void removeProperty(editingProperty)}
         />
-      ) : null}
-
-      {addingAsset ? (
-        <FolioModal title="Add asset" onClose={() => setAddingAsset(false)}>
-          <AssetForm
-            suggestions={tagCatalog.map((item) => item.tag)}
-            onCancel={() => setAddingAsset(false)}
-            onSaved={(row) => {
-              rememberAsset(row);
-              setAddingAsset(false);
-              setSavedNote(`Saved ${row.name}.`);
-            }}
-          />
-        </FolioModal>
       ) : null}
 
       {editingAsset ? (

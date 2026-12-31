@@ -15,7 +15,7 @@ export function TagFilter({
 }) {
   const on = new Set(selected.map(tagKey));
   return (
-    <div className="tag-filter stack">
+    <div className="tag-filter">
       <div className="nav-row wrap-row" role="group" aria-label="Filter by tag">
         <button
           type="button"
@@ -26,12 +26,14 @@ export function TagFilter({
         </button>
         {tags.map((item) => {
           const active = on.has(tagKey(item.tag));
+          const label = formatTag(item.tag);
           return (
             <button
               key={item.tag}
               type="button"
               className={active ? "chip chip-on" : "chip"}
               aria-pressed={active}
+              aria-label={`${label}, ${item.count}`}
               onClick={() => {
                 onSelected(
                   active
@@ -40,7 +42,8 @@ export function TagFilter({
                 );
               }}
             >
-              {formatTag(item.tag)} {item.count}
+              {label}
+              <span className="chip-count">{item.count}</span>
             </button>
           );
         })}

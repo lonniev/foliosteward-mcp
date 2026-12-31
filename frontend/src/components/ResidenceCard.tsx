@@ -1,8 +1,9 @@
 import { useState } from "react";
-import { PageControls, QuoteScroller, useAppShell } from "@tollbooth-dpyc/web/react";
-import { clampPage, type Quote } from "@tollbooth-dpyc/web";
+import { PageControls, useAppShell } from "@tollbooth-dpyc/web/react";
+import { clampPage } from "@tollbooth-dpyc/web";
 import { PAGE_CONTROLS, pageFromOffset } from "../lib/tableUi.ts";
 import { EmptyState } from "./FolioNotice.tsx";
+import { LoadingQuotes } from "./LoadingQuotes.tsx";
 import { PeerConnect } from "./PeerConnect.tsx";
 import {
   FOLIO_UNFUNDED,
@@ -17,11 +18,6 @@ import {
 } from "../lib/mcp.ts";
 import { useFolioLoad } from "../lib/useFolioLoad.ts";
 import { seenAt } from "../lib/places.ts";
-
-const QUOTES: Quote[] = [
-  { text: "A house is a machine for living in.", author: "Le Corbusier" },
-  { text: "The home should be the treasure chest of living.", author: "Le Corbusier" },
-];
 
 const PAGE = 20;
 
@@ -95,7 +91,7 @@ export function ResidenceCard({
 
   if (!session.signedIn) return null;
   if (load.loading) {
-    return <QuoteScroller quotes={QUOTES} heading="Reading the home…" spinner />;
+    return <LoadingQuotes heading="Reading the home…" />;
   }
   if (load.failed) {
     const cleaned = load.message.replace(/^HomeData could not be read\.\s*/, "");

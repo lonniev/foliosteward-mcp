@@ -307,7 +307,8 @@ describe("paid folio calls after the fetch cleanup", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Load offices" }));
     await userEvent.click(await screen.findByRole("button", { name: "Load properties" }));
     expect(await screen.findByRole("cell", { name: /Primary Residence/ })).toBeInTheDocument();
-    expect(await screen.findByRole("heading", { name: "Connected services" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Connected services" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Office services" })).not.toBeInTheDocument();
     const breakdown = paidBreakdown();
     expect(breakdown.listOffices).toBe(1);
     expect(breakdown.listProperties).toBe(1);
