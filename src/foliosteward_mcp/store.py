@@ -71,7 +71,7 @@ _DDL = [
         deed_book TEXT, deed_page TEXT, owner_name TEXT,
         geometry JSONB, provenance JSONB, field_sources JSONB, steward_fields JSONB,
         source_id TEXT, record_id TEXT, goodearth_plot_id TEXT, location JSONB,
-        homedata_home_id TEXT, display_photo_document_id TEXT,
+        homedata_home_id TEXT, homedata_homes JSONB, display_photo_document_id TEXT,
         estimated_value_usd DOUBLE PRECISION, valuation_source TEXT, valuation_as_of TEXT,
         monthly_income_usd DOUBLE PRECISION, monthly_carrying_cost_usd DOUBLE PRECISION,
         boundary_description TEXT, notes TEXT, tags JSONB,
@@ -85,7 +85,7 @@ _DDL = [
     """CREATE TABLE IF NOT EXISTS foliosteward_assets (
         id TEXT NOT NULL, steward_npub TEXT NOT NULL, office_id TEXT NOT NULL,
         property_id TEXT, category TEXT NOT NULL, name TEXT NOT NULL,
-        image_ref TEXT, payload JSONB, homedata_home_id TEXT, tags JSONB,
+        image_ref TEXT, payload JSONB, homedata_home_id TEXT, homedata_homes JSONB, tags JSONB,
         estimated_value_usd DOUBLE PRECISION, valuation_source TEXT, valuation_as_of TEXT,
         monthly_income_usd DOUBLE PRECISION, monthly_carrying_cost_usd DOUBLE PRECISION,
         created_at TIMESTAMPTZ DEFAULT NOW(),
@@ -302,11 +302,13 @@ _PROPERTY_COLUMNS = [
     "ALTER TABLE foliosteward_properties ADD COLUMN IF NOT EXISTS goodearth_plot_id TEXT",
     "ALTER TABLE foliosteward_properties ADD COLUMN IF NOT EXISTS location JSONB",
     "ALTER TABLE foliosteward_properties ADD COLUMN IF NOT EXISTS homedata_home_id TEXT",
+    "ALTER TABLE foliosteward_properties ADD COLUMN IF NOT EXISTS homedata_homes JSONB",
     "ALTER TABLE foliosteward_vendors ADD COLUMN IF NOT EXISTS w9_status TEXT",
     "ALTER TABLE foliosteward_vendors ADD COLUMN IF NOT EXISTS entity_type TEXT",
     "ALTER TABLE foliosteward_staff ADD COLUMN IF NOT EXISTS team_id TEXT",
     "ALTER TABLE foliosteward_staff ADD COLUMN IF NOT EXISTS member_npub TEXT",
     "ALTER TABLE foliosteward_assets ADD COLUMN IF NOT EXISTS homedata_home_id TEXT",
+    "ALTER TABLE foliosteward_assets ADD COLUMN IF NOT EXISTS homedata_homes JSONB",
     "ALTER TABLE foliosteward_properties ADD COLUMN IF NOT EXISTS estimated_value_usd DOUBLE PRECISION",
     "ALTER TABLE foliosteward_properties ADD COLUMN IF NOT EXISTS valuation_source TEXT",
     "ALTER TABLE foliosteward_properties ADD COLUMN IF NOT EXISTS valuation_as_of TEXT",
@@ -350,10 +352,13 @@ def public_row(row: dict[str, Any]) -> dict[str, Any]:
     for key in (
         "payload", "custom_fields", "options", "state", "geometry", "provenance",
         "field_sources", "steward_fields", "location", "refs", "steps",
-        "allowed_npubs", "signatures", "tags",
+        "allowed_npubs", "signatures", "tags", "homedata_homes",
     ):
         if key in out:
             out[key] = _json(out[key])
+    if "homedata_home_id" in out or "homedata_homes" in out:
+        from foliosteward_mcp.homedata import apply_homes, homes_of
+        apply_homes(out, homes_of(out))
     return redact_mapping(out)
 
 

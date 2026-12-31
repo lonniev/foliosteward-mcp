@@ -18,12 +18,15 @@ from foliosteward_mcp.geometry import as_polygon, centre_of, require_boundary, r
 from foliosteward_mcp.goodearth import GoodEarthError, GoodEarthNotConnected
 from foliosteward_mcp.guardrails import refuse_secret_fields
 from foliosteward_mcp.homedata import (
+    MISMATCH,
     NO_ACCESS,
     WITHIN_HOURS,
     HomeDataError,
     HomeDataNotConnected,
     agent_presence,
+    apply_homes,
     cached_home_status,
+    homes_of,
     is_missing_tool,
     is_no_access,
     publishing_label,
@@ -34,7 +37,7 @@ from foliosteward_mcp.homedata import UNAVAILABLE as HOMEDATA_UNAVAILABLE
 from foliosteward_mcp.purser import UNAVAILABLE as PURSER_UNAVAILABLE
 from foliosteward_mcp.purser import PurserError, PurserNotConnected, fund_href, sponsorship_from_orgs
 from foliosteward_mcp.refs import format_ref, parse_ref
-from foliosteward_mcp.services import goodearth_endpoint, resolve_npub
+from foliosteward_mcp.services import goodearth_endpoint, peer_proven, resolve_homedata_agent, resolve_npub
 from foliosteward_mcp.store import FolioStore, new_id, now_iso
 from foliosteward_mcp.tags import (
     category_from_tags,
@@ -204,6 +207,7 @@ def _blank_record() -> dict[str, Any]:
         "goodearth_plot_id": "",
         "location": None,
         "homedata_home_id": "",
+        "homedata_homes": [],
         "display_photo_document_id": "",
         "estimated_value_usd": None,
         "valuation_source": "",
@@ -290,7 +294,7 @@ async def save_property(store: FolioStore, steward: str, **fields: Any) -> dict[
     steward_fields = list(existing.get("steward_fields") or [])
     row = {
         **_blank_record(),
-        **{key: existing.get(key) for key in (*_blank_record(), "fielddata_station_id", "fielddata_station_name", "homedata_home_id", "display_photo_document_id") if key in existing},
+        **{key: existing.get(key) for key in (*_blank_record(), "fielddata_station_id", "fielddata_station_name", "homedata_home_id", "homedata_homes", "display_photo_document_id") if key in existing},
         "id": property_id,
         "office_id": office["id"],
         "estate_id": estate_id or existing.get("estate_id") or "",
@@ -339,8 +343,27 @@ async def save_property(store: FolioStore, steward: str, **fields: Any) -> dict[
     else:
         row["tags"] = derive_tags("properties", existing or row)
     row["steward_fields"] = steward_fields
+    apply_homes(row, _homes_from_fields(fields, existing or row))
     saved = with_tags("properties", await store.upsert("properties", steward, row))
     return {"success": True, "property": saved}
+
+
+def _homes_from_fields(fields: dict[str, Any], existing: dict[str, Any]) -> list[dict[str, str]]:
+    """New home list from a save. ``homedata_homes`` replaces; a lone id is added."""
+    if "homedata_homes" in fields and fields.get("homedata_homes") is not None:
+        return homes_of({"homedata_homes": fields.get("homedata_homes"), "homedata_home_id": ""})
+    homes = homes_of(existing)
+    if "homedata_home_id" in fields:
+        home_id = clip(fields.get("homedata_home_id") or "", field="homedata_home_id", limit=80)
+        if not home_id:
+            return []
+        if home_id.startswith("npub1"):
+            raise FolioError("Link a residence with the home's home.id, not an agent npub.")
+        if not any(item["home_id"] == home_id for item in homes):
+            homes.append({"home_id": home_id, "label": str(fields.get("homedata_label") or "")})
+        elif len(homes) == 1:
+            homes = [{"home_id": home_id, "label": homes[0].get("label") or ""}]
+    return homes
 
 
 def _candidate_values(candidate: dict[str, Any]) -> dict[str, Any]:
@@ -947,14 +970,50 @@ async def _goodearth_status(link: str, caller: str, goodearth_for: Any) -> dict[
         return {**out, "ok": False, "error": str(exc)}
 
 
-async def _homedata_status(link: str, homedata: Any, caller: str) -> dict[str, Any]:
-    out: dict[str, Any] = {"linked": bool(link), "link": link, "npub": ""}
+async def _office_home_links(store: FolioStore, steward: str, office_id: str) -> tuple[int, int]:
+    """How many properties and homes this office has linked. Pages; never loads the world."""
+    properties = 0
+    homes = 0
+    for kind in ("properties", "assets"):
+        offset = 0
+        while True:
+            page = await store.list_rows(kind, steward, office_id=office_id, limit=50, offset=offset)
+            rows = list(page.get("rows") or [])
+            for row in rows:
+                linked = homes_of(row)
+                if not linked:
+                    continue
+                homes += len(linked)
+                if kind == "properties":
+                    properties += 1
+            offset += len(rows)
+            if not rows or offset >= int(page.get("total") or 0):
+                break
+    return properties, homes
+
+
+async def _homedata_status(
+    link: str, homedata: Any, caller: str, *, properties: int = 0, homes: int = 0,
+) -> dict[str, Any]:
+    linked = bool(link) or homes > 0
+    out: dict[str, Any] = {
+        "linked": linked, "link": link, "npub": "",
+        "properties": properties, "homes": homes,
+        "connected": await peer_proven(homedata, caller),
+    }
     if not link:
         return {**out, "ok": True}
     try:
-        out["npub"] = await resolve_npub(link, field="homedata_agent")
+        resolved = await resolve_homedata_agent(link)
+        out["npub"] = resolved["npub"]
+        out["registry_npub"] = resolved.get("registry_npub") or ""
+        out["relays"] = list(resolved.get("relays") or [])
+        out["mismatch"] = bool(resolved.get("mismatch"))
         presence = agent_presence(await homedata.free("agent_status", {"agent_npub": out["npub"]}))
-        return {**out, "ok": True, "presence": presence, "connected": await homedata.is_connected(caller)}
+        result = {**out, "ok": True, "presence": presence}
+        if resolved.get("mismatch"):
+            result["error"] = MISMATCH
+        return result
     except FolioError as exc:
         return {**out, "ok": False, "error": str(exc)}
 
@@ -964,9 +1023,10 @@ async def office_services_status(
 ) -> dict[str, Any]:
     """Resolve each link and make one free call to it: green when it answers."""
     links = (await get_office_services(store, steward, office_id))["services"]
+    properties, homes = await _office_home_links(store, steward, office_id)
     goodearth, home = await asyncio.gather(
         _goodearth_status(links["goodearth_service"], caller, goodearth_for),
-        _homedata_status(links["homedata_agent"], homedata, caller),
+        _homedata_status(links["homedata_agent"], homedata, caller, properties=properties, homes=homes),
     )
     return {"success": True, "office_id": links["office_id"], "goodearth": goodearth, "homedata": home}
 
@@ -975,13 +1035,17 @@ async def property_home(store: FolioStore, homedata: Any, steward: str, property
     """The office's HomeData agent as this property's badge: presence (free), then counts (the caller's read)."""
     prop = await store.get_row("properties", steward, require_id(property_id, field="property_id"))
     links = (await get_office_services(store, steward, prop["office_id"]))["services"]
-    home_id = str(prop.get("homedata_home_id") or "")
+    homes = homes_of(prop)
+    home_id = homes[0]["home_id"] if homes else ""
     shown_on = links["homedata_property_id"]
     if not home_id and (not links["homedata_agent"] or (shown_on and shown_on != prop["id"])):
-        return {"success": True, "property_id": prop["id"], "linked": False}
+        return {"success": True, "property_id": prop["id"], "linked": False, "homes": []}
     agent_npub = ""
+    mismatch = False
     if links["homedata_agent"]:
-        agent_npub = await resolve_npub(links["homedata_agent"], field="homedata_agent")
+        resolved = await resolve_homedata_agent(links["homedata_agent"])
+        agent_npub = resolved["npub"]
+        mismatch = bool(resolved.get("mismatch"))
     presence = {"state": "silent", "last_seen": "", "snapshots": 0, "typical_gap_seconds": None, "relays": [], "note": ""}
     if agent_npub:
         try:
@@ -989,14 +1053,15 @@ async def property_home(store: FolioStore, homedata: Any, steward: str, property
         except HomeDataError as exc:
             return {
                 "success": True, "property_id": prop["id"], "linked": True,
-                "home_id": home_id, "agent": links["homedata_agent"], "agent_npub": agent_npub,
-                "presence": presence, "summary": None,
-                "summary_error": "homedata_unavailable", "summary_message": str(exc) or "HomeData is not available. Try later.",
+                "home_id": home_id, "homes": homes, "agent": links["homedata_agent"], "agent_npub": agent_npub,
+                "presence": presence, "summary": None, "mismatch": mismatch,
+                "summary_error": "homedata_unavailable",
+                "summary_message": MISMATCH if mismatch else (str(exc) or "HomeData is not available. Try later."),
             }
     out: dict[str, Any] = {
         "success": True, "property_id": prop["id"], "linked": True,
-        "home_id": home_id, "agent": links["homedata_agent"], "agent_npub": agent_npub, "presence": presence,
-        "summary": None, "summary_error": "", "summary_message": "",
+        "home_id": home_id, "homes": homes, "agent": links["homedata_agent"], "agent_npub": agent_npub, "presence": presence,
+        "summary": None, "summary_error": "", "summary_message": MISMATCH if mismatch else "", "mismatch": mismatch,
     }
     if presence["state"] == "silent" and not home_id:
         return out
@@ -1060,8 +1125,10 @@ async def save_asset(store: FolioStore, steward: str, **fields: Any) -> dict[str
         "image_ref": clip(fields.get("image_ref") or existing.get("image_ref") or "", field="image_ref", limit=300),
         "payload": payload or existing.get("payload") or {},
         "homedata_home_id": clip(fields.get("homedata_home_id") or existing.get("homedata_home_id") or "", field="homedata_home_id", limit=80),
+        "homedata_homes": existing.get("homedata_homes") or [],
         "tags": tags,
     }
+    apply_homes(row, _homes_from_fields(fields, existing or row))
     _apply_economics(row, existing, fields)
     saved = with_tags("assets", await store.upsert("assets", steward, row))
     return {"success": True, "asset": saved}
@@ -1512,23 +1579,50 @@ async def property_site(
     return out
 
 
-async def link_residence_home(
-    store: FolioStore, steward: str, *, property_id: str = "", asset_id: str = "", home_id: str = "",
-) -> dict[str, Any]:
-    """Link a residence (property or house asset) to a HomeData home.id."""
+def _link_homes(row: dict[str, Any], *, home_id: str = "", label: str = "", homes: Any = None) -> list[dict[str, str]]:
+    if homes is not None:
+        return homes_of({"homedata_homes": homes, "homedata_home_id": ""})
     home_id = clip(home_id, field="home_id", limit=80)
     if home_id.startswith("npub1"):
         raise FolioError("Link a residence with the home's home.id, not an agent npub.")
+    current = homes_of(row)
+    if not home_id:
+        return []
+    label = clip(label or "", field="label", limit=80)
+    for item in current:
+        if item["home_id"] == home_id:
+            if label:
+                item["label"] = label
+            return current
+    current.append({"home_id": home_id, "label": label})
+    return current
+
+
+async def link_residence_home(
+    store: FolioStore, steward: str, *, property_id: str = "", asset_id: str = "",
+    home_id: str = "", label: str = "", homes: Any = None,
+) -> dict[str, Any]:
+    """Link a residence to one or more HomeData home.id values.
+
+    A lone ``home_id`` is added. Blank ``home_id`` with no ``homes`` list clears
+    every link. ``homes`` replaces the list. ``homedata_home_id`` stays the first.
+    """
     if property_id:
         row = await store.get_row("properties", steward, require_id(property_id, field="property_id"))
-        row["homedata_home_id"] = home_id
+        apply_homes(row, _link_homes(row, home_id=home_id, label=label, homes=homes))
         saved = await store.upsert("properties", steward, row)
-        return {"success": True, "property": saved, "home_id": home_id, "ref": format_ref("property", saved["office_id"], saved["id"])}
+        return {
+            "success": True, "property": saved, "home_id": saved.get("homedata_home_id") or "",
+            "homes": homes_of(saved), "ref": format_ref("property", saved["office_id"], saved["id"]),
+        }
     if asset_id:
         row = await store.get_row("assets", steward, require_id(asset_id, field="asset_id"))
-        row["homedata_home_id"] = home_id
+        apply_homes(row, _link_homes(row, home_id=home_id, label=label, homes=homes))
         saved = await store.upsert("assets", steward, row)
-        return {"success": True, "asset": saved, "home_id": home_id, "ref": format_ref("asset", saved["office_id"], saved["id"])}
+        return {
+            "success": True, "asset": saved, "home_id": saved.get("homedata_home_id") or "",
+            "homes": homes_of(saved), "ref": format_ref("asset", saved["office_id"], saved["id"]),
+        }
     raise FolioError("property_id or asset_id is required")
 
 
@@ -1631,66 +1725,78 @@ async def residence_status(
     ``latest_snapshot`` so a linked ``homedata_home_id`` still lights the card.
     Blank office-level ``homedata_agent`` does not hide a property home link.
     """
-    home_id = ""
+    homes: list[dict[str, str]] = []
     record_id = ""
     office_id = ""
     kind = ""
     if property_id:
         row = await store.get_row("properties", steward, require_id(property_id, field="property_id"))
-        home_id = str(row.get("homedata_home_id") or "")
+        homes = homes_of(row)
         record_id = row["id"]
         office_id = row["office_id"]
         kind = "property"
     elif asset_id:
         row = await store.get_row("assets", steward, require_id(asset_id, field="asset_id"))
-        home_id = str(row.get("homedata_home_id") or "")
+        homes = homes_of(row)
         record_id = row["id"]
         office_id = row["office_id"]
         kind = "asset"
-        if row.get("property_id"):
+        if not homes and row.get("property_id"):
             try:
                 prop = await store.get_row("properties", steward, row["property_id"])
-                home_id = home_id or str(prop.get("homedata_home_id") or "")
+                homes = homes_of(prop)
             except NotFound:
                 pass
     else:
         raise FolioError("property_id or asset_id is required")
     ref = format_ref(kind, office_id, record_id)
-    if not home_id:
-        return {"success": True, "linked": False, "ref": ref, "record_id": record_id, "kind": kind}
+    if not homes:
+        return {"success": True, "linked": False, "ref": ref, "record_id": record_id, "kind": kind, "homes": []}
+    readings = []
+    first_error: dict[str, Any] | None = None
+    for item in homes:
+        reading = await _residence_one(homedata, caller, item["home_id"])
+        reading["label"] = item.get("label") or ""
+        readings.append(reading)
+        if first_error is None and reading.get("success") is False:
+            first_error = reading
+    primary = readings[0]
+    out = {
+        "success": first_error is None or primary.get("success") is not False,
+        "linked": True, "ref": ref, "record_id": record_id, "kind": kind,
+        "home_id": homes[0]["home_id"], "homes": readings,
+        **{key: value for key, value in primary.items() if key not in {"success", "linked", "home_id"}},
+    }
+    if first_error and primary.get("success") is False:
+        out["success"] = False
+        out["error"] = first_error.get("error") or ""
+        out["error_code"] = first_error.get("error_code") or ""
+    return out
+
+
+async def _residence_one(homedata: Any, caller: str, home_id: str) -> dict[str, Any]:
+    """One linked home's status, with the same fallbacks as the old single-home card."""
     try:
         status = await cached_home_status(homedata, caller, home_id)
     except HomeDataNotConnected as exc:
-        return {"success": False, "linked": True, "ref": ref, "home_id": home_id, "error": str(exc), "error_code": "homedata_connect"}
+        return {"success": False, "home_id": home_id, "error": str(exc), "error_code": "homedata_connect"}
     except HomeDataError as exc:
         if is_no_access(exc):
-            return {
-                "success": True, "linked": True, "ref": ref, "record_id": record_id, "kind": kind,
-                "home_id": home_id, "access": "none", "message": NO_ACCESS,
-            }
+            return {"success": True, "home_id": home_id, "access": "none", "message": NO_ACCESS}
         if is_missing_tool(exc) or str(getattr(exc, "code", "") or "") == "homedata_unavailable":
             try:
                 status = await _residence_snapshot_fallback(homedata, caller, home_id)
             except HomeDataNotConnected as fallback:
-                return {
-                    "success": False, "linked": True, "ref": ref, "home_id": home_id,
-                    "error": str(fallback), "error_code": "homedata_connect",
-                }
+                return {"success": False, "home_id": home_id, "error": str(fallback), "error_code": "homedata_connect"}
             except HomeDataError as fallback:
                 if is_no_access(fallback):
-                    return {
-                        "success": True, "linked": True, "ref": ref, "record_id": record_id, "kind": kind,
-                        "home_id": home_id, "access": "none", "message": NO_ACCESS,
-                    }
+                    return {"success": True, "home_id": home_id, "access": "none", "message": NO_ACCESS}
                 message, code = _homedata_fault(fallback)
-                return {"success": False, "linked": True, "ref": ref, "home_id": home_id, "error": message, "error_code": code}
+                return {"success": False, "home_id": home_id, "error": message, "error_code": code}
         else:
             message, code = _homedata_fault(exc)
-            return {"success": False, "linked": True, "ref": ref, "home_id": home_id, "error": message, "error_code": code}
-    return {
-        "success": True, "linked": True, "ref": ref, "record_id": record_id, "kind": kind,
-        "home_id": home_id, "access": status.get("role") or status.get("access") or "", **status,
-    }
+            return {"success": False, "home_id": home_id, "error": message, "error_code": code}
+    return {"success": True, "home_id": home_id, "access": status.get("role") or status.get("access") or "", **status}
 
 
 async def member_purser(purser: Any, caller: str, member_npub: str) -> dict[str, Any]:

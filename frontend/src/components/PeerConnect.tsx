@@ -19,6 +19,7 @@ export function PeerConnect({
 }) {
   const name = NAMES[peer];
   const [phrase, setPhrase] = useState("");
+  const [relays, setRelays] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
 
@@ -26,7 +27,9 @@ export function PeerConnect({
     setBusy(true);
     setProblem("");
     try {
-      setPhrase((await peerConnect(peer, officeId)).phrase);
+      const started = await peerConnect(peer, officeId);
+      setPhrase(started.phrase);
+      setRelays(started.relays?.length ? started.relays : started.relay ? [started.relay] : []);
     } catch (err) {
       setProblem(problemText(err));
     } finally {
@@ -40,6 +43,7 @@ export function PeerConnect({
     try {
       await peerConnectFinish(peer, phrase, officeId);
       setPhrase("");
+      setRelays([]);
       onConnected?.();
     } catch (err) {
       setProblem(problemText(err));
@@ -54,6 +58,8 @@ export function PeerConnect({
         <>
           <p className="muted" style={{ margin: 0 }}>
             {name} sent you a Nostr message. Approve it in your Nostr client, then choose Done.
+            {phrase ? ` Phrase: ${phrase}.` : ""}
+            {relays.length ? ` Relays: ${relays.join(", ")}.` : ""}
           </p>
           <button type="button" className="chip chip-accent" onClick={() => void finish()} disabled={busy}>
             Done

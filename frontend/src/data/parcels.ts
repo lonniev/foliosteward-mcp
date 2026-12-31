@@ -53,6 +53,7 @@ export interface SavedParcelProperty {
   goodearth_plot_id: string;
   location: PropertyLocation | null;
   homedata_home_id: string;
+  homedata_homes?: { home_id: string; label?: string }[];
   estimated_value_usd?: number | null;
   valuation_source?: string;
   valuation_as_of?: string;

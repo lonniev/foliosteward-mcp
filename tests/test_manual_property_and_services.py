@@ -288,6 +288,8 @@ async def test_home_status_and_service_checks_through_the_tools(store, groups, g
 async def test_homedata_connect_round_trip(store, homedata):
     npub = _npub()
     started = await _body("homedata_connect", npub=npub)
-    assert started == {"success": True, "phrase": "folio-home-phrase", "relay": "wss://relay.example"}
-    assert await _body("homedata_connect_finish", phrase="folio-home-phrase", npub=npub) == {"success": True}
+    assert started["success"] is True
+    assert started["phrase"] == "folio-home-phrase"
+    assert started["relay"] == "wss://relay.example"
+    assert await _body("homedata_connect_finish", phrase="folio-home-phrase", npub=npub) == {"success": True, "connected": True}
     assert npub in homedata.connected

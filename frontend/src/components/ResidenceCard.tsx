@@ -73,7 +73,7 @@ export function ResidenceCard({
       throw err;
     }
   }, "HomeData could not be read.");
-  const homes = useFolioLoad(session.signedIn && canLink && !homeId, `homes:${key}:${offset}`, () => listMyHomes(PAGE, offset));
+  const homes = useFolioLoad(session.signedIn && canLink, `homes:${key}:${offset}`, () => listMyHomes(PAGE, offset));
   const [note, setNote] = useState("");
   const homeRows = (homes.data?.rows ?? homes.data?.homes ?? []).filter((home) => home.home_id);
   const total = homes.data?.total ?? 0;
@@ -138,110 +138,121 @@ export function ResidenceCard({
   if (status.error_code === "homedata_connect") {
     return <PeerConnect peer="homedata" onConnected={load.retry} />;
   }
+  const picker = canLink ? (
+    <>
+      {homeRows.length === 0 && homes.data ? (
+        <p className="muted">No HomeData homes with a home.id for this npub yet.</p>
+      ) : (
+        <label>
+          Home
+          <select className="field" defaultValue="" onChange={(e) => e.target.value && void link(e.target.value)}>
+            <option value="">Choose a home</option>
+            {homeRows.map((home) => (
+              <option key={home.home_id} value={home.home_id}>
+                {home.label || home.home || home.home_id}
+                {home.role ? ` · ${home.role}` : ""}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {total > PAGE ? (
+        <PageControls
+          page={clampPage(pageFromOffset(offset, PAGE), total, PAGE)}
+          pageSize={PAGE}
+          total={total}
+          onPage={(next) => setOffset(next * PAGE)}
+          hideSinglePage
+          classNames={PAGE_CONTROLS}
+        />
+      ) : null}
+    </>
+  ) : null;
   if (!status.linked) {
     if (homeId) {
       return (
         <section aria-label="Residence" className="stack" style={{ marginTop: "0.7rem" }}>
           <p className="muted">HomeData home {homeId} is linked.</p>
+          {picker}
         </section>
       );
     }
     return (
       <section aria-label="Residence" className="stack" style={{ marginTop: "0.7rem" }}>
         <EmptyState scene="manor" title="No home is linked to this residence yet." />
-        {canLink ? (
-          <>
-            {homeRows.length === 0 && homes.data ? (
-              <p className="muted">No HomeData homes with a home.id for this npub yet.</p>
-            ) : (
-              <label>
-                Home
-                <select className="field" defaultValue="" onChange={(e) => e.target.value && void link(e.target.value)}>
-                  <option value="">Choose a home</option>
-                  {homeRows.map((home) => (
-                    <option key={home.home_id} value={home.home_id}>
-                      {home.label || home.home || home.home_id}
-                      {home.role ? ` · ${home.role}` : ""}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            )}
-            {total > PAGE ? (
-              <PageControls
-                page={clampPage(pageFromOffset(offset, PAGE), total, PAGE)}
-                pageSize={PAGE}
-                total={total}
-                onPage={(next) => setOffset(next * PAGE)}
-                hideSinglePage
-                classNames={PAGE_CONTROLS}
-              />
-            ) : null}
-          </>
-        ) : null}
+        {picker}
         {note ? <p className="muted">{note}</p> : null}
       </section>
     );
   }
-  if (status.access === "none" || status.error_code === "homedata_no_access") {
-    return (
-      <section aria-label="Residence" className="stack" style={{ marginTop: "0.7rem" }}>
-        <EmptyState scene="manor" title="This npub cannot read that home." />
-        <p className="muted">{status.message || status.error || "Ask an owner to add you in the HomeData app."}</p>
-      </section>
-    );
-  }
-  const summary = status.summary;
-  const attention = status.role === "owner" ? summary?.attention ?? [] : [];
+  const linkedHomes = status.homes?.length ? status.homes : [status];
   return (
     <section aria-label="Residence" className="stack" style={{ marginTop: "0.7rem" }}>
-      <div className="meta-row">
-        <div className="kicker">{status.home || "Residence"}</div>
-        <span className={status.publishing === "live" ? "badge badge-ok" : "badge badge-warn"}>
-          {status.publishing_label || (status.publishing === "late" ? "Stale" : status.publishing === "live" ? "Live" : "Silent")}
-        </span>
-      </div>
-      <p className="muted">
-        {status.last_snapshot_at ? `Last snapshot ${seenAt(status.last_snapshot_at)}` : "No snapshot yet."}
-        {status.role ? ` · ${status.role}` : ""}
-      </p>
-      {summary ? (
-        <p className="home-counts">
-          <span className="num">{summary.devices}</span> devices · <span className="num">{summary.reachable}</span> reachable
-          {summary.unreachable ? (
-            <>
-              {" "}
-              · <span className="num">{summary.unreachable}</span> offline
-            </>
-          ) : null}
-          {summary.battery_low ? (
-            <>
-              {" "}
-              · <span className="num">{summary.battery_low}</span> low battery
-            </>
-          ) : null}
-        </p>
-      ) : null}
-      {summary?.ranges
-        ? Object.entries(summary.ranges).map(([kind, range]) => (
-            <div key={kind} className="meta-row">
-              <span className="muted">{kind}</span>
-              <span className="num">
-                {range.min}–{range.max}
-                {range.unit ? ` ${range.unit}` : ""}
+      {linkedHomes.map((item) => {
+        if (item.access === "none" || item.error_code === "homedata_no_access") {
+          return (
+            <div key={item.home_id || item.home} className="stack">
+              <EmptyState scene="manor" title="This npub cannot read that home." />
+              <p className="muted">{item.message || item.error || "Ask an owner to add you in the HomeData app."}</p>
+            </div>
+          );
+        }
+        const summary = item.summary;
+        const attention = item.role === "owner" ? summary?.attention ?? [] : [];
+        return (
+          <div key={item.home_id || item.home} className="stack">
+            <div className="meta-row">
+              <div className="kicker">{item.label || item.home || "Residence"}</div>
+              <span className={item.publishing === "live" ? "badge badge-ok" : "badge badge-warn"}>
+                {item.publishing_label || (item.publishing === "late" ? "Stale" : item.publishing === "live" ? "Live" : "Silent")}
               </span>
             </div>
-          ))
-        : null}
-      {attention.length ? (
-        <ul className="home-sensors">
-          {attention.map((row) => (
-            <li key={`${row.room}-${row.accessory}`} className="chip">
-              {row.accessory} · {row.room} · {(row.flags || []).join(", ")}
-            </li>
-          ))}
-        </ul>
-      ) : null}
+            <p className="muted">
+              {item.last_snapshot_at ? `Last snapshot ${seenAt(item.last_snapshot_at)}` : "No snapshot yet."}
+              {item.role ? ` · ${item.role}` : ""}
+            </p>
+            {summary ? (
+              <p className="home-counts">
+                <span className="num">{summary.devices}</span> devices · <span className="num">{summary.reachable}</span> reachable
+                {summary.unreachable ? (
+                  <>
+                    {" "}
+                    · <span className="num">{summary.unreachable}</span> offline
+                  </>
+                ) : null}
+                {summary.battery_low ? (
+                  <>
+                    {" "}
+                    · <span className="num">{summary.battery_low}</span> low battery
+                  </>
+                ) : null}
+              </p>
+            ) : null}
+            {summary?.ranges
+              ? Object.entries(summary.ranges).map(([kind, range]) => (
+                  <div key={kind} className="meta-row">
+                    <span className="muted">{kind}</span>
+                    <span className="num">
+                      {range.min}–{range.max}
+                      {range.unit ? ` ${range.unit}` : ""}
+                    </span>
+                  </div>
+                ))
+              : null}
+            {attention.length ? (
+              <ul className="home-sensors">
+                {attention.map((row) => (
+                  <li key={`${row.room}-${row.accessory}`} className="chip">
+                    {row.accessory} · {row.room} · {(row.flags || []).join(", ")}
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </div>
+        );
+      })}
+      {picker}
+      {note ? <p className="muted">{note}</p> : null}
     </section>
   );
 }

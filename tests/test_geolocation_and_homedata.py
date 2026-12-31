@@ -252,7 +252,10 @@ async def test_services_status_resolves_and_answers(store, goodearth, homedata, 
     status = await domain.office_services_status(store, npub, office, caller=npub, goodearth_for=goodearth_for, homedata=homedata)
     assert status["goodearth"] == {"linked": False, "link": "", "npub": "", "endpoint": GOODEARTH_MCP_URL,
                                    "ok": True, "version": "test", "connected": True}
-    assert status["homedata"] == {"linked": False, "link": "", "npub": "", "ok": True}
+    assert status["homedata"]["linked"] is False
+    assert status["homedata"]["ok"] is True
+    assert status["homedata"]["connected"] is False
+    assert status["homedata"]["homes"] == 0
 
     await domain.save_office_services(store, npub, office, goodearth_service="goodearth@tollbooth-dpyc.org",
                                       homedata_agent="home-data-agent@tollbooth-dpyc.org")
@@ -269,8 +272,11 @@ async def test_services_status_resolves_and_answers(store, goodearth, homedata, 
     status = await domain.office_services_status(store, npub, office, caller=npub, goodearth_for=goodearth_for, homedata=homedata)
     assert status["goodearth"]["ok"] is False
     assert "no NIP-05 name" in status["goodearth"]["error"]
-    assert status["homedata"] == {"linked": True, "link": "home-data-agent@tollbooth-dpyc.org", "npub": AGENT,
-                                  "ok": False, "error": "HomeData could not be reached. Try again shortly."}
+    assert status["homedata"]["linked"] is True
+    assert status["homedata"]["link"] == "home-data-agent@tollbooth-dpyc.org"
+    assert status["homedata"]["npub"] == AGENT
+    assert status["homedata"]["ok"] is False
+    assert status["homedata"]["error"] == "HomeData could not be reached. Try again shortly."
 
 
 # --- the live peer client's error mapping -----------------------------------

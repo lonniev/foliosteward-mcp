@@ -18,8 +18,24 @@ from foliosteward_mcp.server import (
     configure_purser,
     configure_taskbooth,
 )
+from foliosteward_mcp.services import configure_agent_lookup, resolve_npub
 from foliosteward_mcp.store import MemoryStore, configure_store, reset_store
 from foliosteward_mcp.taskbooth import MemoryTaskBooth, reset_team_cache
+
+
+@pytest.fixture(autouse=True)
+def _stub_agent_lookup():
+    async def lookup(identity: str) -> dict:
+        text = (identity or "").strip()
+        npub = await resolve_npub(text, field="homedata_agent") if text else ""
+        return {
+            "npub": npub, "alias": "" if text.lower().startswith("npub1") else text.lower(),
+            "registry_npub": npub, "mismatch": False, "relays": [], "error": "",
+        }
+
+    configure_agent_lookup(lookup)
+    yield
+    configure_agent_lookup(None)
 
 
 @pytest.fixture

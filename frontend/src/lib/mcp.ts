@@ -429,6 +429,7 @@ export interface LiveProperty {
   goodearth_plot_id?: string;
   location?: PropertyLocation | null;
   homedata_home_id?: string;
+  homedata_homes?: { home_id: string; label?: string }[];
   estimated_value_usd?: number | null;
   valuation_source?: string;
   valuation_as_of?: string;
@@ -615,7 +616,12 @@ export function savedPropertyFromLive(prop: LiveProperty): SavedParcelProperty {
     field_sources: prop.field_sources ?? {},
     goodearth_plot_id: prop.goodearth_plot_id || "",
     location: prop.location ?? null,
-    homedata_home_id: prop.homedata_home_id || "",
+    homedata_home_id: prop.homedata_home_id || prop.homedata_homes?.[0]?.home_id || "",
+    homedata_homes: prop.homedata_homes?.length
+      ? prop.homedata_homes
+      : prop.homedata_home_id
+        ? [{ home_id: prop.homedata_home_id, label: "" }]
+        : [],
     estimated_value_usd: prop.estimated_value_usd ?? null,
     valuation_source: prop.valuation_source || "",
     valuation_as_of: prop.valuation_as_of || "",
@@ -802,6 +808,10 @@ export interface ServiceCheck {
   version?: string;
   connected?: boolean;
   presence?: HomePresence;
+  homes?: number;
+  properties?: number;
+  mismatch?: boolean;
+  relays?: string[];
 }
 
 export interface ServicesCheck {
@@ -824,14 +834,14 @@ function peerArgs(peer: PeerService, officeId: string): Record<string, string> {
 }
 
 /** Ask the peer to send the one Nostr message that lets FolioSteward act as you there. */
-export async function peerConnect(peer: PeerService, officeId = ""): Promise<{ success: boolean; phrase: string; relay: string }> {
+export async function peerConnect(peer: PeerService, officeId = ""): Promise<{ success: boolean; phrase: string; relay: string; relays?: string[] }> {
   const tool = `${peer}_connect`;
-  return refuse(await callTool<{ success: boolean; phrase: string; relay: string }>(tool, peerArgs(peer, officeId)), tool);
+  return refuse(await callTool<{ success: boolean; phrase: string; relay: string; relays?: string[] }>(tool, peerArgs(peer, officeId)), tool);
 }
 
-export async function peerConnectFinish(peer: PeerService, phrase: string, officeId = ""): Promise<{ success: boolean }> {
+export async function peerConnectFinish(peer: PeerService, phrase: string, officeId = ""): Promise<{ success: boolean; error?: string }> {
   const tool = `${peer}_connect_finish`;
-  return refuse(await callTool<{ success: boolean }>(tool, { phrase, ...peerArgs(peer, officeId) }), tool);
+  return refuse(await callTool<{ success: boolean; error?: string }>(tool, { phrase, ...peerArgs(peer, officeId) }), tool);
 }
 
 export interface ReportMissing {
@@ -994,7 +1004,13 @@ export async function listMyHomes(limit = 20, offset = 0): Promise<Page<HomePick
   return refuse(await callTool<Page<HomePick> & { homes?: HomePick[] }>("list_my_homes", { limit, offset }), "list_my_homes");
 }
 
-export async function linkResidenceHome(args: { home_id: string; property_id?: string; asset_id?: string }): Promise<{ success: boolean }> {
+export async function linkResidenceHome(args: {
+  home_id?: string;
+  property_id?: string;
+  asset_id?: string;
+  label?: string;
+  homes?: { home_id: string; label?: string }[];
+}): Promise<{ success: boolean }> {
   return refuse(await callTool<{ success: boolean }>("link_residence_home", args), "link_residence_home");
 }
 
@@ -1004,6 +1020,8 @@ export interface ResidenceStatus {
   ref?: string;
   home?: string;
   home_id?: string;
+  homes?: ResidenceStatus[];
+  label?: string;
   role?: string;
   access?: string;
   publishing?: string;

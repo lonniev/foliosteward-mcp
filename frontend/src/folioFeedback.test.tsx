@@ -335,7 +335,7 @@ describe("connected service lights", () => {
     await openServicesTab();
     expect(await screen.findByText("goodearth_service: no NIP-05 name 'nobody'")).toBeInTheDocument();
     expect(screen.getByText("Not linked")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Connect/ })).toBeNull();
+    expect(screen.getByRole("button", { name: "Connect HomeData" })).toBeInTheDocument();
   });
 });
 

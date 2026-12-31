@@ -304,7 +304,7 @@ _DOMAIN_TOOLS = [
     _identity(SET_PERSON_TEAM_UUID, "set_person_team", "write", "Set person team", WRITES, "Add or remove a person from a labeled team"),
     _identity(PROPERTY_SITE_UUID, "property_site", "read", "Property site", READS_REMOTE, "GoodEarth parcel, terrain, soil, and climate for a property"),
     _identity(LIST_MY_HOMES_UUID, "list_my_homes", "read", "List my homes", READS_REMOTE, "HomeData homes the caller owns, for a residence link picker"),
-    _identity(LINK_RESIDENCE_HOME_UUID, "link_residence_home", "write", "Link residence home", WRITES, "Link a residence to a HomeData home_id"),
+    _identity(LINK_RESIDENCE_HOME_UUID, "link_residence_home", "write", "Link residence home", WRITES, "Link a residence to one or more HomeData homes"),
     _identity(RESIDENCE_STATUS_UUID, "residence_status", "read", "Residence status", READS_REMOTE, "HomeData rooms and devices for a linked residence"),
     _identity(MEMBER_PURSER_UUID, "member_purser", "read", "Member Purser", READS_REMOTE, "A team member's Purser sponsorship; FolioSteward never moves sats"),
     _identity(LIST_COMMISSIONS_UUID, "list_commissions", "read", "List commissions", READS_REMOTE, "TaskBooth commissions for a property or asset ref"),
@@ -706,6 +706,8 @@ async def save_property(
     boundary_description: str = "", notes: str = "",
     display_photo_document_id: str | None = None,
     tags: str | None = None,
+    homedata_home_id: str | None = None,
+    homedata_homes: list[dict[str, str]] | str | None = None,
     npub: PatronNpub = "",
 ) -> dict[str, Any]:
     """Create or update a property by hand. No public record is needed.
@@ -729,6 +731,10 @@ async def save_property(
     tags is a comma-separated list or JSON array of free-form labels, shown as
     #Property. Omit tags on update to keep the stored list. A new property
     with no tags starts as Property.
+
+    homedata_home_id still links one HomeData home.id. homedata_homes is the
+    full list of homes on this property, each with home_id and an optional
+    label. A home may be linked to more than one property.
     """
     store = await _ready(npub, "save_property", office_id)
     owner = await access.owner_for_office_write(runtime, store, npub, office_id)
@@ -759,6 +765,10 @@ async def save_property(
             )
     if tags is not None:
         extra["tags"] = tags
+    if homedata_home_id is not None:
+        extra["homedata_home_id"] = homedata_home_id
+    if homedata_homes is not None:
+        extra["homedata_homes"] = homedata_homes
     saved = await domain.save_property(
         store, owner, office_id=office_id, name=name, estate_id=estate_id,
         image_ref=image_ref, property_id=property_id, **extra,
@@ -1589,9 +1599,12 @@ async def check_office_services(office_id: str, npub: PatronNpub = "") -> dict[s
     """Resolve each connected service's NIP-05 and make one free call to it.
 
     goodearth: its npub, the MCP endpoint the DPYC registry names for it, and
-    ok when its service_status answers. homedata: the agent's npub and
-    presence (live, quiet or silent) from HomeData's free agent_status.
-    connected says whether you have connected FolioSteward to that service.
+    ok when its service_status answers. homedata: linked when the office names
+    an agent or any property or asset holds a home, with property and home
+    counts. The agent is resolved to its current key; a NIP-05 mismatch is
+    reported as "HomeData agent key doesn't match its NIP-05." Presence comes
+    from HomeData's free agent_status. connected says whether your npub proof
+    is held at that service.
     """
     store = await _ready(npub, "check_office_services", office_id)
     owner = await access.office_owner(runtime, store, office_id, npub)
@@ -1647,10 +1660,31 @@ async def homedata_connect(npub: PatronNpub = "") -> dict[str, Any]:
 @tool
 @runtime.paid_tool(HOMEDATA_CONNECT_FINISH_UUID)
 async def homedata_connect_finish(phrase: str, npub: PatronNpub = "") -> dict[str, Any]:
-    """Collect your reply to the HomeData message. Call it once, after you have replied."""
+    """Collect your reply to the HomeData message. Call it once, after you have replied.
+
+    Success is returned only when HomeData holds the npub proof. Otherwise the
+    error says the phrase is still waiting, has expired, or the relay could
+    not be reached.
+    """
     await _ready(npub, "homedata_connect_finish")
-    await _homedata().finish_connect(npub, phrase)
-    return {"success": True}
+    try:
+        await _homedata().finish_connect(npub, phrase)
+    except FolioError as exc:
+        from foliosteward_mcp.peer import finish_reason
+        return {
+            "success": False,
+            "error": finish_reason(error=str(exc)),
+            "error_code": getattr(exc, "code", "") or "homedata_connect",
+        }
+    client = _homedata()
+    proven = getattr(client, "is_proven", None)
+    if proven is not None and not await proven(npub):
+        return {
+            "success": False,
+            "error": "HomeData did not keep that connection. Connect again.",
+            "error_code": "homedata_connect",
+        }
+    return {"success": True, "connected": True}
 
 
 @tool
@@ -1966,14 +2000,23 @@ async def list_my_homes(limit: int = 20, offset: int = 0, npub: PatronNpub = "")
 @tool
 @runtime.paid_tool(LINK_RESIDENCE_HOME_UUID)
 async def link_residence_home(
-    home_id: str, property_id: str = "", asset_id: str = "", npub: PatronNpub = "",
+    home_id: str = "", property_id: str = "", asset_id: str = "",
+    label: str = "", homes: list[dict[str, str]] | str | None = None, npub: PatronNpub = "",
 ) -> dict[str, Any]:
-    """Link a residence to a HomeData home.id. Blank home_id clears the link."""
+    """Link a residence to one or more HomeData homes.
+
+    home_id adds that home.id (optional label such as Main house or Barn).
+    homes replaces the list. Blank home_id with no homes list clears every
+    link. A home may sit on more than one property. Old callers that pass
+    only home_id still work; homedata_home_id stays the first link.
+    """
     store = await _ready(npub, "link_residence_home")
     kind = "properties" if property_id else "assets"
     row_id = property_id or asset_id
     owner, office_id = await access.owner_for_record(runtime, store, kind, npub, row_id, write=True)
-    saved = await domain.link_residence_home(store, owner, property_id=property_id, asset_id=asset_id, home_id=home_id)
+    saved = await domain.link_residence_home(
+        store, owner, property_id=property_id, asset_id=asset_id, home_id=home_id, label=label, homes=homes,
+    )
     return await access.with_roles(runtime, npub, office_id, saved)
 
 
