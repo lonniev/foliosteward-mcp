@@ -36,6 +36,7 @@ export function BookAssetDialog({
   people: peopleProp,
   officeId,
   initialAssetId = "",
+  initialDay = "",
   canConfirm,
   onClose,
   onSaved,
@@ -44,14 +45,15 @@ export function BookAssetDialog({
   people?: LivePerson[];
   officeId: string;
   initialAssetId?: string;
+  initialDay?: string;
   canConfirm: boolean;
   onClose: () => void;
   onSaved: (booking: LiveBooking) => void;
 }) {
   const [assetId, setAssetId] = useState(initialAssetId || assets[0]?.id || "");
   const [personKey, setPersonKey] = useState("");
-  const [startsOn, setStartsOn] = useState("");
-  const [endsOn, setEndsOn] = useState("");
+  const [startsOn, setStartsOn] = useState(initialDay);
+  const [endsOn, setEndsOn] = useState(initialDay);
   const [note, setNote] = useState("");
   const [people, setPeople] = useState<LivePerson[]>(peopleProp ?? []);
   const [busy, setBusy] = useState(false);

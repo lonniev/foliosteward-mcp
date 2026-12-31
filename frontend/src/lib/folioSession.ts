@@ -29,6 +29,11 @@ export function forgetFolioSession(key?: string): void {
   inflight.clear();
 }
 
+/** Drop every held answer whose key starts this way, so the next look reads it again. */
+export function forgetFolioSessions(prefix: string): void {
+  for (const key of [...store.keys()]) if (key.startsWith(prefix)) store.delete(key);
+}
+
 export function folioSessionInflight<T>(key: string): Promise<T> | null {
   return (inflight.get(key) as Promise<T> | undefined) ?? null;
 }

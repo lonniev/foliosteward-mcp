@@ -1,0 +1,209 @@
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { generateSecretKey, getPublicKey, nip19 } from "nostr-tools";
+import { setSessionNsec, setStoredNpub } from "@tollbooth-dpyc/web";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import App from "./App.tsx";
+import { setPriceModelForTest } from "./lib/usePriceSignals.ts";
+import { longDay, todayIso } from "./lib/assetCalendar.ts";
+
+vi.mock("./lib/mcp.ts", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./lib/mcp.ts")>();
+  return {
+    ...actual,
+    listOffices: vi.fn(), listAssets: vi.fn(), listProperties: vi.fn(), getProperty: vi.fn(),
+    propertyWeather: vi.fn(), propertySite: vi.fn(), residenceStatus: vi.fn(), listBookings: vi.fn(),
+    listWorkOrders: vi.fn(), listSops: vi.fn(), listDocuments: vi.fn(), saveProperty: vi.fn(),
+    listPeople: vi.fn(),
+  };
+});
+vi.mock("./components/LocationMap.tsx", () => ({ LocationMap: () => <div>Property map</div> }));
+
+import {
+  FolioError, getProperty, listAssets, listBookings, listDocuments, listOffices, listPeople, listProperties, listSops,
+  listWorkOrders, propertySite, propertyWeather, residenceStatus, saveProperty,
+} from "./lib/mcp.ts";
+
+const page = (rows: unknown[] = []) => ({ success: true, total: rows.length, limit: 100, offset: 0, rows }) as never;
+const manor = {
+  id: "prp-1", office_id: "of1", name: "Primary Residence", town: "Woodstock", state: "VT", tags: ["Property"],
+  goodearth_plot_id: "plot-1", estimated_value_usd: 4850000, valuation_as_of: "2027-03-01",
+  assessed_land: 1140000, assessed_improvements: 3190000, assessed_total: 4330000, assessed_year: 2026,
+};
+const today = todayIso();
+const day = () => screen.getByRole("button", { name: new RegExp(`^${longDay(today)}, today`) });
+
+function prices(sats: number) {
+  setPriceModelForTest({
+    status: "ok",
+    tools: ["list_bookings", "list_work_orders", "list_sops"].map((name) => ({
+      tool_id: name, tool_name: `foliosteward_${name}`, price_sats: sats, category: "read", intent: "", priced: true,
+    })),
+  });
+}
+
+function office(role: string) {
+  vi.mocked(listOffices).mockResolvedValue(page([{ id: "of1", name: "Estate", short: "Estate", principal: "P", place: "VT", your_roles: [role] }]));
+}
+
+beforeEach(() => {
+  localStorage.clear();
+  vi.clearAllMocks();
+  prices(0);
+  office("principal");
+  vi.mocked(listAssets).mockResolvedValue(page());
+  vi.mocked(listPeople).mockResolvedValue(page());
+  vi.mocked(listProperties).mockResolvedValue(page([manor]));
+  vi.mocked(getProperty).mockResolvedValue(manor as never);
+  vi.mocked(propertySite).mockResolvedValue({ success: true, property_id: "prp-1", ref: "", parcel: {}, terrain: null, soil: null, climate: null, plot_id: "", linked: false, errors: {} } as never);
+  vi.mocked(propertyWeather).mockResolvedValue({
+    success: true, station: { station_id: "s", name: "Garden mast" },
+    readings: [{ sensor_kind: "air_temperature", quantity: 20, unit: "C" }],
+  });
+  vi.mocked(residenceStatus).mockResolvedValue({
+    success: true, linked: true, publishing: "live", last_snapshot_at: new Date().toISOString(),
+    summary: { devices: 42, reachable: 42, unreachable: 0, battery_low: 0, states: { leak: { active: 0, sensors: 2 } } },
+  });
+  vi.mocked(listBookings).mockResolvedValue(page([{
+    id: "bk", office_id: "of1", subject_ref: "folio://office/of1/property/prp-1", starts_on: today, ends_on: today,
+    holder_name: "Eleanor and James", kind: "guest", status: "confirmed",
+  }]));
+  vi.mocked(listWorkOrders).mockResolvedValue(page());
+  vi.mocked(listSops).mockResolvedValue(page());
+  vi.mocked(listDocuments).mockResolvedValue(page());
+});
+
+async function openManor() {
+  const secret = generateSecretKey();
+  setSessionNsec(nip19.nsecEncode(secret));
+  setStoredNpub(nip19.npubEncode(getPublicKey(secret)));
+  window.history.pushState({}, "", "/");
+  const user = userEvent.setup();
+  render(<App />);
+  await user.click(await screen.findByRole("button", { name: "Primary Residence" }));
+  await screen.findByRole("heading", { name: "Primary Residence" });
+  return user;
+}
+
+describe("asset spread on the Principal lens", () => {
+  it("shows the few facts and reads no document or full record until asked", async () => {
+    const user = await openManor();
+    expect(await screen.findByRole("button", { name: /All is well/ })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Woodstock, VT. Opens GoodEarth/ })).toHaveAttribute("rel", "noopener noreferrer");
+    expect(screen.getByRole("button", { name: /\$4,850,000.*Estimated value, March 2027/ })).toBeInTheDocument();
+    expect(await screen.findByText("Eleanor and James")).toBeInTheDocument();
+    expect(screen.queryByText("Valuation")).not.toBeInTheDocument();
+    expect(listDocuments).not.toHaveBeenCalled();
+    expect(propertySite).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: "Open the full record" }));
+    expect(await screen.findByText("Valuation")).toBeInTheDocument();
+    expect(propertyWeather).toHaveBeenCalledTimes(1);
+    expect(residenceStatus).toHaveBeenCalledTimes(1);
+  });
+
+  it("opens a day, and gives focus back when the card closes", async () => {
+    const user = await openManor();
+    await screen.findByText("Eleanor and James");
+    await user.click(day());
+    const card = screen.getByRole("dialog", { name: "Eleanor and James" });
+    expect(within(card).getByText("Guest stay")).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(day()).toHaveFocus();
+  });
+
+  it("offers to reserve a free day with the date filled in", async () => {
+    vi.mocked(listBookings).mockResolvedValue(page());
+    const user = await openManor();
+    await screen.findByText("Nothing planned ahead");
+    await user.click(day());
+    await user.click(screen.getByRole("button", { name: "Reserve this day" }));
+    expect(screen.getByLabelText("Start")).toHaveValue(today);
+  });
+
+  it("does not call a day free when the calendar could not be read", async () => {
+    vi.mocked(listWorkOrders).mockRejectedValue(new FolioError("refused", "No"));
+    vi.mocked(listBookings).mockResolvedValue(page());
+    const user = await openManor();
+    expect(await screen.findByText(/Maintenance could not be read/)).toBeInTheDocument();
+    await user.click(day());
+    expect(screen.getByRole("dialog")).toHaveTextContent("may not be free");
+    expect(screen.queryByRole("button", { name: "Reserve this day" })).not.toBeInTheDocument();
+  });
+
+  it("waits to be asked when reading the calendar costs credits", async () => {
+    prices(5);
+    const user = await openManor();
+    await screen.findByRole("button", { name: /All is well/ });
+    expect(listBookings).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Show reservations and maintenance" }));
+    expect(await screen.findByText("Eleanor and James")).toBeInTheDocument();
+    expect(listBookings).toHaveBeenCalledTimes(1);
+  });
+
+  it("opens the newest tax document from the value", async () => {
+    vi.mocked(listDocuments).mockResolvedValue(page([
+      { id: "d1", office_id: "of1", title: "2025 bill", filename: "a.pdf", category: "tax", folder_path: "", file_url: "https://example.com/a.pdf", created_at: "2025-08-01" },
+      { id: "d2", office_id: "of1", title: "2026 bill", filename: "b.pdf", category: "tax", folder_path: "", file_url: "https://example.com/b.pdf", created_at: "2026-08-01" },
+    ]));
+    const user = await openManor();
+    await user.click(screen.getByRole("button", { name: /\$4,850,000/ }));
+    const card = screen.getByRole("dialog", { name: "Tax assessment" });
+    expect(within(card).getByText("$4,330,000")).toBeInTheDocument();
+    expect(await within(card).findByRole("link", { name: "Open 2026 bill" })).toHaveAttribute("href", "https://example.com/b.pdf");
+    expect(listDocuments).toHaveBeenCalledWith("of1", expect.objectContaining({ category: "tax" }));
+  });
+
+  it("renames by press and hold, and not by a short press", async () => {
+    vi.mocked(saveProperty).mockResolvedValue({ success: true, property: { ...manor, name: "The Manor" } } as never);
+    const user = await openManor();
+    const title = screen.getByRole("heading", { name: "Primary Residence" });
+    fireEvent.pointerDown(title, { button: 0 });
+    fireEvent.pointerUp(title);
+    await new Promise((done) => setTimeout(done, 650));
+    expect(screen.queryByLabelText("Name of this asset")).not.toBeInTheDocument();
+
+    fireEvent.pointerDown(title, { button: 0 });
+    const field = await screen.findByLabelText("Name of this asset", {}, { timeout: 1500 });
+    await user.clear(field);
+    await user.type(field, "The Manor{Enter}");
+    expect(await screen.findByRole("heading", { name: "The Manor" })).toBeInTheDocument();
+    expect(saveProperty).toHaveBeenCalledWith({ office_id: "of1", property_id: "prp-1", name: "The Manor" });
+    await user.click(screen.getByRole("button", { name: /All assets/ }));
+    expect(await screen.findByRole("button", { name: "The Manor" })).toBeInTheDocument();
+  });
+
+  it("keeps the typed name when the save fails", async () => {
+    vi.mocked(saveProperty).mockRejectedValue(new FolioError("refused", "Not allowed"));
+    const user = await openManor();
+    await user.click(screen.getByRole("button", { name: "Rename this asset" }));
+    await user.type(screen.getByLabelText("Name of this asset"), " II{Enter}");
+    expect(await screen.findByRole("alert")).toHaveTextContent("The name could not be saved.");
+    expect(screen.getByLabelText("Name of this asset")).toHaveValue("Primary Residence II");
+  });
+
+  it("gives an advisor nothing to rename", async () => {
+    office("advisor");
+    await openManor();
+    await waitFor(() => expect(listBookings).toHaveBeenCalled());
+    expect(screen.queryByRole("button", { name: "Rename this asset" })).not.toBeInTheDocument();
+  });
+
+  it("says plainly when nothing is connected", async () => {
+    vi.mocked(residenceStatus).mockResolvedValue({ success: true, linked: false });
+    vi.mocked(propertyWeather).mockRejectedValue(new FolioError("", "This property has no FieldData station. Link one with link_property_station."));
+    await openManor();
+    expect(await screen.findByRole("button", { name: /Not connected/ })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Outdoors/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Indoors/ })).not.toBeInTheDocument();
+  });
+
+  it("shows the property again after a visit to the Steward lens", async () => {
+    const user = await openManor();
+    await user.click(screen.getByRole("button", { name: "Steward" }));
+    expect(await screen.findByRole("cell", { name: "Primary Residence" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Principal" }));
+    expect(await screen.findByRole("button", { name: "Primary Residence" })).toBeInTheDocument();
+  });
+});

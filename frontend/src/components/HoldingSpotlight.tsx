@@ -1,4 +1,5 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
+import { AssetSpread } from "./AssetSpread.tsx";
 import { AttachmentsPanel } from "./AttachmentsPanel.tsx";
 import { CommissionsPanel } from "./CommissionsPanel.tsx";
 import { HomeDataBadge } from "./HomeDataBadge.tsx";
@@ -6,73 +7,21 @@ import { PropertyCard } from "./PropertyCard.tsx";
 import { PropertyWeather } from "./PropertyWeather.tsx";
 import { ResidenceCard } from "./ResidenceCard.tsx";
 import { SubjectFacts } from "./SubjectFacts.tsx";
-import { folioRecordRef, folioSubjectRef, type LiveAsset } from "../lib/mcp.ts";
-import { photoFor, usd, type TrophyItem } from "../lib/trophy.ts";
+import { folioRecordRef, folioSubjectRef, saveAsset, saveProperty, savedPropertyFromLive, type LiveAsset } from "../lib/mcp.ts";
+import type { TrophyItem } from "../lib/trophy.ts";
+import { useLens } from "../lens.tsx";
+import { canManageMembers, useOffice } from "../office.tsx";
 import { tagKey, tagsFromRecord } from "../lib/tags.ts";
 import { TagList } from "./TagList.tsx";
 import { SopsPanel } from "./SopsPanel.tsx";
 
-export function HoldingSpotlight({
-  item,
-  onClose,
-  onPropertyChange,
-}: {
-  item: TrophyItem;
-  onClose: () => void;
-  onPropertyChange?: (row: NonNullable<TrophyItem["property"]>) => void;
-}) {
-  const ref = useRef<HTMLElement>(null);
-  useEffect(() => {
-    ref.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-  }, [item.id]);
-
-  if (item.kind === "property" && item.property) {
-    return (
-      <section ref={ref} className="spotlight card" style={{ padding: "0.9rem" }} aria-label="Spotlight">
-        <div className="meta-row" style={{ marginBottom: "0.7rem" }}>
-          <div>
-            <div className="kicker">Spotlight</div>
-            <div className="display" style={{ fontSize: "1.45rem", margin: 0 }}>
-              {item.name}
-            </div>
-          </div>
-          <button type="button" className="chip" onClick={onClose}>
-            Close
-          </button>
-        </div>
-        <PropertyCard row={item.property} canLocate={false} onChange={onPropertyChange ?? (() => undefined)} />
-      </section>
-    );
-  }
-
-  const asset = item.asset as LiveAsset;
+/** Everything the folio holds on an asset that is not a property. */
+function AssetRecord({ asset }: { asset: LiveAsset }) {
   return (
-    <section ref={ref} className="spotlight card" style={{ padding: "0.9rem" }} aria-label="Spotlight">
-      <div className="meta-row" style={{ marginBottom: "0.7rem" }}>
-        <div>
-          <div className="kicker">Spotlight</div>
-          <h2 className="display" style={{ fontSize: "1.45rem", margin: 0 }}>
-            {item.name}
-          </h2>
-        </div>
-        <button type="button" className="chip" onClick={onClose}>
-          Close
-        </button>
-      </div>
-      <div className="spotlight-grid">
-        <img className="asset-photo" src={photoFor(asset.category, asset.image_ref)} alt="" width={1152} height={864} />
-        <div className="stack">
-          <div className="meta-row">
-            <span className="muted">Tags</span>
-            <TagList tags={tagsFromRecord(asset, "asset")} />
-          </div>
-          {asset.estimated_value_usd != null ? (
-            <div className="meta-row">
-              <span className="muted">Value</span>
-              <span className="num">{usd(asset.estimated_value_usd)}</span>
-            </div>
-          ) : null}
-        </div>
+    <>
+      <div className="meta-row">
+        <span className="muted">Tags</span>
+        <TagList tags={tagsFromRecord(asset, "asset")} />
       </div>
       <SubjectFacts
         officeId={asset.office_id}
@@ -105,6 +54,66 @@ export function HoldingSpotlight({
         name={asset.name}
         canWrite={false}
       />
+    </>
+  );
+}
+
+/** One asset on the Principal lens: the spread, and the full record when it is asked for. */
+export function HoldingSpotlight({
+  item,
+  onClose,
+  onPropertyChange,
+  onAssetChange,
+}: {
+  item: TrophyItem;
+  onClose: () => void;
+  onPropertyChange?: (row: NonNullable<TrophyItem["property"]>) => void;
+  onAssetChange?: (row: LiveAsset) => void;
+}) {
+  const record = useRef<HTMLDivElement>(null);
+  const [recordOpen, setRecordOpen] = useState(false);
+  const { officeRole } = useOffice();
+  const { setLens } = useLens();
+  const canManage = canManageMembers(officeRole(item.officeId));
+  useEffect(() => {
+    window.scrollTo({ top: 0 });
+  }, [item.id]);
+  useEffect(() => {
+    if (recordOpen) record.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [recordOpen]);
+
+  async function rename(name: string) {
+    if (item.property) {
+      const saved = savedPropertyFromLive((await saveProperty({ office_id: item.officeId, property_id: item.id, name })).property);
+      onPropertyChange?.({ ...saved, geometry: saved.geometry ?? item.property.geometry });
+      return;
+    }
+    const { asset } = await saveAsset({ office_id: item.officeId, asset_id: item.id, name });
+    onAssetChange?.({ ...item.asset, ...asset });
+  }
+
+  return (
+    <section className="spotlight-spread stack" aria-label="Spotlight">
+      <button type="button" className="spread-back" onClick={onClose}>
+        <span aria-hidden="true">←</span> All assets
+      </button>
+      <AssetSpread
+        item={item}
+        canManage={canManage}
+        recordOpen={recordOpen}
+        onRecord={() => setRecordOpen((open) => !open)}
+        onRename={rename}
+        onSteward={() => setLens("steward")}
+      />
+      {recordOpen ? (
+        <div ref={record} className="spread-record stack">
+          {item.property ? (
+            <PropertyCard row={item.property} canLocate={false} onChange={onPropertyChange ?? (() => undefined)} />
+          ) : (
+            <AssetRecord asset={item.asset as LiveAsset} />
+          )}
+        </div>
+      ) : null}
     </section>
   );
 }
