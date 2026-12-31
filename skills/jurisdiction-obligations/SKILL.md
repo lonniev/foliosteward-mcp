@@ -14,3 +14,5 @@ FolioSteward prepares inputs and flags questions. The CPA and counsel decide tax
 5. Use the rule grammar: `fixed MM-DD annually`, `last day of month after quarter end`, `nth day D of month after quarter end`, `window MM-DD to MM-DD`, `event`, or `none`.
 6. Set `roll_rule` to `next_business_day` only when the source states that rule. Otherwise use `unknown`.
 7. Call `foliosteward_record_obligation` to add the row. Call `foliosteward_update_obligation` only for a row you recorded. Curated seed rows stay as published.
+
+List the folio first with the matching `list_*` tool, then open a record with `get_*` or `get_by_ref`.

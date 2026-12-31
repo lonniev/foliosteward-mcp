@@ -12,3 +12,5 @@ FolioSteward prepares inputs and flags questions. The CPA and counsel decide tax
 3. Call `foliosteward_report_deadline_calendar` for the next dates that fall in the coming quarter.
 4. Call `foliosteward_list_decisions` for decisions still waiting on the principal.
 5. Name every gap the reports return. Do not fill a missing amount or due date with an estimate.
+
+List the folio first with the matching `list_*` tool, then open a record with `get_*` or `get_by_ref`.

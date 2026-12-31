@@ -37,6 +37,7 @@ from foliosteward_mcp import (
     access,
     budgets,
     catalog,
+    descriptors,
     domain,
     payments,
     people,
@@ -218,6 +219,11 @@ LIST_DOCUMENTS_UUID = "317a9ae2-5a04-58bd-8d40-b06684cd27d3"
 SAVE_DOCUMENT_UUID = "975fda8c-67f0-5b3b-ab6c-ce568eb7b8bc"
 REQUEST_VAULT_TICKET_UUID = "2407e0c0-be97-5106-888d-e31755fb2506"
 DELETE_DOCUMENT_UUID = "96dff663-c1fc-5316-976e-f6ec795a3aac"
+
+
+def _listed(kind: str, page: dict[str, Any]) -> dict[str, Any]:
+    """A list answer is a page of light descriptors, never the full record."""
+    return descriptors.light_page(kind, page)
 
 
 def _identity(tool_id: str, capability: str, category: str, title: str, behavior: Any, intent: str) -> ToolIdentity:
@@ -612,11 +618,15 @@ async def _report_inputs(
 
 @tool
 @runtime.paid_tool(LIST_FAMILY_OFFICES_UUID)
-async def list_family_offices(office_id: str = "all", limit: int = 20, offset: int = 0, npub: PatronNpub = "") -> dict[str, Any]:
-    """List family offices this steward manages. office_id=all is the cross-families view."""
+async def list_family_offices(office_id: str = "all", limit: int = 20, offset: int = 0, cursor: str = "", npub: PatronNpub = "") -> dict[str, Any]:
+    """Light family-office descriptors. Open one with get_family_office. office_id=all is the cross-families view.
+
+    Pass cursor from nextCursor, or limit and offset. A list is not the full office record.
+    """
     try:
         store = await _ready(npub, "list_family_offices", office_id)
-        return await access.list_offices(runtime, store, npub, office_id=office_id, limit=limit, offset=offset)
+        limit, offset = page_cursor(limit, offset, cursor)
+        return _listed("offices", await access.list_offices(runtime, store, npub, office_id=office_id, limit=limit, offset=offset))
     except FolioError as exc:
         raise FolioError(str(exc)) from exc
 
@@ -643,7 +653,7 @@ async def get_family_office(office_id: str, npub: PatronNpub = "") -> dict[str, 
 @tool
 @runtime.paid_tool(GET_BY_REF_UUID)
 async def get_by_ref(ref: str, npub: PatronNpub = "") -> dict[str, Any]:
-    """Resolve a folio URI.
+    """Resolve a folio URI to the full record. List first, then get.
 
     Grammar: ``folio://office/<office_id>`` or
     ``folio://office/<office_id>/<kind>/<id>`` where kind is estate, property,
@@ -656,10 +666,10 @@ async def get_by_ref(ref: str, npub: PatronNpub = "") -> dict[str, Any]:
 
 @tool
 @runtime.paid_tool(LIST_ESTATES_UUID)
-async def list_estates(office_id: str = "all", limit: int = 20, offset: int = 0, npub: PatronNpub = "") -> dict[str, Any]:
-    """Paginated estates. office_id=all is the cross-families view."""
+async def list_estates(office_id: str = "all", limit: int = 20, offset: int = 0, cursor: str = "", npub: PatronNpub = "") -> dict[str, Any]:
+    """Light estate descriptors. Open one with get_by_ref. office_id=all is the cross-families view."""
     store = await _ready(npub, "list_estates", office_id)
-    return await access.list_collection(runtime, store, "estates", npub, office_id=office_id, limit=limit, offset=offset)
+    return _listed("estates", await access.list_collection(runtime, store, "estates", npub, office_id=office_id, limit=limit, offset=offset, cursor=cursor))
 
 
 @tool
@@ -676,19 +686,20 @@ async def save_estate(office_id: str, name: str, estate_id: str = "", npub: Patr
 @runtime.paid_tool(LIST_PROPERTIES_UUID)
 async def list_properties(
     office_id: str = "all", tags: str = "", match: str = "all",
-    limit: int = 20, offset: int = 0, npub: PatronNpub = "",
+    limit: int = 20, offset: int = 0, cursor: str = "", npub: PatronNpub = "",
 ) -> dict[str, Any]:
-    """Paginated properties. Filter by tags with match all (default) or any.
+    """Light property descriptors for navigation. Open one with get_property or get_by_ref.
 
-    ``tags`` is a comma-separated list or a JSON array. Each row carries
-    ``tags``. The page also returns ``tags_in_use`` with counts. A property
-    with no stored tags reads as ``Property``.
+    Filter by tags with match all (default) or any. ``tags`` is a comma-separated
+    list or a JSON array. Each row carries id, ref, name, tags, a photo ref, town,
+    and one headline figure. Parcel, boundary, notes, and geometry stay on the get.
+    Pass cursor from nextCursor, or limit and offset.
     """
     store = await _ready(npub, "list_properties", office_id)
     filters = {"tags": tags, "match": match} if tags or (match and match != "all") else None
-    return await access.list_collection(
-        runtime, store, "properties", npub, office_id=office_id, limit=limit, offset=offset, filters=filters,
-    )
+    return _listed("properties", await access.list_collection(
+        runtime, store, "properties", npub, office_id=office_id, limit=limit, offset=offset, cursor=cursor, filters=filters,
+    ))
 
 
 @tool
@@ -784,7 +795,7 @@ async def save_property(
 @tool
 @runtime.paid_tool(GET_PROPERTY_UUID)
 async def get_property(property_id: str, npub: PatronNpub = "") -> dict[str, Any]:
-    """Read one property, with economics, stakeholders, and upcoming bookings."""
+    """Read one full property record. List first with list_properties, then get this priced detail."""
     store = await _ready(npub, "get_property")
     return await access.get_record(runtime, store, "properties", npub, property_id)
 
@@ -801,11 +812,11 @@ async def delete_property(property_id: str, npub: PatronNpub = "") -> dict[str, 
 
 @tool
 @runtime.paid_tool(LIST_ZONES_UUID)
-async def list_zones(office_id: str = "all", property_id: str = "", limit: int = 20, offset: int = 0, npub: PatronNpub = "") -> dict[str, Any]:
+async def list_zones(office_id: str = "all", property_id: str = "", limit: int = 20, offset: int = 0, cursor: str = "", npub: PatronNpub = "") -> dict[str, Any]:
     """Paginated zones."""
     store = await _ready(npub, "list_zones", office_id)
     filters = {"property_id": property_id} if property_id else None
-    return await access.list_collection(runtime, store, "zones", npub, office_id=office_id, limit=limit, offset=offset, filters=filters)
+    return _listed("zones", await access.list_collection(runtime, store, "zones", npub, office_id=office_id, limit=limit, offset=offset, cursor=cursor, filters=filters))
 
 
 @tool
@@ -821,9 +832,9 @@ async def save_zone(office_id: str, property_id: str, name: str, zone_id: str = 
 @runtime.paid_tool(LIST_ASSETS_UUID)
 async def list_assets(
     office_id: str = "all", category: str = "", tags: str = "", match: str = "all",
-    limit: int = 20, offset: int = 0, npub: PatronNpub = "",
+    limit: int = 20, offset: int = 0, cursor: str = "", npub: PatronNpub = "",
 ) -> dict[str, Any]:
-    """Paginated assets. Filter by tags with match all (default) or any.
+    """Light asset descriptors. Open one with get_asset. Filter by tags with match all (default) or any.
 
     ``tags`` is a comma-separated list or a JSON array. Legacy ``category``
     still filters, mapped onto a tag such as yacht → Yacht. Each row carries
@@ -839,10 +850,10 @@ async def list_assets(
         filters["match"] = match
     elif tags or category:
         filters["match"] = match or "all"
-    return await access.list_collection(
-        runtime, store, "assets", npub, office_id=office_id, limit=limit, offset=offset,
+    return _listed("assets", await access.list_collection(
+        runtime, store, "assets", npub, office_id=office_id, limit=limit, offset=offset, cursor=cursor,
         filters=filters or None,
-    )
+    ))
 
 
 @tool
@@ -881,7 +892,7 @@ async def save_asset(
 @tool
 @runtime.paid_tool(GET_ASSET_UUID)
 async def get_asset(asset_id: str, npub: PatronNpub = "") -> dict[str, Any]:
-    """Read one asset, with economics, stakeholders, and upcoming bookings."""
+    """Read one full asset record. List first with list_assets, then get this priced detail."""
     store = await _ready(npub, "get_asset")
     return await access.get_record(runtime, store, "assets", npub, asset_id)
 
@@ -889,9 +900,9 @@ async def get_asset(asset_id: str, npub: PatronNpub = "") -> dict[str, Any]:
 @tool
 @runtime.paid_tool(LIST_VALUATIONS_UUID)
 async def list_valuations(
-    office_id: str = "all", subject_ref: str = "", limit: int = 20, offset: int = 0, npub: PatronNpub = "",
+    office_id: str = "all", subject_ref: str = "", limit: int = 20, offset: int = 0, cursor: str = "", npub: PatronNpub = "",
 ) -> dict[str, Any]:
-    """Paginated valuation history. subject_ref is a property or asset folio URI."""
+    """Light valuation descriptors. Open the subject with get_property, get_asset, or get_by_ref."""
     store = await _ready(npub, "list_valuations", office_id)
     if office_id and office_id != "all":
         owner = await access.office_owner(runtime, store, office_id, npub)
@@ -899,11 +910,11 @@ async def list_valuations(
         page = await domain.list_valuations(
             store, owner, office_id=office_id, subject_ref=subject_ref, limit=limit, offset=offset,
         )
-        return await access.with_roles(runtime, npub, office_id, page, row_kind="valuations")
-    return await access.list_collection(
-        runtime, store, "valuations", npub, office_id=office_id, limit=limit, offset=offset,
+        return _listed("valuations", await access.with_roles(runtime, npub, office_id, page, row_kind="valuations"))
+    return _listed("valuations", await access.list_collection(
+        runtime, store, "valuations", npub, office_id=office_id, limit=limit, offset=offset, cursor=cursor,
         filters={"subject_ref": subject_ref} if subject_ref else None,
-    )
+    ))
 
 
 @tool
@@ -925,9 +936,9 @@ async def record_valuation(
 @tool
 @runtime.paid_tool(LIST_STAKEHOLDERS_UUID)
 async def list_stakeholders(
-    office_id: str = "all", subject_ref: str = "", limit: int = 20, offset: int = 0, npub: PatronNpub = "",
+    office_id: str = "all", subject_ref: str = "", limit: int = 20, offset: int = 0, cursor: str = "", npub: PatronNpub = "",
 ) -> dict[str, Any]:
-    """Paginated stakeholders. subject_ref is a property or asset folio URI."""
+    """Light stakeholder descriptors. subject_ref is a property or asset folio URI."""
     store = await _ready(npub, "list_stakeholders", office_id)
     if office_id and office_id != "all":
         owner = await access.office_owner(runtime, store, office_id, npub)
@@ -935,11 +946,11 @@ async def list_stakeholders(
         page = await domain.list_stakeholders(
             store, owner, office_id=office_id, subject_ref=subject_ref, limit=limit, offset=offset,
         )
-        return await access.with_roles(runtime, npub, office_id, page, row_kind="stakeholders")
-    return await access.list_collection(
-        runtime, store, "stakeholders", npub, office_id=office_id, limit=limit, offset=offset,
+        return _listed("stakeholders", await access.with_roles(runtime, npub, office_id, page, row_kind="stakeholders"))
+    return _listed("stakeholders", await access.list_collection(
+        runtime, store, "stakeholders", npub, office_id=office_id, limit=limit, offset=offset, cursor=cursor,
         filters={"subject_ref": subject_ref} if subject_ref else None,
-    )
+    ))
 
 
 @tool
@@ -963,9 +974,9 @@ async def save_stakeholder(
 @tool
 @runtime.paid_tool(LIST_BOOKINGS_UUID)
 async def list_bookings(
-    office_id: str = "all", subject_ref: str = "", limit: int = 20, offset: int = 0, npub: PatronNpub = "",
+    office_id: str = "all", subject_ref: str = "", limit: int = 20, offset: int = 0, cursor: str = "", npub: PatronNpub = "",
 ) -> dict[str, Any]:
-    """Paginated availability bookings. subject_ref is a property or asset folio URI."""
+    """Light booking descriptors. subject_ref is a property or asset folio URI."""
     store = await _ready(npub, "list_bookings", office_id)
     if office_id and office_id != "all":
         owner = await access.office_owner(runtime, store, office_id, npub)
@@ -973,11 +984,11 @@ async def list_bookings(
         page = await domain.list_bookings(
             store, owner, office_id=office_id, subject_ref=subject_ref, limit=limit, offset=offset,
         )
-        return await access.with_roles(runtime, npub, office_id, page, row_kind="bookings")
-    return await access.list_collection(
-        runtime, store, "bookings", npub, office_id=office_id, limit=limit, offset=offset,
+        return _listed("bookings", await access.with_roles(runtime, npub, office_id, page, row_kind="bookings"))
+    return _listed("bookings", await access.list_collection(
+        runtime, store, "bookings", npub, office_id=office_id, limit=limit, offset=offset, cursor=cursor,
         filters={"subject_ref": subject_ref} if subject_ref else None,
-    )
+    ))
 
 
 @tool
@@ -1001,12 +1012,12 @@ async def save_booking(
 @tool
 @runtime.paid_tool(LIST_ROLODEX_UUID)
 async def list_rolodex(
-    office_id: str = "all", category: str = "", limit: int = 20, offset: int = 0, npub: PatronNpub = "",
+    office_id: str = "all", category: str = "", limit: int = 20, offset: int = 0, cursor: str = "", npub: PatronNpub = "",
 ) -> dict[str, Any]:
-    """Paginated Nostr rolodex. Categories include accountant, lawyer, bank, family_poa, decision_maker, clergy, vendor, owner, family."""
+    """Light rolodex descriptors. Open one with get_by_ref. Categories include accountant, lawyer, bank, family_poa, decision_maker, clergy, vendor, owner, family."""
     store = await _ready(npub, "list_rolodex", office_id)
     filters = {"category": category} if category else None
-    return await access.list_collection(runtime, store, "rolodex", npub, office_id=office_id, limit=limit, offset=offset, filters=filters)
+    return _listed("rolodex", await access.list_collection(runtime, store, "rolodex", npub, office_id=office_id, limit=limit, offset=offset, cursor=cursor, filters=filters))
 
 
 @tool
@@ -1040,10 +1051,10 @@ async def delete_rolodex(entry_id: str, npub: PatronNpub = "") -> dict[str, Any]
 
 @tool
 @runtime.paid_tool(LIST_GOVERNANCE_UUID)
-async def list_governance(office_id: str = "all", limit: int = 20, offset: int = 0, npub: PatronNpub = "") -> dict[str, Any]:
+async def list_governance(office_id: str = "all", limit: int = 20, offset: int = 0, cursor: str = "", npub: PatronNpub = "") -> dict[str, Any]:
     """Paginated POA holders and decision-makers."""
     store = await _ready(npub, "list_governance", office_id)
-    return await access.list_collection(runtime, store, "governance", npub, office_id=office_id, limit=limit, offset=offset)
+    return _listed("governance", await access.list_collection(runtime, store, "governance", npub, office_id=office_id, limit=limit, offset=offset, cursor=cursor))
 
 
 @tool
@@ -1066,12 +1077,12 @@ async def save_governance(
 @tool
 @runtime.paid_tool(LIST_DECISIONS_UUID)
 async def list_decisions(
-    office_id: str = "all", status: str = "", limit: int = 20, offset: int = 0, npub: PatronNpub = "",
+    office_id: str = "all", status: str = "", limit: int = 20, offset: int = 0, cursor: str = "", npub: PatronNpub = "",
 ) -> dict[str, Any]:
-    """Paginated decision requests."""
+    """Light decision descriptors. Open one with get_decision."""
     store = await _ready(npub, "list_decisions", office_id)
     filters = {"status": status} if status else None
-    return await access.list_collection(runtime, store, "decisions", npub, office_id=office_id, limit=limit, offset=offset, filters=filters)
+    return _listed("decisions", await access.list_collection(runtime, store, "decisions", npub, office_id=office_id, limit=limit, offset=offset, cursor=cursor, filters=filters))
 
 
 @tool
@@ -1131,10 +1142,10 @@ async def withdraw_decision(decision_id: str, note: str = "", npub: PatronNpub =
 
 @tool
 @runtime.paid_tool(LIST_STAFF_UUID)
-async def list_staff(office_id: str = "all", limit: int = 20, offset: int = 0, npub: PatronNpub = "") -> dict[str, Any]:
+async def list_staff(office_id: str = "all", limit: int = 20, offset: int = 0, cursor: str = "", npub: PatronNpub = "") -> dict[str, Any]:
     """Paginated staff roster."""
     store = await _ready(npub, "list_staff", office_id)
-    return await access.list_collection(runtime, store, "staff", npub, office_id=office_id, limit=limit, offset=offset)
+    return _listed("staff", await access.list_collection(runtime, store, "staff", npub, office_id=office_id, limit=limit, offset=offset, cursor=cursor))
 
 
 @tool
@@ -1170,12 +1181,12 @@ async def delete_staff(staff_id: str, npub: PatronNpub = "") -> dict[str, Any]:
 @tool
 @runtime.paid_tool(LIST_DISPATCHES_UUID)
 async def list_dispatches(
-    office_id: str = "all", status: str = "", limit: int = 20, offset: int = 0, npub: PatronNpub = "",
+    office_id: str = "all", status: str = "", limit: int = 20, offset: int = 0, cursor: str = "", npub: PatronNpub = "",
 ) -> dict[str, Any]:
-    """Paginated task dispatches across estates."""
+    """Light dispatch descriptors. Open one with get_by_ref."""
     store = await _ready(npub, "list_dispatches", office_id)
     filters = {"status": status} if status else None
-    return await access.list_collection(runtime, store, "dispatches", npub, office_id=office_id, limit=limit, offset=offset, filters=filters)
+    return _listed("dispatches", await access.list_collection(runtime, store, "dispatches", npub, office_id=office_id, limit=limit, offset=offset, cursor=cursor, filters=filters))
 
 
 @tool
@@ -1206,12 +1217,12 @@ async def set_dispatch_status(dispatch_id: str, status: str, npub: PatronNpub = 
 @tool
 @runtime.paid_tool(LIST_WORK_ORDERS_UUID)
 async def list_work_orders(
-    office_id: str = "all", status: str = "", limit: int = 20, offset: int = 0, npub: PatronNpub = "",
+    office_id: str = "all", status: str = "", limit: int = 20, offset: int = 0, cursor: str = "", npub: PatronNpub = "",
 ) -> dict[str, Any]:
-    """Paginated maintenance work orders."""
+    """Light work-order descriptors. Open one with get_by_ref."""
     store = await _ready(npub, "list_work_orders", office_id)
     filters = {"status": status} if status else None
-    return await access.list_collection(runtime, store, "work_orders", npub, office_id=office_id, limit=limit, offset=offset, filters=filters)
+    return _listed("work_orders", await access.list_collection(runtime, store, "work_orders", npub, office_id=office_id, limit=limit, offset=offset, cursor=cursor, filters=filters))
 
 
 @tool
@@ -1233,10 +1244,10 @@ async def save_work_order(
 
 @tool
 @runtime.paid_tool(LIST_VENDORS_UUID)
-async def list_vendors(office_id: str = "all", limit: int = 20, offset: int = 0, npub: PatronNpub = "") -> dict[str, Any]:
+async def list_vendors(office_id: str = "all", limit: int = 20, offset: int = 0, cursor: str = "", npub: PatronNpub = "") -> dict[str, Any]:
     """Paginated vendors."""
     store = await _ready(npub, "list_vendors", office_id)
-    return await access.list_collection(runtime, store, "vendors", npub, office_id=office_id, limit=limit, offset=offset)
+    return _listed("vendors", await access.list_collection(runtime, store, "vendors", npub, office_id=office_id, limit=limit, offset=offset, cursor=cursor))
 
 
 @tool
@@ -1282,12 +1293,13 @@ async def record_vendor_payment(
 
 @tool
 @runtime.paid_tool(LIST_PLAYBOOKS_UUID)
-async def list_playbooks(limit: int = 20, offset: int = 0, npub: PatronNpub = "") -> dict[str, Any]:
-    """Paginated canonical playbook catalog."""
+async def list_playbooks(limit: int = 20, offset: int = 0, cursor: str = "", npub: PatronNpub = "") -> dict[str, Any]:
+    """Light playbook descriptors. Open one with get_playbook for the full SKILL.md body."""
     if npub:
         store = await get_store(runtime)
         await store.log_call(npub, "list_playbooks")
-    return catalog.list_playbooks(limit=limit, offset=offset)
+    limit, offset = page_cursor(limit, offset, cursor)
+    return _listed("playbooks", catalog.list_playbooks(limit=limit, offset=offset))
 
 
 @tool
@@ -1855,7 +1867,7 @@ async def report_deadline_calendar(
 @tool
 @runtime.paid_tool(LIST_OBLIGATIONS_UUID)
 async def list_obligations(
-    jurisdiction: str = "", obligation_type: str = "", limit: int = 20, offset: int = 0, npub: PatronNpub = "",
+    jurisdiction: str = "", obligation_type: str = "", limit: int = 20, offset: int = 0, cursor: str = "", npub: PatronNpub = "",
 ) -> dict[str, Any]:
     """Paginated obligations. Seed rows and obligations recorded by this caller.
 
@@ -1864,9 +1876,10 @@ async def list_obligations(
     store = await get_store(runtime)
     if npub:
         await store.log_call(npub, "list_obligations")
-    return await obligations.list_obligations(
+    limit, offset = page_cursor(limit, offset, cursor)
+    return _listed("obligations", await obligations.list_obligations(
         store, npub, jurisdiction=jurisdiction, obligation_type=obligation_type, limit=limit, offset=offset,
-    )
+    ))
 
 
 @tool
@@ -1922,23 +1935,24 @@ async def update_obligation(
 @tool
 @runtime.paid_tool(LIST_PEOPLE_UUID)
 async def list_people(
-    office_id: str = "all", team: str = "", limit: int = 20, offset: int = 0, npub: PatronNpub = "",
+    office_id: str = "all", team: str = "", limit: int = 20, offset: int = 0, cursor: str = "", npub: PatronNpub = "",
 ) -> dict[str, Any]:
-    """People for one office or every office. team filters crew, family, craftsmen, or advisors."""
+    """Light people descriptors. Open one with get_by_ref. team filters crew, family, craftsmen, or advisors."""
     store = await _ready(npub, "list_people", office_id)
     if office_id and office_id != "all":
         owner = await access.office_owner(runtime, store, office_id, npub)
         await access.require_office_role(runtime, npub, office_id, *access.read_roles("rolodex"))
+        limit, offset = page_cursor(limit, offset, cursor)
         page = await people.list_people(runtime, store, owner, office_id=office_id, team=team, limit=limit, offset=offset)
-        return await access.with_roles(runtime, npub, office_id, page)
+        return _listed("people", await access.with_roles(runtime, npub, office_id, page))
     offices = await access.list_offices(runtime, store, npub, office_id="all", limit=100, offset=0)
     rows: list[dict[str, Any]] = []
     for office in offices.get("rows") or []:
         owner = await access.office_owner(runtime, store, office["id"], npub)
         page = await people.list_people(runtime, store, owner, office_id=office["id"], team=team, limit=100, offset=0)
         rows.extend(page["rows"])
-    limit_n, offset_n = limit, offset
-    return {"success": True, "rows": rows[offset_n : offset_n + limit_n], "total": len(rows), "limit": limit_n, "offset": offset_n}
+    limit_n, offset_n = page_cursor(limit, offset, cursor)
+    return _listed("people", {"success": True, "rows": rows[offset_n : offset_n + limit_n], "total": len(rows), "limit": limit_n, "offset": offset_n})
 
 
 @tool
@@ -2050,7 +2064,7 @@ async def member_purser(member_npub: str, npub: PatronNpub = "") -> dict[str, An
 @tool
 @runtime.paid_tool(LIST_COMMISSIONS_UUID)
 async def list_commissions(
-    office_id: str, kind: str, record_id: str, limit: int = 20, offset: int = 0, npub: PatronNpub = "",
+    office_id: str, kind: str, record_id: str, limit: int = 20, offset: int = 0, cursor: str = "", npub: PatronNpub = "",
 ) -> dict[str, Any]:
     """TaskBooth commissions for a property or asset ref. Craftsmen join the time-boxed team."""
     store = await _ready(npub, "list_commissions", office_id)
@@ -2075,13 +2089,14 @@ async def list_commissions(
             )
         return await taskbooth_check(runtime, team_ref, member_npub)
 
+    limit, offset = page_cursor(limit, offset, cursor)
     listed = await domain.list_commissions(
         store, _taskbooth(), owner, npub, office_id=office_id, kind=kind, record_id=record_id,
         seat=_seat, check=_check, limit=limit, offset=offset,
     )
     if listed.get("success") is False:
         return listed
-    return await access.with_roles(runtime, npub, office_id, listed)
+    return _listed("commissions", await access.with_roles(runtime, npub, office_id, listed))
 
 
 @tool
@@ -2133,7 +2148,7 @@ async def _owned_page(
         owner = await access.office_owner(runtime, store, office_id, npub)
         await access.require_office_role(runtime, npub, office_id, *access.read_roles(kind))
         page = await loader(store, owner, office_id)
-        return await access.with_roles(runtime, npub, office_id, page, row_kind=kind)
+        return _listed(kind, await access.with_roles(runtime, npub, office_id, page, row_kind=kind))
     offices = await access.member_offices(runtime, store, npub)
     gathered: list[dict[str, Any]] = []
     allowed = access.read_roles(kind)
@@ -2152,7 +2167,7 @@ async def _owned_page(
     size, skip = page_cursor(limit, offset, cursor)
     page = gathered[skip : skip + size]
     nxt = skip + len(page)
-    return {
+    return _listed(kind, {
         "success": True,
         "total": len(gathered),
         "limit": size,
@@ -2160,7 +2175,7 @@ async def _owned_page(
         "cursor": str(nxt) if nxt < len(gathered) else "",
         "rows": page,
         "your_roles": [],
-    }
+    })
 
 
 @tool

@@ -21,6 +21,7 @@ import type { ParcelCandidate, SavedParcelProperty } from "../data/parcels.ts";
 import {
   deleteProperty,
   folioSubjectRef,
+  getProperty,
   listAssets,
   listDispatches,
   listProperties,
@@ -478,7 +479,15 @@ export default function Steward({ hideHeader = false, section = "properties" }: 
                       <td>
                         <CardActions>
                           {row.property ? (
-                            <button type="button" className="chip" onClick={() => setViewingProperty(row.property!)}>
+                            <button
+                              type="button"
+                              className="chip"
+                              onClick={() => {
+                                void getProperty(row.property!.id)
+                                  .then((full) => setViewingProperty(savedPropertyFromLive(full)))
+                                  .catch(() => setViewingProperty(row.property!));
+                              }}
+                            >
                               View
                             </button>
                           ) : null}
@@ -487,7 +496,11 @@ export default function Steward({ hideHeader = false, section = "properties" }: 
                               type="button"
                               className="chip"
                               onClick={() => {
-                                if (row.property) setEditingProperty(row.property);
+                                if (row.property) {
+                                  void getProperty(row.property.id)
+                                    .then((full) => setEditingProperty(savedPropertyFromLive(full)))
+                                    .catch(() => setEditingProperty(row.property!));
+                                }
                                 if (row.asset) setEditingAsset(row.asset);
                               }}
                             >

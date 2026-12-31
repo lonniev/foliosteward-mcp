@@ -1,8 +1,53 @@
-"""Pin the current list payload, then keep lists light after the split."""
+"""List tools return light descriptors; get tools return the full record."""
 
 from __future__ import annotations
 
-from foliosteward_mcp import domain, server
+import os
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
+
+import pytest
+from pynostr.key import PrivateKey
+from tollbooth.tools.proof import ApprovalReply
+
+os.environ.setdefault("TOLLBOOTH_NOSTR_OPERATOR_NSEC", PrivateKey().nsec)
+
+from foliosteward_mcp import access, domain, server
+from tests.memory_groups import MemoryGroupStore
+
+
+@pytest.fixture
+def groups(monkeypatch):
+    memory = MemoryGroupStore()
+
+    async def _group_store():
+        return memory
+
+    async def _proven(_npub: str):
+        return None
+
+    monkeypatch.setattr(server.runtime, "group_store", _group_store)
+    monkeypatch.setattr(server.runtime, "require_caller_proof", _proven)
+
+    class _Revocations:
+        async def is_revoked(self, *_args, **_kwargs):
+            return False
+
+    async def _revocations():
+        return _Revocations()
+
+    monkeypatch.setattr(server.runtime, "proof_grant_revocations", _revocations)
+    monkeypatch.setattr(server.runtime, "courier", AsyncMock(return_value=SimpleNamespace(_exchange=object())))
+
+    async def _sent(*_args, **_kwargs):
+        return {"success": True, "nonce": "quiet-fern-22"}
+
+    async def _collected(*_args, **_kwargs):
+        return ApprovalReply(payload={"confirm": "ok"}, patron_sig="ab" * 64, patron_event_id="seal-1", popped=1)
+
+    monkeypatch.setattr("tollbooth.tools.teams.send_approval_request", _sent)
+    monkeypatch.setattr("tollbooth.tools.teams.collect_signed_approval", _collected)
+    yield memory
 
 
 async def _body(tool_name: str, **arguments):
@@ -10,20 +55,44 @@ async def _body(tool_name: str, **arguments):
     return await tool.fn.__wrapped__(**arguments)
 
 
-async def test_list_properties_currently_returns_the_full_record(store, steward):
+async def test_list_properties_returns_light_descriptors_and_get_returns_the_record(store, steward, groups):
     _, npub = steward
-    office = (await domain.save_office(store, npub, name="VanZandt Family Estate"))["office"]["id"]
+    office = (await access.save_office(server.runtime, store, npub, name="VanZandt Family Estate"))["office"]["id"]
     saved = (await domain.save_property(
         store, npub, office_id=office, name="Primary Residence",
         address="205 Ridgeline Road", town="Panton", parcel_id="652-148-10253",
         acreage=21.3, assessed_total=774100, notes="Grand list.",
         boundary_description="Beginning at the southeast corner.",
     ))["property"]
-    page = await domain.list_collection(store, "properties", npub, office_id=office, limit=20, offset=0)
+    page = await _body("list_properties", office_id=office, limit=20, offset=0, npub=npub)
     row = page["rows"][0]
     assert row["id"] == saved["id"]
-    assert row["notes"] == "Grand list."
-    assert row["boundary_description"] == "Beginning at the southeast corner."
-    assert row["address"] == "205 Ridgeline Road"
+    assert row["name"] == "Primary Residence"
+    assert row["ref"].startswith("folio://office/")
+    assert "notes" not in row
+    assert "boundary_description" not in row
+    assert "address" not in row
+    assert "geometry" not in row
     assert page["limit"] == 20
     assert page["offset"] == 0
+    assert "nextCursor" in page
+    full = await _body("get_property", property_id=saved["id"], npub=npub)
+    assert full["row"]["notes"] == "Grand list."
+    assert full["row"]["boundary_description"] == "Beginning at the southeast corner."
+    assert full["row"]["address"] == "205 Ridgeline Road"
+
+
+async def test_list_properties_cursor_and_limit_offset_both_page(store, steward, groups):
+    _, npub = steward
+    office = (await access.save_office(server.runtime, store, npub, name="VanZandt Family Estate"))["office"]["id"]
+    await domain.save_property(store, npub, office_id=office, name="North barn")
+    await domain.save_property(store, npub, office_id=office, name="South barn")
+    first = await _body("list_properties", office_id=office, limit=1, offset=0, npub=npub)
+    assert first["total"] == 2
+    assert len(first["rows"]) == 1
+    assert first["nextCursor"] == "1"
+    second = await _body("list_properties", office_id=office, limit=1, cursor=first["nextCursor"], npub=npub)
+    assert len(second["rows"]) == 1
+    assert second["rows"][0]["id"] != first["rows"][0]["id"]
+    by_offset = await _body("list_properties", office_id=office, limit=1, offset=1, npub=npub)
+    assert by_offset["rows"][0]["id"] == second["rows"][0]["id"]

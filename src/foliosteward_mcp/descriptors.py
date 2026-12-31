@@ -1,0 +1,99 @@
+"""Light list descriptors. Full records stay on get_* and get_by_ref."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from foliosteward_mcp.refs import TABLE_KIND, format_ref, stamp
+
+# Fields a navigation list may carry. Heavy content stays off this set.
+_LIGHT: dict[str, tuple[str, ...]] = {
+    "offices": ("id", "name", "short", "place", "your_roles"),
+    "estates": ("id", "office_id", "name"),
+    "properties": (
+        "id", "office_id", "name", "tags", "image_ref", "display_photo_document_id",
+        "town", "acreage", "estimated_value_usd", "assessed_total", "your_roles",
+    ),
+    "zones": ("id", "office_id", "property_id", "name"),
+    "assets": (
+        "id", "office_id", "name", "tags", "category", "image_ref",
+        "estimated_value_usd", "your_roles",
+    ),
+    "staff": ("id", "office_id", "name", "role", "status", "your_roles"),
+    "dispatches": ("id", "office_id", "title", "status", "staff_id", "your_roles"),
+    "work_orders": ("id", "office_id", "task", "status", "priority", "asset", "your_roles"),
+    "vendors": ("id", "office_id", "name", "category", "your_roles"),
+    "rolodex": ("id", "office_id", "name", "category", "role", "your_roles"),
+    "people": ("id", "office_id", "name", "role", "teams", "category"),
+    "governance": ("id", "office_id", "name", "role", "your_roles"),
+    "decisions": ("id", "office_id", "title", "status", "your_roles"),
+    "valuations": ("id", "office_id", "subject_ref", "kind", "value_usd", "your_roles"),
+    "stakeholders": ("id", "office_id", "subject_ref", "name", "role", "your_roles"),
+    "bookings": ("id", "office_id", "subject_ref", "status", "starts_on", "your_roles"),
+    "sops": ("id", "office_id", "title", "category", "next_due", "your_roles"),
+    "budgets": ("id", "office_id", "category", "fiscal_year", "amount_usd", "your_roles"),
+    "expenses": ("id", "office_id", "category", "status", "amount_usd", "your_roles"),
+    "documents": (
+        "id", "office_id", "title", "filename", "category", "subject_ref",
+        "display_photo", "your_roles",
+    ),
+    "commissions": ("id", "task_id", "title", "status", "ref"),
+    "playbooks": ("id", "title", "summary", "uri"),
+    "obligations": ("id", "title", "jurisdiction_code", "obligation_type"),
+}
+
+_HEADLINE: dict[str, tuple[str, ...]] = {
+    "properties": ("estimated_value_usd", "assessed_total", "acreage"),
+    "assets": ("estimated_value_usd",),
+    "work_orders": ("priority",),
+    "sops": ("next_due",),
+    "budgets": ("amount_usd",),
+    "expenses": ("amount_usd",),
+    "valuations": ("value_usd",),
+    "dispatches": ("status",),
+}
+
+
+def _kind_name(kind: str) -> str:
+    return TABLE_KIND.get(kind, kind) if kind != "people" else "person"
+
+
+def light_row(kind: str, row: dict[str, Any]) -> dict[str, Any]:
+    """One navigation descriptor: id, ref, name, tags, photo, one headline."""
+    allowed = _LIGHT.get(kind, ("id", "office_id", "name", "title"))
+    out = {key: row[key] for key in allowed if key in row and row[key] not in (None, "")}
+    if "id" not in out and row.get("id"):
+        out["id"] = row["id"]
+    if "name" not in out:
+        out["name"] = row.get("name") or row.get("title") or row.get("task") or row.get("filename") or ""
+    office_id = str(row.get("office_id") or (row.get("id") if kind == "offices" else "") or "")
+    record_id = str(row.get("id") or row.get("task_id") or "")
+    stamped = stamp(kind if kind != "people" else "rolodex", {**row, "office_id": office_id, "id": record_id})
+    if stamped.get("ref"):
+        out["ref"] = stamped["ref"]
+    elif office_id and record_id and kind not in {"commissions", "playbooks", "obligations"}:
+        kind_name = _kind_name(kind)
+        if kind_name in {"office", "estate", "property", "zone", "asset", "staff", "vendor", "work_order", "dispatch", "sop", "sop_run", "budget", "expense", "person", "document"}:
+            out["ref"] = format_ref(kind_name, office_id, "" if kind == "offices" else record_id)
+    out["kind"] = _kind_name(kind) if kind != "people" else "person"
+    for key in _HEADLINE.get(kind, ()):
+        if row.get(key) not in (None, ""):
+            out["headline"] = row[key]
+            break
+    if kind == "properties" and "tags" not in out:
+        out["tags"] = row.get("tags") or ["Property"]
+    return out
+
+
+def light_page(kind: str, page: dict[str, Any]) -> dict[str, Any]:
+    """Replace full rows with light descriptors and add MCP cursor fields."""
+    out = dict(page)
+    rows = [light_row(kind, row) for row in page.get("rows") or [] if isinstance(row, dict)]
+    out["rows"] = rows
+    skip = int(page.get("offset") or 0)
+    total = int(page.get("total") or len(rows))
+    nxt = skip + len(rows)
+    cursor = str(nxt) if nxt < total else ""
+    out["cursor"] = cursor
+    out["nextCursor"] = cursor
+    return out

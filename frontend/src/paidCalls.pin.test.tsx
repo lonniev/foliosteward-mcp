@@ -21,6 +21,7 @@ vi.mock("./lib/mcp.ts", async (importOriginal) => {
     listOfficeMembers: vi.fn(),
     listPendingOfficeInvites: vi.fn(),
     getOfficeServices: vi.fn(),
+    getProperty: vi.fn(),
     checkOfficeServices: vi.fn(),
     propertyWeather: vi.fn(),
     propertySite: vi.fn(),
@@ -43,6 +44,7 @@ import {
   budgetSummary,
   checkOfficeServices,
   getOfficeServices,
+  getProperty,
   listAssets,
   listBookings,
   listBudgets,
@@ -109,6 +111,7 @@ const PAID = {
   listBudgets,
   listPendingOfficeInvites,
   getOfficeServices,
+  getProperty,
   checkOfficeServices,
   propertyWeather,
   propertySite,
@@ -170,6 +173,20 @@ beforeEach(() => {
   vi.mocked(listSops).mockResolvedValue(emptyPage() as never);
   vi.mocked(listBudgets).mockResolvedValue(emptyPage() as never);
   vi.mocked(listPendingOfficeInvites).mockResolvedValue(emptyPage() as never);
+  vi.mocked(getProperty).mockResolvedValue({
+    id: PRIMARY.id,
+    office_id: PRIMARY.officeId,
+    name: PRIMARY.name,
+    address: PRIMARY.address,
+    town: PRIMARY.town,
+    state: PRIMARY.state,
+    parcel_id: PRIMARY.parcel_id,
+    acreage: PRIMARY.acreage,
+    assessed_total: PRIMARY.assessed_total,
+    goodearth_plot_id: PRIMARY.goodearth_plot_id,
+    homedata_home_id: PRIMARY.homedata_home_id,
+    notes: PRIMARY.notes,
+  } as never);
   vi.mocked(getOfficeServices).mockResolvedValue({
     success: true,
     services: { office_id: "of1", goodearth_service: "", homedata_agent: "", updated_at: "" },
@@ -295,6 +312,7 @@ describe("paid folio calls after the fetch cleanup", () => {
     expect((await screen.findAllByText("1026.855 hPa")).length).toBeGreaterThan(0);
     expect(await screen.findByText(/Well drained/)).toBeInTheDocument();
     const breakdown = paidBreakdown();
+    expect(breakdown.getProperty).toBe(1);
     expect(breakdown.propertyWeather).toBe(1);
     expect(breakdown.propertySite).toBe(1);
     expect(breakdown.residenceStatus).toBe(1);
@@ -306,8 +324,7 @@ describe("paid folio calls after the fetch cleanup", () => {
     expect(breakdown.budgetSummary).toBeUndefined();
     expect(breakdown.listCommissions).toBeUndefined();
     expect(paidCallCount()).toBe(Object.values(breakdown).reduce((sum, n) => sum + n, 0));
-    expect(paidCallCount()).toBeGreaterThanOrEqual(3);
-    expect(paidCallCount()).toBeLessThanOrEqual(4);
+    expect(paidCallCount()).toBe(4);
   });
 
   it("does not refetch site or weather when those tiles open", async () => {

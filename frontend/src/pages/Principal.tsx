@@ -7,7 +7,7 @@ import { HoldingSpotlight } from "../components/HoldingSpotlight.tsx";
 import { TagFilter } from "../components/TagFilter.tsx";
 import { TrophyGallery } from "../components/TrophyGallery.tsx";
 import type { SavedParcelProperty } from "../data/parcels.ts";
-import { listAssets, listProperties, saveFamilyOffice, savedPropertyFromLive } from "../lib/mcp.ts";
+import { getProperty, listAssets, listProperties, saveFamilyOffice, savedPropertyFromLive } from "../lib/mcp.ts";
 import { TABLE_FILTER } from "../lib/tableUi.ts";
 import { mergeTagCounts, serializeTags, tagsFromRecord, tagsInUse, type TagMatch } from "../lib/tags.ts";
 import { assetTrophy, propertyTrophy, type TrophyItem } from "../lib/trophy.ts";
@@ -190,7 +190,19 @@ export default function Principal({ hideHeader = false }: { hideHeader?: boolean
               />
             )
           ) : trophies.length ? (
-            <TrophyGallery items={trophies} selectedId={selected?.id} onOpen={setSelected} />
+            <TrophyGallery
+              items={trophies}
+              selectedId={selected?.id}
+              onOpen={(item) => {
+                if (item.kind === "property") {
+                  void getProperty(item.id)
+                    .then((full) => setSelected(propertyTrophy(savedPropertyFromLive(full), full.image_ref)))
+                    .catch(() => setSelected(item));
+                  return;
+                }
+                setSelected(item);
+              }}
+            />
           ) : null}
         </>
       )}

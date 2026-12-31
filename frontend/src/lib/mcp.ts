@@ -314,6 +314,16 @@ export async function listAssets(
   return page<LiveAsset>("list_assets", { office_id: officeId, ...opts });
 }
 
+export async function getAsset(assetId: string): Promise<LiveAsset> {
+  return cachedRead("get_asset", { asset_id: assetId }, async () => {
+    const answer = refuse(
+      await callTool<{ success: boolean; row: LiveAsset }>("get_asset", { asset_id: assetId }),
+      "get_asset",
+    );
+    return answer.row;
+  }, QUERY_STALE_MS.list);
+}
+
 export async function saveAsset(args: {
   office_id: string;
   category?: string;
@@ -329,7 +339,7 @@ export async function saveAsset(args: {
   monthly_carrying_cost_usd?: number;
 }): Promise<{ success: boolean; asset: LiveAsset }> {
   const saved = await refuse(await callTool<{ success: boolean; asset: LiveAsset }>("save_asset", { ...args }), "save_asset");
-  forget("list_assets");
+  forget("list_assets", "get_asset");
   return saved;
 }
 
@@ -519,9 +529,19 @@ export async function listProperties(
   return page<LiveProperty>("list_properties", { office_id: officeId, ...opts });
 }
 
+export async function getProperty(propertyId: string): Promise<LiveProperty> {
+  return cachedRead("get_property", { property_id: propertyId }, async () => {
+    const answer = refuse(
+      await callTool<{ success: boolean; row: LiveProperty }>("get_property", { property_id: propertyId }),
+      "get_property",
+    );
+    return answer.row;
+  }, QUERY_STALE_MS.list);
+}
+
 export async function deleteProperty(propertyId: string): Promise<{ success: boolean }> {
   const gone = await refuse(await callTool<{ success: boolean }>("delete_property", { property_id: propertyId }), "delete_property");
-  forget("list_properties", "property_site", "property_weather", "residence_status", "property_home_status");
+  forget("list_properties", "get_property", "property_site", "property_weather", "residence_status", "property_home_status");
   return gone;
 }
 
@@ -741,7 +761,7 @@ export async function saveProperty(args: ManualProperty): Promise<{ success: boo
     await callTool<{ success: boolean; property: LiveProperty; locate?: LocateOutcome }>("save_property", { ...args }),
     "save_property",
   );
-  forget("list_properties");
+  forget("list_properties", "get_property");
   return saved;
 }
 

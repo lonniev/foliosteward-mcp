@@ -1,0 +1,2 @@
+- Folio lists now return light descriptors for navigation, and opening a property or asset reads the full record with `get_property` or `get_asset`. Lists keep `limit` and `offset`, and also page with `cursor` and `nextCursor`.
+- The Folio frontend caches MCP reads, shares holdings across the Principal and Steward lenses, derives sidebar counts from loaded collections, and loads property tiles, connected-service checks, and report previews only when asked.
