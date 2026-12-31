@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bookingEvents, calendarWeeks, careEvents, monthDays, nextEvent, shiftMonth } from "./assetCalendar.ts";
+import { bookingEvents, calendarWeeks, careAhead, careEvents, doneCare, monthDays, nextEvent, shiftMonth } from "./assetCalendar.ts";
 import type { LiveBooking, LiveSop, LiveWorkOrder } from "./mcp.ts";
 
 const REF = "folio://office/of1/property/prp-1";
@@ -32,6 +32,27 @@ describe("asset calendar", () => {
       { ref: REF, id: "prp-1", name: "primary residence", officeId: "of1" },
     );
     expect(events.map((event) => event.id)).toEqual(["work-1", "sop-1"]);
+  });
+
+  it("tells finished care from care still to come", () => {
+    const subject = { ref: REF, id: "prp-1", name: "Primary Residence", officeId: "of1" };
+    const orders: LiveWorkOrder[] = [
+      { id: "1", office_id: "of1", task: "Chimney", asset: REF, due: "2027-06-03", status: "done" },
+      { id: "2", office_id: "of1", task: "Filters", asset: REF, due: "2027-06-01", status: "done" },
+      { id: "3", office_id: "of1", task: "Gutters", asset: REF, due: "2027-06-02", status: "open" },
+      { id: "4", office_id: "of1", task: "Bilge", asset: "Boat", due: "2027-06-09", status: "done" },
+    ];
+    const sops: LiveSop[] = [{ id: "s", office_id: "of1", subject_ref: REF, title: "Filters", category: "hvac", cadence: "monthly", next_due: "2027-07-01", last_completed_at: "2027-06-05" }];
+    expect(doneCare(orders, sops, subject)).toEqual([
+      { title: "Filters", day: "2027-06-05", recorded: true },
+      { title: "Chimney", day: "2027-06-03", recorded: false },
+    ]);
+    const holds = bookingEvents([
+      booking({ id: "past", kind: "maintenance_hold", starts_on: "2027-06-01", ends_on: "2027-06-02" }),
+      booking({ id: "roof", kind: "maintenance_hold", starts_on: "2027-06-20", ends_on: "2027-06-21" }),
+      booking({ id: "stay" }),
+    ]);
+    expect(careAhead([...careEvents(orders, sops, subject), ...holds], "2027-06-10").map((event) => event.id)).toEqual(["work-3", "booking-roof", "sop-s"]);
   });
 
   it("carries a stay across weeks and past the end of the month", () => {

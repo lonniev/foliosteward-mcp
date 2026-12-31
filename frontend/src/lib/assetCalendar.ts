@@ -96,7 +96,7 @@ function careDay(id: string, due: string, title: string, kind: string, note = ""
 export function careEvents(
   orders: LiveWorkOrder[],
   sops: LiveSop[],
-  subject: { ref: string; id: string; name: string; officeId: string },
+  subject: CareSubject,
 ): AssetEvent[] {
   const events: AssetEvent[] = [];
   for (const order of orders) {
@@ -111,6 +111,46 @@ export function careEvents(
     events.push(careDay(`sop-${sop.id}`, due, sop.title, "Scheduled care", sop.zone || ""));
   }
   return events;
+}
+
+export interface Upkeep {
+  title: string;
+  /** The day it was finished, or the day it was due when nobody recorded the finish. */
+  day: string;
+  recorded: boolean;
+}
+
+interface CareSubject {
+  ref: string;
+  id: string;
+  name: string;
+  officeId: string;
+}
+
+/** Finished care for one asset, latest first. A work order keeps no finish date, so it carries its due date. */
+export function doneCare(orders: LiveWorkOrder[], sops: LiveSop[], subject: CareSubject): Upkeep[] {
+  const done: Upkeep[] = [];
+  for (const sop of sops) {
+    const at = sop.last_completed_at || "";
+    if (!day(at) || sop.subject_ref !== subject.ref) continue;
+    const moment = new Date(at);
+    done.push({ title: sop.title, day: at.length > 10 && !Number.isNaN(moment.getTime()) ? todayIso(moment) : day(at), recorded: true });
+  }
+  // Completing a routine can also file a finished work order under the same name.
+  const routines = new Set(done.map((item) => item.title));
+  for (const order of orders) {
+    const due = day(order.due);
+    if (!due || order.status !== "done" || order.office_id !== subject.officeId || routines.has(order.task)) continue;
+    if (workOrderMatches(order, subject.ref, subject.id, subject.name)) done.push({ title: order.task, day: due, recorded: false });
+  }
+  return done.sort((a, b) => b.day.localeCompare(a.day) || a.title.localeCompare(b.title));
+}
+
+/** Care still to come, soonest first. Work past its day stays until it is done; a held day simply passes. */
+export function careAhead(events: AssetEvent[], today: string): AssetEvent[] {
+  return events
+    .filter((event) => event.care && event.kind !== "Renewal" && (event.end >= today || !event.id.startsWith("booking-")))
+    .sort((a, b) => a.start.localeCompare(b.start) || a.id.localeCompare(b.id));
 }
 
 /** A renewal the asset record itself carries, such as a registration. */

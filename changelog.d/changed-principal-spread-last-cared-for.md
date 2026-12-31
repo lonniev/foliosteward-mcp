@@ -1,0 +1,1 @@
+- The strip beneath the photo on the Principal asset page names the latest and next upkeep for that asset, in place of the calendar legend. Pressing it lists what is done and what is ahead.
