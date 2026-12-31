@@ -1,0 +1,3 @@
+- Family members can schedule use of office assets from a Schedule section with month and week calendars, tag filters, and a Book dialog. Bookings keep a local time zone, a booked-for person, and requested, confirmed, or canceled status.
+- Office members may request and see bookings. A principal or steward confirms a request. A member may cancel their own booking. A confirmed overlap is refused and named.
+- Asset and property detail show upcoming bookings with a Book button. The steward lens lists pending requests.

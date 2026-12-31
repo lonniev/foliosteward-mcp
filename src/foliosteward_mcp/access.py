@@ -39,7 +39,7 @@ READ_ROLES: dict[str, tuple[str, ...]] = {
     "decisions": ("principal", "steward", "advisor"),
     "valuations": ("principal", "steward", "staff"),
     "stakeholders": ("principal", "steward", "staff"),
-    "bookings": ("principal", "steward", "staff"),
+    "bookings": ALL_ROLES,
     "sops": ("principal", "steward", "staff"),
     "sop_runs": ("principal", "steward", "staff"),
     "budgets": ("principal", "steward", "staff"),
@@ -49,6 +49,7 @@ READ_ROLES: dict[str, tuple[str, ...]] = {
 
 DOCUMENT_VISIBILITIES = ("office", "selected")
 DOCUMENT_OFFICE_READERS = ("principal", "steward", "staff")
+BOOKING_MANAGE_ROLES = ("principal", "steward")
 
 
 def read_roles(kind: str) -> tuple[str, ...]:
@@ -415,6 +416,18 @@ async def owner_for_record(runtime: Any, folio: FolioStore, kind: str, npub: str
         else:
             require_document_read(npub, roles, owner, row)
     return owner, office_id
+
+
+async def can_manage_bookings(runtime: Any, npub: str, office_id: str) -> bool:
+    roles = await roles_in(runtime, npub, office_id)
+    return any(role in BOOKING_MANAGE_ROLES for role in roles)
+
+
+async def owner_for_booking_member(runtime: Any, folio: FolioStore, npub: str, office_id: str) -> str:
+    """Office members may request and see bookings. Advisors are members too."""
+    owner = await office_owner(runtime, folio, office_id, npub)
+    await require_office_role(runtime, npub, office_id, *read_roles("bookings"))
+    return owner
 
 
 async def list_pending_invites(runtime: Any, npub: str, *, limit: int = 20, offset: int = 0) -> dict[str, Any]:

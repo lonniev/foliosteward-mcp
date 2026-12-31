@@ -1,0 +1,142 @@
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { generateSecretKey, getPublicKey, nip19 } from "nostr-tools";
+import { setSessionNsec, setStoredNpub } from "@tollbooth-dpyc/web";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import App from "./App.tsx";
+import { FolioError } from "./lib/mcp.ts";
+
+vi.mock("./lib/mcp.ts", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./lib/mcp.ts")>();
+  return {
+    ...actual,
+    listOffices: vi.fn(),
+    listAssets: vi.fn(),
+    listProperties: vi.fn(),
+    listBookings: vi.fn(),
+    listPeople: vi.fn(),
+    requestBooking: vi.fn(),
+    confirmBooking: vi.fn(),
+    cancelBooking: vi.fn(),
+    listOfficeMembers: vi.fn(),
+    listPendingOfficeInvites: vi.fn(),
+  };
+});
+
+vi.mock("./lib/usePriceSignals.ts", () => ({
+  usePriceSignals: () => ({ ready: true, mayAutoCall: () => true }),
+  setPriceModelForTest: () => undefined,
+  clearPriceSignals: () => undefined,
+}));
+
+import {
+  cancelBooking,
+  confirmBooking,
+  listAssets,
+  listBookings,
+  listOffices,
+  listPeople,
+  listPendingOfficeInvites,
+  listOfficeMembers,
+  listProperties,
+  requestBooking,
+} from "./lib/mcp.ts";
+
+const empty = { success: true, total: 0, limit: 20, offset: 0, rows: [] };
+
+function signInForTest() {
+  const secret = generateSecretKey();
+  setSessionNsec(nip19.nsecEncode(secret));
+  setStoredNpub(nip19.npubEncode(getPublicKey(secret)));
+}
+
+beforeEach(() => {
+  localStorage.clear();
+  localStorage.setItem("foliosteward:office", "of1");
+  localStorage.setItem("foliosteward:lens", "steward");
+  window.history.pushState({}, "", "/folio/schedule?lens=steward");
+  vi.mocked(listOffices).mockResolvedValue({
+    success: true,
+    total: 1,
+    limit: 20,
+    offset: 0,
+    rows: [{ id: "of1", name: "Hill House", short: "Hill", principal: "Pat", place: "Vermont", your_roles: ["steward"] }],
+  } as never);
+  vi.mocked(listProperties).mockResolvedValue({
+    ...empty,
+    total: 1,
+    rows: [{ id: "prp-1", office_id: "of1", name: "North pasture barn", tags: ["Property"] }],
+  } as never);
+  vi.mocked(listAssets).mockResolvedValue({
+    ...empty,
+    total: 1,
+    rows: [{ id: "as1", office_id: "of1", category: "auto", name: "Land Rover", tags: ["Auto"] }],
+  } as never);
+  vi.mocked(listBookings).mockResolvedValue(empty as never);
+  vi.mocked(listPeople).mockResolvedValue({
+    ...empty,
+    total: 1,
+    rows: [{ id: "p1", office_id: "of1", name: "Ada", role: "", npub: "", notes: "", email: "", phone: "", category: "family", teams: [], rolodex_id: "p1", staff_id: "" }],
+  } as never);
+  vi.mocked(listOfficeMembers).mockResolvedValue({ success: true, members: [], total: 0, limit: 20, offset: 0 } as never);
+  vi.mocked(listPendingOfficeInvites).mockResolvedValue(empty as never);
+  vi.mocked(requestBooking).mockReset();
+  vi.mocked(confirmBooking).mockReset();
+  vi.mocked(cancelBooking).mockReset();
+});
+
+describe("Schedule", () => {
+  it("opens from the side nav and shows an honest empty state", async () => {
+    signInForTest();
+    render(<App />);
+    expect(await screen.findByRole("heading", { level: 1, name: "Schedule" })).toBeInTheDocument();
+    const side = screen.getByRole("navigation", { name: "Folio sections" });
+    expect(within(side).getByRole("link", { name: /Schedule/ })).toHaveAttribute("aria-current", "page");
+    expect(await screen.findByText("No bookings in this range.")).toBeInTheDocument();
+    expect(screen.queryByText(/sample/i)).not.toBeInTheDocument();
+  });
+
+  it("shows Save errors when Book is incomplete", async () => {
+    signInForTest();
+    const user = userEvent.setup();
+    render(<App />);
+    expect(await screen.findByRole("heading", { level: 1, name: "Schedule" })).toBeInTheDocument();
+    await user.click(screen.getAllByRole("button", { name: "Book" })[0]);
+    expect(await screen.findByRole("dialog", { name: "Book asset" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Start is required.");
+    expect(screen.getByRole("alert")).toHaveTextContent("End is required.");
+    expect(requestBooking).not.toHaveBeenCalled();
+  });
+
+  it("shows a conflict on Save and lists pending requests for the steward", async () => {
+    signInForTest();
+    const user = userEvent.setup();
+    vi.mocked(listBookings).mockResolvedValue({
+      ...empty,
+      total: 1,
+      rows: [{
+        id: "bkg-1",
+        office_id: "of1",
+        subject_ref: "folio://office/of1/asset/as1",
+        starts_on: "2026-12-31",
+        ends_on: "2026-12-31",
+        holder_name: "Ada",
+        kind: "family_stay",
+        status: "requested",
+      }],
+    } as never);
+    vi.mocked(requestBooking).mockRejectedValue(
+      new FolioError("tool_input_invalid", "Conflicts with Pat from 2026-12-31 to 2026-12-31"),
+    );
+    render(<App />);
+    expect(await screen.findByText("Pending")).toBeInTheDocument();
+    expect(await screen.findByRole("cell", { name: "Ada" })).toBeInTheDocument();
+    await user.click(screen.getAllByRole("button", { name: "Book" })[0]);
+    await user.selectOptions(screen.getByLabelText("Person"), "p1");
+    await user.type(screen.getByLabelText("Start"), "2026-12-31");
+    await user.type(screen.getByLabelText("End"), "2026-12-31");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Conflicts with Pat");
+  });
+});

@@ -29,7 +29,10 @@ _LIGHT: dict[str, tuple[str, ...]] = {
     "decisions": ("id", "office_id", "title", "status", "your_roles"),
     "valuations": ("id", "office_id", "subject_ref", "kind", "value_usd", "your_roles"),
     "stakeholders": ("id", "office_id", "subject_ref", "name", "role", "your_roles"),
-    "bookings": ("id", "office_id", "subject_ref", "status", "starts_on", "your_roles"),
+    "bookings": (
+        "id", "office_id", "subject_ref", "status", "starts_on", "ends_on",
+        "holder_name", "booked_for_npub", "timezone", "your_roles",
+    ),
     "sops": ("id", "office_id", "title", "category", "next_due", "your_roles"),
     "budgets": ("id", "office_id", "category", "fiscal_year", "amount_usd", "your_roles"),
     "expenses": ("id", "office_id", "category", "status", "amount_usd", "your_roles"),

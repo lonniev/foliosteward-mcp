@@ -2068,18 +2068,6 @@ async def save_stakeholder(store: FolioStore, steward: str, **fields: Any) -> di
     return {"success": True, "stakeholder": await store.upsert("stakeholders", steward, row)}
 
 
-async def list_bookings(
-    store: FolioStore, steward: str, *, office_id: str = "all", subject_ref: str = "",
-    limit: int = 20, offset: int = 0,
-) -> dict[str, Any]:
-    if subject_ref and office_id and office_id != "all":
-        await require_subject(store, steward, office_id, subject_ref)
-    filters = {"subject_ref": subject_ref} if subject_ref else None
-    return await list_collection(
-        store, "bookings", steward, office_id=office_id, limit=limit, offset=offset, filters=filters,
-    )
-
-
 def _ranges_overlap(start_a: str, end_a: str, start_b: str, end_b: str) -> bool:
     return when_key(start_a) <= when_key(end_b) and when_key(start_b) <= when_key(end_a)
 
@@ -2118,5 +2106,9 @@ async def save_booking(store: FolioStore, steward: str, **fields: Any) -> dict[s
         "kind": one_of(str(fields.get("kind") or ""), BOOKING_KINDS, field="kind"),
         "status": status,
         "notes": clip(fields.get("notes") or "", field="notes", limit=2000),
+        "timezone": str(fields.get("timezone") or "UTC"),
+        "purpose": clip(fields.get("purpose") or "", field="purpose", limit=500),
+        "created_by": str(fields.get("created_by") or ""),
+        "booked_for_npub": str(fields.get("booked_for_npub") or ""),
     }
     return {"success": True, "booking": await store.upsert("bookings", steward, row)}

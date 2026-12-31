@@ -12,6 +12,7 @@ import {
 import { useFolioCounts } from "../lib/useFolioCounts.ts";
 import { useLens } from "../lens.tsx";
 import { useOffice } from "../office.tsx";
+import { SchedulePanel } from "../components/SchedulePanel.tsx";
 import Principal from "./Principal.tsx";
 import Steward from "./Steward.tsx";
 
@@ -40,7 +41,9 @@ export default function Folio() {
         <div className="folio-main stack">
           <PageHeader title={title} />
           {officesLoading ? <LoadingQuotes heading="Reading the family offices…" /> : null}
-          {properties && lens !== "steward" ? (
+          {section === "schedule" ? (
+            <SchedulePanel />
+          ) : properties && lens !== "steward" ? (
             <Principal hideHeader />
           ) : (
             <Steward hideHeader section={section} />
