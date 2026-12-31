@@ -129,7 +129,8 @@ describe("teams and integrations", () => {
     await userEvent.click(await screen.findByRole("button", { name: "View" }));
     expect(await screen.findByText("well drained")).toBeTruthy();
     expect(screen.getAllByText("SPAN-1").length).toBeGreaterThan(0);
-    expect(screen.getByRole("link", { name: "Commission work" })).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: /Commissions|Add commission/ }));
+    expect(await screen.findByRole("link", { name: "Commission work" })).toBeTruthy();
   });
 
   it("shows an honest empty residence when no home is linked", async () => {
@@ -143,7 +144,7 @@ describe("teams and integrations", () => {
 
   it("shows HomeData home status and Stale for late publishing", async () => {
     vi.mocked(residenceStatus).mockResolvedValue({
-      success: true, linked: true, home: "Farmhouse", role: "owner", publishing: "late", publishing_label: "Stale",
+      success: true, linked: true, home: "Farmhouse", home_id: "home-1", role: "owner", publishing: "late", publishing_label: "Stale",
       last_snapshot_at: "2026-12-28T23:20:00Z",
       summary: { devices: 2, reachable: 1, unreachable: 1, battery_low: 1, attention: [{ accessory: "Barn Door", room: "Barn", flags: ["unreachable"] }] },
     });
@@ -152,8 +153,9 @@ describe("teams and integrations", () => {
     render(<App />);
     expect(await screen.findByRole("heading", { level: 1, name: "Folio" })).toBeTruthy();
     await userEvent.click(await screen.findByRole("button", { name: "View" }));
-    expect(await screen.findByText("Stale")).toBeTruthy();
-    expect(screen.getByText(/Barn Door/)).toBeTruthy();
+    expect(await screen.findByText(/Stale/)).toBeTruthy();
+    await userEvent.click(document.querySelector('[data-tile="home"]') as HTMLElement);
+    expect((await screen.findAllByText(/Barn Door/)).length).toBeGreaterThan(0);
   });
 
   it("hides attention from a reader", async () => {
@@ -166,7 +168,7 @@ describe("teams and integrations", () => {
     render(<App />);
     expect(await screen.findByRole("heading", { level: 1, name: "Folio" })).toBeTruthy();
     await userEvent.click(await screen.findByRole("button", { name: "View" }));
-    expect(await screen.findByText("Live")).toBeTruthy();
+    expect(await screen.findByText(/Live|HomeData live/)).toBeTruthy();
     expect(screen.queryByText(/Barn Door/)).toBeNull();
   });
 

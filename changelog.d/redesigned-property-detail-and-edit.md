@@ -1,0 +1,1 @@
+- Property detail is a hero plus tiles, and editing a property is a wide sheet with a display photo kept separate from the parcel map.

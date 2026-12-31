@@ -434,6 +434,9 @@ export interface LiveProperty {
   notes?: string;
   assessed_land?: number | null;
   assessed_improvements?: number | null;
+  display_photo_document_id?: string;
+  fielddata_station_id?: string;
+  fielddata_station_name?: string;
 }
 
 /** Where a property is: from GoodEarth, or drawn on the map. */
@@ -548,6 +551,35 @@ export async function savePropertyFromParcel(args: {
   );
 }
 
+export async function getByRef(ref: string): Promise<{ success: boolean; row?: LiveDocument & Record<string, unknown>; kind?: string }> {
+  return refuse(await callTool("get_by_ref", { ref }), "get_by_ref");
+}
+
+export async function listGoodEarthPlots(officeId = "", limit = 20, offset = 0): Promise<Page<{ block_id?: string; name?: string }>> {
+  return refuse(
+    await callTool<Page<{ block_id?: string; name?: string }>>("list_goodearth_plots", { office_id: officeId, limit, offset }),
+    "list_goodearth_plots",
+  );
+}
+
+export async function linkGoodEarthPlot(officeId: string, propertyId: string, plotId: string): Promise<{ success: boolean; property?: LiveProperty }> {
+  return refuse(
+    await callTool("link_goodearth_plot", { office_id: officeId, property_id: propertyId, goodearth_plot_id: plotId }),
+    "link_goodearth_plot",
+  );
+}
+
+export async function listFieldDataStations(limit = 20, offset = 0): Promise<Page<{ station_id: string; name?: string }>> {
+  return refuse(await callTool("fielddata_stations", { limit, offset }), "fielddata_stations");
+}
+
+export async function linkPropertyStation(propertyId: string, stationId: string, stationName = ""): Promise<{ success: boolean; property?: LiveProperty }> {
+  return refuse(
+    await callTool("link_property_station", { property_id: propertyId, station_id: stationId, station_name: stationName }),
+    "link_property_station",
+  );
+}
+
 export async function createGoodEarthPlot(propertyId: string): Promise<{ success: boolean; plot_id: string }> {
   return refuse(
     await callTool<{ success: boolean; plot_id: string }>("create_goodearth_plot", { property_id: propertyId }),
@@ -589,6 +621,9 @@ export function savedPropertyFromLive(prop: LiveProperty): SavedParcelProperty {
     assessed_land: prop.assessed_land ?? null,
     assessed_improvements: prop.assessed_improvements ?? null,
     image_ref: prop.image_ref || "",
+    display_photo_document_id: prop.display_photo_document_id || "",
+    fielddata_station_id: prop.fielddata_station_id || "",
+    fielddata_station_name: prop.fielddata_station_name || "",
   };
 }
 
@@ -654,6 +689,18 @@ export interface ManualProperty {
   assessed_year?: number;
   deed_book?: string;
   deed_page?: string;
+  assessed_land?: number;
+  assessed_improvements?: number;
+  estimated_value_usd?: number;
+  valuation_source?: string;
+  valuation_as_of?: string;
+  monthly_income_usd?: number;
+  monthly_carrying_cost_usd?: number;
+  boundary_description?: string;
+  notes?: string;
+  image_ref?: string;
+  display_photo_document_id?: string;
+  property_id?: string;
 }
 
 /** Create a property by hand. A public record is optional and never required. */

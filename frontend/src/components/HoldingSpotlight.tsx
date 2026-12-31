@@ -38,13 +38,7 @@ export function HoldingSpotlight({
             Close
           </button>
         </div>
-        <img className="asset-photo" src={item.photo} alt="" width={1152} height={864} />
         <PropertyCard row={item.property} canLocate={false} onChange={onPropertyChange ?? (() => undefined)} />
-        <SopsPanel
-          officeId={item.officeId}
-          canWrite={false}
-          subjects={[{ ref: folioSubjectRef(item.officeId, "property", item.id), label: item.name }]}
-        />
       </section>
     );
   }

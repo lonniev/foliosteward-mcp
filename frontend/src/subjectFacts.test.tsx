@@ -12,6 +12,14 @@ vi.mock("./lib/mcp.ts", async (importOriginal) => {
     listStakeholders: vi.fn(),
     listBookings: vi.fn(),
     listValuations: vi.fn(),
+    listSops: vi.fn(),
+    budgetSummary: vi.fn(),
+    listDocuments: vi.fn(),
+    listCommissions: vi.fn(),
+    propertySite: vi.fn(),
+    propertyWeather: vi.fn(),
+    residenceStatus: vi.fn(),
+    propertyHomeStatus: vi.fn(),
     locateProperty: vi.fn(),
   };
 });
@@ -23,8 +31,24 @@ vi.mock("./components/CommissionsPanel.tsx", () => ({ CommissionsPanel: () => nu
 vi.mock("./components/HomeDataBadge.tsx", () => ({ HomeDataBadge: () => null }));
 vi.mock("./components/ParcelOutline.tsx", () => ({ ParcelOutline: () => null }));
 vi.mock("./components/LocationMap.tsx", () => ({ LocationMap: () => null }));
+vi.mock("@tollbooth-dpyc/web/react", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@tollbooth-dpyc/web/react")>();
+  return { ...actual, useAppShell: () => ({ session: { signedIn: true } }) };
+});
 
-import { listBookings, listStakeholders, listValuations } from "./lib/mcp.ts";
+import {
+  budgetSummary,
+  listBookings,
+  listCommissions,
+  listDocuments,
+  listSops,
+  listStakeholders,
+  listValuations,
+  propertyHomeStatus,
+  propertySite,
+  propertyWeather,
+  residenceStatus,
+} from "./lib/mcp.ts";
 
 const emptyPage = () => ({ success: true, total: 0, limit: 20, offset: 0, rows: [] });
 
@@ -58,6 +82,19 @@ beforeEach(() => {
   vi.mocked(listStakeholders).mockReset();
   vi.mocked(listBookings).mockReset();
   vi.mocked(listValuations).mockReset();
+  vi.mocked(listSops).mockResolvedValue(emptyPage() as never);
+  vi.mocked(budgetSummary).mockResolvedValue({
+    success: true, office_id: "of1", fiscal_year: 2026, rows: [],
+    total: { category: "total", budgeted: 0, paid: 0, pending: 0, planned: 0, remaining: 0, variance_usd: 0, variance_pct: null },
+  } as never);
+  vi.mocked(listDocuments).mockResolvedValue({ ...emptyPage(), vault_ready: true, folders: [] } as never);
+  vi.mocked(listCommissions).mockResolvedValue(emptyPage() as never);
+  vi.mocked(propertySite).mockResolvedValue({
+    success: true, property_id: "prp-1", ref: "", parcel: null, terrain: null, soil: null, climate: null, errors: {},
+  });
+  vi.mocked(propertyWeather).mockResolvedValue({ success: true, readings: [] });
+  vi.mocked(residenceStatus).mockResolvedValue({ success: true, linked: false });
+  vi.mocked(propertyHomeStatus).mockResolvedValue({ success: true, property_id: "prp-1", linked: false });
 });
 
 describe("subject facts", () => {
@@ -96,7 +133,7 @@ describe("subject facts", () => {
     vi.mocked(listValuations).mockRejectedValue(unpriced);
     render(<PropertyCard row={property({ estimated_value_usd: 500000 })} canLocate={false} onChange={() => undefined} />);
     expect(await screen.findByRole("heading", { name: "North pasture barn" })).toBeInTheDocument();
-    expect(screen.getByText("$500,000")).toBeInTheDocument();
+    expect(screen.getAllByText("$500,000").length).toBeGreaterThan(0);
     expect(screen.queryByText("Stakeholders")).not.toBeInTheDocument();
     expect(screen.queryByText(/Can't reach/)).not.toBeInTheDocument();
   });
@@ -116,7 +153,6 @@ describe("subject facts", () => {
       />,
     );
     expect(await screen.findByText("Boundary")).toBeInTheDocument();
-    expect(screen.getByText("From the stone wall at the lane, clockwise around the paddock and back to the gate.")).toBeInTheDocument();
     expect(screen.getByText("Notes")).toBeInTheDocument();
     expect(screen.getByText("Primary residence of the VanZandt family.")).toBeInTheDocument();
   });

@@ -145,6 +145,7 @@ def _blank_record() -> dict[str, Any]:
         "goodearth_plot_id": "",
         "location": None,
         "homedata_home_id": "",
+        "display_photo_document_id": "",
         "estimated_value_usd": None,
         "valuation_source": "",
         "valuation_as_of": "",
@@ -229,7 +230,7 @@ async def save_property(store: FolioStore, steward: str, **fields: Any) -> dict[
     steward_fields = list(existing.get("steward_fields") or [])
     row = {
         **_blank_record(),
-        **{key: existing.get(key) for key in (*_blank_record(), "fielddata_station_id", "fielddata_station_name", "homedata_home_id") if key in existing},
+        **{key: existing.get(key) for key in (*_blank_record(), "fielddata_station_id", "fielddata_station_name", "homedata_home_id", "display_photo_document_id") if key in existing},
         "id": property_id,
         "office_id": office["id"],
         "estate_id": estate_id or existing.get("estate_id") or "",
@@ -266,6 +267,13 @@ async def save_property(store: FolioStore, steward: str, **fields: Any) -> dict[
             row[key] = existing.get(key) or ""
         else:
             row[key] = ""
+    if "display_photo_document_id" in fields:
+        raw = fields.get("display_photo_document_id")
+        row["display_photo_document_id"] = "" if raw in (None, "") else clip(str(raw), field="display_photo_document_id", limit=80)
+    elif existing:
+        row["display_photo_document_id"] = str(existing.get("display_photo_document_id") or "")
+    else:
+        row["display_photo_document_id"] = ""
     row["steward_fields"] = steward_fields
     return {"success": True, "property": await store.upsert("properties", steward, row)}
 

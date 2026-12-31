@@ -693,6 +693,7 @@ async def save_property(
     valuation_as_of: str = "", monthly_income_usd: float | None = None,
     monthly_carrying_cost_usd: float | None = None,
     boundary_description: str = "", notes: str = "",
+    display_photo_document_id: str | None = None,
     npub: PatronNpub = "",
 ) -> dict[str, Any]:
     """Create or update a property by hand. No public record is needed.
@@ -709,6 +710,9 @@ async def save_property(
     valuation_as_of, monthly_income_usd, monthly_carrying_cost_usd) stay
     unchanged when omitted on update. Blank boundary_description or notes
     leave the stored text as it is.
+
+    display_photo_document_id names a vault image in this office that the
+    caller can read. Blank clears the photo. Omit it to leave the stored photo.
     """
     store = await _ready(npub, "save_property", office_id)
     owner = await access.owner_for_office_write(runtime, store, npub, office_id)
@@ -725,6 +729,18 @@ async def save_property(
             "boundary_description": boundary_description, "notes": notes,
         }.items() if value not in (None, "")
     }
+    photo_id = property_id
+    if display_photo_document_id is not None:
+        photo = str(display_photo_document_id).strip()
+        extra["display_photo_document_id"] = photo
+        if photo:
+            if not photo_id:
+                raise FolioError("Save the property before attaching a display photo.")
+            roles = await access.roles_in(runtime, npub, office_id)
+            await vault.require_display_photo(
+                store, owner, office_id=office_id, property_id=photo_id,
+                document_id=photo, caller=npub, roles=roles,
+            )
     saved = await domain.save_property(
         store, owner, office_id=office_id, name=name, estate_id=estate_id,
         image_ref=image_ref, property_id=property_id, **extra,

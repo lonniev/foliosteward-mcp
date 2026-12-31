@@ -406,6 +406,42 @@ def signature_status(row: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def is_image_document(row: dict[str, Any]) -> bool:
+    mime = str(row.get("mime_type") or "").lower()
+    name = str(row.get("filename") or row.get("title") or "").lower()
+    if mime.startswith("image/"):
+        return True
+    return name.endswith((".png", ".jpg", ".jpeg", ".gif", ".webp"))
+
+
+async def require_display_photo(
+    store: FolioStore,
+    owner: str,
+    *,
+    office_id: str,
+    property_id: str,
+    document_id: str,
+    caller: str,
+    roles: list[str] | tuple[str, ...],
+) -> dict[str, Any]:
+    """A vault image in this office that the caller may read, tied to this property."""
+    document_id = require_id(document_id, field="display_photo_document_id")
+    try:
+        row = await store.get_row("documents", owner, document_id)
+    except NotFound as exc:
+        raise FolioError("That display photo is not in this office.") from exc
+    if str(row.get("office_id") or "") != office_id:
+        raise FolioError("That display photo is not in this office.")
+    access.require_document_read(caller, roles, owner, row)
+    if not is_image_document(row):
+        raise FolioError("A display photo must be an image.")
+    wanted = f"folio://office/{office_id}/property/{property_id}"
+    subject = str(row.get("subject_ref") or "")
+    if subject and subject != wanted:
+        raise FolioError("That display photo belongs to another record.")
+    return row
+
+
 def decorate_document(row: dict[str, Any]) -> dict[str, Any]:
     out = dict(row)
     out["visibility"] = access.document_visibility(out)

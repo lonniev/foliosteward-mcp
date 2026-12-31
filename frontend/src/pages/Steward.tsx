@@ -15,6 +15,8 @@ import { FolioModal } from "../components/FolioModal.tsx";
 import { PageHeader } from "../components/PageHeader.tsx";
 import { PublicRecordsFlow } from "../components/PublicRecordsFlow.tsx";
 import { PropertyCard } from "../components/PropertyCard.tsx";
+import { PropertyEditSheet } from "../components/PropertyEditSheet.tsx";
+import { PropertyPhoto } from "../components/PropertyPhoto.tsx";
 import type { ParcelCandidate, SavedParcelProperty } from "../data/parcels.ts";
 import {
   deleteProperty,
@@ -405,7 +407,12 @@ export default function Steward({ hideHeader = false }: { hideHeader?: boolean }
                           <OfficeBadge officeId={row.officeId} />
                         </td>
                       ) : null}
-                      <td>{row.name}</td>
+                      <td>
+                        <span className="holding-name">
+                          {row.property ? <PropertyPhoto row={row.property} alt="" className="holding-thumb" /> : null}
+                          {row.name}
+                        </span>
+                      </td>
                       <td>{row.type}</td>
                       <td>{row.place}</td>
                       <td className="num">{row.spec}</td>
@@ -669,24 +676,16 @@ export default function Steward({ hideHeader = false }: { hideHeader?: boolean }
       ) : null}
 
       {editingProperty ? (
-        <FolioModal title="Edit property" onClose={() => setEditingProperty(null)}>
-          <ManualPropertyForm
-            prefill={null}
-            initial={editingProperty}
-            onCancel={() => setEditingProperty(null)}
-            onSaved={(row) => {
-              rememberProperty(row);
-              setEditingProperty(row);
-              setSavedNote(`Saved ${row.name}.`);
-            }}
-          />
-          <PropertyCard row={editingProperty} canLocate={canManageMembers(officeRole(editingProperty.officeId))} onChange={(next) => { rememberProperty(next); setEditingProperty(next); }} />
-          <CardActions>
-            <button type="button" className="chip" onClick={() => void removeProperty(editingProperty)}>
-              Delete
-            </button>
-          </CardActions>
-        </FolioModal>
+        <PropertyEditSheet
+          row={editingProperty}
+          onClose={() => setEditingProperty(null)}
+          onSaved={(row) => {
+            rememberProperty(row);
+            setEditingProperty(null);
+            setSavedNote(`Saved ${row.name}.`);
+          }}
+          onDelete={() => void removeProperty(editingProperty)}
+        />
       ) : null}
 
       {addingAsset ? (

@@ -63,4 +63,7 @@ export interface SavedParcelProperty {
   assessed_land?: number | null;
   assessed_improvements?: number | null;
   image_ref?: string;
+  display_photo_document_id?: string;
+  fielddata_station_id?: string;
+  fielddata_station_name?: string;
 }
