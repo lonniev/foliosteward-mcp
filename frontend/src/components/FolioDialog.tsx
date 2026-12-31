@@ -9,7 +9,7 @@ import { CardActions } from "./CardActions.tsx";
 import {
   clampDialogRect,
   moveDialogRect,
-  readDialogRect,
+  openDialogRect,
   resizeDialogRect,
   writeDialogRect,
   type DialogRect,
@@ -44,7 +44,7 @@ export function FolioDialog({
 }) {
   const [phone, setPhone] = useState(phoneLayout);
   const [expanded, setExpanded] = useState(false);
-  const [rect, setRect] = useState<DialogRect>(() => readDialogRect(storageKey, wide));
+  const [rect, setRect] = useState<DialogRect>(() => openDialogRect(storageKey, wide));
   const drag = useRef<DragState | null>(null);
   const restore = useRef<DialogRect>(rect);
 
@@ -56,6 +56,7 @@ export function FolioDialog({
       setPhone(phoneLayout());
       setRect((current) => clampDialogRect(current));
     }
+    setRect((current) => clampDialogRect(current));
     window.addEventListener("keydown", onKey);
     window.addEventListener("resize", onResize);
     return () => {

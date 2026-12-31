@@ -148,7 +148,7 @@ async function openFolio(lens: "principal" | "steward" = "steward") {
   signInForTest();
   window.history.pushState({}, "", lens === "steward" ? "/?lens=steward" : "/");
   render(<App />);
-  expect(await screen.findByRole("heading", { level: 1, name: "Properties" })).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { level: 1, name: "Assets" })).toBeInTheDocument();
 }
 
 describe("property peer status", () => {
@@ -157,7 +157,6 @@ describe("property peer status", () => {
     expect(await screen.findByRole("cell", { name: "Primary Residence" })).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "View" }));
     expect(await screen.findByRole("heading", { name: "Primary Residence" })).toBeInTheDocument();
-    expect(screen.getByText(PLOT_ID)).toBeInTheDocument();
     expect(await screen.findByText(`GoodEarth plot ${PLOT_ID}`)).toBeInTheDocument();
     expect(screen.getByText(/well drained/)).toBeInTheDocument();
     expect(await screen.findByText(/HomeData live|Live/)).toBeInTheDocument();

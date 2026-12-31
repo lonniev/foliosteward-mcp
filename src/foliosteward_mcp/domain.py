@@ -1707,6 +1707,8 @@ def _residence_from_snapshot(snapshot: dict[str, Any], home_id: str) -> dict[str
             "battery_low": int(summary.get("low_battery") or 0),
             "ranges": ranges,
             "attention": attention,
+            "rooms": view.get("rooms") or [],
+            "device_rows": view.get("devices") or [],
         },
     }
 
@@ -1796,6 +1798,17 @@ async def _residence_one(homedata: Any, caller: str, home_id: str) -> dict[str, 
         else:
             message, code = _homedata_fault(exc)
             return {"success": False, "home_id": home_id, "error": message, "error_code": code}
+    summary = dict(status.get("summary") or {})
+    if (status.get("role") or status.get("access")) == "owner" and not summary.get("rooms"):
+        try:
+            filled = await _residence_snapshot_fallback(homedata, caller, home_id)
+            filled_summary = dict(filled.get("summary") or {})
+            if filled_summary.get("rooms"):
+                summary["rooms"] = filled_summary["rooms"]
+                summary["device_rows"] = filled_summary.get("device_rows") or []
+                status = {**status, "summary": summary}
+        except HomeDataError:
+            pass
     return {"success": True, "home_id": home_id, "access": status.get("role") or status.get("access") or "", **status}
 
 

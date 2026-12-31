@@ -17,10 +17,12 @@ vi.mock("./lib/mcp.ts", async (importOriginal) => {
     listTeams: vi.fn(),
     listTeamMembers: vi.fn(),
     listPeople: vi.fn(),
+    listProperties: vi.fn(),
+    listWorkOrders: vi.fn(),
   };
 });
 
-import { inviteOfficeMember, listAssets, listOfficeMembers, listOffices, listPendingOfficeInvites, listPeople, listTeamMembers, listTeams } from "./lib/mcp.ts";
+import { inviteOfficeMember, listAssets, listOfficeMembers, listOffices, listPendingOfficeInvites, listPeople, listProperties, listTeamMembers, listTeams, listWorkOrders } from "./lib/mcp.ts";
 
 function signInForTest() {
   const secret = generateSecretKey();
@@ -32,6 +34,8 @@ beforeEach(() => {
   localStorage.clear();
   window.history.pushState({}, "", "/");
   vi.mocked(listAssets).mockResolvedValue({ success: true, total: 0, limit: 20, offset: 0, rows: [] });
+  vi.mocked(listProperties).mockResolvedValue({ success: true, total: 0, limit: 20, offset: 0, rows: [] });
+  vi.mocked(listWorkOrders).mockResolvedValue({ success: true, total: 0, limit: 20, offset: 0, rows: [] });
   vi.mocked(listPendingOfficeInvites).mockResolvedValue({ success: true, total: 0, limit: 20, offset: 0, rows: [] });
   vi.mocked(listOfficeMembers).mockResolvedValue({
     success: true,
@@ -62,7 +66,7 @@ describe("office roles", () => {
     render(<App />);
     expect(await screen.findByRole("option", { name: "Ashcombe · Principal" })).toBeInTheDocument();
     expect(screen.getByRole("group", { name: "Folio lens" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Properties" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Assets" })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Teams" })).not.toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Family Members" })).not.toBeInTheDocument();
     await user.click(within(screen.getByRole("navigation", { name: "Main" })).getByRole("link", { name: "People" }));

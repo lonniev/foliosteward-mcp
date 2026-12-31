@@ -3,6 +3,7 @@ import { configureTollbooth } from "@tollbooth-dpyc/web";
 import { afterEach, beforeEach } from "vitest";
 import { registerFolioI18n } from "../i18n/register.ts";
 import { clearHoldings } from "../lib/folioHoldings.ts";
+import { forgetFolioSession } from "../lib/folioSession.ts";
 import { clearSectionCounts } from "../lib/folioCounts.ts";
 import { clearPriceSignals, setPriceModelForTest } from "../lib/usePriceSignals.ts";
 
@@ -101,5 +102,6 @@ beforeEach(() => {
 afterEach(() => {
   clearPriceSignals();
   clearHoldings();
+  forgetFolioSession();
   clearSectionCounts();
 });

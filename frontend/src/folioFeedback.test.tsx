@@ -102,7 +102,7 @@ async function openStewardLens() {
   signInForTest();
   window.history.pushState({}, "", "/?lens=steward");
   render(<App />);
-  expect(await screen.findByRole("heading", { level: 1, name: "Properties" })).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { level: 1, name: "Assets" })).toBeInTheDocument();
   const loadOffices = screen.queryByRole("button", { name: "Load offices" });
   if (loadOffices) await userEvent.click(loadOffices);
   const loadProperties = screen.queryByRole("button", { name: "Load properties" });
@@ -112,7 +112,7 @@ async function openStewardLens() {
 const openPropertyTab = () => openStewardLens();
 
 async function openAddProperty() {
-  await userEvent.click(await screen.findByRole("button", { name: "Add" }));
+  await userEvent.click(await screen.findByRole("button", { name: "Add asset" }));
   await userEvent.click(await screen.findByRole("button", { name: "#Property" }));
 }
 
@@ -213,7 +213,7 @@ describe("manual property creation", () => {
     vi.mocked(saveProperty).mockResolvedValue(savedProperty() as never);
     await openPropertyTab();
     await openAddProperty();
-    expect(screen.getByRole("dialog", { name: "Add" })).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "Add asset" })).toBeInTheDocument();
     await userEvent.type(screen.getByLabelText("Name"), "North pasture barn");
     await userEvent.type(screen.getByLabelText("Address"), "12 Town Hill Rd");
     await userEvent.type(screen.getByLabelText("Acres"), "12.5");
@@ -224,7 +224,7 @@ describe("manual property creation", () => {
     });
     expect(savePropertyFromParcel).not.toHaveBeenCalled();
     expect(await screen.findByRole("status")).toHaveTextContent("Saved North pasture barn.");
-    expect(screen.queryByRole("dialog", { name: "Add" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: "Add asset" })).not.toBeInTheDocument();
   });
 
   it("asks for a name and refuses a bad acreage before calling the folio", async () => {
@@ -447,16 +447,16 @@ describe("steward labels", () => {
     signInForTest();
     window.history.pushState({}, "", "/?lens=steward");
     render(<App />);
-    expect(await screen.findByRole("heading", { level: 1, name: "Properties" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 1, name: "Assets" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Steward" })).toHaveAttribute("aria-pressed", "true");
     expect(document.body.textContent).not.toMatch(/seneschal|sensechal/i);
-    expect(screen.queryByRole("dialog", { name: "Add" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: "Add asset" })).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("link", { name: /Assignments/ }));
     expect(await screen.findByRole("heading", { level: 1, name: "Assignments" })).toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/dispatch/i);
-    await userEvent.click(screen.getByRole("link", { name: /Properties/ }));
-    await userEvent.click(await screen.findByRole("button", { name: "Add" }));
-    expect(await screen.findByRole("dialog", { name: "Add" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("link", { name: /Assets/ }));
+    await userEvent.click(await screen.findByRole("button", { name: "Add asset" }));
+    expect(await screen.findByRole("dialog", { name: "Add asset" })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Public records" })).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "#Property" }));
     expect(screen.getByRole("heading", { name: "Public records" })).toBeInTheDocument();

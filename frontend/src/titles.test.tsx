@@ -66,9 +66,9 @@ beforeEach(() => {
 });
 
 const PAGES = [
-  ["/", "Properties"],
-  ["/folio", "Properties"],
-  ["/folio/properties", "Properties"],
+  ["/", "Assets"],
+  ["/folio", "Assets"],
+  ["/folio/properties", "Assets"],
   ["/folio/work-orders", "Work orders"],
   ["/folio/sops", "SOPs"],
   ["/folio/budgets", "Budgets"],
@@ -76,7 +76,7 @@ const PAGES = [
   ["/folio/commissions", "Commissions"],
   ["/folio/purser", "Purser"],
   ["/folio/assignments", "Assignments"],
-  ["/steward", "Properties"],
+  ["/steward", "Assets"],
   ["/people", "People"],
   ["/decisions", "Decisions"],
   ["/reporting", "Reporting"],

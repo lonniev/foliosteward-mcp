@@ -10,6 +10,7 @@ import {
 import { OfficeSelector, useOffice } from "../office.tsx";
 import { LensToggle } from "../lens.tsx";
 import { isFolioPath } from "../lib/folioSections.ts";
+import { UnitsToggle } from "./UnitsToggle.tsx";
 
 const PAGES = [
   { href: "/", label: "Folio", end: true },
@@ -45,16 +46,21 @@ const NAV_CLASSES: SiteNavClassNames = {
 };
 
 const SETTINGS = (
-  <ProfileSettings
-    fallback="system"
-    classNames={{
-      root: "profile-settings",
-      heading: "kicker",
-      row: "profile-setting",
-      theme: { root: "theme-toggle theme-toggle-compact", chip: "chip", active: "chip chip-on" },
-      textSize: { root: "text-size-toggle", chip: "chip", active: "chip chip-on" },
-    }}
-  />
+  <div className="profile-settings">
+    <ProfileSettings
+      fallback="system"
+      classNames={{
+        root: "profile-settings",
+        heading: "kicker",
+        row: "profile-setting",
+        theme: { root: "theme-toggle theme-toggle-compact", chip: "chip", active: "chip chip-on" },
+        textSize: { root: "text-size-toggle", chip: "chip", active: "chip chip-on" },
+      }}
+    />
+    <div className="profile-setting">
+      <UnitsToggle />
+    </div>
+  </div>
 );
 
 function usePhoneNav() {

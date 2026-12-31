@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { TableFilter, useAppShell } from "@tollbooth-dpyc/web/react";
 import { EmptyState, FolioNotice } from "../components/FolioNotice.tsx";
-import { FolioGhost, LoadAction } from "../components/FolioGhost.tsx";
+import { FolioGhost } from "../components/FolioGhost.tsx";
 import { LoadingQuotes } from "../components/LoadingQuotes.tsx";
 import { PageHeader } from "../components/PageHeader.tsx";
 import { HoldingSpotlight } from "../components/HoldingSpotlight.tsx";
@@ -78,9 +78,7 @@ export default function Principal({ hideHeader = false }: { hideHeader?: boolean
   const [match, setMatch] = useState<TagMatch>("all");
   const [tagCatalog, setTagCatalog] = useState<{ tag: string; count: number }[]>([]);
   const prices = usePriceSignals();
-  const [asked, setAsked] = useState(false);
-  const listsAuto = prices.mayAutoCall("list_properties") && prices.mayAutoCall("list_assets");
-  const folio = useFolioLoad(session.signedIn && prices.ready && (listsAuto || asked), `${scope}:${selectedTags.join(",")}:${match}`, async () => {
+  const folio = useFolioLoad(session.signedIn && prices.ready, `${scope}:${selectedTags.join(",")}:${match}`, async () => {
     const officeId = scope === "all" ? "all" : scope;
     const tagFilter = selectedTags.length ? { tags: serializeTags(selectedTags), match } : {};
     const key = holdingsKey(officeId, selectedTags.join(","), match);
@@ -129,7 +127,6 @@ export default function Principal({ hideHeader = false }: { hideHeader?: boolean
     [visibleProperties, cards, query],
   );
   const loadFailed = folio.failed || officesFailed;
-  const waitingToAsk = session.signedIn && prices.ready && !listsAuto && !asked;
   const fetching = folio.loading || folio.fetching;
   const filteredEmpty = Boolean(folio.data) && trophies.length === 0 && (selectedTags.length > 0 || query.trim());
 
@@ -140,43 +137,65 @@ export default function Principal({ hideHeader = false }: { hideHeader?: boolean
   return (
     <div className={hideHeader ? "stack" : "page stack"}>
       <div>
-        {hideHeader ? null : <PageHeader title="Properties" />}
+        {hideHeader ? null : <PageHeader title="Assets" />}
       </div>
       {loadFailed ? (
         <FolioGhost
           lens={lens}
           banner={<FolioNotice fault={folio.failed ? folio.fault : officesFault} onRetry={folio.failed ? folio.retry : retryOffices} />}
         />
-      ) : waitingToAsk ? (
-        <FolioGhost lens={lens} banner={<LoadAction label="Load properties" onClick={() => setAsked(true)} />} />
+      ) : fetching && !folio.data ? (
+        <>
+          <LoadingQuotes heading="Reading the folio…" />
+          <FolioGhost lens={lens} />
+        </>
       ) : (
         <>
           {openingRecord || (session.signedIn && (!folio.data || fetching)) ? (
             <LoadingQuotes heading={openingRecord ? "Reading the record…" : "Reading the folio…"} />
           ) : null}
           {folio.data && (trophies.length > 0 || tagCatalog.length > 0 || selectedTags.length > 0 || query) ? (
-            <div className="holdings-toolbar">
-              <TableFilter
-                search={{
-                  value: query,
-                  onSearch: setQuery,
-                  placeholder: "Search",
-                  label: "Search holdings",
-                }}
-                onClear={() => {
-                  setQuery("");
-                  setSelectedTags([]);
-                  setMatch("all");
-                }}
-                classNames={TABLE_FILTER}
-              />
-              <TagFilter
-                tags={tagCatalog}
-                selected={selectedTags}
-                match={match}
-                onSelected={setSelectedTags}
-                onMatch={setMatch}
-              />
+            <div className="assets-board">
+              <div className="holdings-toolbar">
+                <TableFilter
+                  search={{
+                    value: query,
+                    onSearch: setQuery,
+                    placeholder: "Search",
+                    label: "Search assets",
+                  }}
+                  onClear={() => {
+                    setQuery("");
+                    setSelectedTags([]);
+                    setMatch("all");
+                  }}
+                  classNames={TABLE_FILTER}
+                />
+                <TagFilter
+                  tags={tagCatalog}
+                  selected={selectedTags}
+                  match={match}
+                  onSelected={setSelectedTags}
+                  onMatch={setMatch}
+                />
+              </div>
+              {trophies.length ? (
+                <TrophyGallery
+                  items={trophies}
+                  selectedId={selected?.id}
+                  onOpen={(item) => {
+                    if (item.kind === "property") {
+                      setOpeningRecord(true);
+                      void getProperty(item.id)
+                        .then((full) => setSelected(propertyTrophy(savedPropertyFromLive(full), full.image_ref)))
+                        .catch(() => setSelected(item))
+                        .finally(() => setOpeningRecord(false));
+                      return;
+                    }
+                    setSelected(item);
+                  }}
+                />
+              ) : null}
             </div>
           ) : null}
           {trophies.length === 0 && folio.data ? (
@@ -196,26 +215,10 @@ export default function Principal({ hideHeader = false }: { hideHeader?: boolean
             ) : (
               <EmptyState
                 scene="manor"
-                title={filteredEmpty ? "No holdings match these tags." : "No properties or assets on this folio yet."}
+                title={filteredEmpty ? "No assets match these tags." : "No assets on this folio yet."}
                 action={filteredEmpty ? undefined : { label: "Add", onClick: () => setLens("steward") }}
               />
             )
-          ) : trophies.length ? (
-            <TrophyGallery
-              items={trophies}
-              selectedId={selected?.id}
-              onOpen={(item) => {
-                if (item.kind === "property") {
-                  setOpeningRecord(true);
-                  void getProperty(item.id)
-                    .then((full) => setSelected(propertyTrophy(savedPropertyFromLive(full), full.image_ref)))
-                    .catch(() => setSelected(item))
-                    .finally(() => setOpeningRecord(false));
-                  return;
-                }
-                setSelected(item);
-              }}
-            />
           ) : null}
         </>
       )}

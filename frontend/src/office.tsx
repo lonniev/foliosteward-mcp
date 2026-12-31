@@ -46,9 +46,7 @@ export function OfficeProvider({ children }: { children: ReactNode }) {
   const { session } = useAppShell();
   const [scope, setScopeState] = useState<OfficeScope>(() => readScope());
   const prices = usePriceSignals();
-  const [officesAsked, setOfficesAsked] = useState(false);
-  const officesAuto = prices.mayAutoCall("list_family_offices");
-  const folio = useFolioLoad(session.signedIn && prices.ready && (officesAuto || officesAsked), "offices", async () => {
+  const folio = useFolioLoad(session.signedIn && prices.ready, "offices", async () => {
     const page = await listOffices("all");
     return page.rows.map((row) => ({
       id: row.id as OfficeId,
@@ -83,15 +81,15 @@ export function OfficeProvider({ children }: { children: ReactNode }) {
       officeRole: (officeId) => offices.find((office) => office.id === officeId)?.yourRoles?.[0] ?? "",
       crossOffice: scope === ALL_OFFICES,
       offices,
-      officesReady: !session.signedIn || folio.data != null || (!officesAuto && !officesAsked && prices.ready),
+      officesReady: !session.signedIn || folio.data != null || folio.failed || prices.ready,
       officesLoading: session.signedIn && (folio.loading || folio.fetching),
       officesFailed: session.signedIn && folio.failed,
       officesFault: folio.fault,
       retryOffices: folio.retry,
-      officesAsked: officesAuto || officesAsked || Boolean(folio.data),
-      askOffices: () => setOfficesAsked(true),
+      officesAsked: true,
+      askOffices: () => undefined,
     };
-  }, [scope, offices, session.signedIn, folio.data, folio.failed, folio.fault, folio.loading, folio.fetching, folio.retry, officesAuto, officesAsked, prices.ready]);
+  }, [scope, offices, session.signedIn, folio.data, folio.failed, folio.fault, folio.loading, folio.fetching, folio.retry, prices.ready]);
 
   return <OfficeContext.Provider value={value}>{children}</OfficeContext.Provider>;
 }
@@ -109,14 +107,7 @@ export function OfficeBadge({ officeId }: { officeId: OfficeId | string | undefi
 }
 
 export function OfficeSelector() {
-  const { scope, setScope, offices, officesAsked, askOffices } = useOffice();
-  if (!officesAsked) {
-    return (
-      <button type="button" className="chip" onClick={askOffices}>
-        Load offices
-      </button>
-    );
-  }
+  const { scope, setScope, offices } = useOffice();
   return (
     <label className="office-select">
       <span className="kicker">Family Office</span>

@@ -24,6 +24,8 @@ import { siteSummary } from "../lib/siteFacts.ts";
 import { TABLE_SHELL_COMPACT } from "../lib/tableUi.ts";
 import { useFolioLoad } from "../lib/useFolioLoad.ts";
 import { weatherFacts } from "../lib/weatherFacts.ts";
+import { useUnits } from "../lib/useUnits.ts";
+import { PlotChip } from "./PlotChip.tsx";
 import { useLens, type FolioLens } from "../lens.tsx";
 import { FolioGhost } from "./FolioGhost.tsx";
 
@@ -80,6 +82,7 @@ export function PropertyDetail({
   onChange?: (row: SavedParcelProperty) => void;
 }) {
   const lens = useDetailLens();
+  const units = useUnits();
   const { session } = useAppShell();
   const live = session.signedIn;
   const subjectRef = folioSubjectRef(row.officeId, "property", row.id);
@@ -115,7 +118,7 @@ export function PropertyDetail({
   const commissionsLoad = useFolioLoad(live && open === "commissions", `commissions:${row.id}`, () => listCommissions(row.officeId, "property", row.id));
   const budgetLoad = useFolioLoad(live && open === "budgets", `budget:${row.id}`, () => budgetSummary(row.officeId, { subject_ref: subjectRef }));
 
-  const weather = weatherFacts(weatherLoad.data?.readings);
+  const weather = weatherFacts(weatherLoad.data?.readings, units);
   const site = siteLoad.data ? siteSummary(siteLoad.data) : [];
   const boundary = row.boundary_description ? parseBoundary(row.boundary_description) : null;
   const home = homeLoad.data;
@@ -178,7 +181,7 @@ export function PropertyDetail({
         title: "Valuation",
         empty: listed == null && !(valuesLoad.data?.total),
         addLabel: "Add value",
-        summary: listed != null ? <span className="num">{usd(listed)}</span> : <span className="muted">No value yet</span>,
+        summary: valuesLoad.data?.total ? <span className="num">{valuesLoad.data.total}</span> : <span className="muted">History</span>,
         detail: (
           <dl className="record-dl">
             {row.assessed_total != null ? <div><dt>Listed value</dt><dd className="num">{usd(row.assessed_total)}</dd></div> : null}
@@ -200,20 +203,19 @@ export function PropertyDetail({
               lens="steward"
               banner={(
                 <span>
-                  {row.goodearth_plot_id ? `GoodEarth plot ${row.goodearth_plot_id} is linked.` : null}{" "}
+                  {row.goodearth_plot_id ? <PlotChip plotId={row.goodearth_plot_id} /> : null}{" "}
                   <FolioNotice fault="unfunded" onRetry={siteLoad.retry} />
                 </span>
               )}
             />
           ) : (
             <span>
-              {row.goodearth_plot_id ? `GoodEarth plot ${row.goodearth_plot_id} is linked.` : null}{" "}
+              {row.goodearth_plot_id ? <PlotChip plotId={row.goodearth_plot_id} /> : null}{" "}
               GoodEarth is not available. Try later.
             </span>
           )
         ) : site.length ? (
           <span>
-            {row.goodearth_plot_id ? `GoodEarth plot ${row.goodearth_plot_id}` : null}{" "}
             {site.find((fact) => fact.label === "Drainage")?.value || site[0].value}
           </span>
         ) : (
@@ -221,7 +223,7 @@ export function PropertyDetail({
         ),
         detail: (
           <div className="stack">
-            {row.goodearth_plot_id ? <p className="muted">GoodEarth plot {row.goodearth_plot_id}</p> : <p className="muted">No GoodEarth plot is linked yet.</p>}
+            {row.goodearth_plot_id ? <PlotChip plotId={row.goodearth_plot_id} /> : <p className="muted">No plot linked</p>}
             <PropertySite propertyId={row.id} officeId={row.officeId} plotId={row.goodearth_plot_id} preloaded={siteLoad.data} />
             {canWrite ? <PeerConnect peer="goodearth" officeId={row.officeId} onConnected={siteLoad.retry} /> : null}
           </div>
@@ -239,7 +241,7 @@ export function PropertyDetail({
             <FolioNotice fault={weatherLoad.fault} onRetry={weatherLoad.retry} />
           )
         ) : weather.length ? (
-          <span className="num">{weather[0].value}</span>
+          <span className="muted">Onsite</span>
         ) : (
           <span className="muted">No readings yet</span>
         ),
@@ -285,19 +287,6 @@ export function PropertyDetail({
           <div className="stack">
             <ResidenceCard propertyId={row.id} homeId={row.homedata_home_id} canLink={canWrite} preloaded={homeLoad.data} />
             {canWrite ? <PeerConnect peer="homedata" onConnected={homeLoad.retry} /> : null}
-            {snapshotAt ? <p className="muted">Last snapshot {snapshotAt}</p> : null}
-            {home?.summary?.attention?.length ? (
-              <details>
-                <summary>Offline devices</summary>
-                <ul className="home-sensors">
-                  {home.summary.attention.map((item) => (
-                    <li key={`${item.room}-${item.accessory}`} className="chip">
-                      {item.accessory} · {item.room}
-                    </li>
-                  ))}
-                </ul>
-              </details>
-            ) : null}
           </div>
         ),
       },
@@ -403,7 +392,7 @@ export function PropertyDetail({
     return defs;
   }, [
     boundary, budgetLoad, canWrite, commissionsLoad, devices, filesLoad, home, homeLoad, listed, offline,
-    peopleLoad, reachable, row, site, siteLoad, snapshotAt, subjectRef, valuesLoad, weather,
+    peopleLoad, reachable, row, site, siteLoad, snapshotAt, subjectRef, units, valuesLoad, weather,
     weatherLoad,
   ]);
 
@@ -425,14 +414,12 @@ export function PropertyDetail({
       ) : null}
       {connect ? <PeerConnect peer="goodearth" officeId={row.officeId} onConnected={() => { setConnect(false); void locate(); }} /> : null}
       {locateNote ? <p className="muted" role="status">{locateNote}</p> : null}
-      {lens === "steward" ? (
+      {lens === "steward" && (row.parcel_id || (row.deed_book && row.deed_page)) ? (
         <dl className="record-dl property-record">
-          <div><dt>Parcel</dt><dd className="mono">{row.parcel_id || "—"}</dd></div>
-          <div><dt>Deed</dt><dd className="mono">{row.deed_book && row.deed_page ? `${row.deed_book}/${row.deed_page}` : "—"}</dd></div>
-          <div><dt>Plot</dt><dd className="mono">{row.goodearth_plot_id || "—"}</dd></div>
+          {row.parcel_id ? <div><dt>Parcel</dt><dd className="mono">{row.parcel_id}</dd></div> : null}
+          {row.deed_book && row.deed_page ? <div><dt>Deed</dt><dd className="mono">{`${row.deed_book}/${row.deed_page}`}</dd></div> : null}
         </dl>
       ) : null}
-      {row.goodearth_plot_id ? <p className="muted">GoodEarth plot {row.goodearth_plot_id}</p> : null}
       <BentoGrid lens={lens}>
         {filled.map((tile) => (
           <BentoTile key={tile.id} id={tile.id} title={tile.title} summary={tile.summary} onOpen={() => setOpen(tile.id)} wide={tile.wide} />

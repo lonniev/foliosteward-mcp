@@ -29,6 +29,7 @@ import { FolioDialog } from "./FolioDialog.tsx";
 import { PeerConnect } from "./PeerConnect.tsx";
 import { PropertyPhoto } from "./PropertyPhoto.tsx";
 import { TagInput } from "./TagInput.tsx";
+import { PlotPicker } from "./PlotPicker.tsx";
 
 type Draft = PropertyDraft;
 
@@ -391,7 +392,7 @@ export function PropertyEditSheet({
           <h3 className="kicker">Links</h3>
           <div className="form-grid">
             <Field label="GoodEarth plot" error={errors.goodearth_plot_id}>
-              <input className="field" data-field="goodearth_plot_id" value={draft.goodearth_plot_id} onChange={(e) => set("goodearth_plot_id", e.target.value)} />
+              <PlotPicker officeId={row.officeId} value={draft.goodearth_plot_id} onChange={(plotId) => set("goodearth_plot_id", plotId)} />
             </Field>
             {draft.homedata_homes.map((home, index) => (
               <Field key={`home-${index}`} label={index === 0 ? "HomeData home" : `HomeData home ${index + 1}`} error={index === 0 ? errors.homedata_home_id : undefined}>

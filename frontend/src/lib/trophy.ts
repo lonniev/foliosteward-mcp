@@ -56,7 +56,7 @@ export function propertyTrophy(row: SavedParcelProperty, imageRef?: string | nul
     valueUsd: value,
     specLabel: "Acres",
     specValue: row.acreage == null ? "—" : String(row.acreage),
-    status: row.location ? "Located" : row.goodearth_plot_id ? "Plot" : "On folio",
+    status: "",
     property: row,
   };
 }
@@ -75,7 +75,7 @@ export function assetTrophy(row: LiveAsset): TrophyItem {
     valueUsd: row.estimated_value_usd ?? null,
     specLabel: "Tags",
     specValue: tags.map((tag) => `#${tag}`).join(" ") || "—",
-    status: "On folio",
+    status: "",
     asset: { ...row, tags, category },
   };
 }

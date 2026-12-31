@@ -283,10 +283,7 @@ describe("paid folio calls after the fetch cleanup", () => {
     signInForTest();
     window.history.pushState({}, "", "/");
     render(<App />);
-    expect(await screen.findByRole("heading", { level: 1, name: "Properties" })).toBeInTheDocument();
-    expect(paidCallCount()).toBe(0);
-    await userEvent.click(await screen.findByRole("button", { name: "Load offices" }));
-    await userEvent.click(await screen.findByRole("button", { name: "Load properties" }));
+    expect(await screen.findByRole("heading", { level: 1, name: "Assets" })).toBeInTheDocument();
     expect(await screen.findByText("Primary Residence")).toBeInTheDocument();
     const breakdown = paidBreakdown();
     expect(breakdown.listOffices).toBe(1);
@@ -302,10 +299,7 @@ describe("paid folio calls after the fetch cleanup", () => {
     signInForTest();
     window.history.pushState({}, "", "/?lens=steward");
     render(<App />);
-    expect(await screen.findByRole("heading", { level: 1, name: "Properties" })).toBeInTheDocument();
-    expect(paidCallCount()).toBe(0);
-    await userEvent.click(await screen.findByRole("button", { name: "Load offices" }));
-    await userEvent.click(await screen.findByRole("button", { name: "Load properties" }));
+    expect(await screen.findByRole("heading", { level: 1, name: "Assets" })).toBeInTheDocument();
     expect(await screen.findByRole("cell", { name: /Primary Residence/ })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Connected services" })).not.toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Office services" })).not.toBeInTheDocument();
@@ -313,9 +307,10 @@ describe("paid folio calls after the fetch cleanup", () => {
     expect(breakdown.listOffices).toBe(1);
     expect(breakdown.listProperties).toBe(1);
     expect(breakdown.listAssets).toBe(1);
+    expect(breakdown.listWorkOrders).toBe(1);
     expect(breakdown.getOfficeServices).toBeUndefined();
     expect(breakdown.checkOfficeServices).toBeUndefined();
-    expect(paidCallCount()).toBe(3);
+    expect(paidCallCount()).toBe(4);
   });
 
   it("does not reload holdings lists when the lens switches", async () => {
@@ -323,8 +318,6 @@ describe("paid folio calls after the fetch cleanup", () => {
     window.history.pushState({}, "", "/");
     const user = userEvent.setup();
     render(<App />);
-    await userEvent.click(await screen.findByRole("button", { name: "Load offices" }));
-    await userEvent.click(await screen.findByRole("button", { name: "Load properties" }));
     expect(await screen.findByText("Primary Residence")).toBeInTheDocument();
     const before = vi.mocked(listProperties).mock.calls.length;
     await user.click(screen.getByRole("button", { name: "Steward" }));
@@ -337,13 +330,11 @@ describe("paid folio calls after the fetch cleanup", () => {
     window.history.pushState({}, "", "/?lens=steward");
     const user = userEvent.setup();
     render(<App />);
-    await user.click(await screen.findByRole("button", { name: "Load offices" }));
-    await user.click(await screen.findByRole("button", { name: "Load properties" }));
     expect(await screen.findByRole("cell", { name: /Primary Residence/ })).toBeInTheDocument();
     for (const fn of Object.values(PAID)) vi.mocked(fn).mockClear();
     await user.click(await screen.findByRole("button", { name: "View" }));
     expect(await screen.findByRole("heading", { name: "Primary Residence" })).toBeInTheDocument();
-    expect((await screen.findAllByText("1026.855 hPa")).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText("30.32 inHg")).length).toBeGreaterThan(0);
     expect(await screen.findByText(/Well drained/)).toBeInTheDocument();
     const breakdown = paidBreakdown();
     expect(breakdown.getProperty).toBe(1);
@@ -366,8 +357,6 @@ describe("paid folio calls after the fetch cleanup", () => {
     window.history.pushState({}, "", "/?lens=steward");
     const user = userEvent.setup();
     render(<App />);
-    await user.click(await screen.findByRole("button", { name: "Load offices" }));
-    await user.click(await screen.findByRole("button", { name: "Load properties" }));
     expect(await screen.findByRole("cell", { name: /Primary Residence/ })).toBeInTheDocument();
     await user.click(await screen.findByRole("button", { name: "View" }));
     expect(await screen.findByText(/Well drained/)).toBeInTheDocument();

@@ -137,6 +137,7 @@ export function BudgetsPanel({
         Year
         <input className="num" type="number" min={2000} max={2100} value={year} onChange={(e) => setYear(Number(e.target.value))} />
       </label>
+      {load.loading || load.fetching ? <FolioGhost lens="steward" /> : null}
       {addingBudget ? (
         <div className="form-card" aria-label="Add budget">
           <div className="form-grid">

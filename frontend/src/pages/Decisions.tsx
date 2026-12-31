@@ -14,7 +14,7 @@ import {
   type RolodexEntry,
 } from "../data/folio.ts";
 import { OfficeBadge, useOffice } from "../office.tsx";
-import { FolioGhost, LoadAction } from "../components/FolioGhost.tsx";
+import { FolioGhost } from "../components/FolioGhost.tsx";
 import { usePriceSignals } from "../lib/usePriceSignals.ts";
 import { useLens } from "../lens.tsx";
 
@@ -54,9 +54,7 @@ export default function Decisions() {
   const [rolodex, setRolodex] = useState<RolodexEntry[]>([]);
   const [rows, setRows] = useState<Decision[]>([]);
   const prices = usePriceSignals();
-  const [asked, setAsked] = useState(false);
-  const decisionsAuto = prices.mayAutoCall("list_decisions") && prices.mayAutoCall("list_rolodex");
-  const folio = useFolioLoad(session.signedIn && prices.ready && (decisionsAuto || asked), scope, async () => {
+  const folio = useFolioLoad(session.signedIn && prices.ready, `decisions:${scope}`, async () => {
     const page = await listLiveDecisions(scope === "all" ? "all" : scope);
     return page.rows.map((row) => ({
       id: row.id,
@@ -79,7 +77,7 @@ export default function Decisions() {
     }));
   });
 
-  const rolodexLoad = useFolioLoad(session.signedIn && prices.ready && (decisionsAuto || asked), scope, async () => {
+  const rolodexLoad = useFolioLoad(session.signedIn && prices.ready, `rolodex:${scope}`, async () => {
     const page = await listLiveRolodex(scope === "all" ? "all" : scope);
     return page.rows.map((row) => ({
       id: row.id,
@@ -208,8 +206,8 @@ export default function Decisions() {
       />
       {folio.failed ? (
         <FolioGhost lens={lens} banner={<FolioNotice fault={folio.fault} onRetry={folio.retry} />} />
-      ) : session.signedIn && prices.ready && !decisionsAuto && !asked ? (
-        <FolioGhost lens={lens} banner={<LoadAction label="Load decisions" onClick={() => setAsked(true)} />} />
+      ) : session.signedIn && prices.ready && !folio.data && !folio.failed ? (
+        <FolioGhost lens={lens} />
       ) : null}
 
       {draft ? (
