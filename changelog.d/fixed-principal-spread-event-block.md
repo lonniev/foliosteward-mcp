@@ -1,0 +1,1 @@
+- The Principal asset page writes a guest's name from public records as a person would ("John Q. Doe III" for "DOE III JOHN Q"), and says what kind of stay it is. "Show reservations and maintenance" no longer appears once they are loaded, and a new reservation shows on the calendar at once.
