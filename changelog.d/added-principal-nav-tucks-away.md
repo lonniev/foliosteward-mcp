@@ -1,0 +1,1 @@
+- The section list on the Principal lens slides away to the left and leaves a small tab that brings it back. The choice is remembered in that browser. The Steward lens and the phone layout keep the list in place.

@@ -159,4 +159,23 @@ describe("Folio section routes", () => {
     expect(document.querySelector(".folio-ghost")).not.toBeNull();
     expect(screen.queryByText("No work orders on this folio yet.")).not.toBeInTheDocument();
   });
+
+  it("slides the section list away on the Principal lens, remembers it, and leaves the Steward lens alone", async () => {
+    signInForTest();
+    const user = userEvent.setup();
+    window.history.pushState({}, "", "/folio/schedule?lens=principal");
+    const { unmount } = render(<App />);
+    await user.click(await screen.findByRole("button", { name: "Hide the section list" }));
+    const tab = screen.getByRole("button", { name: "Show the section list" });
+    expect(tab).toHaveAttribute("aria-expanded", "false");
+    expect(tab).toHaveFocus();
+    expect(document.querySelector(".folio-layout")).toHaveClass("is-tucked");
+
+    unmount();
+    render(<App />);
+    expect(await screen.findByRole("button", { name: "Show the section list" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Steward" }));
+    expect(document.querySelector(".folio-layout")).not.toHaveClass("is-tucked");
+    expect(screen.queryByRole("button", { name: /the section list/ })).not.toBeInTheDocument();
+  });
 });

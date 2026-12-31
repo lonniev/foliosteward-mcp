@@ -35,6 +35,7 @@ import {
 } from "../lib/mcp.ts";
 import { usd } from "../lib/money.ts";
 import { loadDisplayPhoto } from "../lib/propertyPhoto.ts";
+import { placeText } from "../lib/places.ts";
 import { localTimeZone, parseIsoDate } from "../lib/schedule.ts";
 import { tagKey } from "../lib/tags.ts";
 import type { TrophyItem } from "../lib/trophy.ts";
@@ -371,7 +372,7 @@ export function AssetSpread({
   const valueLine = estimated
     ? ["Estimated value", asOf].filter(Boolean).join(", ")
     : ["Assessed value", property?.assessed_year].filter(Boolean).join(", ");
-  const place = property ? [property.town, property.state].filter(Boolean).join(", ") || property.address : "";
+  const place = property ? [placeText(property.town), property.state].filter(Boolean).join(", ") || placeText(property.address) : "";
   const heard = home?.heardAt ? agoText(home.heardAt) : "";
   const homeNote = home ? (home.current ? heard && `Every room, heard from ${heard}` : `Last known${heard ? `, ${heard}` : ""}`) : "";
   const temperature = home?.temperature
@@ -508,8 +509,8 @@ export function AssetSpread({
         title: place,
         note: property.location ? "No GoodEarth plot is linked yet." : "Not on the map yet.",
         rows: [
-          ...(property.address ? [["Address", property.address] as [string, ReactNode]] : []),
-          ...(property.county ? [["County", property.county] as [string, ReactNode]] : []),
+          ...(property.address ? [["Address", placeText(property.address)] as [string, ReactNode]] : []),
+          ...(property.county ? [["County", placeText(property.county)] as [string, ReactNode]] : []),
         ],
       };
     }
@@ -518,7 +519,7 @@ export function AssetSpread({
       return {
         title: property ? "Tax assessment" : "Value",
         note: property
-          ? [property.town, property.assessed_year ? `${property.assessed_year} Grand List` : ""].filter(Boolean).join(", ")
+          ? [placeText(property.town), property.assessed_year ? `${property.assessed_year} Grand List` : ""].filter(Boolean).join(", ")
           : valueLine,
         rows: [
           ...money("Land", property?.assessed_land),

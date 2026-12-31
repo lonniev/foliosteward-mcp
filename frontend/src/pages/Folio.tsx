@@ -1,5 +1,5 @@
 import { Navigate, useLocation, useParams } from "react-router-dom";
-import { FolioSideNav } from "../components/FolioSideNav.tsx";
+import { FolioSideNav, useTuckedNav } from "../components/FolioSideNav.tsx";
 import { LoadingQuotes } from "../components/LoadingQuotes.tsx";
 import { PageHeader } from "../components/PageHeader.tsx";
 import {
@@ -22,6 +22,8 @@ export default function Folio() {
   const { section: sectionParam } = useParams();
   const counts = useFolioCounts();
   const { officesLoading } = useOffice();
+  const [navTucked, setNavTucked] = useTuckedNav();
+  const canTuck = lens !== "steward";
 
   if (pathname === "/folio" || pathname === "/folio/") {
     return <Navigate to={folioSectionHref(DEFAULT_FOLIO_SECTION, search)} replace />;
@@ -36,8 +38,8 @@ export default function Folio() {
 
   return (
     <div className="page folio-page stack" data-lens={lens} data-folio-section={section}>
-      <div className="folio-layout">
-        <FolioSideNav counts={counts} />
+      <div className={canTuck && navTucked ? "folio-layout is-tucked" : "folio-layout"}>
+        <FolioSideNav counts={counts} tucked={canTuck && navTucked} onTuck={canTuck ? setNavTucked : undefined} />
         <div className="folio-main stack">
           <PageHeader title={title} />
           {officesLoading ? <LoadingQuotes heading="Reading the family offices…" /> : null}
