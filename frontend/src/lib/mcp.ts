@@ -213,7 +213,7 @@ export function folioFailureMessage(err: unknown, action: string): string {
   if (err instanceof FolioError && err.code === "tool_not_priced") {
     return `${action} That call has no price yet. The operator needs to add it to the pricing model, then retry.`;
   }
-  if (err instanceof FolioError && err.message && !RAW_ERROR.test(err.message)) {
+  if (err instanceof Error && err.message && !RAW_ERROR.test(err.message)) {
     return `${action} ${err.message}`;
   }
   return `${action} The folio refused the call. Retry, and if it keeps failing tell the operator.`;

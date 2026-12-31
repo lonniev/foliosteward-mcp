@@ -39,7 +39,7 @@ function useDetailLens(): FolioLens {
 import { AttachmentsPanel } from "./AttachmentsPanel.tsx";
 import { BentoGrid, BentoTile } from "./BentoGrid.tsx";
 import { CommissionsPanel } from "./CommissionsPanel.tsx";
-import { FolioDrawer } from "./FolioDrawer.tsx";
+import { FolioDialog } from "./FolioDialog.tsx";
 import { FolioNotice } from "./FolioNotice.tsx";
 import { PropertyHero } from "./PropertyHero.tsx";
 import { PropertySite } from "./PropertySite.tsx";
@@ -415,9 +415,9 @@ export function PropertyDetail({
         </div>
       ) : null}
       {opened ? (
-        <FolioDrawer title={opened.title} onClose={() => setOpen("")}>
+        <FolioDialog title={opened.title} onClose={() => setOpen("")} storageKey="foliosteward:dialog-rect:property-tile">
           {opened.detail}
-        </FolioDrawer>
+        </FolioDialog>
       ) : null}
     </section>
   );

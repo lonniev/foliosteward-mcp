@@ -1,0 +1,1 @@
+- Edit property opens as a floating dialog that can be moved and resized. Save uses in-page validation, shows each field error under the field, and puts a summary next to Save. The HomeData home id, GoodEarth plot, FieldData station, and legal boundary from the Primary Residence sheet save as entered.

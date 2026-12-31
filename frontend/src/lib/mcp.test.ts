@@ -52,4 +52,11 @@ describe("mcp errors", () => {
     expect(folioFailureMessage(err, "People could not be loaded.")).toMatch(/pricing model/);
     expect(folioFailureMessage(err, "People could not be loaded.")).not.toMatch(/Can't reach/);
   });
+
+  it("shows a readable MCP refusal instead of generic copy", () => {
+    expect(folioFailureMessage(new Error("home_id must be at most 80 characters"), "Could not save this property.")).toBe(
+      "Could not save this property. home_id must be at most 80 characters",
+    );
+    expect(folioFailureMessage(new Error('{"error":"boom"}'), "Could not save this property.")).toMatch(/could not be reached/);
+  });
 });
