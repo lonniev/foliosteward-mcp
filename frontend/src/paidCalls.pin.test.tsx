@@ -4,6 +4,7 @@ import { generateSecretKey, getPublicKey, nip19 } from "nostr-tools";
 import { setSessionNsec, setStoredNpub } from "@tollbooth-dpyc/web";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App.tsx";
+import { setPriceModelForTest } from "./lib/priceSignals.ts";
 import type { SavedParcelProperty } from "./data/parcels.ts";
 
 vi.mock("./lib/mcp.ts", async (importOriginal) => {
@@ -141,6 +142,29 @@ function paidBreakdown(): Record<string, number> {
 beforeEach(() => {
   localStorage.clear();
   localStorage.setItem("foliosteward:office", "of1");
+  setPriceModelForTest({
+    status: "ok",
+    tools: [
+      "list_family_offices",
+      "list_properties",
+      "list_assets",
+      "list_work_orders",
+      "list_staff",
+      "list_dispatches",
+      "get_office_services",
+      "get_property",
+      "property_weather",
+      "property_site",
+      "residence_status",
+    ].map((name) => ({
+      tool_id: name,
+      tool_name: `foliosteward_${name}`,
+      price_sats: 5,
+      category: "read",
+      intent: "",
+      priced: true,
+    })),
+  });
   for (const fn of Object.values(PAID)) vi.mocked(fn).mockClear();
   vi.mocked(listOffices).mockResolvedValue({
     success: true,
@@ -260,6 +284,9 @@ describe("paid folio calls after the fetch cleanup", () => {
     window.history.pushState({}, "", "/");
     render(<App />);
     expect(await screen.findByRole("heading", { level: 1, name: "Properties" })).toBeInTheDocument();
+    expect(paidCallCount()).toBe(0);
+    await userEvent.click(await screen.findByRole("button", { name: "Load offices" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Load properties" }));
     expect(await screen.findByText("Primary Residence")).toBeInTheDocument();
     const breakdown = paidBreakdown();
     expect(breakdown.listOffices).toBe(1);
@@ -276,16 +303,18 @@ describe("paid folio calls after the fetch cleanup", () => {
     window.history.pushState({}, "", "/?lens=steward");
     render(<App />);
     expect(await screen.findByRole("heading", { level: 1, name: "Properties" })).toBeInTheDocument();
+    expect(paidCallCount()).toBe(0);
+    await userEvent.click(await screen.findByRole("button", { name: "Load offices" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Load properties" }));
     expect(await screen.findByRole("cell", { name: /Primary Residence/ })).toBeInTheDocument();
     expect(await screen.findByRole("heading", { name: "Connected services" })).toBeInTheDocument();
-    await screen.findByLabelText("Shows on");
     const breakdown = paidBreakdown();
     expect(breakdown.listOffices).toBe(1);
     expect(breakdown.listProperties).toBe(1);
     expect(breakdown.listAssets).toBe(1);
-    expect(breakdown.getOfficeServices).toBe(1);
+    expect(breakdown.getOfficeServices).toBeUndefined();
     expect(breakdown.checkOfficeServices).toBeUndefined();
-    expect(paidCallCount()).toBe(4);
+    expect(paidCallCount()).toBe(3);
   });
 
   it("does not reload holdings lists when the lens switches", async () => {
@@ -293,6 +322,8 @@ describe("paid folio calls after the fetch cleanup", () => {
     window.history.pushState({}, "", "/");
     const user = userEvent.setup();
     render(<App />);
+    await userEvent.click(await screen.findByRole("button", { name: "Load offices" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Load properties" }));
     expect(await screen.findByText("Primary Residence")).toBeInTheDocument();
     const before = vi.mocked(listProperties).mock.calls.length;
     await user.click(screen.getByRole("button", { name: "Steward" }));
@@ -305,6 +336,8 @@ describe("paid folio calls after the fetch cleanup", () => {
     window.history.pushState({}, "", "/?lens=steward");
     const user = userEvent.setup();
     render(<App />);
+    await user.click(await screen.findByRole("button", { name: "Load offices" }));
+    await user.click(await screen.findByRole("button", { name: "Load properties" }));
     expect(await screen.findByRole("cell", { name: /Primary Residence/ })).toBeInTheDocument();
     for (const fn of Object.values(PAID)) vi.mocked(fn).mockClear();
     await user.click(await screen.findByRole("button", { name: "View" }));
@@ -332,6 +365,8 @@ describe("paid folio calls after the fetch cleanup", () => {
     window.history.pushState({}, "", "/?lens=steward");
     const user = userEvent.setup();
     render(<App />);
+    await user.click(await screen.findByRole("button", { name: "Load offices" }));
+    await user.click(await screen.findByRole("button", { name: "Load properties" }));
     expect(await screen.findByRole("cell", { name: /Primary Residence/ })).toBeInTheDocument();
     await user.click(await screen.findByRole("button", { name: "View" }));
     expect(await screen.findByText(/Well drained/)).toBeInTheDocument();

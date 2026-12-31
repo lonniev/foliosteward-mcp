@@ -96,41 +96,40 @@ export function ConnectedServices({ properties: knownProperties }: { properties?
       .catch((err: unknown) => setProblem(err instanceof Error ? err.message : "The connected services could not be checked."));
   }
 
-  useEffect(() => {
+  const [servicesAsked, setServicesAsked] = useState(false);
+
+  function loadServices() {
+    if (!officeId || !manage) return;
+    setServicesAsked(true);
     setNote("");
     setProblem("");
     setCheck(null);
-    if (!officeId || !manage) {
-      setSaved(null);
-      setDraft(linksOf(null));
-      setProperties([]);
-      return;
-    }
-    let cancelled = false;
     setLoading(true);
     if (!knownProperties) {
       listProperties(officeId)
-        .then((answer) => {
-          if (!cancelled) setProperties(answer.rows);
-        })
+        .then((answer) => setProperties(answer.rows))
         .catch(() => undefined);
     }
     getOfficeServices(officeId)
       .then((answer) => {
-        if (cancelled) return;
         setSaved(answer.services);
         setDraft(linksOf(answer.services));
       })
       .catch((err: unknown) => {
-        if (!cancelled) setProblem(err instanceof Error ? err.message : "The connected services could not be read.");
+        setProblem(err instanceof Error ? err.message : "The connected services could not be read.");
       })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [officeId, manage, knownProperties == null]);
+      .finally(() => setLoading(false));
+  }
+
+  useEffect(() => {
+    setNote("");
+    setProblem("");
+    setCheck(null);
+    setServicesAsked(false);
+    setSaved(null);
+    setDraft(linksOf(null));
+    if (!officeId || !manage) setProperties([]);
+  }, [officeId, manage]);
 
   useEffect(() => {
     if (knownProperties) setProperties(knownProperties);
@@ -246,7 +245,10 @@ export function ConnectedServices({ properties: knownProperties }: { properties?
             <button type="button" className="chip chip-accent" onClick={() => void save()} disabled={busy || loading || !dirty}>
               Save
             </button>
-            <button type="button" className="chip" onClick={recheck} disabled={loading}>
+            <button type="button" className="chip" onClick={loadServices} disabled={loading}>
+              Load services
+            </button>
+            <button type="button" className="chip" onClick={recheck} disabled={loading || !servicesAsked}>
               Check services
             </button>
             <span className="muted">{officeName(officeId)}</span>

@@ -14,6 +14,7 @@ import { assetTrophy, propertyTrophy, type TrophyItem } from "../lib/trophy.ts";
 import { holdingsKey, readHoldings, rememberHoldings } from "../lib/folioHoldings.ts";
 import { rememberSectionCount } from "../lib/folioCounts.ts";
 import { useFolioLoad } from "../lib/useFolioLoad.ts";
+import { usePriceSignals } from "../lib/usePriceSignals.ts";
 import { useLens } from "../lens.tsx";
 import { useOffice } from "../office.tsx";
 
@@ -74,7 +75,10 @@ export default function Principal({ hideHeader = false }: { hideHeader?: boolean
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
   const [match, setMatch] = useState<TagMatch>("all");
   const [tagCatalog, setTagCatalog] = useState<{ tag: string; count: number }[]>([]);
-  const folio = useFolioLoad(session.signedIn, `${scope}:${selectedTags.join(",")}:${match}`, async () => {
+  const prices = usePriceSignals();
+  const [asked, setAsked] = useState(false);
+  const listsAuto = prices.mayAutoCall("list_properties") && prices.mayAutoCall("list_assets");
+  const folio = useFolioLoad(session.signedIn && prices.ready && (listsAuto || asked), `${scope}:${selectedTags.join(",")}:${match}`, async () => {
     const officeId = scope === "all" ? "all" : scope;
     const tagFilter = selectedTags.length ? { tags: serializeTags(selectedTags), match } : {};
     const key = holdingsKey(officeId, selectedTags.join(","), match);
@@ -141,6 +145,10 @@ export default function Principal({ hideHeader = false }: { hideHeader?: boolean
       </div>
       {loadFailed ? (
         <FolioGhost lens={lens} />
+      ) : session.signedIn && prices.ready && !listsAuto && !asked ? (
+        <button type="button" className="chip chip-accent" onClick={() => setAsked(true)}>
+          Load properties
+        </button>
       ) : (
         <>
           {folio.data && (trophies.length > 0 || tagCatalog.length > 0 || selectedTags.length > 0 || query) ? (

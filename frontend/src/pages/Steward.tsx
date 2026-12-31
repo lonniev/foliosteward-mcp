@@ -35,6 +35,7 @@ import { CommissionMarketCard, PurserCard, type CommissionTarget } from "../comp
 import { clearHoldings, holdingsKey, readHoldings, rememberHoldings } from "../lib/folioHoldings.ts";
 import { rememberSectionCount } from "../lib/folioCounts.ts";
 import { useFolioLoad } from "../lib/useFolioLoad.ts";
+import { usePriceSignals } from "../lib/usePriceSignals.ts";
 import { ManualPropertyForm } from "../components/ManualPropertyForm.tsx";
 import { AssetForm } from "../components/AssetForm.tsx";
 import { ConnectedServices } from "../components/ConnectedServices.tsx";
@@ -124,7 +125,16 @@ export default function Steward({ hideHeader = false, section = "properties" }: 
     );
 
   const emptyPage = { success: true, total: 0, limit: PAGE_SIZE, offset: 0, rows: [] as never[], tags_in_use: [] as { tag: string; count: number }[] };
-  const folio = useFolioLoad(session.signedIn, `${section}:${scope}:${holdingOffset}:${holdingTags.join(",")}:${holdingMatch}:${queueOffset}:${dispatchOffset}`, async () => {
+  const prices = usePriceSignals();
+  const [asked, setAsked] = useState(false);
+  const sectionTools = section === "work-orders" ? ["list_work_orders"]
+    : section === "assignments" ? ["list_staff", "list_dispatches"]
+    : section === "purser" ? ["list_staff"]
+    : section === "sops" || section === "commissions" ? ["list_properties", "list_assets"]
+    : ["list_properties", "list_assets"];
+  const listsAuto = sectionTools.every((tool) => prices.mayAutoCall(tool));
+  const heldAlready = Boolean(readHoldings(holdingsKey(scope === "all" ? "all" : scope, holdingTags.join(","), holdingMatch)));
+  const folio = useFolioLoad(session.signedIn && prices.ready && (listsAuto || asked || heldAlready), `${section}:${scope}:${holdingOffset}:${holdingTags.join(",")}:${holdingMatch}:${queueOffset}:${dispatchOffset}`, async () => {
     const officeId = scope === "all" ? "all" : scope;
     const needHoldings = section === "properties" || section === "sops" || section === "commissions";
     const holdingPage = section === "properties" ? { limit: PAGE_SIZE, offset: holdingOffset } : SUBJECT_PAGE;
@@ -379,7 +389,6 @@ export default function Steward({ hideHeader = false, section = "properties" }: 
     clearHoldings();
     setSavedProperties((current) => current.filter((item) => item.id !== row.id));
     setEditingProperty(null);
-    folio.retry();
   }
 
   return (
@@ -388,6 +397,12 @@ export default function Steward({ hideHeader = false, section = "properties" }: 
         {hideHeader ? null : <PageHeader title="Folio" />}
         {folio.failed ? <FolioNotice fault={folio.fault} onRetry={folio.retry} /> : null}
       </div>
+
+      {session.signedIn && prices.ready && !listsAuto && !asked && !heldAlready ? (
+        <button type="button" className="chip chip-accent" onClick={() => setAsked(true)}>
+          {section === "work-orders" ? "Load work orders" : section === "assignments" ? "Load assignments" : section === "purser" ? "Load crew" : "Load properties"}
+        </button>
+      ) : null}
 
       {folio.failed ? <FolioGhost lens={lens} /> : section !== "properties" ? null : (
         <>
