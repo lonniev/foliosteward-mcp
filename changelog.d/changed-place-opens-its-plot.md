@@ -1,0 +1,1 @@
+- A property's place opens its own GoodEarth plot, not GoodEarth's front page.

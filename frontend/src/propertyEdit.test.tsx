@@ -96,7 +96,7 @@ beforeEach(() => {
   vi.mocked(linkGoodEarthPlot).mockReset();
   vi.mocked(linkResidenceHome).mockReset();
   vi.mocked(linkPropertyStation).mockReset();
-  vi.mocked(listGoodEarthPlots).mockResolvedValue({ success: true, total: 1, limit: 50, offset: 0, rows: [{ block_id: "map-mtgjwprp", name: "Primary Residence" }] });
+  vi.mocked(listGoodEarthPlots).mockResolvedValue({ success: true, total: 1, limit: 50, offset: 0, rows: [{ plot_id: "map-mtgjwprp", name: "Primary Residence" }] });
   vi.mocked(saveProperty).mockResolvedValue({
     success: true,
     property: { id: "prp-1", office_id: "of1", name: "Primary Residence", assessed_total: 774100 },
