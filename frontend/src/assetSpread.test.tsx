@@ -113,6 +113,23 @@ describe("asset spread on the Principal lens", () => {
     expect(day()).toHaveFocus();
   });
 
+  it("names the latest and next upkeep beneath the photo in place of a legend", async () => {
+    vi.mocked(listWorkOrders).mockResolvedValue(page([{ id: "w", office_id: "of1", task: "Boiler service", asset: "Primary Residence", due: today, status: "open" }]));
+    vi.mocked(listSops).mockResolvedValue(page([{
+      id: "s", office_id: "of1", subject_ref: "folio://office/of1/property/prp-1", title: "Chimney sweep", category: "other", cadence: "annual", last_completed_at: "2020-12-12",
+    }]));
+    const user = await openManor();
+    const care = await screen.findByRole("button", { name: /Chimney sweep.*Last cared for December 12, 2020.*Next, Boiler service, today/ });
+    expect(screen.queryByText("Reserved")).not.toBeInTheDocument();
+    await user.click(care);
+    expect(screen.getByRole("dialog", { name: "Upkeep" })).toHaveTextContent(/Done.*Chimney sweep.*Ahead.*Boiler service/);
+  });
+
+  it("says so plainly when no upkeep is on record", async () => {
+    await openManor();
+    expect(await screen.findByText("No upkeep on record yet")).toBeInTheDocument();
+  });
+
   it("offers to reserve a free day with the date filled in", async () => {
     vi.mocked(listBookings).mockResolvedValue(page());
     const user = await openManor();

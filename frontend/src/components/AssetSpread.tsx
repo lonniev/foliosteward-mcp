@@ -9,7 +9,9 @@ import { FolioNotice } from "./FolioNotice.tsx";
 import { PeerConnect } from "./PeerConnect.tsx";
 import {
   bookingEvents,
+  careAhead,
   careEvents,
+  doneCare,
   eventsOn,
   longDay,
   monthDays,
@@ -18,6 +20,7 @@ import {
   renewalEvents,
   todayIso,
   type AssetEvent,
+  type Upkeep,
 } from "../lib/assetCalendar.ts";
 import { hazardText, readHome, safetyText, weatherSeen, agoText, type HealthTone } from "../lib/homeHealth.ts";
 import {
@@ -49,7 +52,7 @@ const HOLD_SLIP_PX = 10;
 /** GoodEarth has no published address for a single plot yet, so this opens its front page. */
 const GOODEARTH_URL = "https://goodearth.tollbooth-dpyc.com";
 
-type CardId = "health" | "outdoors" | "indoors" | "safety" | "devices" | "value" | "place" | "day";
+type CardId = "health" | "outdoors" | "indoors" | "safety" | "devices" | "value" | "place" | "day" | "care";
 
 interface Card {
   title: string;
@@ -75,6 +78,25 @@ function asOfText(value: string | undefined): string {
 
 function shortDay(iso: string): string {
   return parseIsoDate(iso).toLocaleDateString("en-US", { month: "long", day: "numeric" });
+}
+
+/** A day, with its year once it is more than half a year away. */
+function dayAndYear(iso: string, today: string): string {
+  const days = Math.abs(parseIsoDate(iso).getTime() - parseIsoDate(today).getTime()) / 86_400_000;
+  return days < 183 ? shortDay(iso) : `${shortDay(iso)}, ${iso.slice(0, 4)}`;
+}
+
+function doneText(item: Upkeep, today: string): string {
+  return item.recorded ? dayAndYear(item.day, today) : `Done, due ${dayAndYear(item.day, today)}`;
+}
+
+function dueText(event: AssetEvent, today: string): string {
+  if (event.end < today) return `was due ${dayAndYear(event.end, today)}`;
+  return event.start <= today ? "today" : dayAndYear(event.start, today);
+}
+
+function sentence(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
 function newestFirst(a: LiveDocument, b: LiveDocument): number {
@@ -333,8 +355,9 @@ export function AssetSpread({
     return { orders, sops };
   }, "Maintenance could not be read.");
 
+  const subject = { ref: subjectRef, id: item.id, name: item.name, officeId: item.officeId };
   const care = [
-    ...careEvents(careLoad.data?.orders ?? [], careLoad.data?.sops ?? [], { ref: subjectRef, id: item.id, name: item.name, officeId: item.officeId }),
+    ...careEvents(careLoad.data?.orders ?? [], careLoad.data?.sops ?? [], subject),
     ...renewalEvents(item.asset),
   ];
   const ahead = [...bookingEvents(aheadLoad.data ?? []), ...care];
@@ -342,7 +365,12 @@ export function AssetSpread({
   const events = past ? [...bookingEvents(pastRows ?? []), ...care] : ahead;
   const bookingsLoad = past ? pastLoad : aheadLoad;
   const known = (past ? pastRows != null : aheadLoad.data != null) && careLoad.data != null;
-  const next = nextEvent(ahead, today);
+  const done = doneCare(careLoad.data?.orders ?? [], careLoad.data?.sops ?? [], subject);
+  const lastCare = done[0];
+  const coming = careAhead(ahead, today);
+  const nextCare = coming[0];
+  // The strip names care on its right, so its left does not name the same thing again.
+  const next = nextEvent(ahead.filter((event) => event.id !== nextCare?.id), today);
 
   // One card at a time; focus goes to it, and back to whatever opened it.
   const [open, setOpen] = useState<{ id: CardId; day: string } | null>(null);
@@ -466,6 +494,17 @@ export function AssetSpread({
   function card(): Card | null {
     if (!open) return null;
     if (open.id === "day") return dayCard(open.day);
+    if (open.id === "care") {
+      return {
+        title: "Upkeep",
+        body: (
+          <>
+            {done.length ? <section className="spread-also"><h4>Done</h4><CardRows rows={done.slice(0, 4).map((row) => [row.title, doneText(row, today)])} /></section> : null}
+            {coming.length ? <section className="spread-also"><h4>Ahead</h4><CardRows rows={coming.slice(0, 4).map((row) => [row.title, sentence(dueText(row, today))])} /></section> : null}
+          </>
+        ),
+      };
+    }
     if (open.id === "health" || open.id === "devices") {
       return !home && !homeLoad.failed && !noStation && weatherLoad.failed
         ? { title: "Out of touch", body: <FolioNotice fault={weatherLoad.fault} message={weatherLoad.message} onRetry={weatherLoad.retry} /> }
@@ -608,7 +647,7 @@ export function AssetSpread({
             </button>
           ) : (
             <p>
-              <em>{known ? "Nothing planned ahead" : mayRead && !bookingsLoad.failed && !careLoad.failed ? "Reading the calendar…" : "The calendar"}</em>
+              <em>{known ? nextCare ? "No stays ahead" : "Nothing planned ahead" : mayRead && !bookingsLoad.failed && !careLoad.failed ? "Reading the calendar…" : "The calendar"}</em>
             </p>
           )}
           {live && prices.ready && !mayRead ? (
@@ -624,10 +663,21 @@ export function AssetSpread({
               }}
             />
           ) : null}
-          <div className="spread-legend">
-            <span><i className="spread-swatch" aria-hidden="true" />Reserved</span>
-            <span><i className="spread-swatch is-care" aria-hidden="true" />Maintenance</span>
-          </div>
+          {lastCare || nextCare ? (
+            <button type="button" className="spread-care spread-touch" onClick={() => show("care")}>
+              <em className="spread-line">{lastCare?.title ?? nextCare.title}</em>
+              {lastCare ? (
+                <span className="spread-quiet">{lastCare.recorded ? "Last cared for " : ""}{doneText(lastCare, today)}</span>
+              ) : null}
+              {nextCare ? (
+                <span className="spread-quiet">
+                  {lastCare ? `Next, ${nextCare.title}, ${dueText(nextCare, today)}` : `Next upkeep, ${dueText(nextCare, today)}`}
+                </span>
+              ) : null}
+            </button>
+          ) : careLoad.data && aheadLoad.data ? (
+            <p className="spread-care spread-quiet">No upkeep on record yet</p>
+          ) : null}
         </div>
         {shown ? (
           <section
