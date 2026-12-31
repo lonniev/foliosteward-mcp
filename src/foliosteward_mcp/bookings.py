@@ -63,14 +63,17 @@ def instant(value: str, timezone: str, *, end: bool) -> datetime:
     """
     tz = ZoneInfo(require_timezone(timezone))
     text = (value or "").strip().replace(" ", "T")
-    if _date_only(text):
-        day = date.fromisoformat(text)
-        local = datetime.combine(day + (timedelta(days=1) if end else timedelta()), datetime.min.time(), tzinfo=tz)
-        return local.astimezone(UTC)
-    stamp = datetime.fromisoformat(text)
-    if stamp.tzinfo is None:
-        stamp = stamp.replace(tzinfo=tz)
-    return stamp.astimezone(UTC)
+    try:
+        if _date_only(text):
+            day = date.fromisoformat(text)
+            local = datetime.combine(day + (timedelta(days=1) if end else timedelta()), datetime.min.time(), tzinfo=tz)
+            return local.astimezone(UTC)
+        stamp = datetime.fromisoformat(text)
+        if stamp.tzinfo is None:
+            stamp = stamp.replace(tzinfo=tz)
+        return stamp.astimezone(UTC)
+    except OverflowError as exc:
+        raise FolioError(f"{text} is out of range") from exc
 
 
 def booking_interval(row: dict[str, Any]) -> tuple[datetime, datetime]:
@@ -149,14 +152,15 @@ def _subject_from_asset(office_id: str, asset_id: str, subject_ref: str) -> str:
 
 
 def _in_range(row: dict[str, Any], starts_on: str, ends_on: str, timezone: str) -> bool:
+    """Whether a booking touches the window. A missing end of the window is open."""
     if not starts_on and not ends_on:
         return True
-    window = {
-        "starts_on": starts_on or "0001-01-01",
-        "ends_on": ends_on or "9999-12-31",
-        "timezone": timezone,
-    }
-    return ranges_overlap(row, window)
+    if starts_on and ends_on:
+        return ranges_overlap(row, {"starts_on": starts_on, "ends_on": ends_on, "timezone": timezone})
+    start, end = booking_interval(row)
+    if starts_on:
+        return instant(starts_on, timezone, end=False) < end
+    return start < instant(ends_on, timezone, end=True)
 
 
 def _day(value: str) -> str:

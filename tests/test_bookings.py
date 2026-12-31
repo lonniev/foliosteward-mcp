@@ -244,6 +244,40 @@ async def test_list_bookings_pages_with_cursor_and_date_range(store, groups):
     assert {row["starts_on"] for row in window["rows"]} == {"2027-04-03", "2027-04-04"}
 
 
+@pytest.mark.parametrize("zone", ["UTC", "America/New_York", "Asia/Tokyo"])
+async def test_list_bookings_with_one_open_end_keeps_the_rows(store, groups, zone):
+    """The property calendar asks from the first of the month onward, with no end."""
+    owner = _npub()
+    office, asset_id, _ref = await _office_with_asset(store, owner)
+    await bookings.request_booking(
+        store, owner, office_id=office, created_by=owner, asset_id=asset_id,
+        starts_on="2027-04-03", ends_on="2027-04-05", holder_name="Guest", timezone=zone,
+    )
+
+    async def total(**window):
+        page = await _call(
+            "list_bookings", office_id=office, asset_id=asset_id, npub=owner, timezone=zone, **window,
+        )
+        return page["total"]
+
+    assert await total(starts_on="2027-04-01") == 1
+    assert await total(starts_on="2027-04-05") == 1
+    assert await total(starts_on="2027-04-06") == 0
+    assert await total(ends_on="2027-04-30") == 1
+    assert await total(ends_on="2027-04-03") == 1
+    assert await total(ends_on="2027-04-02") == 0
+
+
+async def test_a_date_past_the_calendar_is_refused_by_name(store, groups):
+    owner = _npub()
+    office, asset_id, _ref = await _office_with_asset(store, owner)
+    with pytest.raises(FolioError, match="out of range"):
+        await bookings.request_booking(
+            store, owner, office_id=office, created_by=owner, asset_id=asset_id,
+            starts_on="2027-04-03", ends_on="9999-12-31", holder_name="Guest",
+        )
+
+
 async def test_maintenance_window_blocks_a_booking_until_principal_overrides(store, groups):
     owner = _npub()
     member = _npub()
