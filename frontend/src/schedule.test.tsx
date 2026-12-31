@@ -224,6 +224,24 @@ describe("Schedule", () => {
     expect(screen.queryByText("No maintenance in this range.")).not.toBeInTheDocument();
   });
 
+  it("keeps the bookings list when leaving Schedule or switching lens", async () => {
+    signInForTest();
+    const user = userEvent.setup();
+    render(<App />);
+    expect(await screen.findByText("No bookings in this range.")).toBeInTheDocument();
+    const calls = vi.mocked(listBookings).mock.calls.length;
+    expect(calls).toBeGreaterThan(0);
+    const side = screen.getByRole("navigation", { name: "Folio sections" });
+    await user.click(within(side).getByRole("link", { name: /Assets/ }));
+    expect(await screen.findByRole("heading", { level: 1, name: "Assets" })).toBeInTheDocument();
+    await user.click(within(side).getByRole("link", { name: /Schedule/ }));
+    expect(await screen.findByText("No bookings in this range.")).toBeInTheDocument();
+    expect(vi.mocked(listBookings).mock.calls.length).toBe(calls);
+    await user.click(screen.getByRole("button", { name: "Steward" }));
+    expect(await screen.findByText("Maintenance")).toBeInTheDocument();
+    expect(vi.mocked(listBookings).mock.calls.length).toBe(calls);
+  });
+
   it("shows an honest empty maintenance state on the steward lens", async () => {
     signInForTest();
     localStorage.setItem("foliosteward:lens", "steward");

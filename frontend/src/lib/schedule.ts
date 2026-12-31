@@ -1,13 +1,11 @@
 /** Calendar helpers for family asset bookings. Dates stay in local ISO form. */
 
+import { displayTimeZone } from "@tollbooth-dpyc/web";
+
 export type ScheduleView = "month" | "week";
 
 export function localTimeZone(): string {
-  try {
-    return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
-  } catch {
-    return "UTC";
-  }
+  return displayTimeZone();
 }
 
 export function isoDate(value: Date): string {

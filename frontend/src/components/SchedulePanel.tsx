@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { PageControls, TableShell } from "@tollbooth-dpyc/web/react";
 import { BookAssetDialog, bookableFromAsset, type BookableAsset } from "./BookAssetDialog.tsx";
 import { FolioCalendar, type FolioCalendarEvent } from "./FolioCalendar.tsx";
@@ -17,7 +17,6 @@ import {
   type LiveAsset,
   type LiveBooking,
   type LiveDocument,
-  type LiveSop,
   type LiveWorkOrder,
 } from "../lib/mcp.ts";
 import {
@@ -106,37 +105,68 @@ export function SchedulePanel() {
   const auto = tools.every((tool) => prices.mayAutoCall(tool));
   const canConfirm = principal && (canManageMembers(officeRole(scope === "all" ? "" : scope)) || scope === "all");
 
-  const load = useFolioLoad(
-    prices.ready && (auto || asked),
-    `schedule:${lens}:${officeId}:${range.start}:${range.end}`,
+  const ready = prices.ready && (auto || asked);
+  const bookingsLoad = useFolioLoad(
+    ready,
+    `schedule-bookings:${officeId}:${range.start}:${range.end}`,
     async () => {
-      const [bookings, assets, properties, orders, sops, documents] = await Promise.all([
+      const [bookings, assets, properties] = await Promise.all([
         loadAllBookings(officeId, range.start, range.end),
         listAssets(officeId, { limit: 100, offset: 0 }),
         listProperties(officeId, { limit: 100, offset: 0 }),
-        principal ? Promise.resolve({ rows: [] as LiveWorkOrder[] }) : listWorkOrders(officeId, { limit: 100, offset: 0 }),
-        principal ? Promise.resolve({ rows: [] as LiveSop[] }) : listSops(officeId, { limit: 100, offset: 0 }),
-        principal ? Promise.resolve([] as LiveDocument[]) : loadAllDocuments(officeId),
       ]);
-      rememberSectionCount(
-        "schedule",
-        principal
-          ? bookings.filter((row) => row.status !== "canceled").length
-          : orders.rows.filter((row) => dayOf(row.due)).length
-            + sops.rows.filter((row) => dayOf(row.next_due)).length
-            + assets.rows.filter((row) => assetRenewalDay(row)).length
-            + documents.filter((row) => dayOf(row.expires_at)).length,
-      );
       return {
         bookings,
         assets: assets.rows,
         properties: properties.rows,
-        orders: orders.rows,
-        sops: sops.rows,
-        documents,
       };
     },
   );
+  const maintenanceLoad = useFolioLoad(
+    ready && !principal,
+    `schedule-maintenance:${officeId}`,
+    async () => {
+      const [orders, sops, documents] = await Promise.all([
+        listWorkOrders(officeId, { limit: 100, offset: 0 }),
+        listSops(officeId, { limit: 100, offset: 0 }),
+        loadAllDocuments(officeId),
+      ]);
+      return { orders: orders.rows, sops: sops.rows, documents };
+    },
+  );
+  const load = {
+    data: bookingsLoad.data && (principal || maintenanceLoad.data)
+      ? {
+          bookings: bookingsLoad.data.bookings,
+          assets: bookingsLoad.data.assets,
+          properties: bookingsLoad.data.properties,
+          orders: maintenanceLoad.data?.orders ?? [],
+          sops: maintenanceLoad.data?.sops ?? [],
+          documents: maintenanceLoad.data?.documents ?? [],
+        }
+      : null,
+    failed: bookingsLoad.failed || (!principal && maintenanceLoad.failed),
+    fault: bookingsLoad.fault || maintenanceLoad.fault,
+    loading: bookingsLoad.loading || (!principal && maintenanceLoad.loading),
+    fetching: bookingsLoad.fetching || (!principal && maintenanceLoad.fetching),
+    retry: () => {
+      bookingsLoad.retry();
+      if (!principal) maintenanceLoad.retry();
+    },
+  };
+
+  useEffect(() => {
+    if (!load.data) return;
+    rememberSectionCount(
+      "schedule",
+      principal
+        ? load.data.bookings.filter((row) => row.status !== "canceled").length
+        : load.data.orders.filter((row) => dayOf(row.due)).length
+          + load.data.sops.filter((row) => dayOf(row.next_due)).length
+          + load.data.assets.filter((row) => assetRenewalDay(row)).length
+          + load.data.documents.filter((row) => dayOf(row.expires_at)).length,
+    );
+  }, [load.data, principal]);
 
   const bookable: BookableAsset[] = useMemo(() => {
     if (!load.data) return [];
