@@ -1,12 +1,15 @@
 import { useEffect, useMemo, useState } from "react";
-import { useAppShell } from "@tollbooth-dpyc/web/react";
+import { TableFilter, useAppShell } from "@tollbooth-dpyc/web/react";
 import { EmptyState, FolioNotice } from "../components/FolioNotice.tsx";
 import { FolioGhost } from "../components/FolioGhost.tsx";
 import { PageHeader } from "../components/PageHeader.tsx";
 import { HoldingSpotlight } from "../components/HoldingSpotlight.tsx";
+import { TagFilter } from "../components/TagFilter.tsx";
 import { TrophyGallery } from "../components/TrophyGallery.tsx";
 import type { SavedParcelProperty } from "../data/parcels.ts";
 import { listAssets, listProperties, saveFamilyOffice, savedPropertyFromLive } from "../lib/mcp.ts";
+import { TABLE_FILTER } from "../lib/tableUi.ts";
+import { mergeTagCounts, serializeTags, tagsFromRecord, tagsInUse, type TagMatch } from "../lib/tags.ts";
 import { assetTrophy, propertyTrophy, type TrophyItem } from "../lib/trophy.ts";
 import { useFolioLoad } from "../lib/useFolioLoad.ts";
 import { useLens } from "../lens.tsx";
@@ -65,13 +68,24 @@ export default function Principal({ hideHeader = false }: { hideHeader?: boolean
   const [selected, setSelected] = useState<TrophyItem | null>(null);
   const [properties, setProperties] = useState<SavedParcelProperty[]>([]);
   const [creating, setCreating] = useState(false);
-  const folio = useFolioLoad(session.signedIn, scope, async () => {
+  const [query, setQuery] = useState("");
+  const [selectedTags, setSelectedTags] = useState<string[]>([]);
+  const [match, setMatch] = useState<TagMatch>("all");
+  const [tagCatalog, setTagCatalog] = useState<{ tag: string; count: number }[]>([]);
+  const folio = useFolioLoad(session.signedIn, `${scope}:${selectedTags.join(",")}:${match}`, async () => {
     const officeId = scope === "all" ? "all" : scope;
+    const tagFilter = selectedTags.length ? { tags: serializeTags(selectedTags), match } : {};
     const [page, propertyPage] = await Promise.all([
-      listAssets(officeId, { limit: 50, offset: 0 }),
-      listProperties(officeId, { limit: 50, offset: 0 }),
+      listAssets(officeId, { limit: 50, offset: 0, ...tagFilter }),
+      listProperties(officeId, { limit: 50, offset: 0, ...tagFilter }),
     ]);
-    setProperties(propertyPage.rows.map(savedPropertyFromLive));
+    const nextProperties = propertyPage.rows.map(savedPropertyFromLive);
+    setProperties(nextProperties);
+    const catalog = mergeTagCounts(propertyPage.tags_in_use, page.tags_in_use);
+    setTagCatalog(catalog.length ? catalog : tagsInUse([
+      ...nextProperties.map((row) => ({ tags: tagsFromRecord(row, "property") })),
+      ...page.rows.map((row) => ({ tags: tagsFromRecord(row, "asset") })),
+    ]));
     return page.rows;
   });
 
@@ -81,10 +95,15 @@ export default function Principal({ hideHeader = false }: { hideHeader?: boolean
     () => [
       ...visibleProperties.map((row) => propertyTrophy(row, row.image_ref)),
       ...cards.map(assetTrophy),
-    ],
-    [visibleProperties, cards],
+    ].filter((item) => {
+      const q = query.trim().toLowerCase();
+      if (!q) return true;
+      return `${item.name} ${item.tags.join(" ")}`.toLowerCase().includes(q);
+    }),
+    [visibleProperties, cards, query],
   );
   const loadFailed = folio.failed || officesFailed;
+  const filteredEmpty = Boolean(folio.data) && trophies.length === 0 && (selectedTags.length > 0 || query.trim());
 
   useEffect(() => {
     if (selected && !trophies.some((item) => item.id === selected.id && item.kind === selected.kind)) setSelected(null);
@@ -102,30 +121,59 @@ export default function Principal({ hideHeader = false }: { hideHeader?: boolean
       </div>
       {loadFailed ? (
         <FolioGhost lens={lens} />
-      ) : trophies.length === 0 && folio.data ? (
-        offices.length === 0 ? (
-          <>
-            <EmptyState scene="manor" title="No family office on this folio yet." action={{ label: "Create a family office", onClick: () => setCreating(true) }} />
-            {creating ? (
-              <CreateOffice
-                onCreated={() => {
-                  setCreating(false);
-                  retryOffices();
-                  folio.retry();
+      ) : (
+        <>
+          {folio.data && (trophies.length > 0 || tagCatalog.length > 0 || selectedTags.length > 0 || query) ? (
+            <>
+              <TableFilter
+                search={{
+                  value: query,
+                  onSearch: setQuery,
+                  placeholder: "Search",
+                  label: "Search holdings",
                 }}
+                onClear={() => {
+                  setQuery("");
+                  setSelectedTags([]);
+                  setMatch("all");
+                }}
+                classNames={TABLE_FILTER}
               />
-            ) : null}
-          </>
-        ) : (
-          <EmptyState
-            scene="manor"
-            title="No properties or assets on this folio yet."
-            action={{ label: "Add property", onClick: () => setLens("steward") }}
-          />
-        )
-      ) : trophies.length ? (
-        <TrophyGallery items={trophies} selectedId={selected?.id} onOpen={setSelected} />
-      ) : null}
+              <TagFilter
+                tags={tagCatalog}
+                selected={selectedTags}
+                match={match}
+                onSelected={setSelectedTags}
+                onMatch={setMatch}
+              />
+            </>
+          ) : null}
+          {trophies.length === 0 && folio.data ? (
+            offices.length === 0 ? (
+              <>
+                <EmptyState scene="manor" title="No family office on this folio yet." action={{ label: "Create a family office", onClick: () => setCreating(true) }} />
+                {creating ? (
+                  <CreateOffice
+                    onCreated={() => {
+                      setCreating(false);
+                      retryOffices();
+                      folio.retry();
+                    }}
+                  />
+                ) : null}
+              </>
+            ) : (
+              <EmptyState
+                scene="manor"
+                title={filteredEmpty ? "No holdings match these tags." : "No properties or assets on this folio yet."}
+                action={filteredEmpty ? undefined : { label: "Add property", onClick: () => setLens("steward") }}
+              />
+            )
+          ) : trophies.length ? (
+            <TrophyGallery items={trophies} selectedId={selected?.id} onOpen={setSelected} />
+          ) : null}
+        </>
+      )}
       {selected && !loadFailed ? (
         <HoldingSpotlight
           item={selected}

@@ -41,7 +41,10 @@ import { SopsPanel } from "../components/SopsPanel.tsx";
 import { BudgetsPanel } from "../components/BudgetsPanel.tsx";
 import { AttachmentsPanel } from "../components/AttachmentsPanel.tsx";
 import { folioRecordRef } from "../lib/mcp.ts";
-import { CATEGORY_LABEL, usd } from "../lib/trophy.ts";
+import { usd } from "../lib/trophy.ts";
+import { mergeTagCounts, serializeTags, tagsFromRecord, tagsInUse, type TagMatch } from "../lib/tags.ts";
+import { TagFilter } from "../components/TagFilter.tsx";
+import { TagList } from "../components/TagList.tsx";
 import { useLens } from "../lens.tsx";
 import type { FolioSectionId } from "../lib/folioSections.ts";
 import {
@@ -60,14 +63,12 @@ const STATUS_LABELS: Record<string, string> = { Dispatched: "Assigned" };
 const statusLabel = (status: string) => STATUS_LABELS[status] ?? status;
 const DISPATCH_STATUSES: DispatchStatus[] = ["Queued", "Dispatched", "In Progress", "Done"];
 const PAGE_SIZE = 20;
-const TYPE_CHIPS = ["All", "Property", "house", "yacht", "plane", "auto", "golf", "falconry", "fine_art", "boat", "real_estate"] as const;
-
 type HoldingRow = {
   id: string;
   officeId: string;
   kind: "property" | "asset";
   name: string;
-  type: string;
+  tags: string[];
   place: string;
   value: number | null;
   spec: string;
@@ -92,8 +93,10 @@ export default function Steward({ hideHeader = false, section = "properties" }: 
   const [status, setStatus] = useState<(typeof STATUSES)[number]>("All");
   const [query, setQuery] = useState("");
   const [holdingQuery, setHoldingQuery] = useState("");
-  const [holdingType, setHoldingType] = useState<(typeof TYPE_CHIPS)[number]>("All");
+  const [holdingTags, setHoldingTags] = useState<string[]>([]);
+  const [holdingMatch, setHoldingMatch] = useState<TagMatch>("all");
   const [holdingOffset, setHoldingOffset] = useState(0);
+  const [tagCatalog, setTagCatalog] = useState<{ tag: string; count: number }[]>([]);
   const [holdingSort, setHoldingSort] = useState("");
   const [holdingDir, setHoldingDir] = useState<SortDir>("asc");
   const [queueSort, setQueueSort] = useState("");
@@ -116,25 +119,25 @@ export default function Steward({ hideHeader = false, section = "properties" }: 
       current.some((item) => item.id === row.id) ? current.map((item) => (item.id === row.id ? row : item)) : [row, ...current],
     );
 
-  const emptyPage = { success: true, total: 0, limit: PAGE_SIZE, offset: 0, rows: [] as never[] };
-  const folio = useFolioLoad(session.signedIn, `${section}:${scope}:${holdingOffset}:${holdingType}:${queueOffset}:${dispatchOffset}`, async () => {
+  const emptyPage = { success: true, total: 0, limit: PAGE_SIZE, offset: 0, rows: [] as never[], tags_in_use: [] as { tag: string; count: number }[] };
+  const folio = useFolioLoad(session.signedIn, `${section}:${scope}:${holdingOffset}:${holdingTags.join(",")}:${holdingMatch}:${queueOffset}:${dispatchOffset}`, async () => {
     const officeId = scope === "all" ? "all" : scope;
-    const assetCategory = holdingType !== "All" && holdingType !== "Property" ? holdingType : "";
-    const skipProperties = holdingType !== "All" && holdingType !== "Property";
-    const skipAssets = holdingType === "Property";
     const needHoldings = section === "properties" || section === "sops" || section === "commissions";
     const holdingPage = section === "properties" ? { limit: PAGE_SIZE, offset: holdingOffset } : SUBJECT_PAGE;
+    const tagFilter = section === "properties" && holdingTags.length
+      ? { tags: serializeTags(holdingTags), match: holdingMatch }
+      : {};
     const [orders, staffPage, dispatchPage, propertyPage, assetPage] = await Promise.all([
       section === "work-orders" || section === "commissions"
         ? listWorkOrders(officeId, section === "work-orders" ? { limit: PAGE_SIZE, offset: queueOffset } : SUBJECT_PAGE)
         : Promise.resolve(emptyPage),
       section === "purser" || section === "assignments" ? listLiveStaff(officeId) : Promise.resolve(emptyPage),
       section === "assignments" ? listDispatches(officeId, { limit: PAGE_SIZE, offset: dispatchOffset }) : Promise.resolve(emptyPage),
-      needHoldings && !(section === "properties" && skipProperties)
-        ? listProperties(officeId, holdingPage)
+      needHoldings
+        ? listProperties(officeId, { ...holdingPage, ...tagFilter })
         : Promise.resolve(emptyPage),
-      needHoldings && !(section === "properties" && skipAssets)
-        ? listAssets(officeId, { ...holdingPage, category: section === "properties" ? assetCategory : "" })
+      needHoldings
+        ? listAssets(officeId, { ...holdingPage, ...tagFilter })
         : Promise.resolve(emptyPage),
     ]);
     return {
@@ -142,6 +145,14 @@ export default function Steward({ hideHeader = false, section = "properties" }: 
       assetTotal: assetPage.total,
       properties: propertyPage.rows.map(savedPropertyFromLive),
       propertyTotal: propertyPage.total,
+      tagsInUse: (() => {
+        const catalog = mergeTagCounts(propertyPage.tags_in_use, assetPage.tags_in_use);
+        if (catalog.length) return catalog;
+        return tagsInUse([
+          ...propertyPage.rows.map((row) => ({ tags: tagsFromRecord(row, "property") })),
+          ...assetPage.rows.map((row) => ({ tags: tagsFromRecord(row, "asset") })),
+        ]);
+      })(),
       queueTotal: orders.total,
       dispatchTotal: dispatchPage.total,
       queue: orders.rows.map((row) => ({
@@ -188,12 +199,14 @@ export default function Steward({ hideHeader = false, section = "properties" }: 
       setDispatches([]);
       setSavedProperties([]);
       setLiveAssets([]);
+      setTagCatalog([]);
       return;
     }
     setStaff(folio.data.staff);
     setDispatches(folio.data.dispatches);
     setSavedProperties(folio.data.properties);
     setLiveAssets(folio.data.assets);
+    setTagCatalog(folio.data.tagsInUse ?? []);
   }, [folio.data]);
 
   const rows = useMemo(() => {
@@ -224,7 +237,7 @@ export default function Steward({ hideHeader = false, section = "properties" }: 
         officeId: row.officeId,
         kind: "property" as const,
         name: row.name,
-        type: "Property",
+        tags: tagsFromRecord(row, "property"),
         place: row.town || row.address || "—",
         value: row.estimated_value_usd ?? row.assessed_total ?? null,
         spec: row.acreage == null ? "—" : String(row.acreage),
@@ -237,27 +250,23 @@ export default function Steward({ hideHeader = false, section = "properties" }: 
         officeId: row.office_id,
         kind: "asset" as const,
         name: row.name,
-        type: CATEGORY_LABEL[row.category] ?? row.category,
+        tags: tagsFromRecord(row, "asset"),
         place: "—",
         value: row.estimated_value_usd ?? null,
         spec: "—",
         asset: row,
       }));
-    const combined = [...propertyRows, ...assetRows].filter((row) => {
-      if (holdingType === "Property" && row.kind !== "property") return false;
-      if (holdingType !== "All" && holdingType !== "Property" && row.asset?.category !== holdingType) return false;
-      return true;
-    });
-    const filtered = filterRows(combined, { search: q }, { text: (row) => `${row.name} ${row.type} ${row.place}` });
+    const combined = [...propertyRows, ...assetRows];
+    const filtered = filterRows(combined, { search: q }, { text: (row) => `${row.name} ${row.tags.join(" ")} ${row.place}` });
     return sortRows(filtered, holdingSort, holdingDir, (row, col) => {
       if (col === "name") return row.name;
-      if (col === "type") return row.type;
+      if (col === "type") return row.tags.join(" ");
       if (col === "place") return row.place;
       if (col === "acres") return row.spec === "—" ? null : Number(row.spec);
       if (col === "value") return row.value;
       return "";
     });
-  }, [savedProperties, liveAssets, matches, holdingQuery, holdingType, holdingSort, holdingDir]);
+  }, [savedProperties, liveAssets, matches, holdingQuery, holdingSort, holdingDir]);
 
   const holdingTotal = (folio.data?.propertyTotal ?? 0) + (folio.data?.assetTotal ?? 0);
   const holdingPage = clampPage(pageFromOffset(holdingOffset, PAGE_SIZE), holdingTotal, PAGE_SIZE);
@@ -378,35 +387,40 @@ export default function Steward({ hideHeader = false, section = "properties" }: 
                 placeholder: "Search",
                 label: "Search holdings",
               }}
-              onClear={() => setHoldingQuery("")}
+              onClear={() => {
+                setHoldingQuery("");
+                setHoldingTags([]);
+                setHoldingMatch("all");
+                setHoldingOffset(0);
+              }}
               classNames={TABLE_FILTER}
             />
-            {/* Type chips stay local: TableFilter questions are toggles and numbers, not an exclusive type row. */}
-            <div className="nav-row wrap-row">
-              {TYPE_CHIPS.map((chip) => (
-                <button
-                  key={chip}
-                  type="button"
-                  className={holdingType === chip ? "chip chip-on" : "chip"}
-                  onClick={() => {
-                    setHoldingType(chip);
-                    setHoldingOffset(0);
-                  }}
-                >
-                  {chip === "All" || chip === "Property" ? chip : (CATEGORY_LABEL[chip] ?? chip)}
-                </button>
-              ))}
-            </div>
+            <TagFilter
+              tags={tagCatalog}
+              selected={holdingTags}
+              match={holdingMatch}
+              onSelected={(next) => {
+                setHoldingTags(next);
+                setHoldingOffset(0);
+              }}
+              onMatch={(next) => {
+                setHoldingMatch(next);
+                setHoldingOffset(0);
+              }}
+            />
             {savedNote ? <p className="muted" role="status">{savedNote}</p> : null}
             {holdings.length === 0 && folio.data ? (
-              <EmptyState scene="manor" title="No saved properties yet." />
+              <EmptyState
+                scene="manor"
+                title={holdingTags.length || holdingQuery ? "No holdings match these tags." : "No saved properties yet."}
+              />
             ) : (
               <TableShell classNames={TABLE_SHELL}>
                 <thead>
                   <tr>
                     {crossOffice ? <th>Office</th> : null}
                     <SortHeader label="Name" col="name" activeCol={holdingSort} dir={holdingDir} onSort={(col, dir) => { setHoldingSort(col); setHoldingDir(dir); }} initialDir="asc" classNames={SORT_HEADER} />
-                    <SortHeader label="Type" col="type" activeCol={holdingSort} dir={holdingDir} onSort={(col, dir) => { setHoldingSort(col); setHoldingDir(dir); }} initialDir="asc" classNames={SORT_HEADER} />
+                    <SortHeader label="Tags" col="type" activeCol={holdingSort} dir={holdingDir} onSort={(col, dir) => { setHoldingSort(col); setHoldingDir(dir); }} initialDir="asc" classNames={SORT_HEADER} />
                     <SortHeader label="Place" col="place" activeCol={holdingSort} dir={holdingDir} onSort={(col, dir) => { setHoldingSort(col); setHoldingDir(dir); }} initialDir="asc" classNames={SORT_HEADER} />
                     <SortHeader label="Acres" col="acres" activeCol={holdingSort} dir={holdingDir} onSort={(col, dir) => { setHoldingSort(col); setHoldingDir(dir); }} initialDir="asc" classNames={{ ...SORT_HEADER, cell: "num" }} />
                     <SortHeader label="Value" col="value" activeCol={holdingSort} dir={holdingDir} onSort={(col, dir) => { setHoldingSort(col); setHoldingDir(dir); }} initialDir="desc" classNames={{ ...SORT_HEADER, cell: "num" }} />
@@ -427,7 +441,7 @@ export default function Steward({ hideHeader = false, section = "properties" }: 
                           {row.name}
                         </span>
                       </td>
-                      <td>{row.type}</td>
+                      <td><TagList tags={row.tags} /></td>
                       <td>{row.place}</td>
                       <td className="num">{row.spec}</td>
                       <td className="num">{row.value == null ? "—" : usd(row.value)}</td>
@@ -663,6 +677,7 @@ export default function Steward({ hideHeader = false, section = "properties" }: 
         <FolioModal title="Add property" onClose={() => { setAddingProperty(false); setPrefill(null); }}>
           <ManualPropertyForm
             prefill={prefill}
+            suggestions={tagCatalog.map((item) => item.tag)}
             onCancel={() => {
               setAddingProperty(false);
               setPrefill(null);
@@ -707,6 +722,7 @@ export default function Steward({ hideHeader = false, section = "properties" }: 
       {addingAsset ? (
         <FolioModal title="Add asset" onClose={() => setAddingAsset(false)}>
           <AssetForm
+            suggestions={tagCatalog.map((item) => item.tag)}
             onCancel={() => setAddingAsset(false)}
             onSaved={(row) => {
               rememberAsset(row);
@@ -721,6 +737,7 @@ export default function Steward({ hideHeader = false, section = "properties" }: 
         <FolioModal title="Edit asset" onClose={() => setEditingAsset(null)}>
           <AssetForm
             initial={editingAsset}
+            suggestions={tagCatalog.map((item) => item.tag)}
             onCancel={() => setEditingAsset(null)}
             onSaved={(row) => {
               rememberAsset(row);

@@ -1,23 +1,25 @@
 import { useState } from "react";
 import { saveAsset, type LiveAsset } from "../lib/mcp.ts";
+import { categoryFromTags, serializeTags, tagsFromRecord } from "../lib/tags.ts";
 import { CardActions } from "./CardActions.tsx";
+import { TagInput } from "./TagInput.tsx";
 import { useOffice } from "../office.tsx";
-
-const CATEGORIES = ["house", "yacht", "plane", "auto", "golf", "falconry", "fine_art", "boat", "real_estate"] as const;
 
 export function AssetForm({
   initial,
+  suggestions = [],
   onSaved,
   onCancel,
 }: {
   initial?: LiveAsset | null;
+  suggestions?: string[];
   onSaved: (row: LiveAsset) => void;
   onCancel?: () => void;
 }) {
   const { scope, offices } = useOffice();
   const officeId = initial?.office_id || (scope === "all" ? (offices[0]?.id ?? "") : scope);
   const [name, setName] = useState(initial?.name ?? "");
-  const [category, setCategory] = useState(initial?.category ?? "house");
+  const [tags, setTags] = useState(() => (initial ? tagsFromRecord(initial, "asset") : []));
   const [imageRef, setImageRef] = useState(initial?.image_ref ?? "");
   const [value, setValue] = useState(initial?.estimated_value_usd == null ? "" : String(initial.estimated_value_usd));
   const [problem, setProblem] = useState("");
@@ -46,7 +48,8 @@ export function AssetForm({
     try {
       const saved = await saveAsset({
         office_id: officeId,
-        category,
+        tags: serializeTags(tags),
+        category: categoryFromTags(tags, initial?.category || ""),
         name: trimmed,
         image_ref: imageRef.trim(),
         asset_id: initial?.id ?? "",
@@ -67,16 +70,7 @@ export function AssetForm({
           Name
           <input className="field" value={name} onChange={(e) => setName(e.target.value)} />
         </label>
-        <label>
-          Category
-          <select className="field" value={category} onChange={(e) => setCategory(e.target.value)}>
-            {CATEGORIES.map((item) => (
-              <option key={item} value={item}>
-                {item.replaceAll("_", " ")}
-              </option>
-            ))}
-          </select>
-        </label>
+        <TagInput value={tags} onChange={setTags} suggestions={suggestions} />
         <label>
           Photo
           <input className="field" value={imageRef} onChange={(e) => setImageRef(e.target.value)} placeholder="/images/houses.jpg" />

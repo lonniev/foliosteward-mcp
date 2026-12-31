@@ -314,6 +314,8 @@ async def list_collection(
             decorated.append({**item, "your_roles": roles})
         page["rows"] = decorated
         page["your_roles"] = roles
+        if kind in {"properties", "assets"}:
+            page["rows"] = [domain.with_tags(kind, row) for row in page["rows"]]
         return page
 
     offices = await member_offices(runtime, folio, npub)
@@ -328,9 +330,11 @@ async def list_collection(
             item = await _with_history(folio, owner, kind, row)
             if kind == "staff":
                 item = await teams.resolve_staff_membership(runtime, office["id"], item)
+            if kind in {"properties", "assets"}:
+                item = domain.with_tags(kind, item)
             gathered.append({**item, "your_roles": roles})
     size, skip = page_bounds(limit, offset)
-    return {
+    page = {
         "success": True,
         "total": len(gathered),
         "limit": size,
@@ -338,6 +342,19 @@ async def list_collection(
         "rows": gathered[skip : skip + size],
         "your_roles": [],
     }
+    if kind in {"properties", "assets"}:
+        catalog_rows: list[dict[str, Any]] = []
+        base = {key: value for key, value in (filters or {}).items() if key not in {"tags", "match", "category"}}
+        for office in offices:
+            roles = list(office.get("your_roles") or [])
+            if not roles or roles[0] not in allowed:
+                continue
+            owner = await office_owner(runtime, folio, office["id"], npub)
+            rows = await _office_rows(folio, kind, owner, office["id"], base or None)
+            catalog_rows.extend(domain.with_tags(kind, row) for row in rows)
+        page["tags_in_use"] = domain.tags_in_use(catalog_rows)
+        page["match"] = str((filters or {}).get("match") or "all")
+    return page
 
 
 async def owner_for_office_write(runtime: Any, folio: FolioStore, npub: str, office_id: str) -> str:
@@ -361,6 +378,7 @@ async def get_record(runtime: Any, folio: FolioStore, kind: str, npub: str, row_
     if kind == "staff":
         stamped = await teams.resolve_staff_membership(runtime, office_id, stamped)
     if kind in {"properties", "assets"}:
+        stamped = domain.with_tags(kind, stamped)
         stamped = await domain.attach_subject_picture(folio, owner, kind, stamped)
     return {"success": True, "row": {**stamped, "your_roles": roles}, "your_roles": roles}
 

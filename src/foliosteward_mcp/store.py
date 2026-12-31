@@ -74,7 +74,7 @@ _DDL = [
         homedata_home_id TEXT, display_photo_document_id TEXT,
         estimated_value_usd DOUBLE PRECISION, valuation_source TEXT, valuation_as_of TEXT,
         monthly_income_usd DOUBLE PRECISION, monthly_carrying_cost_usd DOUBLE PRECISION,
-        boundary_description TEXT, notes TEXT,
+        boundary_description TEXT, notes TEXT, tags JSONB,
         created_at TIMESTAMPTZ DEFAULT NOW(), updated_at TIMESTAMPTZ DEFAULT NOW(),
         PRIMARY KEY (steward_npub, id))""",
     """CREATE TABLE IF NOT EXISTS foliosteward_zones (
@@ -85,7 +85,7 @@ _DDL = [
     """CREATE TABLE IF NOT EXISTS foliosteward_assets (
         id TEXT NOT NULL, steward_npub TEXT NOT NULL, office_id TEXT NOT NULL,
         property_id TEXT, category TEXT NOT NULL, name TEXT NOT NULL,
-        image_ref TEXT, payload JSONB, homedata_home_id TEXT,
+        image_ref TEXT, payload JSONB, homedata_home_id TEXT, tags JSONB,
         estimated_value_usd DOUBLE PRECISION, valuation_source TEXT, valuation_as_of TEXT,
         monthly_income_usd DOUBLE PRECISION, monthly_carrying_cost_usd DOUBLE PRECISION,
         created_at TIMESTAMPTZ DEFAULT NOW(),
@@ -320,6 +320,8 @@ _PROPERTY_COLUMNS = [
     "ALTER TABLE foliosteward_properties ADD COLUMN IF NOT EXISTS boundary_description TEXT",
     "ALTER TABLE foliosteward_properties ADD COLUMN IF NOT EXISTS notes TEXT",
     "ALTER TABLE foliosteward_properties ADD COLUMN IF NOT EXISTS display_photo_document_id TEXT",
+    "ALTER TABLE foliosteward_properties ADD COLUMN IF NOT EXISTS tags JSONB",
+    "ALTER TABLE foliosteward_assets ADD COLUMN IF NOT EXISTS tags JSONB",
     "ALTER TABLE foliosteward_documents ADD COLUMN IF NOT EXISTS visibility TEXT NOT NULL DEFAULT 'office'",
     "ALTER TABLE foliosteward_documents ADD COLUMN IF NOT EXISTS allowed_npubs JSONB NOT NULL DEFAULT '[]'::jsonb",
     "ALTER TABLE foliosteward_documents ADD COLUMN IF NOT EXISTS signatures JSONB NOT NULL DEFAULT '[]'::jsonb",
@@ -348,7 +350,7 @@ def public_row(row: dict[str, Any]) -> dict[str, Any]:
     for key in (
         "payload", "custom_fields", "options", "state", "geometry", "provenance",
         "field_sources", "steward_fields", "location", "refs", "steps",
-        "allowed_npubs", "signatures",
+        "allowed_npubs", "signatures", "tags",
     ):
         if key in out:
             out[key] = _json(out[key])

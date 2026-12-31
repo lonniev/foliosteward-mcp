@@ -7,7 +7,9 @@ import { PropertyWeather } from "./PropertyWeather.tsx";
 import { ResidenceCard } from "./ResidenceCard.tsx";
 import { SubjectFacts } from "./SubjectFacts.tsx";
 import { folioRecordRef, folioSubjectRef, type LiveAsset } from "../lib/mcp.ts";
-import { CATEGORY_LABEL, photoFor, usd, type TrophyItem } from "../lib/trophy.ts";
+import { photoFor, usd, type TrophyItem } from "../lib/trophy.ts";
+import { tagKey, tagsFromRecord } from "../lib/tags.ts";
+import { TagList } from "./TagList.tsx";
 import { SopsPanel } from "./SopsPanel.tsx";
 
 export function HoldingSpotlight({
@@ -61,8 +63,8 @@ export function HoldingSpotlight({
         <img className="asset-photo" src={photoFor(asset.category, asset.image_ref)} alt="" width={1152} height={864} />
         <div className="stack">
           <div className="meta-row">
-            <span className="muted">Type</span>
-            <span>{CATEGORY_LABEL[asset.category] ?? asset.category}</span>
+            <span className="muted">Tags</span>
+            <TagList tags={tagsFromRecord(asset, "asset")} />
           </div>
           {asset.estimated_value_usd != null ? (
             <div className="meta-row">
@@ -85,7 +87,9 @@ export function HoldingSpotlight({
         }}
       />
       <PropertyWeather propertyId={asset.id} propertyName={asset.name} />
-      {asset.category === "house" ? <ResidenceCard assetId={asset.id} canLink={false} /> : null}
+      {asset.category === "house" || tagsFromRecord(asset, "asset").some((tag) => tagKey(tag) === "house") ? (
+        <ResidenceCard assetId={asset.id} canLink={false} />
+      ) : null}
       <HomeDataBadge propertyId={asset.id} />
       <CommissionsPanel officeId={asset.office_id} kind="asset" id={asset.id} name={asset.name} />
       <SopsPanel

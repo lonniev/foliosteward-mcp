@@ -2,9 +2,11 @@ import type { SavedParcelProperty } from "../data/parcels.ts";
 import { usd } from "../lib/money.ts";
 import { locatedLabel } from "../lib/places.ts";
 import type { WeatherFact } from "../lib/weatherFacts.ts";
+import { tagsFromRecord } from "../lib/tags.ts";
 import { LocationMap } from "./LocationMap.tsx";
 import { ParcelOutline } from "./ParcelOutline.tsx";
 import { PropertyPhoto } from "./PropertyPhoto.tsx";
+import { TagList } from "./TagList.tsx";
 
 export function PropertyHero({
   row,
@@ -31,6 +33,7 @@ export function PropertyHero({
       </div>
       <div className="property-hero-copy">
         <div className="kicker">{place || "Property"}</div>
+        <TagList tags={tagsFromRecord(row, "property")} />
         <h2 className="display property-hero-name">{row.name}</h2>
         <p className="muted property-hero-address">{row.address || "—"}</p>
         <ul className="property-chips">

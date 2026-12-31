@@ -36,10 +36,19 @@ from foliosteward_mcp.purser import PurserError, PurserNotConnected, fund_href, 
 from foliosteward_mcp.refs import format_ref, parse_ref
 from foliosteward_mcp.services import goodearth_endpoint, resolve_npub
 from foliosteward_mcp.store import FolioStore, new_id, now_iso
+from foliosteward_mcp.tags import (
+    category_from_tags,
+    derive_tags,
+    legacy_wanted_tags,
+    parse_match,
+    parse_tags,
+    tags_in_use,
+    tags_match,
+    with_tags,
+)
 from foliosteward_mcp.taskbooth import UNAVAILABLE as TASKBOOTH_UNAVAILABLE
 from foliosteward_mcp.taskbooth import TaskBoothError, TaskBoothNotConnected, craftsman_npub, task_team_ref
 from foliosteward_mcp.validate import (
-    ASSET_CATEGORIES,
     BOOKING_KINDS,
     BOOKING_STATUSES,
     DECISION_STATUSES,
@@ -86,9 +95,59 @@ async def list_collection(
     steward = require_npub(steward)
     if office_id and office_id != "all" and kind != "offices":
         await _office(store, steward, office_id)
+    if kind in {"properties", "assets"}:
+        return await list_tagged(
+            store, kind, steward, office_id=office_id, limit=limit, offset=offset, filters=filters,
+        )
     return await store.list_rows(
         kind, steward, office_id=office_id, limit=limit, offset=offset, filters=filters,
     )
+
+
+async def _all_kind_rows(
+    store: FolioStore, kind: str, steward: str, *, office_id: str = "", filters: dict[str, Any] | None = None,
+) -> list[dict[str, Any]]:
+    found: list[dict[str, Any]] = []
+    offset = 0
+    while True:
+        chunk = await store.list_rows(
+            kind, steward, office_id=office_id, limit=MAX_PAGE, offset=offset, filters=filters,
+        )
+        found.extend(chunk["rows"])
+        offset += len(chunk["rows"])
+        if offset >= int(chunk["total"]) or not chunk["rows"]:
+            return found
+
+
+async def list_tagged(
+    store: FolioStore,
+    kind: str,
+    steward: str,
+    *,
+    office_id: str = "",
+    limit: int = 20,
+    offset: int = 0,
+    filters: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    raw = dict(filters or {})
+    wanted = legacy_wanted_tags(tags=raw.pop("tags", ""), category=str(raw.pop("category", "") or ""))
+    match = parse_match(str(raw.pop("match", "") or "all"))
+    store_filters = {key: value for key, value in raw.items() if value not in (None, "", "all")}
+    rows = [with_tags(kind, row) for row in await _all_kind_rows(
+        store, kind, steward, office_id=office_id, filters=store_filters or None,
+    )]
+    catalog = tags_in_use(rows)
+    matched = [row for row in rows if tags_match(list(row.get("tags") or []), wanted, match)]
+    size, skip = page_bounds(limit, offset)
+    return {
+        "success": True,
+        "total": len(matched),
+        "limit": size,
+        "offset": skip,
+        "rows": matched[skip : skip + size],
+        "tags_in_use": catalog,
+        "match": match,
+    }
 
 
 async def save_office(store: FolioStore, steward: str, **fields: Any) -> dict[str, Any]:
@@ -153,6 +212,7 @@ def _blank_record() -> dict[str, Any]:
         "monthly_carrying_cost_usd": None,
         "boundary_description": "",
         "notes": "",
+        "tags": None,
     }
 
 
@@ -274,8 +334,13 @@ async def save_property(store: FolioStore, steward: str, **fields: Any) -> dict[
         row["display_photo_document_id"] = str(existing.get("display_photo_document_id") or "")
     else:
         row["display_photo_document_id"] = ""
+    if "tags" in fields:
+        row["tags"] = parse_tags(fields.get("tags"))
+    else:
+        row["tags"] = derive_tags("properties", existing or row)
     row["steward_fields"] = steward_fields
-    return {"success": True, "property": await store.upsert("properties", steward, row)}
+    saved = with_tags("properties", await store.upsert("properties", steward, row))
+    return {"success": True, "property": saved}
 
 
 def _candidate_values(candidate: dict[str, Any]) -> dict[str, Any]:
@@ -975,18 +1040,31 @@ async def save_asset(store: FolioStore, steward: str, **fields: Any) -> dict[str
         existing = await store.get_row("assets", steward, asset_id)
     except NotFound:
         existing = {}
+    given_category = str(fields.get("category") or existing.get("category") or "")
+    if "tags" in fields:
+        tags = parse_tags(fields.get("tags"))
+    elif fields.get("category"):
+        tags = derive_tags("assets", {"category": fields.get("category")})
+    elif existing:
+        tags = derive_tags("assets", existing)
+    else:
+        raise FolioError("Give the asset tags, or a legacy category.")
+    if not tags and not given_category:
+        raise FolioError("Give the asset tags, or a legacy category.")
     row = {
         "id": asset_id,
         "office_id": office["id"],
-        "property_id": property_id,
-        "category": one_of(str(fields.get("category") or ""), ASSET_CATEGORIES, field="category"),
+        "property_id": property_id or existing.get("property_id") or "",
+        "category": category_from_tags(tags, given=str(fields.get("category") or ""), existing=str(existing.get("category") or "")),
         "name": clip(fields.get("name"), field="name", required=True),
-        "image_ref": clip(fields.get("image_ref") or "", field="image_ref", limit=300),
-        "payload": payload,
+        "image_ref": clip(fields.get("image_ref") or existing.get("image_ref") or "", field="image_ref", limit=300),
+        "payload": payload or existing.get("payload") or {},
         "homedata_home_id": clip(fields.get("homedata_home_id") or existing.get("homedata_home_id") or "", field="homedata_home_id", limit=80),
+        "tags": tags,
     }
     _apply_economics(row, existing, fields)
-    return {"success": True, "asset": await store.upsert("assets", steward, row)}
+    saved = with_tags("assets", await store.upsert("assets", steward, row))
+    return {"success": True, "asset": saved}
 
 
 async def save_rolodex(store: FolioStore, steward: str, **fields: Any) -> dict[str, Any]:
