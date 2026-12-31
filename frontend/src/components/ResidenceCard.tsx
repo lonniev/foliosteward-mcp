@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { PageControls, useAppShell } from "@tollbooth-dpyc/web/react";
-import { clampPage } from "@tollbooth-dpyc/web";
+import { PageControls, useAppShell, useUnits } from "@tollbooth-dpyc/web/react";
+import { clampPage, formatHumidity, formatTemperatureRange } from "@tollbooth-dpyc/web";
 import { PAGE_CONTROLS, pageFromOffset } from "../lib/tableUi.ts";
 import { EmptyState } from "./FolioNotice.tsx";
 import { LoadingQuotes } from "./LoadingQuotes.tsx";
@@ -59,6 +59,7 @@ export function ResidenceCard({
   preloaded?: ResidenceStatus | null;
 }) {
   const { session } = useAppShell();
+  const units = useUnits();
   const key = propertyId || assetId || "";
   const [offset, setOffset] = useState(0);
   const fetched = useFolioLoad(session.signedIn && Boolean(key) && preloaded === undefined, `${key}:${homeId || ""}`, async () => {
@@ -234,17 +235,36 @@ export function ResidenceCard({
                   <div key={kind} className="meta-row">
                     <span className="muted">{kind}</span>
                     <span className="num">
-                      {range.min}–{range.max}
-                      {range.unit ? ` ${range.unit}` : ""}
+                      {kind.toLowerCase().includes("temp")
+                        ? formatTemperatureRange(range.min, range.max, range.unit || "C", units)
+                        : kind.toLowerCase().includes("humid")
+                          ? `${formatHumidity(range.min)}–${formatHumidity(range.max)}`
+                          : `${Math.round(range.min * 10) / 10}–${Math.round(range.max * 10) / 10}${range.unit ? ` ${range.unit}` : ""}`}
                     </span>
                   </div>
                 ))
               : null}
-            {attention.length ? (
-              <ul className="home-sensors">
+            {summary?.rooms?.length ? (
+              <div className="home-rooms">
+                {summary.rooms.map((room) => (
+                  <section key={room.name} className="home-room">
+                    <div className="kicker">{room.name}</div>
+                    <ul className="home-device-list">
+                      {room.devices.map((device) => (
+                        <li key={`${room.name}-${device.name}`} className={device.reachable ? "" : "home-device-offline"}>
+                          {device.name}
+                          {device.reachable ? "" : " · Offline"}
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                ))}
+              </div>
+            ) : attention.length ? (
+              <ul className="home-device-list">
                 {attention.map((row) => (
-                  <li key={`${row.room}-${row.accessory}`} className="chip">
-                    {row.accessory} · {row.room} · {(row.flags || []).join(", ")}
+                  <li key={`${row.room}-${row.accessory}`} className="home-device-offline">
+                    {row.accessory} · {row.room} · Offline
                   </li>
                 ))}
               </ul>

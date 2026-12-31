@@ -181,6 +181,11 @@ def present_home_status(answer: dict[str, Any]) -> dict[str, Any]:
     summary = dict(answer.get("summary") or {})
     if role != "owner":
         summary.pop("attention", None)
+        summary.pop("rooms", None)
+        summary.pop("device_rows", None)
+    elif not summary.get("rooms") and isinstance(answer.get("rooms"), list):
+        summary["rooms"] = answer.get("rooms")
+        summary["device_rows"] = answer.get("device_rows") or answer.get("devices") or []
     publishing = str(answer.get("publishing") or "silent")
     return {
         "key": str(answer.get("key") or answer.get("home_id") or ""),

@@ -15,6 +15,7 @@ vi.mock("./lib/mcp.ts", async (importOriginal) => {
     linkGoodEarthPlot: vi.fn(),
     linkResidenceHome: vi.fn(),
     linkPropertyStation: vi.fn(),
+    listGoodEarthPlots: vi.fn(),
   };
 });
 
@@ -22,7 +23,7 @@ vi.mock("./components/PropertyPhoto.tsx", () => ({
   PropertyPhoto: () => <img alt="" src="/images/houses.jpg" />,
 }));
 
-import { linkGoodEarthPlot, linkPropertyStation, linkResidenceHome, requestVaultTicket, saveDocument, saveProperty } from "./lib/mcp.ts";
+import { linkGoodEarthPlot, linkPropertyStation, linkResidenceHome, listGoodEarthPlots, requestVaultTicket, saveDocument, saveProperty } from "./lib/mcp.ts";
 
 const BOUNDARY = `Primary Residence, 205 Ridgeline Road, Panton, VT — Vermont VCGI parcel SPAN 462-146-10253.
 Beginning at the southeast corner, thence clockwise (true north):
@@ -95,6 +96,7 @@ beforeEach(() => {
   vi.mocked(linkGoodEarthPlot).mockReset();
   vi.mocked(linkResidenceHome).mockReset();
   vi.mocked(linkPropertyStation).mockReset();
+  vi.mocked(listGoodEarthPlots).mockResolvedValue({ success: true, total: 1, limit: 50, offset: 0, rows: [{ block_id: "map-mtgjwprp", name: "Primary Residence" }] });
   vi.mocked(saveProperty).mockResolvedValue({
     success: true,
     property: { id: "prp-1", office_id: "of1", name: "Primary Residence", assessed_total: 774100 },

@@ -12,14 +12,18 @@ export const DIALOG_MARGIN = 12;
 
 export function viewportSize(): { width: number; height: number } {
   if (typeof window === "undefined") return { width: 1024, height: 768 };
-  return { width: window.innerWidth, height: window.innerHeight };
+  const visual = window.visualViewport;
+  return {
+    width: Math.round(visual?.width || window.innerWidth),
+    height: Math.round(visual?.height || window.innerHeight),
+  };
 }
 
 export function defaultDialogRect(
   viewport = viewportSize(),
   wide = false,
 ): DialogRect {
-  const width = Math.min(wide ? 832 : 576, Math.max(MIN_DIALOG_WIDTH, viewport.width - DIALOG_MARGIN * 2));
+  const width = Math.min(wide ? 832 : 640, Math.max(MIN_DIALOG_WIDTH, viewport.width - DIALOG_MARGIN * 2));
   const height = Math.min(Math.round(viewport.height * 0.86), Math.max(MIN_DIALOG_HEIGHT, viewport.height - DIALOG_MARGIN * 2));
   return clampDialogRect(
     {
@@ -65,6 +69,11 @@ export function readDialogRect(key = DIALOG_RECT_KEY, wide = false): DialogRect 
     /* private mode or bad JSON */
   }
   return defaultDialogRect(viewportSize(), wide);
+}
+
+/** First open is centered and clamped; a stored drag is kept only when it still fits. */
+export function openDialogRect(key = DIALOG_RECT_KEY, wide = false): DialogRect {
+  return clampDialogRect(readDialogRect(key, wide));
 }
 
 export function writeDialogRect(rect: DialogRect, key = DIALOG_RECT_KEY): void {

@@ -19,7 +19,7 @@ import { MembersPanel } from "../components/MembersPanel.tsx";
 import { folioRecordRef, listPeople, savePerson, setPersonTeam, type LivePerson } from "../lib/mcp.ts";
 import { useFolioLoad } from "../lib/useFolioLoad.ts";
 import { OfficeBadge, canManageMembers, useOffice } from "../office.tsx";
-import { FolioGhost, LoadAction } from "../components/FolioGhost.tsx";
+import { FolioGhost } from "../components/FolioGhost.tsx";
 import { usePriceSignals } from "../lib/usePriceSignals.ts";
 import { FolioModal } from "../components/FolioModal.tsx";
 import { useLens } from "../lens.tsx";
@@ -216,10 +216,8 @@ export default function People() {
   const [sortCol, setSortCol] = useState("");
   const [sortDir, setSortDir] = useState<SortDir>("asc");
   const prices = usePriceSignals();
-  const [asked, setAsked] = useState(false);
-  const peopleAuto = prices.mayAutoCall("list_people");
   const folio = useFolioLoad(
-    session.signedIn && prices.ready && (peopleAuto || asked),
+    session.signedIn && prices.ready,
     `${scope}:${team}:${offset}`,
     () => listPeople(scope === "all" ? "all" : scope, team, { limit: PAGE_SIZE, offset }),
     "People could not be loaded.",
@@ -406,8 +404,8 @@ export default function People() {
 
       {folio.failed ? (
         <FolioGhost lens={lens} kind="people" banner={<FolioNotice fault={folio.fault} message={folio.message} onRetry={folio.retry} />} />
-      ) : session.signedIn && prices.ready && !peopleAuto && !asked ? (
-        <FolioGhost lens={lens} kind="people" banner={<LoadAction label="Load people" onClick={() => setAsked(true)} />} />
+      ) : session.signedIn && prices.ready && !folio.data && !folio.failed ? (
+        <FolioGhost lens={lens} kind="people" />
       ) : (
         <>
           {!folio.data || folio.loading || folio.fetching ? <LoadingQuotes heading="Reading the people…" /> : null}

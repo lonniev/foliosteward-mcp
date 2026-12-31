@@ -1063,6 +1063,8 @@ export interface ResidenceStatus {
     ranges?: Record<string, { min: number; max: number; unit: string; sensors: number }>;
     states?: Record<string, { active: number; sensors: number }>;
     attention?: { accessory: string; room: string; flags: string[] }[];
+    rooms?: { name: string; devices: { name: string; room: string; reachable: boolean; low_battery?: boolean }[] }[];
+    device_rows?: { name: string; room: string; reachable: boolean; low_battery?: boolean }[];
   };
   error?: string;
   error_code?: string;

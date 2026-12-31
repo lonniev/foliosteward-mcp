@@ -68,7 +68,7 @@ describe("site access", () => {
 
     await user.click(screen.getByRole("button", { name: "Generate a new key" }));
     await user.click(screen.getByRole("button", { name: "Sign in" }));
-    expect(screen.getByRole("heading", { name: "Properties" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Assets" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Profile" })).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Profile" }));
@@ -93,10 +93,10 @@ describe("navigation", () => {
     const user = userEvent.setup();
     render(<App />);
     const nav = screen.getByRole("navigation", { name: "Main" });
-    expect(screen.getByRole("heading", { name: "Properties" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Assets" })).toBeInTheDocument();
 
     await user.click(within(nav).getByRole("link", { name: "Folio" }));
-    expect(screen.getByRole("heading", { name: "Properties" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Assets" })).toBeInTheDocument();
 
     await user.click(within(nav).getByRole("link", { name: "People" }));
     expect(screen.getByRole("heading", { name: "People" })).toBeInTheDocument();
@@ -121,7 +121,7 @@ describe("navigation", () => {
     expect(screen.getByRole("heading", { name: "Tollbooth" })).toBeInTheDocument();
 
     await user.click(within(nav).getByRole("link", { name: "Folio" }));
-    expect(screen.getByRole("heading", { name: "Properties" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Assets" })).toBeInTheDocument();
     expect(within(nav).queryByRole("link", { name: "Principal" })).not.toBeInTheDocument();
     expect(within(nav).queryByRole("link", { name: "Steward" })).not.toBeInTheDocument();
   });
@@ -138,6 +138,18 @@ describe("navigation", () => {
     expect(screen.getByRole("radio", { name: /^light$/i })).toBeInTheDocument();
     expect(screen.getByRole("radio", { name: /^dark$/i })).toBeInTheDocument();
     expect(screen.getByRole("radio", { name: /standard/i })).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: /imperial/i })).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: /metric/i })).toBeInTheDocument();
+  });
+
+  it("stores the Profile units pick", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(screen.getByRole("button", { name: "Profile" }));
+    await user.click(screen.getByRole("radio", { name: /metric/i }));
+    expect(localStorage.getItem("foliosteward:units")).toBe("metric");
+    await user.click(screen.getByRole("radio", { name: /imperial/i }));
+    expect(localStorage.getItem("foliosteward:units")).toBe("imperial");
   });
 });
 

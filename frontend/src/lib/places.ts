@@ -51,6 +51,12 @@ export function homeSensorText(sensor: HomeSensor): string {
   return `${sensor.label} ${range}${sensor.unit ? ` ${sensor.unit}` : ""}`;
 }
 
+export function roundedHomeRange(min: number | undefined, max: number | undefined): string {
+  const a = Math.round(Number(min ?? 0) * 10) / 10;
+  const b = Math.round(Number(max ?? 0) * 10) / 10;
+  return a === b ? String(a) : `${a}–${b}`;
+}
+
 /** Why the sensor counts are missing, and what the patron does about it. */
 export function homeProblem(code: string | undefined, message: string | undefined): string {
   if (code === "homedata_connect") return "Connect HomeData on the Services tab to read the sensors.";

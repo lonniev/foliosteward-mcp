@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { TableShell, useAppShell, useT } from "@tollbooth-dpyc/web/react";
 import { TABLE_SHELL_COMPACT } from "../lib/tableUi.ts";
-import { EmptyState, FolioNotice, FolioSource } from "../components/FolioNotice.tsx";
+import { EmptyState, FolioNotice } from "../components/FolioNotice.tsx";
 import { CardActions } from "../components/CardActions.tsx";
 import { PageHeader } from "../components/PageHeader.tsx";
 import { FOLIO_NS } from "../i18n/register.ts";
@@ -28,7 +28,7 @@ import {
 import { useFolioLoad } from "../lib/useFolioLoad.ts";
 import { holdingsKey, readHoldings } from "../lib/folioHoldings.ts";
 import { useOffice } from "../office.tsx";
-import { FolioGhost, LoadAction } from "../components/FolioGhost.tsx";
+import { FolioGhost } from "../components/FolioGhost.tsx";
 import { useLens } from "../lens.tsx";
 
 function download(name: string, text: string, type: string) {
@@ -99,7 +99,7 @@ export default function Reporting() {
   const [propertyId, setPropertyId] = useState("");
   const [exportFault, setExportFault] = useState(false);
   const [copied, setCopied] = useState(false);
-  const [asked, setAsked] = useState(false);
+  const asked = true;
 
   const held = readHoldings(holdingsKey(officeId || "all", "", "all"));
   const properties = useFolioLoad(session.signedIn && Boolean(officeId) && asked && !held, officeId, async () => {
@@ -153,7 +153,6 @@ export default function Reporting() {
   }, [params, officeId, calendarResult]);
 
   function chooseReport(id: ReportId | "budgets") {
-    setAsked(false);
     if (id === "budgets") {
       setParams({ report: "budgets" }, { replace: true });
       return;
@@ -206,8 +205,8 @@ export default function Reporting() {
       {officesFailed ? (
         <FolioGhost lens={lens} banner={<FolioNotice fault={officesFault} onRetry={retryOffices} />} />
       ) : null}
-      {session.signedIn && !asked && !officesFailed ? (
-        <FolioGhost lens={lens} banner={<LoadAction label={t("action.prepare")} onClick={() => setAsked(true)} />} />
+      {session.signedIn && !officeId && !officesFailed ? (
+        <FolioGhost lens={lens} />
       ) : null}
       {!officesFailed && officesReady && !officeId ? (
         <EmptyState
@@ -278,7 +277,7 @@ export default function Reporting() {
                 </select>
               </label>
               <CardActions>
-                <button type="button" className="chip chip-accent" onClick={() => { setAsked(true); if (asked) preview.retry(); }} disabled={preview.loading}>
+                <button type="button" className="chip chip-accent" onClick={() => preview.retry()} disabled={preview.loading}>
                   {t("action.prepare")}
                 </button>
               </CardActions>
@@ -310,7 +309,7 @@ export default function Reporting() {
             <p className="report-prompt-text">{prompt}</p>
           </section>
 
-          {preview.loading ? <FolioSource kind="loading" noun="report" /> : null}
+          {preview.loading || budgetPreview.loading ? <FolioGhost lens={lens} /> : null}
           {properties.failed ? (
             <FolioGhost lens={lens} banner={<FolioNotice fault={properties.fault} onRetry={properties.retry} />} />
           ) : null}

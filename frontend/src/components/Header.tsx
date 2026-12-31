@@ -53,6 +53,7 @@ const SETTINGS = (
       row: "profile-setting",
       theme: { root: "theme-toggle theme-toggle-compact", chip: "chip", active: "chip chip-on" },
       textSize: { root: "text-size-toggle", chip: "chip", active: "chip chip-on" },
+      units: { root: "units-toggle", chip: "chip", active: "chip chip-on" },
     }}
   />
 );

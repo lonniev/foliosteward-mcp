@@ -12,10 +12,13 @@ vi.mock("./lib/mcp.ts", async (importOriginal) => {
     ...actual,
     listOffices: vi.fn(),
     listPlaybooks: vi.fn(),
+    listProperties: vi.fn(),
+    listAssets: vi.fn(),
+    listWorkOrders: vi.fn(),
   };
 });
 
-import { listOffices, listPlaybooks } from "./lib/mcp.ts";
+import { listAssets, listOffices, listPlaybooks, listProperties, listWorkOrders } from "./lib/mcp.ts";
 
 function signInForTest() {
   const secret = generateSecretKey();
@@ -46,6 +49,9 @@ beforeEach(() => {
   window.history.pushState({}, "", "/harness");
   vi.mocked(listOffices).mockResolvedValue({ success: true, total: 0, limit: 20, offset: 0, rows: [] });
   vi.mocked(listPlaybooks).mockResolvedValue({ success: true, total: 0, limit: 20, offset: 0, rows: [] });
+  vi.mocked(listProperties).mockResolvedValue({ success: true, total: 0, limit: 20, offset: 0, rows: [] });
+  vi.mocked(listAssets).mockResolvedValue({ success: true, total: 0, limit: 20, offset: 0, rows: [] });
+  vi.mocked(listWorkOrders).mockResolvedValue({ success: true, total: 0, limit: 20, offset: 0, rows: [] });
 });
 
 describe("harness playbooks", () => {

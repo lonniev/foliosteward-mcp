@@ -114,7 +114,7 @@ describe("properties loading", () => {
     expect(await screen.findByRole("status", { name: "Reading the folio…" })).toBeInTheDocument();
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
     expect(screen.queryByText(/0 total/)).not.toBeInTheDocument();
-    expect(screen.queryByText("No saved properties yet.")).not.toBeInTheDocument();
+    expect(screen.queryByText("No assets yet.")).not.toBeInTheDocument();
     expect(QUOTES.some((quote) => document.body.textContent?.includes(quote.text))).toBe(true);
     properties.resolve({
       ...empty,
@@ -132,7 +132,7 @@ describe("properties loading", () => {
     vi.mocked(listAssets).mockResolvedValue(empty as never);
     signInForTest();
     render(<App />);
-    expect(await screen.findByText("No saved properties yet.")).toBeInTheDocument();
+    expect(await screen.findByText("No assets yet.")).toBeInTheDocument();
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
     expect(screen.queryByText(/0 total/)).not.toBeInTheDocument();
   });
@@ -143,14 +143,14 @@ describe("properties toolbar and add", () => {
     signInForTest();
     render(<App />);
     expect(await screen.findByRole("cell", { name: "Primary Residence" })).toBeInTheDocument();
-    const holdings = screen.getByRole("region", { name: "Properties and assets" });
-    expect(within(holdings).getByRole("searchbox", { name: "Search holdings" })).toBeInTheDocument();
+    const holdings = screen.getByRole("region", { name: "Assets" });
+    expect(within(holdings).getByRole("searchbox", { name: "Search assets" })).toBeInTheDocument();
     const chip = within(holdings).getByRole("button", { name: "#Property, 1" });
     expect(chip).toHaveTextContent("#Property");
     expect(chip.querySelector(".chip-count")).toHaveTextContent("1");
-    expect(within(holdings).getByRole("button", { name: "Add" })).toBeInTheDocument();
+    expect(within(holdings).getByRole("button", { name: "Add asset" })).toBeInTheDocument();
     expect(within(holdings).queryByRole("button", { name: "Add property" })).not.toBeInTheDocument();
-    expect(within(holdings).queryByRole("button", { name: "Add asset" })).not.toBeInTheDocument();
+    expect(within(holdings).queryByRole("button", { name: "Add" })).not.toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Office services" })).not.toBeInTheDocument();
     expect(holdings.querySelector("table")).not.toBeNull();
     expect(screen.getByText(/1 total/)).toBeInTheDocument();
@@ -165,8 +165,8 @@ describe("properties toolbar and add", () => {
     signInForTest();
     render(<App />);
     expect(await screen.findByRole("cell", { name: "Primary Residence" })).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Add" }));
-    const dialog = screen.getByRole("dialog", { name: "Add" });
+    await user.click(screen.getByRole("button", { name: "Add asset" }));
+    const dialog = screen.getByRole("dialog", { name: "Add asset" });
     expect(within(dialog).queryByLabelText("Address")).not.toBeInTheDocument();
     expect(within(dialog).getByRole("button", { name: "Save asset" })).toBeInTheDocument();
     await user.click(within(dialog).getByRole("button", { name: "#Property" }));
@@ -186,8 +186,8 @@ describe("properties toolbar and add", () => {
     signInForTest();
     render(<App />);
     expect(await screen.findByRole("cell", { name: "Primary Residence" })).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Add" }));
-    const dialog = screen.getByRole("dialog", { name: "Add" });
+    await user.click(screen.getByRole("button", { name: "Add asset" }));
+    const dialog = screen.getByRole("dialog", { name: "Add asset" });
     await user.type(within(dialog).getByLabelText("Name"), "Field jeep");
     await user.click(within(dialog).getByRole("button", { name: "#Vehicle" }));
     await user.click(within(dialog).getByRole("button", { name: "Save asset" }));

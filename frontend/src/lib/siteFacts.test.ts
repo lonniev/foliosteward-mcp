@@ -21,8 +21,8 @@ describe("site and weather facts", () => {
   });
 
   it("shows weather fields the station sent and hides the rest", () => {
-    expect(weatherFacts([{ sensor_kind: "pressure", quantity: 1026.855, unit: "hPa" }])).toEqual([
-      { key: "pressure", label: "Pressure", value: "1026.855 hPa" },
+    expect(weatherFacts([{ sensor_kind: "pressure", quantity: 1026.855, unit: "hPa" }], "metric")).toEqual([
+      { key: "pressure", label: "Pressure", value: "1027 hPa" },
     ]);
     expect(
       weatherFacts([

@@ -149,7 +149,7 @@ describe("property detail layout", () => {
     expect(await screen.findByRole("heading", { name: "Primary Residence" })).toBeInTheDocument();
     expect(screen.getAllByText("$774,100").length).toBeGreaterThan(0);
     expect(screen.queryByText("774100")).not.toBeInTheDocument();
-    expect((await screen.findAllByText("1026.855 hPa")).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText("30.32 inHg")).length).toBeGreaterThan(0);
     expect(await screen.findByText(/Well drained/)).toBeInTheDocument();
     expect(screen.queryByText("surveyed")).not.toBeInTheDocument();
     expect(screen.queryByText("Read")).not.toBeInTheDocument();

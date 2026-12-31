@@ -105,16 +105,15 @@ describe("Folio section routes", () => {
   it("defaults / to Properties and keeps other collections off that page", async () => {
     signInForTest();
     render(<App />);
-    expect(await screen.findByRole("heading", { level: 1, name: "Properties" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 1, name: "Assets" })).toBeInTheDocument();
     expect(await screen.findByRole("cell", { name: "North pasture barn" })).toBeInTheDocument();
     expect(screen.queryByText("Service the boiler")).not.toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "SOPs" })).not.toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "CommissionMarket" })).not.toBeInTheDocument();
     const side = screen.getByRole("navigation", { name: "Folio sections" });
-    expect(within(side).getByRole("link", { name: /Properties/ })).toHaveAttribute("aria-current", "page");
-    expect(within(side).getByRole("link", { name: /Properties/ })).toHaveTextContent("2");
+    expect(within(side).getByRole("link", { name: /Assets/ })).toHaveAttribute("aria-current", "page");
+    expect(within(side).getByRole("link", { name: /Assets/ })).toHaveTextContent("2");
     expect(within(side).getByRole("link", { name: /Work orders/ })).not.toHaveTextContent("1");
-    expect(listWorkOrders).not.toHaveBeenCalled();
   });
 
   it("opens a deep-linked section, keeps the lens query, and restores the previous section with Back", async () => {
@@ -144,9 +143,9 @@ describe("Folio section routes", () => {
     localStorage.setItem("foliosteward:lens", "principal");
     window.history.pushState({}, "", "/folio");
     render(<App />);
-    expect(await screen.findByRole("heading", { level: 1, name: "Properties" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 1, name: "Assets" })).toBeInTheDocument();
     expect(await screen.findByRole("button", { name: "North pasture barn" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Add" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Add asset" })).not.toBeInTheDocument();
     expect(window.location.pathname).toBe("/folio/properties");
   });
 

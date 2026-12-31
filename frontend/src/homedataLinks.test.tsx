@@ -19,6 +19,7 @@ vi.mock("./lib/mcp.ts", async (importOriginal) => {
     residenceStatus: vi.fn(),
     listMyHomes: vi.fn(),
     propertyHomeStatus: vi.fn(),
+    listGoodEarthPlots: vi.fn(),
   };
 });
 
@@ -34,7 +35,7 @@ vi.mock("@tollbooth-dpyc/web/react", async (importOriginal) => {
   };
 });
 
-import { linkResidenceHome, listMyHomes, residenceStatus, saveProperty } from "./lib/mcp.ts";
+import { linkResidenceHome, listGoodEarthPlots, listMyHomes, residenceStatus, saveProperty } from "./lib/mcp.ts";
 
 const row: SavedParcelProperty = {
   id: "prp-6e2a8d9aff3044dc",
@@ -79,6 +80,7 @@ beforeEach(() => {
     ],
   });
   vi.mocked(listMyHomes).mockResolvedValue({ success: true, total: 0, limit: 20, offset: 0, rows: [], homes: [] });
+  vi.mocked(listGoodEarthPlots).mockResolvedValue({ success: true, total: 0, limit: 50, offset: 0, rows: [] });
   vi.mocked(linkResidenceHome).mockResolvedValue({ success: true });
   vi.mocked(saveProperty).mockResolvedValue({
     success: true,

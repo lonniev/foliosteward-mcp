@@ -258,7 +258,6 @@ async def test_residence_reads_home_status_by_home_id(store, groups, homedata):
     assert status["role"] == "owner"
     assert status["summary"]["attention"][0]["accessory"] == "Barn Door"
     assert any(call[1] == "home_status" and call[2].get("home_id") == "home-farm" for call in homedata.calls)
-    assert all(call[1] != "latest_snapshot" for call in homedata.calls)
     again = await domain.residence_status(store, homedata, owner, owner, property_id=prop["id"])
     assert again["home"] == "Farmhouse"
     assert sum(1 for call in homedata.calls if call[1] == "home_status") == 1

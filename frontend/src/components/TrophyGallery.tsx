@@ -21,12 +21,6 @@ function TrophyStats({ item }: { item: TrophyItem }) {
         <dt>{item.specLabel}</dt>
         <dd className="num">{item.specValue}</dd>
       </div>
-      <div>
-        <dt>Status</dt>
-        <dd>
-          <span className="badge badge-ok">{item.status}</span>
-        </dd>
-      </div>
     </dl>
   );
 }
@@ -72,7 +66,6 @@ export function TrophyGallery({
 
   return (
     <div className="trophy-gallery">
-      <div className="kicker">Holdings</div>
       <GalleryCarousel
         items={cards}
         selectedId={selected ? trophyKey(selected) : undefined}
@@ -80,7 +73,7 @@ export function TrophyGallery({
           const item = byKey.get(card.id);
           if (item) onOpen(item);
         }}
-        label="Properties and assets"
+        label="Assets"
         classNames={TROPHY_GALLERY}
       />
     </div>

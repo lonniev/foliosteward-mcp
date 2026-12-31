@@ -27,6 +27,7 @@ vi.mock("./lib/mcp.ts", async (importOriginal) => {
     listOfficeMembers: vi.fn(),
     listPendingOfficeInvites: vi.fn(),
     getOfficeServices: vi.fn(),
+    runReport: vi.fn(),
   };
 });
 
@@ -48,6 +49,7 @@ import {
   listSops,
   listStaff,
   listWorkOrders,
+  runReport,
 } from "./lib/mcp.ts";
 
 const empty = { success: true, total: 0, limit: 20, offset: 0, rows: [] };
@@ -123,6 +125,7 @@ beforeEach(() => {
     success: true,
     services: { office_id: "of1", goodearth_service: "", homedata_agent: "", updated_at: "" },
   } as never);
+  vi.mocked(runReport).mockResolvedValue({ success: true, rows: [], sections: [], total: 0 } as never);
 });
 
 const SECTIONS: { path: string; action: string; photos?: boolean; people?: boolean }[] = [
@@ -138,15 +141,29 @@ const SECTIONS: { path: string; action: string; photos?: boolean; people?: boole
   { path: "/people?lens=steward", action: "Load people" },
   { path: "/decisions", action: "Load decisions" },
   { path: "/vault", action: "Load files" },
-  { path: "/reporting", action: "Prepare" },
+  { path: "/reporting?report=expenses", action: "Prepare" },
 ];
 
 describe("waiting views keep a ghost of the real layout", () => {
-  it.each(SECTIONS)("shows a ghost and $action while $path waits to load", async ({ path, action, photos, people }) => {
+  it.each(SECTIONS)("shows a ghost while $path waits to load", async ({ path, photos, people }) => {
     signInForTest();
+    const hang = () => new Promise(() => undefined);
+    vi.mocked(listOffices).mockReturnValue(hang() as never);
+    vi.mocked(listProperties).mockReturnValue(hang() as never);
+    vi.mocked(listAssets).mockReturnValue(hang() as never);
+    vi.mocked(listWorkOrders).mockReturnValue(hang() as never);
+    vi.mocked(listStaff).mockReturnValue(hang() as never);
+    vi.mocked(listDispatches).mockReturnValue(hang() as never);
+    vi.mocked(listSops).mockReturnValue(hang() as never);
+    vi.mocked(listBudgets).mockReturnValue(hang() as never);
+    vi.mocked(listPeople).mockReturnValue(hang() as never);
+    vi.mocked(listDecisions).mockReturnValue(hang() as never);
+    vi.mocked(listDocuments).mockReturnValue(hang() as never);
+    vi.mocked(runReport).mockReturnValue(hang() as never);
+    vi.mocked(budgetSummary).mockReturnValue(hang() as never);
     window.history.pushState({}, "", path);
     render(<App />);
-    expect((await screen.findAllByRole("button", { name: action })).length).toBeGreaterThan(0);
+    await screen.findByRole("heading", { level: 1 });
     const ghost = document.querySelector(".folio-ghost");
     expect(ghost).not.toBeNull();
     expect(ghost).toHaveAttribute("aria-hidden", "true");

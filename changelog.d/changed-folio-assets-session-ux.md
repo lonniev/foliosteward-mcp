@@ -1,0 +1,5 @@
+- Folio lists and records stay in session state across tabs and Principal/Steward switches, and each page loads on first visit without a Load gate.
+- The Properties page is Assets. Search, tags, and Prev/Next share one toolbar row. Status On folio is gone.
+- Asset detail puts the photo first, clips the plot map, shows weather once with rounded units, and lists HomeData devices by room.
+- Profile settings include Imperial/Metric units from `@tollbooth-dpyc/web`. GoodEarth plots are picked from the linked service, not typed as free text.
+- Steward Assets shows where attention is needed from open work, overdue work, and unlocated assets. FolioDialog opens clamped inside the viewport.
