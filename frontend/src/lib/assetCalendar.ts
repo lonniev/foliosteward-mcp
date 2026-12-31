@@ -1,6 +1,7 @@
 /** One asset's month: the days it is reserved, and the days it is being cared for. */
 
 import type { LiveAsset, LiveBooking, LiveSop, LiveWorkOrder } from "./mcp.ts";
+import { personText } from "./personName.ts";
 import { bookingDay, isoDate, localTimeZone, parseIsoDate } from "./schedule.ts";
 
 export interface AssetEvent {
@@ -70,13 +71,14 @@ export function bookingEvents(rows: LiveBooking[]): AssetEvent[] {
     .map((row) => {
       const care = row.kind === "maintenance_hold";
       const kind = KIND[row.kind] || "Reserved";
+      const holder = personText(row.holder_name);
       return {
         id: `booking-${row.id}`,
         start: bookingDay(row.starts_on),
         end: bookingDay(row.ends_on),
         care,
         pending: row.status === "requested",
-        title: (care ? row.purpose || row.holder_name : row.holder_name || row.purpose) || kind,
+        title: (care ? row.purpose || holder : holder || row.purpose) || kind,
         kind,
         note: [...new Set([row.purpose, row.notes])].filter(Boolean).join(" "),
       };

@@ -157,6 +157,22 @@ describe("asset spread on the Principal lens", () => {
     await user.click(screen.getByRole("button", { name: "Show reservations and maintenance" }));
     expect(await screen.findByText("Eleanor and James")).toBeInTheDocument();
     expect(listBookings).toHaveBeenCalledTimes(1);
+
+    // Coming back finds the calendar already read, so it is not offered again.
+    await user.click(screen.getByRole("button", { name: /All assets/ }));
+    await user.click(await screen.findByRole("button", { name: "Primary Residence" }));
+    expect(await screen.findByText("Eleanor and James")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Show reservations and maintenance" })).not.toBeInTheDocument();
+    expect(listBookings).toHaveBeenCalledTimes(1);
+  });
+
+  it("writes a guest's name from public records as a person would, with the kind of stay", async () => {
+    vi.mocked(listBookings).mockResolvedValue(page([{
+      id: "bk", office_id: "of1", subject_ref: "folio://office/of1/property/prp-1", starts_on: today, ends_on: today,
+      holder_name: "DOE III JOHN Q", kind: "family_stay", status: "confirmed", purpose: "New Year",
+    }]));
+    await openManor();
+    expect(await screen.findByRole("button", { name: /^John Q. Doe III.*Today, .*Family stay, New Year$/ })).toBeInTheDocument();
   });
 
   it("opens the newest tax document from the value", async () => {

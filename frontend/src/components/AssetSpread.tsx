@@ -372,6 +372,10 @@ export function AssetSpread({
   // The strip names care on its right, so its left does not name the same thing again.
   const next = nextEvent(ahead.filter((event) => event.id !== nextCare?.id), today);
 
+  const about = next
+    ? [next.kind, next.pending ? "requested" : "", next.note].filter((text) => text && text !== next.title).join(", ")
+    : "";
+
   // One card at a time; focus goes to it, and back to whatever opened it.
   const [open, setOpen] = useState<{ id: CardId; day: string } | null>(null);
   const [reserving, setReserving] = useState<string | null>(null);
@@ -642,15 +646,16 @@ export function AssetSpread({
             >
               <em className="spread-line">{next.title}</em>
               <span className="spread-quiet">
-                {next.start <= today ? "Now" : "Next"}, {longDay(next.start)}{next.start === next.end ? "" : ` to ${longDay(next.end)}`}
+                {next.start > today ? "Next" : next.start === next.end ? "Today" : "Now"}, {longDay(next.start)}{next.start === next.end ? "" : ` to ${longDay(next.end)}`}
               </span>
+              {about ? <span className="spread-quiet spread-about">{about}</span> : null}
             </button>
           ) : (
             <p>
               <em>{known ? nextCare ? "No stays ahead" : "Nothing planned ahead" : mayRead && !bookingsLoad.failed && !careLoad.failed ? "Reading the calendar…" : "The calendar"}</em>
             </p>
           )}
-          {live && prices.ready && !mayRead ? (
+          {live && prices.ready && !mayRead && !known ? (
             <button type="button" className="spread-text-button is-linked" onClick={() => setAsked(true)}>Show reservations and maintenance</button>
           ) : null}
           {bookingsLoad.failed || careLoad.failed ? (
@@ -710,6 +715,8 @@ export function AssetSpread({
           onClose={() => setReserving(null)}
           onSaved={() => {
             setReserving(null);
+            // A calendar kept from earlier in the visit is read again, so the new reservation shows.
+            setAsked(true);
             aheadLoad.retry();
           }}
         />

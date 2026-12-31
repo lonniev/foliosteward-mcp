@@ -3700,8 +3700,16 @@ main:has(> .folio-page[data-lens="principal"]) {
   color: var(--ink);
 }
 
-.spread-care > span {
+.spread-caption .spread-quiet {
   display: block;
+}
+
+/* A long note stays in the day's card. */
+.spread-caption .spread-about {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 
 .spread-card {
