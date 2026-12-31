@@ -1,0 +1,3 @@
+- HomeData connect finish now succeeds only when the npub proof is held, and a failed finish returns a short reason instead of a silent success.
+- A property may link several HomeData homes, each with an optional label, and one home may sit on more than one property. A stored `homedata_home_id` becomes the first link.
+- The office HomeData check is linked when any home is linked, reports counts, resolves the agent by its current key, and names a NIP-05 mismatch.

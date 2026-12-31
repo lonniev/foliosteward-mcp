@@ -35,6 +35,29 @@ Load = Callable[[str], Awaitable[dict[str, str] | None]]
 Store = Callable[[str, dict[str, str]], Awaitable[bool]]
 
 
+PHRASE_PENDING = "HomeData has not confirmed that phrase yet. Reply in your Nostr client, then choose Done."
+PHRASE_EXPIRED = "That HomeData phrase has expired. Connect again."
+RELAY_DOWN = "The HomeData relay could not be reached. Try again shortly."
+PROOF_MISSING = "HomeData did not keep that connection. Connect again."
+
+
+def finish_reason(answer: dict[str, Any] | None = None, error: str = "") -> str:
+    """Short readable reason a peer connect did not persist."""
+    payload = answer or {}
+    text = str(error or payload.get("error") or payload.get("message") or payload.get("reason") or "")
+    code = str(payload.get("error_code") or payload.get("status") or "").lower()
+    lower = text.lower()
+    if "expir" in lower or "expir" in code:
+        return PHRASE_EXPIRED
+    if any(bit in lower for bit in ("no reply", "not found", "nonce", "pending", "not confirmed")):
+        return PHRASE_PENDING
+    if any(bit in lower for bit in ("unreachable", "could not be reached", "timed out", "relay down")):
+        return RELAY_DOWN
+    if text and not text.lstrip().startswith(("{", "[")):
+        return text
+    return PHRASE_PENDING
+
+
 class PeerError(FolioError):
     """A peer could not answer. Never carries a token."""
 
@@ -229,14 +252,32 @@ class PeerMcp:
             answer = await post_tool(self.peer, tokens.access_token, "request_npub_proof", ask)
         if not answer.get("nonce"):
             raise self.peer.error(str(answer.get("error") or answer.get("message") or f"{self.peer.name} sent no message."))
-        return {"phrase": answer["nonce"], "relay": answer.get("rendezvous_relay", "")}
+        relay = str(answer.get("rendezvous_relay") or "")
+        relays = [str(item) for item in answer.get("relays") or [] if item]
+        if relay and relay not in relays:
+            relays.insert(0, relay)
+        return {"phrase": answer["nonce"], "relay": relay, "relays": relays}
+
+    async def is_proven(self, npub: str) -> bool:
+        """True only when this holder currently holds a valid npub proof."""
+        if not await self.is_connected(npub):
+            return False
+        try:
+            answer = await post_tool(self.peer, (await self._tokens(npub)).access_token, "check_proof_status", {
+                "patron_npub": npub,
+            })
+        except self.peer.error:
+            return False
+        return str(answer.get("status") or "") == "valid"
 
     async def finish_connect(self, npub: str, phrase: str) -> None:
         answer = await post_tool(self.peer, (await self._tokens(npub)).access_token, "receive_npub_proof", {
             "patron_npub": npub, "nonce": phrase,
         })
-        if answer.get("success") is False or answer.get("error"):
-            raise self.peer.error(str(answer.get("error") or "No reply was found yet."))
+        if answer.get("success") is not True:
+            raise self.peer.error(finish_reason(answer), code=str(answer.get("error_code") or self.peer.error.default_code))
+        if not await self.is_proven(npub):
+            raise self.peer.error(PROOF_MISSING, code="homedata_connect")
 
     async def call(self, npub: str, tool: str, args: dict[str, Any] | None = None) -> dict[str, Any]:
         """A metered call the peer bills to npub, through that npub's holder."""

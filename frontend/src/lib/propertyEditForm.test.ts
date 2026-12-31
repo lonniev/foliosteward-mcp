@@ -43,6 +43,7 @@ const draft: PropertyDraft = {
   notes: "2025 Vermont VCGI grand list assessment: land $228,100, improvements $546,000, total $774,100. No public Zillow sale Zestimate available.",
   goodearth_plot_id: "map-mtgjwprp",
   homedata_home_id: "2b7723d4-1905-44b2-b7fa-a91fd2a40330",
+  homedata_homes: [{ home_id: "2b7723d4-1905-44b2-b7fa-a91fd2a40330", label: "" }],
   fielddata_station_id: "ec6d3180-df8b-5d66-9ec4-1fd715563bf3",
   fielddata_station_name: "TheDellie",
 };

@@ -9,11 +9,19 @@ older property badge only.
 
 from __future__ import annotations
 
+import json
 import time
 from datetime import UTC, datetime
 from typing import Any
 
-from foliosteward_mcp.peer import Peer, PeerError
+from foliosteward_mcp.peer import (
+    PHRASE_PENDING,
+    PROOF_MISSING,
+    RELAY_DOWN,
+    Peer,
+    PeerError,
+    finish_reason,
+)
 
 MCP_URL = "https://homedata-mcp.fastmcp.app/mcp"
 CONNECT_FIRST = (
@@ -211,6 +219,47 @@ async def cached_home_status(homedata: Any, caller: str, home_id: str) -> dict[s
     return dict(presented)
 
 
+MISMATCH = "HomeData agent key doesn't match its NIP-05."
+
+
+def homes_of(row: dict[str, Any] | None) -> list[dict[str, str]]:
+    """Homes linked to a property or asset. A lone homedata_home_id is the first link."""
+    row = row or {}
+    homes: list[dict[str, str]] = []
+    seen: set[str] = set()
+    raw = row.get("homedata_homes")
+    if isinstance(raw, str) and raw.strip():
+        try:
+            raw = json.loads(raw)
+        except json.JSONDecodeError:
+            raw = []
+    if isinstance(raw, list):
+        for item in raw:
+            if isinstance(item, str):
+                home_id, label = item.strip(), ""
+            elif isinstance(item, dict):
+                home_id = str(item.get("home_id") or item.get("id") or "").strip()
+                label = str(item.get("label") or "").strip()
+            else:
+                continue
+            if not home_id or home_id in seen:
+                continue
+            seen.add(home_id)
+            homes.append({"home_id": home_id, "label": label})
+    legacy = str(row.get("homedata_home_id") or "").strip()
+    if legacy and legacy not in seen:
+        homes.insert(0, {"home_id": legacy, "label": ""})
+    return homes
+
+
+def apply_homes(row: dict[str, Any], homes: list[dict[str, str]]) -> dict[str, Any]:
+    """Write the many-to-many list and keep homedata_home_id as the first link."""
+    cleaned = homes_of({"homedata_homes": homes, "homedata_home_id": ""})
+    row["homedata_homes"] = cleaned
+    row["homedata_home_id"] = cleaned[0]["home_id"] if cleaned else ""
+    return row
+
+
 def agent_presence(status: dict[str, Any], now: datetime | None = None) -> dict[str, Any]:
     """HomeData's agent_status as a badge: live, quiet (publishing, but late), or silent."""
     newest = str(status.get("newest_at") or "")
@@ -244,19 +293,34 @@ class MemoryHomeData:
         self.home_status_by_id: dict[str, dict[str, Any]] = {}
         self.readers: set[str] = set()
         self.missing_home_status = False
+        self.finish_error = ""
+        self.proof_held = True
         self.calls: list[tuple[str, str, dict[str, Any]]] = []
 
     async def is_connected(self, npub: str) -> bool:
         return npub in self.connected
 
+    async def is_proven(self, npub: str) -> bool:
+        return npub in self.connected
+
     async def connect(self, npub: str) -> dict[str, Any]:
         if self.unreachable:
             raise HomeDataError(HOMEDATA.unreachable)
-        return {"phrase": "folio-home-phrase", "relay": "wss://relay.example"}
+        return {
+            "phrase": "folio-home-phrase",
+            "relay": "wss://relay.example",
+            "relays": ["wss://relay.example", "wss://offchain.pub"],
+        }
 
     async def finish_connect(self, npub: str, phrase: str) -> None:
+        if self.unreachable:
+            raise HomeDataError(RELAY_DOWN)
+        if self.finish_error:
+            raise HomeDataError(finish_reason(error=self.finish_error))
         if phrase != "folio-home-phrase":
-            raise HomeDataError("No reply was found yet.")
+            raise HomeDataError(PHRASE_PENDING)
+        if not self.proof_held:
+            raise HomeDataError(PROOF_MISSING)
         self.connected.add(npub)
 
     async def free(self, tool: str, args: dict[str, Any] | None = None) -> dict[str, Any]:

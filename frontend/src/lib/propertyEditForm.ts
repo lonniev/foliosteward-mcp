@@ -23,11 +23,12 @@ export type PropertyDraft = {
   notes: string;
   goodearth_plot_id: string;
   homedata_home_id: string;
+  homedata_homes: { home_id: string; label: string }[];
   fielddata_station_id: string;
   fielddata_station_name: string;
 };
 
-export type PropertyField = keyof PropertyDraft | "photo";
+export type PropertyField = Exclude<keyof PropertyDraft, "homedata_homes"> | "photo";
 
 export type FieldErrors = Partial<Record<PropertyField, string>>;
 
@@ -81,7 +82,7 @@ const TEXT_LIMITS: Partial<Record<keyof PropertyDraft, number>> = {
   fielddata_station_name: 500,
 };
 
-const NUMBER_FIELDS: [keyof PropertyDraft, string, boolean?][] = [
+const NUMBER_FIELDS: [Exclude<keyof PropertyDraft, "homedata_homes">, string, boolean?][] = [
   ["acreage", "Acres"],
   ["assessed_land", "Land value"],
   ["assessed_improvements", "Improvements"],
@@ -138,7 +139,7 @@ export function validatePropertyDraft(draft: PropertyDraft): { errors: FieldErro
   const errors: FieldErrors = {};
   const numbers: Record<string, number> = {};
   if (!draft.name.trim()) errors.name = "Give the property a name.";
-  for (const [key, limit] of Object.entries(TEXT_LIMITS) as [keyof PropertyDraft, number][]) {
+  for (const [key, limit] of Object.entries(TEXT_LIMITS) as [Exclude<keyof PropertyDraft, "homedata_homes">, number][]) {
     const text = draft[key].trim();
     if (text.length > limit) errors[key] = `${FIELD_LABELS[key]} must be at most ${limit} characters.`;
   }
@@ -151,7 +152,7 @@ export function validatePropertyDraft(draft: PropertyDraft): { errors: FieldErro
   }
   for (const [key, label, whole] of NUMBER_FIELDS) {
     try {
-      const value = parseNumber(draft[key], label, whole);
+      const value = parseNumber(String(draft[key] ?? ""), label, whole);
       if (value !== undefined) numbers[key] = value;
     } catch (err) {
       errors[key] = err instanceof Error ? err.message : `Check ${label}.`;

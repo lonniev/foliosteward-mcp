@@ -58,6 +58,12 @@ function fromRow(row: SavedParcelProperty): Draft {
     notes: row.notes || "",
     goodearth_plot_id: row.goodearth_plot_id || "",
     homedata_home_id: row.homedata_home_id || "",
+    homedata_homes: (row.homedata_homes?.length
+      ? row.homedata_homes
+      : row.homedata_home_id
+        ? [{ home_id: row.homedata_home_id, label: "" }]
+        : [{ home_id: "", label: "" }]
+    ).map((home) => ({ home_id: home.home_id || "", label: home.label || "" })),
     fielddata_station_id: row.fielddata_station_id || "",
     fielddata_station_name: row.fielddata_station_name || "",
   };
@@ -226,9 +232,18 @@ export function PropertyEditSheet({
         const linked = await linkGoodEarthPlot(row.officeId, row.id, draft.goodearth_plot_id.trim());
         if (linked.property) next = savedPropertyFromLive(linked.property);
       }
-      if (draft.homedata_home_id !== (row.homedata_home_id || "")) {
-        await linkResidenceHome({ home_id: draft.homedata_home_id.trim(), property_id: row.id });
-        next = { ...next, homedata_home_id: draft.homedata_home_id.trim() };
+      const nextHomes = draft.homedata_homes
+        .map((home) => ({ home_id: home.home_id.trim(), label: home.label.trim() }))
+        .filter((home) => home.home_id);
+      const heldHomes = (row.homedata_homes?.length
+        ? row.homedata_homes
+        : row.homedata_home_id
+          ? [{ home_id: row.homedata_home_id, label: "" }]
+          : []
+      ).map((home) => ({ home_id: home.home_id || "", label: home.label || "" }));
+      if (JSON.stringify(nextHomes) !== JSON.stringify(heldHomes)) {
+        await linkResidenceHome({ homes: nextHomes, property_id: row.id });
+        next = { ...next, homedata_home_id: nextHomes[0]?.home_id || "", homedata_homes: nextHomes };
       }
       if (
         draft.fielddata_station_id !== (row.fielddata_station_id || "") ||
@@ -377,9 +392,46 @@ export function PropertyEditSheet({
             <Field label="GoodEarth plot" error={errors.goodearth_plot_id}>
               <input className="field" data-field="goodearth_plot_id" value={draft.goodearth_plot_id} onChange={(e) => set("goodearth_plot_id", e.target.value)} />
             </Field>
-            <Field label="HomeData home" error={errors.homedata_home_id}>
-              <input className="field" data-field="homedata_home_id" value={draft.homedata_home_id} onChange={(e) => set("homedata_home_id", e.target.value)} />
-            </Field>
+            {draft.homedata_homes.map((home, index) => (
+              <Field key={`home-${index}`} label={index === 0 ? "HomeData home" : `HomeData home ${index + 1}`} error={index === 0 ? errors.homedata_home_id : undefined}>
+                <input
+                  className="field"
+                  data-field="homedata_home_id"
+                  value={home.home_id}
+                  onChange={(e) =>
+                    setDraft((current) => ({
+                      ...current,
+                      homedata_home_id: index === 0 ? e.target.value : current.homedata_home_id,
+                      homedata_homes: current.homedata_homes.map((item, at) => (at === index ? { ...item, home_id: e.target.value } : item)),
+                    }))
+                  }
+                />
+              </Field>
+            ))}
+            {draft.homedata_homes.map((home, index) => (
+              <Field key={`label-${index}`} label={index === 0 ? "Home label" : `Home label ${index + 1}`}>
+                <input
+                  className="field"
+                  placeholder="Main house or Barn"
+                  value={home.label}
+                  onChange={(e) =>
+                    setDraft((current) => ({
+                      ...current,
+                      homedata_homes: current.homedata_homes.map((item, at) => (at === index ? { ...item, label: e.target.value } : item)),
+                    }))
+                  }
+                />
+              </Field>
+            ))}
+            <div className="card-actions">
+              <button
+                type="button"
+                className="chip"
+                onClick={() => setDraft((current) => ({ ...current, homedata_homes: [...current.homedata_homes, { home_id: "", label: "" }] }))}
+              >
+                Add home
+              </button>
+            </div>
             <Field label="FieldData station" error={errors.fielddata_station_id}>
               <input className="field" data-field="fielddata_station_id" value={draft.fielddata_station_id} onChange={(e) => set("fielddata_station_id", e.target.value)} />
             </Field>

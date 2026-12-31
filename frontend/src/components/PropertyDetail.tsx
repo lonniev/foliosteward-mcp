@@ -246,11 +246,17 @@ export function PropertyDetail({
         ) : home?.linked === false ? (
           <span>No home is linked to this residence yet.</span>
         ) : (
-          <span className="muted">{home?.linked ? "Home linked" : "No home linked"}</span>
+          <span className="muted">
+            {home?.homes?.length ? `${home.homes.length} home${home.homes.length === 1 ? "" : "s"} linked` : home?.linked ? "Home linked" : "No home linked"}
+          </span>
         ),
         detail: (
           <div className="stack">
-            <ResidenceCard propertyId={row.id} homeId={row.homedata_home_id} canLink={canWrite} />
+            <ResidenceCard
+              propertyId={row.id}
+              homeId={row.homedata_home_id}
+              canLink={canWrite}
+            />
             {snapshotAt ? <p className="muted">Last snapshot {snapshotAt}</p> : null}
             {home?.summary?.attention?.length ? (
               <details>

@@ -40,8 +40,12 @@ type Tone = "ok" | "warn" | "bad" | "off";
 /** One service's light: green when it answers and you are connected, amber when you still need to connect. */
 export function serviceLight(name: string, check: ServiceCheck | undefined): { tone: Tone; text: string } {
   if (!check) return { tone: "off", text: "Checking…" };
+  if (check.mismatch) return { tone: "bad", text: check.error || "HomeData agent key doesn't match its NIP-05" };
   if (!check.linked && name === "HomeData") return { tone: "off", text: "Not linked" };
   if (!check.ok) return { tone: "bad", text: check.error || `${name} is not answering` };
+  if (name === "HomeData" && (check.homes || 0) > 0 && !check.link) {
+    return { tone: check.connected ? "ok" : "warn", text: `${check.homes} home${check.homes === 1 ? "" : "s"} linked${check.connected ? " · connected" : " · connect your npub"}` };
+  }
   const where = check.linked ? "" : "Public GoodEarth · ";
   if (check.presence && check.presence.state !== "live") {
     return { tone: "warn", text: `Agent ${check.presence.state}${check.connected ? "" : " · connect to read sensors"}` };
@@ -229,7 +233,7 @@ export function ConnectedServices() {
                       </select>
                     </>
                   ) : null}
-                  {status?.ok && !status.connected ? (
+                  {(service.peer === "homedata" ? Boolean(status && !status.connected) : Boolean(status?.ok && !status.connected)) ? (
                     <PeerConnect peer={service.peer} officeId={service.peer === "goodearth" ? officeId : ""} onConnected={recheck} />
                   ) : null}
                 </article>
