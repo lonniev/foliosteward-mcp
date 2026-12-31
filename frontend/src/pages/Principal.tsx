@@ -8,11 +8,12 @@ import { HoldingSpotlight } from "../components/HoldingSpotlight.tsx";
 import { TagFilter } from "../components/TagFilter.tsx";
 import { TrophyGallery } from "../components/TrophyGallery.tsx";
 import type { SavedParcelProperty } from "../data/parcels.ts";
-import { getProperty, listAssets, listProperties, saveFamilyOffice, savedPropertyFromLive } from "../lib/mcp.ts";
+import { getProperty, listAssets, listProperties, saveFamilyOffice, savedPropertyFromLive, type LiveAsset } from "../lib/mcp.ts";
 import { TABLE_FILTER } from "../lib/tableUi.ts";
 import { mergeTagCounts, serializeTags, tagsFromRecord, tagsInUse, type TagMatch } from "../lib/tags.ts";
 import { assetTrophy, propertyTrophy, type TrophyItem } from "../lib/trophy.ts";
-import { holdingsKey, readHoldings, rememberHoldings } from "../lib/folioHoldings.ts";
+import { forgetFolioSession, forgetFolioSessions } from "../lib/folioSession.ts";
+import { clearHoldings, holdingsKey, readHoldings, rememberHoldings } from "../lib/folioHoldings.ts";
 import { rememberSectionCount } from "../lib/folioCounts.ts";
 import { useFolioLoad } from "../lib/useFolioLoad.ts";
 import { usePriceSignals } from "../lib/usePriceSignals.ts";
@@ -71,35 +72,31 @@ export default function Principal({ hideHeader = false }: { hideHeader?: boolean
   const { lens, setLens } = useLens();
   const [selected, setSelected] = useState<TrophyItem | null>(null);
   const [openingRecord, setOpeningRecord] = useState(false);
-  const [properties, setProperties] = useState<SavedParcelProperty[]>([]);
+  const [edits, setEdits] = useState<Record<string, SavedParcelProperty | LiveAsset>>({});
   const [creating, setCreating] = useState(false);
   const [query, setQuery] = useState("");
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
   const [match, setMatch] = useState<TagMatch>("all");
-  const [tagCatalog, setTagCatalog] = useState<{ tag: string; count: number }[]>([]);
   const prices = usePriceSignals();
-  const folio = useFolioLoad(session.signedIn && prices.ready, `${scope}:${selectedTags.join(",")}:${match}`, async () => {
+  const folioKey = `${scope}:${selectedTags.join(",")}:${match}`;
+  const folio = useFolioLoad(session.signedIn && prices.ready, folioKey, async () => {
     const officeId = scope === "all" ? "all" : scope;
     const tagFilter = selectedTags.length ? { tags: serializeTags(selectedTags), match } : {};
     const key = holdingsKey(officeId, selectedTags.join(","), match);
     const held = readHoldings(key);
     if (held && held.limit >= 50) {
-      setProperties(held.properties);
-      setTagCatalog(held.tagsInUse);
-      return held.assets;
+      return { assets: held.assets, properties: held.properties, tags: held.tagsInUse };
     }
     const [page, propertyPage] = await Promise.all([
       listAssets(officeId, { limit: 50, offset: 0, ...tagFilter }),
       listProperties(officeId, { limit: 50, offset: 0, ...tagFilter }),
     ]);
     const nextProperties = propertyPage.rows.map(savedPropertyFromLive);
-    setProperties(nextProperties);
     const catalog = mergeTagCounts(propertyPage.tags_in_use, page.tags_in_use);
     const tagsInUseNow = catalog.length ? catalog : tagsInUse([
       ...nextProperties.map((row) => ({ tags: tagsFromRecord(row, "property") })),
       ...page.rows.map((row) => ({ tags: tagsFromRecord(row, "asset") })),
     ]);
-    setTagCatalog(tagsInUseNow);
     rememberHoldings({
       key,
       properties: nextProperties,
@@ -110,11 +107,15 @@ export default function Principal({ hideHeader = false }: { hideHeader?: boolean
       limit: 50,
     });
     if (!selectedTags.length) rememberSectionCount("properties", propertyPage.total + page.total);
-    return page.rows;
+    return { assets: page.rows, properties: nextProperties, tags: tagsInUseNow };
   });
 
-  const cards = useMemo(() => (folio.data ?? []).filter((asset) => matches(asset.office_id)), [matches, folio.data]);
-  const visibleProperties = properties.filter((row) => matches(row.officeId));
+  const cards = useMemo(() => (folio.data?.assets ?? []).map((row) => (edits[row.id] as LiveAsset | undefined) ?? row).filter((asset) => matches(asset.office_id)), [matches, folio.data, edits]);
+  const visibleProperties = useMemo(
+    () => (folio.data?.properties ?? []).map((row) => (edits[row.id] as SavedParcelProperty | undefined) ?? row).filter((row) => matches(row.officeId)),
+    [matches, folio.data, edits],
+  );
+  const tagCatalog = folio.data?.tags ?? [];
   const trophies = useMemo(
     () => [
       ...visibleProperties.map((row) => propertyTrophy(row, row.image_ref)),
@@ -129,6 +130,14 @@ export default function Principal({ hideHeader = false }: { hideHeader?: boolean
   const loadFailed = folio.failed || officesFailed;
   const fetching = folio.loading || folio.fetching;
   const filteredEmpty = Boolean(folio.data) && trophies.length === 0 && (selectedTags.length > 0 || query.trim());
+
+  // Keep this page's copy current, and make every other list read the saved record again.
+  function remember(id: string, row: SavedParcelProperty | LiveAsset) {
+    setEdits((current) => ({ ...current, [id]: row }));
+    clearHoldings();
+    forgetFolioSession(folioKey);
+    forgetFolioSessions("properties:");
+  }
 
   useEffect(() => {
     if (selected && !trophies.some((item) => item.id === selected.id && item.kind === selected.kind)) setSelected(null);
@@ -154,7 +163,7 @@ export default function Principal({ hideHeader = false }: { hideHeader?: boolean
           {openingRecord || (session.signedIn && (!folio.data || fetching)) ? (
             <LoadingQuotes heading={openingRecord ? "Reading the record…" : "Reading the folio…"} />
           ) : null}
-          {folio.data && (trophies.length > 0 || tagCatalog.length > 0 || selectedTags.length > 0 || query) ? (
+          {folio.data && !selected && (trophies.length > 0 || tagCatalog.length > 0 || selectedTags.length > 0 || query) ? (
             <div className="assets-board">
               <div className="holdings-toolbar">
                 <TableFilter
@@ -182,7 +191,6 @@ export default function Principal({ hideHeader = false }: { hideHeader?: boolean
               {trophies.length ? (
                 <TrophyGallery
                   items={trophies}
-                  selectedId={selected?.id}
                   onOpen={(item) => {
                     if (item.kind === "property") {
                       setOpeningRecord(true);
@@ -224,11 +232,16 @@ export default function Principal({ hideHeader = false }: { hideHeader?: boolean
       )}
       {selected && !loadFailed ? (
         <HoldingSpotlight
+          key={`${selected.kind}-${selected.id}`}
           item={selected}
           onClose={() => setSelected(null)}
           onPropertyChange={(next) => {
-            setProperties((current) => current.map((item) => (item.id === next.id ? next : item)));
+            remember(next.id, next);
             setSelected(propertyTrophy(next, next.image_ref));
+          }}
+          onAssetChange={(next) => {
+            remember(next.id, next);
+            setSelected(assetTrophy(next));
           }}
         />
       ) : null}

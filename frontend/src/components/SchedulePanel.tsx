@@ -17,7 +17,6 @@ import {
   type LiveAsset,
   type LiveBooking,
   type LiveDocument,
-  type LiveWorkOrder,
 } from "../lib/mcp.ts";
 import {
   assetColor,
@@ -28,6 +27,7 @@ import {
   visibleRange,
   type ScheduleView,
 } from "../lib/schedule.ts";
+import { workOrderMatches } from "../lib/assetCalendar.ts";
 import { PAGE_CONTROLS, TABLE_SHELL_COMPACT, pageFromOffset } from "../lib/tableUi.ts";
 import { tagsFromRecord, tagsInUse, tagsMatch, type TagMatch } from "../lib/tags.ts";
 import { rememberSectionCount } from "../lib/folioCounts.ts";
@@ -75,12 +75,6 @@ async function loadAllDocuments(officeId: string): Promise<LiveDocument[]> {
     offset += page.rows.length;
     if (offset >= page.total || page.rows.length === 0) return rows;
   }
-}
-
-function workOrderMatches(order: LiveWorkOrder, subjectRef: string, id: string, name: string): boolean {
-  const asset = (order.asset || "").trim();
-  if (!asset) return false;
-  return asset === subjectRef || asset === id || asset.toLowerCase() === name.toLowerCase();
 }
 
 export function SchedulePanel() {

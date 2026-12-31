@@ -173,6 +173,9 @@ describe("property peer status", () => {
     expect(screen.queryByText("No properties on this folio yet.")).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Primary Residence" }));
     expect(await screen.findByRole("heading", { name: "Primary Residence" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: /All is well/ })).toBeInTheDocument();
+    expect(screen.queryByText(`GoodEarth plot ${PLOT_ID}`)).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Open the full record" }));
     expect(await screen.findByText(`GoodEarth plot ${PLOT_ID}`)).toBeInTheDocument();
     expect(await screen.findByText(/HomeData live|Live/)).toBeInTheDocument();
   });
