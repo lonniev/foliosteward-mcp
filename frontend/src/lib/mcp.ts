@@ -1118,6 +1118,29 @@ export async function budgetSummary(
   );
 }
 
+export interface DocumentSignature {
+  id?: string;
+  pubkey?: string;
+  created_at?: number;
+  kind?: number;
+  tags?: string[][];
+  content?: string;
+  sig?: string;
+  signer_npub: string;
+  signed_at?: string | number;
+  verified_at?: string;
+  sha256?: string;
+  matches_current_sha256?: boolean;
+  valid?: boolean;
+  stale?: boolean;
+}
+
+export interface DocumentSignatureStatus {
+  verified_count: number;
+  unsigned: boolean;
+  mismatched: boolean;
+}
+
 export interface LiveDocument {
   id: string;
   office_id: string;
@@ -1135,6 +1158,11 @@ export interface LiveDocument {
   notes?: string;
   created_at?: string;
   updated_at?: string;
+  visibility?: "office" | "selected" | string;
+  allowed_npubs?: string[];
+  signatures?: DocumentSignature[];
+  signature_status?: DocumentSignatureStatus;
+  verified_count?: number;
   ref?: string;
 }
 
