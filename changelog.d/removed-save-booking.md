@@ -1,0 +1,1 @@
+- `save_booking` is gone. Create a reservation with `request_booking`, change it with `update_booking`, confirm it with `confirm_booking`, and cancel it with `cancel_booking`.

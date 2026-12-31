@@ -52,8 +52,6 @@ from foliosteward_mcp.tags import (
 from foliosteward_mcp.taskbooth import UNAVAILABLE as TASKBOOTH_UNAVAILABLE
 from foliosteward_mcp.taskbooth import TaskBoothError, TaskBoothNotConnected, craftsman_npub, task_team_ref
 from foliosteward_mcp.validate import (
-    BOOKING_KINDS,
-    BOOKING_STATUSES,
     DECISION_STATUSES,
     DISPATCH_STATUSES,
     MAX_PAGE,
@@ -75,7 +73,6 @@ from foliosteward_mcp.validate import (
     require_id,
     require_iso_date,
     require_npub,
-    require_when,
     when_key,
 )
 
@@ -2066,49 +2063,3 @@ async def save_stakeholder(store: FolioStore, steward: str, **fields: Any) -> di
         "notes": clip(fields.get("notes") or "", field="notes", limit=2000),
     }
     return {"success": True, "stakeholder": await store.upsert("stakeholders", steward, row)}
-
-
-def _ranges_overlap(start_a: str, end_a: str, start_b: str, end_b: str) -> bool:
-    return when_key(start_a) <= when_key(end_b) and when_key(start_b) <= when_key(end_a)
-
-
-async def save_booking(store: FolioStore, steward: str, **fields: Any) -> dict[str, Any]:
-    office = await _office(store, steward, str(fields.get("office_id") or ""))
-    subject_ref = clip(fields.get("subject_ref"), field="subject_ref", required=True, limit=200)
-    parsed = await require_subject(store, steward, office["id"], subject_ref)
-    starts_on = require_when(fields.get("starts_on"), field="starts_on")
-    ends_on = require_when(fields.get("ends_on"), field="ends_on")
-    if when_key(starts_on) > when_key(ends_on):
-        raise FolioError("starts_on must be on or before ends_on")
-    booking_id = optional_id(fields.get("booking_id") or fields.get("id"), field="booking_id") or new_id("bkg")
-    status = one_of(str(fields.get("status") or "confirmed"), BOOKING_STATUSES, field="status")
-    holder_name = clip(fields.get("holder_name"), field="holder_name", required=True)
-    if status != "canceled":
-        existing = await _all_subject_rows(store, "bookings", steward, office["id"], parsed["ref"])
-        for item in existing:
-            if str(item.get("id") or "") == booking_id:
-                continue
-            if str(item.get("status") or "") == "canceled":
-                continue
-            if _ranges_overlap(starts_on, ends_on, str(item.get("starts_on") or ""), str(item.get("ends_on") or "")):
-                raise FolioError(
-                    f"Booking conflicts with {item.get('holder_name') or 'another holder'} "
-                    f"from {item.get('starts_on')} to {item.get('ends_on')}"
-                )
-    row = {
-        "id": booking_id,
-        "office_id": office["id"],
-        "subject_ref": parsed["ref"],
-        "starts_on": starts_on,
-        "ends_on": ends_on,
-        "holder_person_id": optional_id(fields.get("holder_person_id"), field="holder_person_id"),
-        "holder_name": holder_name,
-        "kind": one_of(str(fields.get("kind") or ""), BOOKING_KINDS, field="kind"),
-        "status": status,
-        "notes": clip(fields.get("notes") or "", field="notes", limit=2000),
-        "timezone": str(fields.get("timezone") or "UTC"),
-        "purpose": clip(fields.get("purpose") or "", field="purpose", limit=500),
-        "created_by": str(fields.get("created_by") or ""),
-        "booked_for_npub": str(fields.get("booked_for_npub") or ""),
-    }
-    return {"success": True, "booking": await store.upsert("bookings", steward, row)}

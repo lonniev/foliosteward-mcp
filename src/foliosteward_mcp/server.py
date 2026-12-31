@@ -201,7 +201,6 @@ RECORD_VALUATION_UUID = "1c0cbf66-60fe-5a08-af3f-b725f7b7ac1d"
 LIST_STAKEHOLDERS_UUID = "ea52dba4-11dd-5a4b-b151-af49ffff0f6a"
 SAVE_STAKEHOLDER_UUID = "7e6aede0-bb12-531c-a71e-05adb8572276"
 LIST_BOOKINGS_UUID = "ccbad465-67d5-536d-bc4a-43e3efa5c0f1"
-SAVE_BOOKING_UUID = "0de7bb2a-f72e-5354-9ecf-561dc45d06ec"
 DELETE_PROPERTY_UUID = "f4134fe4-8b53-51da-a7d2-fe16326f10c4"
 LIST_GOODEARTH_PLOTS_UUID = "f54a7c2c-6578-5d19-b585-7b8486b13556"
 LINK_GOODEARTH_PLOT_UUID = "646b8d9e-aaa6-5c8b-8e53-10e61d80854e"
@@ -329,7 +328,6 @@ _DOMAIN_TOOLS = [
     _identity(LIST_STAKEHOLDERS_UUID, "list_stakeholders", "read", "List stakeholders", READS, "Paginated stakeholders for a property or asset"),
     _identity(SAVE_STAKEHOLDER_UUID, "save_stakeholder", "write", "Save stakeholder", WRITES, "Create or update a stakeholder on a property or asset"),
     _identity(LIST_BOOKINGS_UUID, "list_bookings", "read", "List bookings", READS, "Paginated availability bookings for a property or asset"),
-    _identity(SAVE_BOOKING_UUID, "save_booking", "write", "Save booking", WRITES, "Create or update an availability booking"),
     _identity(GET_BOOKING_UUID, "get_booking", "read", "Get booking", READS, "Read one full booking record"),
     _identity(REQUEST_BOOKING_UUID, "request_booking", "write", "Request booking", WRITES, "Request use of an office asset"),
     _identity(UPDATE_BOOKING_UUID, "update_booking", "write", "Update booking", WRITES, "Update a booking the caller may change"),
@@ -1021,27 +1019,6 @@ async def list_bookings(
         "success": True, "total": len(gathered), "limit": size, "offset": skip,
         "rows": gathered[skip : skip + size], "your_roles": [],
     })
-
-
-@tool
-@runtime.paid_tool(SAVE_BOOKING_UUID)
-async def save_booking(
-    office_id: str, subject_ref: str, starts_on: str, ends_on: str, holder_name: str, kind: str,
-    holder_person_id: str = "", status: str = "confirmed", notes: str = "", booking_id: str = "",
-    timezone: str = "", purpose: str = "", booked_for_npub: str = "",
-    npub: PatronNpub = "",
-) -> dict[str, Any]:
-    """Create or update a booking. Non-canceled bookings cannot overlap on the same subject."""
-    store = await _ready(npub, "save_booking", office_id)
-    owner = await access.owner_for_office_write(runtime, store, npub, office_id)
-    saved = await domain.save_booking(
-        store, owner, office_id=office_id, subject_ref=subject_ref, starts_on=starts_on,
-        ends_on=ends_on, holder_name=holder_name, kind=kind, holder_person_id=holder_person_id,
-        status=status, notes=notes, booking_id=booking_id,
-        timezone=bookings.require_timezone(timezone),
-        purpose=purpose, booked_for_npub=booked_for_npub, created_by=npub,
-    )
-    return await access.with_roles(runtime, npub, office_id, saved)
 
 
 @tool

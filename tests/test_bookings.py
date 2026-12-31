@@ -244,6 +244,13 @@ async def test_list_bookings_pages_with_cursor_and_date_range(store, groups):
     assert {row["starts_on"] for row in window["rows"]} == {"2027-04-03", "2027-04-04"}
 
 
+async def test_save_booking_is_absent_and_new_tools_keep_stable_ids():
+    names = {tool.name for tool in await server.mcp.list_tools()}
+    assert "foliosteward_save_booking" not in names
+    assert "foliosteward_request_booking" in names
+    assert "foliosteward_update_booking" in names
+
+
 async def test_new_booking_tools_are_registered_with_stable_ids():
     tools = {tool.name: tool for tool in await server.mcp.list_tools()}
     registry = server.runtime._tool_registry

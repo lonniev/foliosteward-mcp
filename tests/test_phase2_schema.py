@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from foliosteward_mcp import access, domain, reporting, server
+from foliosteward_mcp import access, bookings, domain, reporting, server
 from foliosteward_mcp.errors import FolioError
 from foliosteward_mcp.refs import format_ref
 from foliosteward_mcp.store import MemoryStore
@@ -17,7 +17,6 @@ NEW_TOOLS = {
     "foliosteward_list_stakeholders": "ea52dba4-11dd-5a4b-b151-af49ffff0f6a",
     "foliosteward_save_stakeholder": "7e6aede0-bb12-531c-a71e-05adb8572276",
     "foliosteward_list_bookings": "ccbad465-67d5-536d-bc4a-43e3efa5c0f1",
-    "foliosteward_save_booking": "0de7bb2a-f72e-5354-9ecf-561dc45d06ec",
 }
 
 
@@ -216,21 +215,25 @@ async def test_booking_overlap_self_update_and_canceled_does_not_block(store, st
     office = await _office(store, npub)
     prop = await _property(store, npub, office)
     ref = format_ref("property", office, prop["id"])
-    first = await domain.save_booking(
+    first = await bookings.request_booking(
         store,
         npub,
         office_id=office,
+        created_by=npub,
         subject_ref=ref,
         starts_on="2027-06-01",
         ends_on="2027-06-10",
         holder_name="Family",
         kind="family_stay",
+        confirm=True,
+        can_confirm=True,
     )
     with pytest.raises(FolioError, match="Family") as conflict:
-        await domain.save_booking(
+        await bookings.request_booking(
             store,
             npub,
             office_id=office,
+            created_by=npub,
             subject_ref=ref,
             starts_on="2027-06-08",
             ends_on="2027-06-12",
@@ -239,46 +242,45 @@ async def test_booking_overlap_self_update_and_canceled_does_not_block(store, st
         )
     assert "2027-06-01" in str(conflict.value)
     assert "2027-06-10" in str(conflict.value)
-    updated = await domain.save_booking(
+    updated = await bookings.update_booking(
         store,
         npub,
-        office_id=office,
-        subject_ref=ref,
         booking_id=first["booking"]["id"],
+        caller=npub,
+        can_manage=True,
         starts_on="2027-06-02",
         ends_on="2027-06-09",
         holder_name="Family",
         kind="family_stay",
     )
     assert updated["booking"]["starts_on"] == "2027-06-02"
-    await domain.save_booking(
+    await bookings.cancel_booking(
         store,
         npub,
-        office_id=office,
-        subject_ref=ref,
         booking_id=first["booking"]["id"],
-        starts_on="2027-06-02",
-        ends_on="2027-06-09",
-        holder_name="Family",
-        kind="family_stay",
-        status="canceled",
+        caller=npub,
+        can_manage=True,
     )
-    guest = await domain.save_booking(
+    guest = await bookings.request_booking(
         store,
         npub,
         office_id=office,
+        created_by=npub,
         subject_ref=ref,
         starts_on="2027-06-03",
         ends_on="2027-06-08",
         holder_name="Guest",
         kind="guest",
+        confirm=True,
+        can_confirm=True,
     )
     assert guest["booking"]["holder_name"] == "Guest"
     with pytest.raises(FolioError, match="starts_on"):
-        await domain.save_booking(
+        await bookings.request_booking(
             store,
             npub,
             office_id=office,
+            created_by=npub,
             subject_ref=ref,
             starts_on="2027-07-10",
             ends_on="2027-07-01",
@@ -311,10 +313,11 @@ async def test_invalid_subject_ref_is_rejected(store, steward):
             role="owner",
         )
     with pytest.raises(FolioError, match="this office"):
-        await domain.save_booking(
+        await bookings.request_booking(
             store,
             npub,
             office_id=other,
+            created_by=npub,
             subject_ref=format_ref("property", office, prop["id"]),
             starts_on="2027-01-01",
             ends_on="2027-01-02",
