@@ -1,14 +1,48 @@
+import { Navigate, useLocation, useParams } from "react-router-dom";
+import { FolioSideNav } from "../components/FolioSideNav.tsx";
 import { PageHeader } from "../components/PageHeader.tsx";
+import {
+  DEFAULT_FOLIO_SECTION,
+  folioSectionById,
+  folioSectionFromPath,
+  folioSectionHref,
+  isFolioSectionId,
+} from "../lib/folioSections.ts";
+import { useFolioCounts } from "../lib/useFolioCounts.ts";
 import { useLens } from "../lens.tsx";
 import Principal from "./Principal.tsx";
 import Steward from "./Steward.tsx";
 
 export default function Folio() {
   const { lens } = useLens();
+  const { pathname, search } = useLocation();
+  const { section: sectionParam } = useParams();
+  const counts = useFolioCounts();
+
+  if (pathname === "/folio" || pathname === "/folio/") {
+    return <Navigate to={folioSectionHref(DEFAULT_FOLIO_SECTION, search)} replace />;
+  }
+  if (sectionParam && !isFolioSectionId(sectionParam)) {
+    return <Navigate to={folioSectionHref(DEFAULT_FOLIO_SECTION, search)} replace />;
+  }
+
+  const section = folioSectionFromPath(pathname);
+  const title = folioSectionById(section).label;
+  const properties = section === "properties";
+
   return (
-    <div className="page stack" data-lens={lens}>
-      <PageHeader title="Folio" />
-      {lens === "steward" ? <Steward hideHeader /> : <Principal hideHeader />}
+    <div className="page folio-page stack" data-lens={lens} data-folio-section={section}>
+      <div className="folio-layout">
+        <FolioSideNav counts={counts} />
+        <div className="folio-main stack">
+          <PageHeader title={title} />
+          {properties && lens !== "steward" ? (
+            <Principal hideHeader />
+          ) : (
+            <Steward hideHeader section={section} />
+          )}
+        </div>
+      </div>
     </div>
   );
 }

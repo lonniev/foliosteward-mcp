@@ -168,6 +168,99 @@ code {
   padding: 1rem 1rem 3rem;
 }
 
+.page.folio-page {
+  max-width: 92rem;
+}
+
+.folio-layout {
+  display: grid;
+  grid-template-columns: 12.25rem minmax(0, 1fr);
+  gap: 1.1rem 1.25rem;
+  align-items: start;
+}
+
+.folio-main {
+  min-width: 0;
+}
+
+.folio-side-nav {
+  position: sticky;
+  top: 4.6rem;
+  min-width: 0;
+}
+
+.folio-side-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.folio-side-link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.45rem;
+  min-height: 2.15rem;
+  padding: 0.35rem 0.65rem;
+  border: 1px solid var(--line);
+  border-radius: 0.7rem;
+  background: var(--card);
+  color: var(--ink);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.page a.folio-side-link {
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.folio-side-link.is-active {
+  background: var(--sage);
+  border-color: var(--sage);
+  color: var(--on-sage);
+}
+
+.page a.folio-side-link.is-active {
+  color: var(--on-sage);
+}
+
+.folio-side-count {
+  font-variant-numeric: tabular-nums;
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+.folio-side-link.is-active .folio-side-count {
+  color: var(--on-sage);
+}
+
+@media (max-width: 47.99rem) {
+  .folio-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .folio-side-nav {
+    position: static;
+  }
+
+  .folio-side-list {
+    flex-direction: row;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    gap: 0.4rem;
+    padding-bottom: 0.2rem;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .folio-side-link {
+    flex: 0 0 auto;
+  }
+}
+
 .page a {
   color: var(--sage);
   text-decoration: underline;

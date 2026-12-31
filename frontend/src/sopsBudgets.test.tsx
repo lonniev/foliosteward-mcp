@@ -81,7 +81,7 @@ function signInForTest() {
 
 beforeEach(() => {
   localStorage.clear();
-  window.history.pushState({}, "", "/?lens=steward");
+  window.history.pushState({}, "", "/folio/sops?lens=steward");
   vi.mocked(listOffices).mockResolvedValue({
     success: true,
     total: 1,
@@ -215,6 +215,7 @@ describe("SOPs and budgets on the Folio", () => {
       },
     });
     const user = userEvent.setup();
+    window.history.pushState({}, "", "/folio/budgets?lens=steward");
     render(<App />);
     await user.selectOptions(await screen.findByLabelText("Principal / Family Office"), "off-1");
     expect(await screen.findByRole("heading", { name: "Budgets" })).toBeInTheDocument();
@@ -238,6 +239,7 @@ describe("SOPs and budgets on the Folio", () => {
     vi.mocked(budgetSummary).mockRejectedValue(new FolioError("insufficient_balance", "Insufficient balance"));
     vi.mocked(listBudgets).mockRejectedValue(new FolioError("insufficient_balance", "Insufficient balance"));
     vi.mocked(listExpenses).mockRejectedValue(new FolioError("insufficient_balance", "Insufficient balance"));
+    window.history.pushState({}, "", "/folio/budgets?lens=steward");
     const user = userEvent.setup();
     render(<App />);
     await user.selectOptions(await screen.findByLabelText("Principal / Family Office"), "off-1");

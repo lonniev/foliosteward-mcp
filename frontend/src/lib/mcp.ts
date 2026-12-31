@@ -1124,7 +1124,7 @@ export interface BudgetSummary {
 
 export async function listSops(
   officeId: string,
-  filters: { subject_ref?: string; category?: string; due_before?: string; include_archived?: boolean } = {},
+  filters: { subject_ref?: string; category?: string; due_before?: string; include_archived?: boolean; limit?: number; offset?: number } = {},
 ): Promise<Page<LiveSop>> {
   return page<LiveSop>("list_sops", { office_id: officeId, limit: 50, offset: 0, ...filters });
 }
@@ -1148,7 +1148,7 @@ export async function completeSop(args: {
 
 export async function listBudgets(
   officeId: string,
-  filters: { subject_ref?: string; fiscal_year?: number; category?: string } = {},
+  filters: { subject_ref?: string; fiscal_year?: number; category?: string; limit?: number; offset?: number } = {},
 ): Promise<Page<LiveBudget>> {
   return page<LiveBudget>("list_budgets", { office_id: officeId, limit: 50, offset: 0, ...filters });
 }

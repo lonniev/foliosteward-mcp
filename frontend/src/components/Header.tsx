@@ -9,6 +9,7 @@ import {
 } from "@tollbooth-dpyc/web/react";
 import { OfficeSelector, useOffice } from "../office.tsx";
 import { LensToggle } from "../lens.tsx";
+import { isFolioPath } from "../lib/folioSections.ts";
 
 const PAGES = [
   { href: "/", label: "Folio", end: true },
@@ -104,7 +105,7 @@ export default function Header() {
         <SiteNav
           brand={<Brand to="/" />}
           items={[{ href: "/", label: "Welcome", end: true }]}
-          isActive={(href, item) => matchesPath(pathname, href, item.end)}
+          isActive={(href, item) => (href === "/" ? isFolioPath(pathname) : matchesPath(pathname, href, item.end))}
           renderLink={({ href, ...props }) => <Link to={href} {...props} />}
           account={{
             label: "Profile",
@@ -124,7 +125,7 @@ export default function Header() {
       <SiteNav
         brand={<Brand to="/" />}
         items={[...PAGES]}
-        isActive={(href, item) => matchesPath(pathname, href, item.end)}
+        isActive={(href, item) => (href === "/" ? isFolioPath(pathname) : matchesPath(pathname, href, item.end))}
         renderLink={({ href, ...props }) => <Link to={href} {...props} />}
         trailing={
           phone ? undefined : (

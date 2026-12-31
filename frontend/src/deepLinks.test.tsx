@@ -49,19 +49,16 @@ beforeEach(() => {
   vi.mocked(listDispatches).mockResolvedValue(page([]) as never);
 });
 
-async function openSteward() {
+async function openSection(path: string) {
   signInForTest();
-  window.history.pushState({}, "", "/steward");
+  window.history.pushState({}, "", path);
   render(<App />);
-  return {
-    market: await screen.findByRole("region", { name: "CommissionMarket" }),
-    purser: await screen.findByRole("region", { name: "Purser" }),
-  };
 }
 
 describe("Steward composition cards", () => {
   it("links each asset, property, and work order to a new CommissionMarket commission with its folio ref", async () => {
-    const { market } = await openSteward();
+    await openSection("/folio/commissions?lens=steward");
+    const market = await screen.findByRole("region", { name: "CommissionMarket" });
     const link = async (name: string) => (await within(market).findByRole("link", { name: `Commission for this asset: ${name}` })) as HTMLAnchorElement;
 
     const asset = new URL((await link("Land Rover")).href);
@@ -80,13 +77,15 @@ describe("Steward composition cards", () => {
   });
 
   it("links a crew member with an npub to their row in Purser", async () => {
-    const { purser } = await openSteward();
+    await openSection("/folio/purser?lens=steward");
+    const purser = await screen.findByRole("region", { name: "Purser" });
     const link = (await within(purser).findByRole("link", { name: "Fund this crew member: Ada Keeper" })) as HTMLAnchorElement;
     expect(link.href).toBe(`https://purser.tollbooth-dpyc.com/people?open=${CREW_NPUB}`);
   });
 
   it("disables funding for a crew member without an npub, with an (i) tip", async () => {
-    const { purser } = await openSteward();
+    await openSection("/folio/purser?lens=steward");
+    const purser = await screen.findByRole("region", { name: "Purser" });
     const button = await within(purser).findByRole("button", { name: "Fund this crew member: Ben Grounds" });
     expect(button).toBeDisabled();
     expect(within(purser).queryByRole("link", { name: "Fund this crew member: Ben Grounds" })).toBeNull();
@@ -95,7 +94,8 @@ describe("Steward composition cards", () => {
   });
 
   it("describes Purser as sponsoring tool use, not payroll", async () => {
-    const { purser } = await openSteward();
+    await openSection("/folio/purser?lens=steward");
+    const purser = await screen.findByRole("region", { name: "Purser" });
     expect(within(purser).getByText(/Sponsor a crew member's Tollbooth tool use/)).toBeInTheDocument();
     expect(screen.queryByText(/payroll/i)).toBeNull();
   });
@@ -105,8 +105,15 @@ describe("Steward composition cards", () => {
     vi.mocked(listProperties).mockResolvedValue(page([]) as never);
     vi.mocked(listWorkOrders).mockResolvedValue(page([]) as never);
     vi.mocked(listStaff).mockResolvedValue(page([]) as never);
-    const { market, purser } = await openSteward();
+    await openSection("/folio/commissions?lens=steward");
+    const market = await screen.findByRole("region", { name: "CommissionMarket" });
     expect(await within(market).findByText("Nothing on this folio to commission yet.")).toBeInTheDocument();
+  });
+
+  it("says so when there is no crew to fund", async () => {
+    vi.mocked(listStaff).mockResolvedValue(page([]) as never);
+    await openSection("/folio/purser?lens=steward");
+    const purser = await screen.findByRole("region", { name: "Purser" });
     expect(await within(purser).findByText("No crew on this folio to fund yet.")).toBeInTheDocument();
   });
 });

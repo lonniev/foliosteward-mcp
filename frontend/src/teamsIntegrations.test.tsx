@@ -125,7 +125,7 @@ describe("teams and integrations", () => {
     signInForTest();
     window.history.pushState({}, "", "/?lens=steward");
     render(<App />);
-    expect(await screen.findByRole("heading", { level: 1, name: "Folio" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { level: 1, name: "Properties" })).toBeTruthy();
     await userEvent.click(await screen.findByRole("button", { name: "View" }));
     expect(await screen.findByText("well drained")).toBeTruthy();
     expect(screen.getAllByText("SPAN-1").length).toBeGreaterThan(0);
@@ -137,7 +137,7 @@ describe("teams and integrations", () => {
     signInForTest();
     window.history.pushState({}, "", "/?lens=steward");
     render(<App />);
-    expect(await screen.findByRole("heading", { level: 1, name: "Folio" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { level: 1, name: "Properties" })).toBeTruthy();
     await userEvent.click(await screen.findByRole("button", { name: "View" }));
     expect(await screen.findByText("No home is linked to this residence yet.")).toBeTruthy();
   });
@@ -151,7 +151,7 @@ describe("teams and integrations", () => {
     signInForTest();
     window.history.pushState({}, "", "/?lens=steward");
     render(<App />);
-    expect(await screen.findByRole("heading", { level: 1, name: "Folio" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { level: 1, name: "Properties" })).toBeTruthy();
     await userEvent.click(await screen.findByRole("button", { name: "View" }));
     expect(await screen.findByText(/Stale/)).toBeTruthy();
     await userEvent.click(document.querySelector('[data-tile="home"]') as HTMLElement);
@@ -166,7 +166,7 @@ describe("teams and integrations", () => {
     signInForTest();
     window.history.pushState({}, "", "/?lens=steward");
     render(<App />);
-    expect(await screen.findByRole("heading", { level: 1, name: "Folio" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { level: 1, name: "Properties" })).toBeTruthy();
     await userEvent.click(await screen.findByRole("button", { name: "View" }));
     expect(await screen.findByText(/Live|HomeData live/)).toBeTruthy();
     expect(screen.queryByText(/Barn Door/)).toBeNull();
@@ -177,14 +177,14 @@ describe("teams and integrations", () => {
     signInForTest();
     window.history.pushState({}, "", "/?lens=steward");
     render(<App />);
-    expect(await screen.findByRole("heading", { level: 1, name: "Folio" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { level: 1, name: "Properties" })).toBeTruthy();
     await userEvent.click(await screen.findByRole("button", { name: "View" }));
     expect(await screen.findByText("HomeData is not available. Try later.")).toBeTruthy();
   });
 
   it("keeps crew funding on the Purser card", async () => {
     signInForTest();
-    window.history.pushState({}, "", "/?lens=steward");
+    window.history.pushState({}, "", "/folio/purser?lens=steward");
     render(<App />);
     expect(await screen.findByRole("region", { name: "Purser" })).toBeTruthy();
     expect(screen.getByRole("link", { name: "People" })).toBeTruthy();

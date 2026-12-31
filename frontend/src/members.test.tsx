@@ -62,7 +62,7 @@ describe("office roles", () => {
     render(<App />);
     expect(await screen.findByRole("option", { name: "Ashcombe · Principal" })).toBeInTheDocument();
     expect(screen.getByRole("group", { name: "Folio lens" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Folio" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Properties" })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Teams" })).not.toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Family Members" })).not.toBeInTheDocument();
     await user.click(within(screen.getByRole("navigation", { name: "Main" })).getByRole("link", { name: "People" }));

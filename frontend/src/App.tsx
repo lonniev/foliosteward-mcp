@@ -32,6 +32,22 @@ function Site() {
         <main style={{ flex: 1, backgroundColor: "var(--page)", color: "var(--ink)" }}>
           <Routes>
             <Route index element={session.signedIn ? <Folio /> : <Welcome />} />
+            <Route
+              path="folio"
+              element={
+                <Guard>
+                  <Folio />
+                </Guard>
+              }
+            />
+            <Route
+              path="folio/:section"
+              element={
+                <Guard>
+                  <Folio />
+                </Guard>
+              }
+            />
             <Route path="welcome" element={<Welcome />} />
             <Route
               path="signin"
