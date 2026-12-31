@@ -334,8 +334,17 @@ export interface LivePerson {
   staff_id: string;
 }
 
-export async function listPeople(officeId = "all", team = ""): Promise<Page<LivePerson>> {
-  return page<LivePerson>("list_people", { office_id: officeId, team, limit: 100 });
+export async function listPeople(
+  officeId = "all",
+  team = "",
+  opts: { limit?: number; offset?: number } = {},
+): Promise<Page<LivePerson>> {
+  return page<LivePerson>("list_people", {
+    office_id: officeId,
+    team,
+    limit: opts.limit ?? 20,
+    offset: opts.offset ?? 0,
+  });
 }
 
 export async function savePerson(fields: {
@@ -362,16 +371,25 @@ export async function listDecisions(officeId = "all"): Promise<Page<LiveDecision
   return page<LiveDecision>("list_decisions", { office_id: officeId });
 }
 
-export async function listStaff(officeId = "all"): Promise<Page<LiveStaff>> {
-  return page<LiveStaff>("list_staff", { office_id: officeId });
+export async function listStaff(
+  officeId = "all",
+  opts: { limit?: number; offset?: number } = {},
+): Promise<Page<LiveStaff>> {
+  return page<LiveStaff>("list_staff", { office_id: officeId, ...opts });
 }
 
-export async function listDispatches(officeId = "all"): Promise<Page<LiveDispatch>> {
-  return page<LiveDispatch>("list_dispatches", { office_id: officeId });
+export async function listDispatches(
+  officeId = "all",
+  opts: { limit?: number; offset?: number } = {},
+): Promise<Page<LiveDispatch>> {
+  return page<LiveDispatch>("list_dispatches", { office_id: officeId, ...opts });
 }
 
-export async function listWorkOrders(officeId = "all"): Promise<Page<LiveWorkOrder>> {
-  return page<LiveWorkOrder>("list_work_orders", { office_id: officeId });
+export async function listWorkOrders(
+  officeId = "all",
+  opts: { limit?: number; offset?: number } = {},
+): Promise<Page<LiveWorkOrder>> {
+  return page<LiveWorkOrder>("list_work_orders", { office_id: officeId, ...opts });
 }
 
 export async function listPlaybooks(): Promise<Page<LivePlaybook>> {
@@ -1201,9 +1219,10 @@ export async function listDocuments(
     date_to?: string;
     content?: string;
     limit?: number;
+    offset?: number;
   } = {},
 ): Promise<DocumentPage> {
-  return page<LiveDocument>("list_documents", { office_id: officeId, limit: 100, offset: 0, ...filters }) as Promise<DocumentPage>;
+  return page<LiveDocument>("list_documents", { office_id: officeId, limit: 20, offset: 0, ...filters }) as Promise<DocumentPage>;
 }
 
 export async function saveDocument(args: Record<string, unknown>): Promise<{ success: boolean; document: LiveDocument; vault_ready?: boolean }> {

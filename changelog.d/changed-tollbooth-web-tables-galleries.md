@@ -1,0 +1,1 @@
+- FolioSteward tables, pagers, filter bars, galleries, and out-of-credits sketches now use the shared `@tollbooth-dpyc/web` 4.18.0 components. Principal holdings and People keep their trophy cards and portraits; Steward keeps server-paged tables; Vault keeps folder, access, and signature controls.

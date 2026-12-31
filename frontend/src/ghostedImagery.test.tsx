@@ -73,15 +73,13 @@ beforeEach(() => {
   });
 });
 
-function expectGhostPhotos(selector: string, sources: readonly string[], width: string, height: string) {
+function expectGhostPhotos(selector: string, sources: readonly string[]) {
   const photos = [...document.querySelectorAll(selector)];
   expect(photos.map((img) => img.getAttribute("src"))).toEqual([...sources]);
   for (const photo of photos) {
     expect(photo).toHaveAttribute("alt", "");
     expect(photo).toHaveAttribute("aria-hidden", "true");
     expect(photo).toHaveAttribute("loading", "lazy");
-    expect(photo).toHaveAttribute("width", width);
-    expect(photo).toHaveAttribute("height", height);
   }
 }
 
@@ -99,7 +97,7 @@ describe("ghosted placeholder imagery", () => {
     expect(ghost).not.toBeNull();
     expect(ghost).toHaveAttribute("aria-hidden", "true");
     expect(ghost?.querySelectorAll(".trophy-card.ghost-card")).toHaveLength(6);
-    expectGhostPhotos(".folio-ghost img.ghost-photo", ESTATE_PHOTOS, "1152", "864");
+    expectGhostPhotos(".folio-ghost img.ghost-photo", ESTATE_PHOTOS);
     expect(ghost?.querySelectorAll(".ghost-bar").length).toBeGreaterThan(0);
     expect(ghost?.querySelectorAll(".ghost-chip").length).toBeGreaterThan(0);
     expect(document.querySelector(".empty-state")).toBeNull();
@@ -122,7 +120,7 @@ describe("ghosted placeholder imagery", () => {
     expect(ghost).toHaveAttribute("aria-hidden", "true");
     expect(ghost).toHaveClass("has-photos");
     expect(ghost?.querySelectorAll(".trophy-card.ghost-card.people-card")).toHaveLength(6);
-    expectGhostPhotos(".folio-ghost img.ghost-portrait.people-portrait", PEOPLE_PORTRAITS, "720", "720");
+    expectGhostPhotos(".folio-ghost img.ghost-portrait.people-portrait", PEOPLE_PORTRAITS);
     expect(ghost?.querySelectorAll(".ghost-bar").length).toBeGreaterThan(0);
     expect(ghost?.querySelectorAll(".ghost-chip").length).toBeGreaterThan(0);
     expect(document.querySelector(".empty-state")).toBeNull();
@@ -142,7 +140,7 @@ describe("ghosted placeholder imagery", () => {
 
     expect(await screen.findByRole("heading", { name: "People" })).toBeInTheDocument();
     expect(document.documentElement.getAttribute("data-theme")).toBe("dark");
-    expectGhostPhotos(".folio-ghost img.ghost-portrait.people-portrait", PEOPLE_PORTRAITS, "720", "720");
+    expectGhostPhotos(".folio-ghost img.ghost-portrait.people-portrait", PEOPLE_PORTRAITS);
     expect(document.querySelector(".folio-ghost")).toHaveAttribute("aria-hidden", "true");
     expect(document.body.textContent).not.toMatch(SAMPLE);
   });

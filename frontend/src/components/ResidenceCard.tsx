@@ -1,7 +1,7 @@
 import { useState } from "react";
-import { QuoteScroller } from "@tollbooth-dpyc/web/react";
-import type { Quote } from "@tollbooth-dpyc/web";
-import { useAppShell } from "@tollbooth-dpyc/web/react";
+import { PageControls, QuoteScroller, useAppShell } from "@tollbooth-dpyc/web/react";
+import { clampPage, type Quote } from "@tollbooth-dpyc/web";
+import { PAGE_CONTROLS, pageFromOffset } from "../lib/tableUi.ts";
 import { EmptyState } from "./FolioNotice.tsx";
 import { PeerConnect } from "./PeerConnect.tsx";
 import {
@@ -168,17 +168,14 @@ export function ResidenceCard({
               </label>
             )}
             {total > PAGE ? (
-              <div className="card-actions">
-                <button type="button" className="chip" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - PAGE))}>
-                  Previous
-                </button>
-                <span className="num">
-                  {offset + 1}–{Math.min(offset + PAGE, total)} of {total}
-                </span>
-                <button type="button" className="chip" disabled={offset + PAGE >= total} onClick={() => setOffset(offset + PAGE)}>
-                  Next
-                </button>
-              </div>
+              <PageControls
+                page={clampPage(pageFromOffset(offset, PAGE), total, PAGE)}
+                pageSize={PAGE}
+                total={total}
+                onPage={(next) => setOffset(next * PAGE)}
+                hideSinglePage
+                classNames={PAGE_CONTROLS}
+              />
             ) : null}
           </>
         ) : null}

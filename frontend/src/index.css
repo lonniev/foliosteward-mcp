@@ -2283,3 +2283,96 @@ html[data-theme="dark"] .ghost-portrait {
   }
 }
 
+/* Shared table, filter, gallery, and ghost look. Mechanics come from @tollbooth-dpyc/web. */
+.table-filter,
+.table-pages {
+  max-width: 100%;
+  min-width: 0;
+}
+
+.table-filter-search,
+.table-filter-dates {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem;
+  min-width: 0;
+  flex: 1 1 8.5rem;
+}
+
+.table-filter-search .field,
+.table-filter-dates .field {
+  min-width: 0;
+  flex: 1 1 7rem;
+}
+
+.table-sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.15rem;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.table-sort-on {
+  color: var(--ink);
+}
+
+th.num .table-sort {
+  width: 100%;
+  justify-content: flex-end;
+}
+
+.trophy-gallery > .kicker {
+  margin: 0;
+}
+
+.trophy-media {
+  overflow: hidden;
+}
+
+.people-gallery-track,
+.people-ghost .tb-ghost-gallery {
+  display: grid !important;
+  gap: 0.875rem;
+  grid-template-columns: minmax(0, 1fr) !important;
+}
+
+@media (min-width: 40rem) {
+  .people-gallery-track,
+  .people-ghost .tb-ghost-gallery {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+}
+
+@media (min-width: 64rem) {
+  .people-gallery-track,
+  .people-ghost .tb-ghost-gallery {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  }
+
+  .trophy-carousel .tb-gallery-card,
+  .trophy-carousel .tb-ghost-card,
+  .trophy-carousel .trophy-card {
+    flex-basis: calc((100% - 1.75rem) / 3) !important;
+  }
+}
+
+.people-ghost .tb-ghost-card,
+.people-gallery .tb-gallery-card {
+  flex: none !important;
+  width: 100% !important;
+  max-width: none !important;
+}
+
+.tb-ghost,
+.folio-ghost {
+  max-width: 100%;
+  min-width: 0;
+}
+

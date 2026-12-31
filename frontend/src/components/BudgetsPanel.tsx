@@ -18,6 +18,8 @@ import { usdExact } from "../lib/money.ts";
 import { useFolioLoad } from "../lib/useFolioLoad.ts";
 import { AttachmentsPanel } from "./AttachmentsPanel.tsx";
 import { folioRecordRef } from "../lib/mcp.ts";
+import { TableShell } from "@tollbooth-dpyc/web/react";
+import { TABLE_SHELL_COMPACT } from "../lib/tableUi.ts";
 
 const CATEGORIES = [
   "grounds_landscaping",
@@ -207,8 +209,8 @@ export function BudgetsPanel({
       ) : null}
       {!load.failed && summary && summary.rows.length ? <BudgetSummaryTable summary={summary} /> : null}
       {!load.failed && expenses.length ? (
-        <div className="table-wrap" style={{ marginTop: "0.7rem" }}>
-          <table className="data data-compact">
+        <div style={{ marginTop: "0.7rem" }}>
+          <TableShell classNames={TABLE_SHELL_COMPACT}>
             <thead>
               <tr>
                 <th>Expense</th>
@@ -227,13 +229,15 @@ export function BudgetsPanel({
                   <td className="num">{usdExact(row.amount_usd)}</td>
                   {canWrite ? (
                     <td>
-                      <button type="button" className="chip" onClick={() => void deleteExpense(row.id).then(() => load.retry())}>Delete</button>
+                      <CardActions>
+                        <button type="button" className="chip" onClick={() => void deleteExpense(row.id).then(() => load.retry())}>Delete</button>
+                      </CardActions>
                     </td>
                   ) : null}
                 </tr>
               ))}
             </tbody>
-          </table>
+          </TableShell>
         </div>
       ) : null}
       {!load.failed && expenses.length ? (

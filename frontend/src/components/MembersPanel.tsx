@@ -1,6 +1,7 @@
 import { useState } from "react";
-import { InfoTip } from "@tollbooth-dpyc/web/react";
-import { useAppShell } from "@tollbooth-dpyc/web/react";
+import { InfoTip, PageControls, useAppShell } from "@tollbooth-dpyc/web/react";
+import { clampPage } from "@tollbooth-dpyc/web";
+import { PAGE_CONTROLS, pageFromOffset } from "../lib/tableUi.ts";
 import { EmptyState, FolioNotice, FolioSource, folioKind } from "./FolioNotice.tsx";
 import { FolioGhost } from "./FolioGhost.tsx";
 import { useLens } from "../lens.tsx";
@@ -178,19 +179,14 @@ export function MembersPanel() {
             </article>
           ))}
           {members.data && members.data.total > members.data.limit ? (
-            <div className="nav-row" style={{ marginTop: "0.7rem" }}>
-              <button type="button" className="chip" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - 20))}>
-                Previous
-              </button>
-              <button
-                type="button"
-                className="chip"
-                disabled={offset + members.data.limit >= members.data.total}
-                onClick={() => setOffset(offset + 20)}
-              >
-                Next
-              </button>
-            </div>
+            <PageControls
+              page={clampPage(pageFromOffset(offset, members.data.limit || 20), members.data.total, members.data.limit || 20)}
+              pageSize={members.data.limit || 20}
+              total={members.data.total}
+              onPage={(next) => setOffset(next * (members.data?.limit || 20))}
+              hideSinglePage
+              classNames={PAGE_CONTROLS}
+            />
           ) : null}
         </>
       )}

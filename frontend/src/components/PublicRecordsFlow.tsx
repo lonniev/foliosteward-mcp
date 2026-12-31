@@ -14,6 +14,8 @@ import {
 } from "../lib/mcp.ts";
 import { useOffice } from "../office.tsx";
 import { PeerConnect } from "./PeerConnect.tsx";
+import { TableShell } from "@tollbooth-dpyc/web/react";
+import { TABLE_SHELL_COMPACT } from "../lib/tableUi.ts";
 
 type Step = "describe" | "pick" | "review" | "saved" | "map";
 
@@ -231,8 +233,8 @@ export function PublicRecordsFlow({
       ) : null}
 
       {step === "pick" ? (
-        <div className="table-wrap" style={{ marginTop: "0.7rem" }}>
-          <table className="data data-compact">
+        <div style={{ marginTop: "0.7rem" }}>
+          <TableShell classNames={TABLE_SHELL_COMPACT}>
             <thead>
               <tr>
                 <th>Parcel</th>
@@ -265,7 +267,7 @@ export function PublicRecordsFlow({
                 </tr>
               ))}
             </tbody>
-          </table>
+          </TableShell>
         </div>
       ) : null}
 

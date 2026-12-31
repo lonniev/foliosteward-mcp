@@ -1,49 +1,30 @@
-import { useRef } from "react";
+import { GalleryCarousel, type GalleryItem } from "@tollbooth-dpyc/web/react";
 import { usd, type TrophyItem } from "../lib/trophy.ts";
+import { TROPHY_GALLERY } from "../lib/tableUi.ts";
 import { OfficeBadge } from "../office.tsx";
 
-export function TrophyCard({
-  item,
-  selected,
-  onOpen,
-}: {
-  item: TrophyItem;
-  selected?: boolean;
-  onOpen: (item: TrophyItem) => void;
-}) {
+function trophyKey(item: TrophyItem): string {
+  return `${item.kind}-${item.id}`;
+}
+
+function TrophyStats({ item }: { item: TrophyItem }) {
   return (
-    <button
-      type="button"
-      className="trophy-card"
-      onClick={() => onOpen(item)}
-      aria-pressed={selected}
-      aria-label={item.name}
-    >
-      <img className="trophy-photo" src={item.photo} alt="" width={1152} height={864} />
-      <div className="trophy-body">
-        <div className="meta-row">
-          <div className="kicker">{item.kind === "property" ? "Property" : item.specValue}</div>
-          <OfficeBadge officeId={item.officeId} />
-        </div>
-        <div className="trophy-name">{item.name}</div>
-        <dl className="trophy-stats">
-          <div>
-            <dt>Value</dt>
-            <dd className="num">{item.valueUsd != null ? usd(item.valueUsd) : "—"}</dd>
-          </div>
-          <div>
-            <dt>{item.specLabel}</dt>
-            <dd className="num">{item.specValue}</dd>
-          </div>
-          <div>
-            <dt>Status</dt>
-            <dd>
-              <span className="badge badge-ok">{item.status}</span>
-            </dd>
-          </div>
-        </dl>
+    <dl className="trophy-stats">
+      <div>
+        <dt>Value</dt>
+        <dd className="num">{item.valueUsd != null ? usd(item.valueUsd) : "—"}</dd>
       </div>
-    </button>
+      <div>
+        <dt>{item.specLabel}</dt>
+        <dd className="num">{item.specValue}</dd>
+      </div>
+      <div>
+        <dt>Status</dt>
+        <dd>
+          <span className="badge badge-ok">{item.status}</span>
+        </dd>
+      </div>
+    </dl>
   );
 }
 
@@ -56,34 +37,35 @@ export function TrophyGallery({
   selectedId?: string;
   onOpen: (item: TrophyItem) => void;
 }) {
-  const scroller = useRef<HTMLDivElement>(null);
-
-  function scrollByCard(direction: -1 | 1) {
-    const node = scroller.current;
-    if (!node) return;
-    const card = node.querySelector<HTMLElement>(".trophy-card");
-    const width = card?.getBoundingClientRect().width ?? 280;
-    node.scrollBy({ left: direction * (width + 14), behavior: "smooth" });
-  }
+  const byKey = new Map(items.map((item) => [trophyKey(item), item]));
+  const cards: GalleryItem[] = items.map((item) => ({
+    id: trophyKey(item),
+    src: item.photo,
+    alt: item.name,
+    badge: (
+      <div className="meta-row">
+        <div className="kicker">{item.kind === "property" ? "Property" : item.specValue}</div>
+        <OfficeBadge officeId={item.officeId} />
+      </div>
+    ),
+    caption: item.name,
+    meta: <TrophyStats item={item} />,
+  }));
+  const selected = items.find((item) => item.id === selectedId);
 
   return (
-    <section className="trophy-gallery" aria-label="Properties and assets">
-      <div className="meta-row">
-        <div className="kicker">Holdings</div>
-        <div className="card-actions">
-          <button type="button" className="chip" onClick={() => scrollByCard(-1)}>
-            Prev
-          </button>
-          <button type="button" className="chip" onClick={() => scrollByCard(1)}>
-            Next
-          </button>
-        </div>
-      </div>
-      <div className="trophy-carousel" ref={scroller}>
-        {items.map((item) => (
-          <TrophyCard key={`${item.kind}-${item.id}`} item={item} selected={selectedId === item.id} onOpen={onOpen} />
-        ))}
-      </div>
-    </section>
+    <div className="trophy-gallery">
+      <div className="kicker">Holdings</div>
+      <GalleryCarousel
+        items={cards}
+        selectedId={selected ? trophyKey(selected) : undefined}
+        onSelect={(card) => {
+          const item = byKey.get(card.id);
+          if (item) onOpen(item);
+        }}
+        label="Properties and assets"
+        classNames={TROPHY_GALLERY}
+      />
+    </div>
   );
 }
