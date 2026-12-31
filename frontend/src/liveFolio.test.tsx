@@ -169,7 +169,7 @@ function expectDecorativeScene(src: string) {
 async function expectNoSample(path: string) {
   window.history.pushState({}, "", path);
   const { unmount } = render(<App />);
-  expect(await screen.findByRole("heading", { level: 1, name: /Folio|People|Decisions|Harness/ })).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { level: 1, name: /Properties|People|Decisions|Harness/ })).toBeInTheDocument();
   expect(document.body.textContent).not.toMatch(SAMPLE);
   unmount();
 }
@@ -187,11 +187,19 @@ describe("signed-in folio truth", () => {
     expect(document.body.textContent).not.toMatch(SAMPLE);
 
     await user.click(screen.getByRole("button", { name: "Steward" }));
-    expect(await screen.findByText("No work orders on this folio yet.")).toBeInTheDocument();
-    expect(screen.getByText("Renewals and warranties are not on this folio yet.")).toBeInTheDocument();
-    expect(screen.getByText("No saved properties yet.")).toBeInTheDocument();
+    expect(await screen.findByText("No saved properties yet.")).toBeInTheDocument();
+    expect(screen.queryByText("No work orders on this folio yet.")).not.toBeInTheDocument();
     expectDecorativeScene("/images/houses.jpg");
+    expect(document.body.textContent).not.toMatch(SAMPLE);
+
+    await user.click(screen.getByRole("link", { name: /Work orders/ }));
+    expect(await screen.findByText("No work orders on this folio yet.")).toBeInTheDocument();
+    expect(screen.queryByText("No saved properties yet.")).not.toBeInTheDocument();
     expectDecorativeScene("/images/golf.jpg");
+    expect(document.body.textContent).not.toMatch(SAMPLE);
+
+    await user.click(screen.getByRole("link", { name: /Renewals/ }));
+    expect(await screen.findByText("Renewals and warranties are not on this folio yet.")).toBeInTheDocument();
     expectDecorativeScene("/images/yachts.jpg");
     expect(document.body.textContent).not.toMatch(SAMPLE);
 

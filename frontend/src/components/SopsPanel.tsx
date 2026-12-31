@@ -1,13 +1,17 @@
 import { useMemo, useState } from "react";
+import { clampPage } from "@tollbooth-dpyc/web";
+import { PageControls } from "@tollbooth-dpyc/web/react";
 import { EmptyState, FolioNotice } from "./FolioNotice.tsx";
 import { CardActions } from "./CardActions.tsx";
 import { completeSop, deleteSop, listSops, saveSop, type LiveSop } from "../lib/mcp.ts";
 import { dueTone } from "../lib/money.ts";
+import { PAGE_CONTROLS, pageFromOffset } from "../lib/tableUi.ts";
 import { useFolioLoad } from "../lib/useFolioLoad.ts";
 import { OfficeBadge } from "../office.tsx";
 
 const CATEGORIES = ["maintenance", "housekeeping", "storm_readiness", "seasonal", "vendor_protocol", "general"] as const;
 const CADENCES = ["monthly", "quarterly", "annual", "seasonal", "on_demand"] as const;
+const PAGE_SIZE = 20;
 
 type SubjectOption = { ref: string; label: string };
 
@@ -27,14 +31,17 @@ export function SopsPanel({
   officeId,
   subjects,
   canWrite,
+  hideHeading = false,
 }: {
   officeId: string;
   subjects: SubjectOption[];
   canWrite: boolean;
+  hideHeading?: boolean;
 }) {
   const [adding, setAdding] = useState(false);
   const [openId, setOpenId] = useState("");
   const [fault, setFault] = useState("");
+  const [offset, setOffset] = useState(0);
   const [draft, setDraft] = useState({
     title: "",
     subject_ref: subjects[0]?.ref ?? "",
@@ -45,12 +52,14 @@ export function SopsPanel({
     assignee: "",
     notes: "",
   });
-  const load = useFolioLoad(Boolean(officeId) && officeId !== "all", officeId, async () => {
-    const page = await listSops(officeId);
-    return page.rows;
+  const load = useFolioLoad(Boolean(officeId) && officeId !== "all", `${officeId}:${offset}`, async () => {
+    const page = await listSops(officeId, { limit: PAGE_SIZE, offset });
+    return page;
   });
 
-  const rows = load.data ?? [];
+  const rows = load.data?.rows ?? [];
+  const total = load.data?.total ?? rows.length;
+  const page = clampPage(pageFromOffset(offset, PAGE_SIZE), total, PAGE_SIZE);
   const subjectLabel = useMemo(() => {
     const map = new Map(subjects.map((item) => [item.ref, item.label]));
     return (ref: string) => map.get(ref) || ref;
@@ -101,7 +110,7 @@ export function SopsPanel({
   if (!officeId || officeId === "all") {
     return (
       <section className="card" style={{ padding: "0.9rem" }} aria-label="SOPs">
-        <h2 className="display" style={{ fontSize: "1.15rem", margin: 0 }}>SOPs</h2>
+        {hideHeading ? null : <h2 className="display" style={{ fontSize: "1.15rem", margin: 0 }}>SOPs</h2>}
         <EmptyState scene="oak" title="Choose one family office to open SOPs." />
       </section>
     );
@@ -110,7 +119,7 @@ export function SopsPanel({
   return (
     <section className="card" style={{ padding: "0.9rem" }} aria-label="SOPs">
       <div className="meta-row" style={{ marginBottom: "0.7rem" }}>
-        <h2 className="display" style={{ fontSize: "1.15rem", margin: 0 }}>SOPs</h2>
+        {hideHeading ? <span /> : <h2 className="display" style={{ fontSize: "1.15rem", margin: 0 }}>SOPs</h2>}
         {canWrite ? (
           <CardActions>
             <button type="button" className="chip chip-accent" onClick={() => { setAdding(true); setFault(""); }}>
@@ -206,6 +215,16 @@ export function SopsPanel({
             </li>
           ))}
         </ul>
+      ) : null}
+      {!load.failed && total > 0 ? (
+        <PageControls
+          page={page}
+          pageSize={PAGE_SIZE}
+          total={total}
+          onPage={(next) => setOffset(next * PAGE_SIZE)}
+          hideSinglePage
+          classNames={PAGE_CONTROLS}
+        />
       ) : null}
     </section>
   );

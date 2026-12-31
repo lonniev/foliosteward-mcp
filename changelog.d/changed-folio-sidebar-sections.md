@@ -1,0 +1,3 @@
+- Folio now uses a left-column section nav so Properties, Work orders, SOPs, Budgets, Renewals, Commissions, Purser, and Assignments each open on their own route with only that collection, its CRUD, and its paginator.
+- `/` and `/folio` open Properties. Deep links such as `/folio/work-orders` and the browser Back button keep the Principal or Steward lens.
+- On a phone the section nav is a compact horizontal scroller under the top bar. Wide screens keep the global top nav, lens, and Profile menu unchanged.

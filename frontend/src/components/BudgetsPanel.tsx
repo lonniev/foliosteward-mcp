@@ -33,9 +33,11 @@ const CATEGORIES = [
 export function BudgetsPanel({
   officeId,
   canWrite,
+  hideHeading = false,
 }: {
   officeId: string;
   canWrite: boolean;
+  hideHeading?: boolean;
 }) {
   const yearNow = new Date().getFullYear();
   const [year, setYear] = useState(yearNow);
@@ -104,7 +106,7 @@ export function BudgetsPanel({
   if (!officeId || officeId === "all") {
     return (
       <section className="card" style={{ padding: "0.9rem" }} aria-label="Budgets">
-        <h2 className="display" style={{ fontSize: "1.15rem", margin: 0 }}>Budgets</h2>
+        {hideHeading ? null : <h2 className="display" style={{ fontSize: "1.15rem", margin: 0 }}>Budgets</h2>}
         <EmptyState scene="manor" title="Choose one family office to open budgets." />
       </section>
     );
@@ -117,7 +119,7 @@ export function BudgetsPanel({
   return (
     <section className="card" style={{ padding: "0.9rem" }} aria-label="Budgets">
       <div className="meta-row" style={{ marginBottom: "0.7rem" }}>
-        <h2 className="display" style={{ fontSize: "1.15rem", margin: 0 }}>Budgets</h2>
+        {hideHeading ? <span /> : <h2 className="display" style={{ fontSize: "1.15rem", margin: 0 }}>Budgets</h2>}
         {canWrite ? (
           <CardActions>
             <button type="button" className="chip" onClick={() => { setAddingExpense(true); setFault(""); }}>Add expense</button>

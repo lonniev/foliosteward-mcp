@@ -43,6 +43,7 @@ import { AttachmentsPanel } from "../components/AttachmentsPanel.tsx";
 import { folioRecordRef } from "../lib/mcp.ts";
 import { CATEGORY_LABEL, usd } from "../lib/trophy.ts";
 import { useLens } from "../lens.tsx";
+import type { FolioSectionId } from "../lib/folioSections.ts";
 import {
   PAGE_CONTROLS,
   SORT_HEADER,
@@ -74,7 +75,9 @@ type HoldingRow = {
   asset?: LiveAsset;
 };
 
-export default function Steward({ hideHeader = false }: { hideHeader?: boolean }) {
+const SUBJECT_PAGE = { limit: 50, offset: 0 };
+
+export default function Steward({ hideHeader = false, section = "properties" }: { hideHeader?: boolean; section?: FolioSectionId }) {
   const { matches, scope, crossOffice, offices, officeRole } = useOffice();
   const { session } = useAppShell();
   const { lens } = useLens();
@@ -113,17 +116,26 @@ export default function Steward({ hideHeader = false }: { hideHeader?: boolean }
       current.some((item) => item.id === row.id) ? current.map((item) => (item.id === row.id ? row : item)) : [row, ...current],
     );
 
-  const folio = useFolioLoad(session.signedIn, `${scope}:${holdingOffset}:${holdingType}:${queueOffset}:${dispatchOffset}`, async () => {
+  const emptyPage = { success: true, total: 0, limit: PAGE_SIZE, offset: 0, rows: [] as never[] };
+  const folio = useFolioLoad(session.signedIn, `${section}:${scope}:${holdingOffset}:${holdingType}:${queueOffset}:${dispatchOffset}`, async () => {
     const officeId = scope === "all" ? "all" : scope;
     const assetCategory = holdingType !== "All" && holdingType !== "Property" ? holdingType : "";
     const skipProperties = holdingType !== "All" && holdingType !== "Property";
     const skipAssets = holdingType === "Property";
+    const needHoldings = section === "properties" || section === "sops" || section === "commissions";
+    const holdingPage = section === "properties" ? { limit: PAGE_SIZE, offset: holdingOffset } : SUBJECT_PAGE;
     const [orders, staffPage, dispatchPage, propertyPage, assetPage] = await Promise.all([
-      listWorkOrders(officeId, { limit: PAGE_SIZE, offset: queueOffset }),
-      listLiveStaff(officeId),
-      listDispatches(officeId, { limit: PAGE_SIZE, offset: dispatchOffset }),
-      skipProperties ? Promise.resolve({ success: true, total: 0, limit: PAGE_SIZE, offset: holdingOffset, rows: [] }) : listProperties(officeId, { limit: PAGE_SIZE, offset: holdingOffset }),
-      skipAssets ? Promise.resolve({ success: true, total: 0, limit: PAGE_SIZE, offset: holdingOffset, rows: [] }) : listAssets(officeId, { limit: PAGE_SIZE, offset: holdingOffset, category: assetCategory }),
+      section === "work-orders" || section === "commissions"
+        ? listWorkOrders(officeId, section === "work-orders" ? { limit: PAGE_SIZE, offset: queueOffset } : SUBJECT_PAGE)
+        : Promise.resolve(emptyPage),
+      section === "purser" || section === "assignments" ? listLiveStaff(officeId) : Promise.resolve(emptyPage),
+      section === "assignments" ? listDispatches(officeId, { limit: PAGE_SIZE, offset: dispatchOffset }) : Promise.resolve(emptyPage),
+      needHoldings && !(section === "properties" && skipProperties)
+        ? listProperties(officeId, holdingPage)
+        : Promise.resolve(emptyPage),
+      needHoldings && !(section === "properties" && skipAssets)
+        ? listAssets(officeId, { ...holdingPage, category: section === "properties" ? assetCategory : "" })
+        : Promise.resolve(emptyPage),
     ]);
     return {
       assets: assetPage.rows,
@@ -337,13 +349,15 @@ export default function Steward({ hideHeader = false }: { hideHeader?: boolean }
         {folio.failed ? <FolioNotice fault={folio.fault} onRetry={folio.retry} /> : null}
       </div>
 
-      {folio.failed ? <FolioGhost lens={lens} /> : (
+      {folio.failed ? <FolioGhost lens={lens} /> : section !== "properties" ? null : (
         <>
           <section className="stack" aria-label="Properties and assets">
             <div className="meta-row">
-              <h2 className="display" style={{ fontSize: "1.15rem", margin: 0 }}>
-                Properties
-              </h2>
+              {hideHeader ? <span /> : (
+                <h2 className="display" style={{ fontSize: "1.15rem", margin: 0 }}>
+                  Properties
+                </h2>
+              )}
               <CardActions>
                 {canWrite ? (
                   <>
@@ -451,15 +465,13 @@ export default function Steward({ hideHeader = false }: { hideHeader?: boolean }
               classNames={PAGE_CONTROLS}
             />
           </section>
+          <ConnectedServices />
         </>
       )}
 
-      {folio.failed ? null : (
+      {folio.failed || section !== "work-orders" ? null : (
         <>
-          <details className="card workbench-panel" open>
-            <summary>
-              <h2 className="display" style={{ fontSize: "1.15rem", margin: 0 }}>Work orders</h2>
-            </summary>
+          <section className="stack" aria-label="Work orders">
             <TableFilter
               search={{
                 value: query,
@@ -540,11 +552,15 @@ export default function Steward({ hideHeader = false }: { hideHeader?: boolean }
                 />
               </article>
             ))}
-          </details>
+          </section>
+        </>
+      )}
 
+      {folio.failed || section !== "sops" ? null : (
           <SopsPanel
             officeId={scope}
             canWrite={canWrite}
+            hideHeading
             subjects={[
               ...savedProperties
                 .filter((row) => matches(row.officeId))
@@ -554,33 +570,36 @@ export default function Steward({ hideHeader = false }: { hideHeader?: boolean }
                 .map((row) => ({ ref: folioSubjectRef(row.office_id, "asset", row.id), label: row.name })),
             ]}
           />
+      )}
 
-          <BudgetsPanel officeId={scope} canWrite={canWrite} />
+      {folio.failed || section !== "budgets" ? null : (
+          <BudgetsPanel officeId={scope} canWrite={canWrite} hideHeading />
+      )}
 
-          <details className="card workbench-panel" open>
-            <summary>
-              <h2 className="display" style={{ fontSize: "1.15rem", margin: 0 }}>Upcoming Renewals & Warranties</h2>
-            </summary>
+      {folio.failed || section !== "renewals" ? null : (
+          <section className="stack" aria-label="Renewals">
             <EmptyState scene="yacht" title="Renewals and warranties are not on this folio yet." />
-          </details>
+          </section>
+      )}
 
-          <div className="two">
-            <CommissionMarketCard targets={commissionTargets} loaded={folio.data != null} />
-            <PurserCard crew={visibleStaff} loaded={folio.data != null} />
-          </div>
+      {folio.failed || section !== "commissions" ? null : (
+            <CommissionMarketCard targets={commissionTargets} loaded={folio.data != null} hideHeading />
+      )}
 
-          <details className="card workbench-panel" open>
-            <summary className="meta-row">
-              <h2 className="display" style={{ fontSize: "1.15rem", margin: 0 }}>
-                Assignments
-                <InfoTip label="About assignments" text="An assignment is a task given to one member of the Steward's Crew, with its estate, status, and due date." />
-              </h2>
+      {folio.failed || section !== "purser" ? null : (
+            <PurserCard crew={visibleStaff} loaded={folio.data != null} hideHeading />
+      )}
+
+      {folio.failed || section !== "assignments" ? null : (
+          <section className="stack" aria-label="Assignments">
+            <div className="meta-row">
+              <InfoTip label="About assignments" text="An assignment is a task given to one member of the Steward's Crew, with its estate, status, and due date." />
               <CardActions>
                 <button type="button" className="chip chip-accent" onClick={startDispatch}>
                   New assignment
                 </button>
               </CardActions>
-            </summary>
+            </div>
             {visibleDispatches.length === 0 && folio.data ? (
               <EmptyState scene="jet" title="No assignments on this folio yet." action={{ label: "New assignment", onClick: startDispatch }} />
             ) : (
@@ -637,10 +656,7 @@ export default function Steward({ hideHeader = false }: { hideHeader?: boolean }
                 />
               </>
             )}
-          </details>
-
-          <ConnectedServices />
-        </>
+          </section>
       )}
 
       {addingProperty || prefill ? (

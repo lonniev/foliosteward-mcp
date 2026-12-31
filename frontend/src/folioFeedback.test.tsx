@@ -100,7 +100,7 @@ async function openStewardLens() {
   signInForTest();
   window.history.pushState({}, "", "/?lens=steward");
   render(<App />);
-  expect(await screen.findByRole("heading", { level: 1, name: "Folio" })).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { level: 1, name: "Properties" })).toBeInTheDocument();
 }
 
 const openPropertyTab = () => openStewardLens();
@@ -422,13 +422,15 @@ describe("steward labels", () => {
     signInForTest();
     window.history.pushState({}, "", "/?lens=steward");
     render(<App />);
-    expect(await screen.findByRole("heading", { level: 1, name: "Folio" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 1, name: "Properties" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Steward" })).toHaveAttribute("aria-pressed", "true");
     expect(document.body.textContent).not.toMatch(/seneschal|sensechal/i);
-    expect(await screen.findByRole("heading", { name: /Assignments/ })).toBeInTheDocument();
-    expect(document.body.textContent).not.toMatch(/dispatch/i);
     expect(screen.queryByRole("heading", { name: /Add property/ })).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Add property" }));
+    await userEvent.click(screen.getByRole("link", { name: /Assignments/ }));
+    expect(await screen.findByRole("heading", { level: 1, name: "Assignments" })).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/dispatch/i);
+    await userEvent.click(screen.getByRole("link", { name: /Properties/ }));
+    await userEvent.click(await screen.findByRole("button", { name: "Add property" }));
     expect(await screen.findByRole("heading", { name: /Add property/ })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Public records" })).toBeInTheDocument();
     expect(await screen.findByRole("heading", { name: /Connected services/ })).toBeInTheDocument();

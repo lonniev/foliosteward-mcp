@@ -19,6 +19,8 @@ vi.mock("./lib/mcp.ts", async (importOriginal) => {
     listPlaybooks: vi.fn(),
     listOfficeMembers: vi.fn(),
     listPendingOfficeInvites: vi.fn(),
+    listSops: vi.fn(),
+    listBudgets: vi.fn(),
   };
 });
 
@@ -32,6 +34,8 @@ import {
   listPeople,
   listPlaybooks,
   listProperties,
+  listSops,
+  listBudgets,
   listStaff,
   listWorkOrders,
 } from "./lib/mcp.ts";
@@ -55,13 +59,24 @@ beforeEach(() => {
   vi.mocked(listWorkOrders).mockResolvedValue(empty);
   vi.mocked(listProperties).mockResolvedValue(empty);
   vi.mocked(listPlaybooks).mockResolvedValue(empty);
+  vi.mocked(listSops).mockResolvedValue(empty);
+  vi.mocked(listBudgets).mockResolvedValue(empty);
   vi.mocked(listOfficeMembers).mockResolvedValue({ success: true, members: [], total: 0, limit: 20, offset: 0 });
   vi.mocked(listPendingOfficeInvites).mockResolvedValue(empty);
 });
 
 const PAGES = [
-  ["/", "Folio"],
-  ["/steward", "Folio"],
+  ["/", "Properties"],
+  ["/folio", "Properties"],
+  ["/folio/properties", "Properties"],
+  ["/folio/work-orders", "Work orders"],
+  ["/folio/sops", "SOPs"],
+  ["/folio/budgets", "Budgets"],
+  ["/folio/renewals", "Renewals"],
+  ["/folio/commissions", "Commissions"],
+  ["/folio/purser", "Purser"],
+  ["/folio/assignments", "Assignments"],
+  ["/steward", "Properties"],
   ["/people", "People"],
   ["/decisions", "Decisions"],
   ["/reporting", "Reporting"],

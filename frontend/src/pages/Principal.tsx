@@ -93,7 +93,7 @@ export default function Principal({ hideHeader = false }: { hideHeader?: boolean
   return (
     <div className={hideHeader ? "stack" : "page stack"}>
       <div>
-        {hideHeader ? null : <PageHeader title="Folio" />}
+        {hideHeader ? null : <PageHeader title="Properties" />}
         {folio.failed ? (
           <FolioNotice fault={folio.fault} onRetry={folio.retry} />
         ) : officesFailed ? (

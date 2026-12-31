@@ -162,7 +162,7 @@ describe("global folio lens", () => {
     expect(within(header).getByRole("group", { name: "Folio lens" })).toBeInTheDocument();
     expect(within(header).getByLabelText("Principal / Family Office")).toBeInTheDocument();
     expect(within(header).getByRole("button", { name: "Profile" })).toBeInTheDocument();
-    expect(screen.queryByRole("heading", { name: "Folio" })?.parentElement?.querySelector(".lens-toggle")).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Properties" })?.parentElement?.querySelector(".lens-toggle")).toBeNull();
     expect(screen.getByRole("button", { name: "Principal" })).toHaveAttribute("aria-pressed", "true");
 
     await user.click(screen.getByRole("button", { name: "Steward" }));

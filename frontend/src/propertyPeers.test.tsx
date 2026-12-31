@@ -145,7 +145,7 @@ async function openFolio(lens: "principal" | "steward" = "steward") {
   signInForTest();
   window.history.pushState({}, "", lens === "steward" ? "/?lens=steward" : "/");
   render(<App />);
-  expect(await screen.findByRole("heading", { level: 1, name: "Folio" })).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { level: 1, name: "Properties" })).toBeInTheDocument();
 }
 
 describe("property peer status", () => {

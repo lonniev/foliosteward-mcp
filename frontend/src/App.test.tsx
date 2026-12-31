@@ -68,7 +68,7 @@ describe("site access", () => {
 
     await user.click(screen.getByRole("button", { name: "Generate a new key" }));
     await user.click(screen.getByRole("button", { name: "Sign in" }));
-    expect(screen.getByRole("heading", { name: "Folio" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Properties" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Profile" })).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Profile" }));
@@ -93,10 +93,10 @@ describe("navigation", () => {
     const user = userEvent.setup();
     render(<App />);
     const nav = screen.getByRole("navigation", { name: "Main" });
-    expect(screen.getByRole("heading", { name: "Folio" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Properties" })).toBeInTheDocument();
 
     await user.click(within(nav).getByRole("link", { name: "Folio" }));
-    expect(screen.getByRole("heading", { name: "Folio" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Properties" })).toBeInTheDocument();
 
     await user.click(within(nav).getByRole("link", { name: "People" }));
     expect(screen.getByRole("heading", { name: "People" })).toBeInTheDocument();
@@ -121,7 +121,7 @@ describe("navigation", () => {
     expect(screen.getByRole("heading", { name: "Tollbooth" })).toBeInTheDocument();
 
     await user.click(within(nav).getByRole("link", { name: "Folio" }));
-    expect(screen.getByRole("heading", { name: "Folio" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Properties" })).toBeInTheDocument();
     expect(within(nav).queryByRole("link", { name: "Principal" })).not.toBeInTheDocument();
     expect(within(nav).queryByRole("link", { name: "Steward" })).not.toBeInTheDocument();
   });
