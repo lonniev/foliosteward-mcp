@@ -7,8 +7,8 @@ description: Assemble a family-council operations packet from folio report tools
 
 FolioSteward prepares inputs and flags questions. The CPA and counsel decide tax and legal treatment. Investment performance and consolidated net worth stay with the investment side.
 
-- Call `foliosteward_report_expense_register` for the latest closed month and show work orders by property.
-- Call `foliosteward_report_insurance_schedule` and list coverage gaps the folio can see.
-- Call `foliosteward_report_deadline_calendar` for the next dates that fall in the coming quarter.
-- Call `foliosteward_list_decisions` for decisions still waiting on the principal.
-- Name every gap the reports return. Do not fill a missing amount or due date with an estimate.
+1. Call `foliosteward_report_expense_register` for the latest closed month and show work orders by property.
+2. Call `foliosteward_report_insurance_schedule` and list coverage gaps the folio can see.
+3. Call `foliosteward_report_deadline_calendar` for the next dates that fall in the coming quarter.
+4. Call `foliosteward_list_decisions` for decisions still waiting on the principal.
+5. Name every gap the reports return. Do not fill a missing amount or due date with an estimate.

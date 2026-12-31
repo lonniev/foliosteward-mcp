@@ -252,7 +252,7 @@ async def test_services_status_resolves_and_answers(store, goodearth, homedata, 
     status = await domain.office_services_status(store, npub, office, caller=npub, goodearth_for=goodearth_for, homedata=homedata)
     assert status["goodearth"] == {"linked": False, "link": "", "npub": "", "endpoint": GOODEARTH_MCP_URL,
                                    "ok": True, "version": "test", "connected": True}
-    assert status["homedata"] == {"linked": False, "link": "", "npub": "", "ok": False, "error": ""}
+    assert status["homedata"] == {"linked": False, "link": "", "npub": "", "ok": True}
 
     await domain.save_office_services(store, npub, office, goodearth_service="goodearth@tollbooth-dpyc.org",
                                       homedata_agent="home-data-agent@tollbooth-dpyc.org")

@@ -1,6 +1,7 @@
 @import "tailwindcss";
 @import "@tollbooth-dpyc/web/theme.css";
 @import "@tollbooth-dpyc/web/wallet.css";
+@import "@tollbooth-dpyc/web/markdown.css";
 @source "../node_modules/@tollbooth-dpyc/web/dist";
 
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
@@ -1152,6 +1153,45 @@ table.data th.date {
 .playbook ol {
   margin: 0.4rem 0 0;
   padding-left: 1.2rem;
+}
+
+.playbook .tb-md {
+  gap: 0.55rem;
+  line-height: 1.65;
+  color: var(--ink);
+  max-width: 100%;
+}
+
+.playbook .tb-md h1,
+.playbook .tb-md h2,
+.playbook .tb-md h3 {
+  font-family: var(--font-display);
+  color: var(--ink);
+}
+
+.playbook .tb-md h1 {
+  font-size: 1.2rem;
+}
+
+.playbook .tb-md ol,
+.playbook .tb-md ul {
+  padding-left: 1.35rem;
+}
+
+.playbook .tb-md li + li {
+  margin-top: 0.35rem;
+}
+
+.playbook .tb-md code {
+  font-family: var(--font-mono);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.playbook .tb-md pre {
+  max-width: 100%;
+  overflow-x: auto;
 }
 
 @media (min-width: 64rem) {

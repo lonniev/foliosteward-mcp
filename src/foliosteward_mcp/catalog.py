@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from typing import Any
 
 from foliosteward_mcp.errors import NotFound
 from foliosteward_mcp.validate import page_bounds
+
+_STEP = re.compile(r"^(?:- |\d+\. )(.*)$")
 
 
 def _skills_root() -> Path:
@@ -38,7 +41,7 @@ def _parse_skill(path: Path) -> dict[str, Any]:
                 elif line.startswith("description:"):
                     summary = line.split(":", 1)[1].strip()
             body = parts[2].strip()
-    steps = [line[2:].strip() for line in body.splitlines() if line.startswith("- ")]
+    steps = [match.group(1).strip() for line in body.splitlines() if (match := _STEP.match(line))]
     return {
         "id": path.name,
         "title": title.replace("-", " ").title() if title == path.name else title,
@@ -53,7 +56,7 @@ def list_playbooks(*, limit: int = 20, offset: int = 0) -> dict[str, Any]:
     size, skip = page_bounds(limit, offset)
     rows = [_parse_skill(path) for path in _skill_dirs()]
     page = rows[skip : skip + size]
-    public = [{k: row[k] for k in ("id", "title", "summary", "steps", "uri")} for row in page]
+    public = [{k: row[k] for k in ("id", "title", "summary", "steps", "body", "uri")} for row in page]
     return {"success": True, "total": len(rows), "limit": size, "offset": skip, "rows": public}
 
 

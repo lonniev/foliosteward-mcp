@@ -1,12 +1,20 @@
 import { useEffect, useState } from "react";
+import { MarkdownText } from "@tollbooth-dpyc/web/markdown";
 import { useAppShell } from "@tollbooth-dpyc/web/react";
 import { DEMO_PLAYBOOKS } from "../data/demoPlaybooks.ts";
+import type { Playbook } from "../data/folio.ts";
 import { EmptyState, FolioNotice } from "../components/FolioNotice.tsx";
 import { PageHeader } from "../components/PageHeader.tsx";
 import { listPlaybooks } from "../lib/mcp.ts";
 import { useFolioLoad } from "../lib/useFolioLoad.ts";
 
 const HARNESSES = ["Claude", "Cursor", "ChatGPT", "Custom agent"] as const;
+
+export function playbookMarkdown(playbook: Playbook): string {
+  if (playbook.body?.trim()) return playbook.body;
+  const steps = playbook.steps.map((step, index) => `${index + 1}. ${step}`).join("\n");
+  return [`# ${playbook.title}`, "", playbook.summary, "", steps].filter((line, index, all) => line !== "" || all[index - 1] !== "").join("\n");
+}
 
 export default function Harness() {
   const { session } = useAppShell();
@@ -19,6 +27,7 @@ export default function Harness() {
       title: row.title,
       summary: row.summary,
       steps: row.steps,
+      body: row.body,
     }));
   });
   const playbooks = session.signedIn ? (folio.data ?? []) : DEMO_PLAYBOOKS;
@@ -76,7 +85,7 @@ export default function Harness() {
         <h2 className="display" style={{ fontSize: "1.15rem", margin: "0 0 0.7rem" }}>
           Harness
         </h2>
-        <div className="nav-row" role="group" aria-label="Harness selector">
+        <div className="nav-row wrap-row" role="group" aria-label="Harness selector">
           {HARNESSES.map((h) => (
             <button key={h} type="button" className={harness === h ? "chip chip-on" : "chip"} onClick={() => setHarness(h)}>
               {h}
@@ -93,11 +102,15 @@ export default function Harness() {
         <h2 className="display" style={{ fontSize: "1.15rem", margin: "0 0 0.7rem" }}>
           Try a Playbook
         </h2>
-        {session.signedIn && folio.failed ? null : playbooks.length === 0 ? (
+        {session.signedIn && folio.failed ? null : session.signedIn && folio.loading ? (
+          <p className="muted" style={{ margin: 0 }}>
+            Opening the live playbooks…
+          </p>
+        ) : playbooks.length === 0 ? (
           <EmptyState scene="jet" title="No playbooks on this folio yet." />
         ) : (
           <>
-            <div className="nav-row" style={{ marginBottom: "0.8rem" }}>
+            <div className="nav-row wrap-row" style={{ marginBottom: "0.8rem" }}>
               {playbooks.map((p) => (
                 <button
                   key={p.id}
@@ -112,15 +125,7 @@ export default function Harness() {
             {playbook ? (
               <article className="playbook" style={{ padding: "0.85rem" }} aria-live="polite">
                 <div className="kicker">{harness}</div>
-                <h3 className="display" style={{ fontSize: "1.2rem", margin: "0.15rem 0" }}>
-                  {playbook.title}
-                </h3>
-                <p className="muted">{playbook.summary}</p>
-                <ol>
-                  {playbook.steps.map((step) => (
-                    <li key={step}>{step}</li>
-                  ))}
-                </ol>
+                <MarkdownText text={playbookMarkdown(playbook)} />
               </article>
             ) : null}
           </>

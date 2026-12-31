@@ -141,6 +141,7 @@ export interface LivePlaybook {
   title: string;
   summary: string;
   steps: string[];
+  body?: string;
 }
 
 export class FolioError extends Error {
@@ -918,6 +919,7 @@ export interface PropertySite {
   errors?: Record<string, string>;
   error?: string;
   error_code?: string;
+  site_code?: string;
 }
 
 export async function propertySite(propertyId: string): Promise<PropertySite> {
@@ -964,6 +966,7 @@ export interface ResidenceStatus {
   };
   error?: string;
   error_code?: string;
+  message?: string;
 }
 
 export async function residenceStatus(args: { property_id?: string; asset_id?: string }): Promise<ResidenceStatus> {

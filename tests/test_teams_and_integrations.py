@@ -309,7 +309,9 @@ async def test_non_member_is_honest_no_access(store, groups, homedata):
     status = await domain.residence_status(store, homedata, owner, stranger, property_id=prop["id"])
     assert status["success"] is True
     assert status["access"] == "none"
-    assert "owner or a reader" in status["error"]
+    assert "owner or a reader" in status["message"]
+    assert "error" not in status
+    assert "error_code" not in status
 
 
 async def test_link_refuses_an_agent_npub(store, groups):
@@ -552,7 +554,8 @@ async def test_property_site_names_funding_instead_of_unavailable(store, groups,
     await store.upsert("properties", owner, prop)
     site = await domain.property_site(store, goodearth, owner, prop["id"], owner)
     assert site["success"] is True
-    assert site["error_code"] == "insufficient_balance"
+    assert site["site_code"] == "insufficient_balance"
+    assert "error_code" not in site
     assert site["errors"]["parcel"] == "Needs funding."
     assert "not available" not in (site["errors"].get("terrain") or "").lower()
 

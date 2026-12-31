@@ -187,7 +187,7 @@ export function ResidenceCard({
     return (
       <section aria-label="Residence" className="stack" style={{ marginTop: "0.7rem" }}>
         <EmptyState scene="manor" title="This npub cannot read that home." />
-        <p className="muted">{status.error || "Ask an owner to add you in the HomeData app."}</p>
+        <p className="muted">{status.message || status.error || "Ask an owner to add you in the HomeData app."}</p>
       </section>
     );
   }

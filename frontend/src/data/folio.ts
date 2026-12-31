@@ -113,6 +113,7 @@ export interface Playbook {
   title: string;
   summary: string;
   steps: string[];
+  body?: string;
 }
 
 export function gbp(n: number): string {
