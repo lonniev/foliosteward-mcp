@@ -1,0 +1,2 @@
+- Folio holdings now use free-form tags such as #Property and #Vehicle. Steward and Principal can filter by any combination of tags, with All/Any matching, counts, and the existing search.
+- `list_properties` and `list_assets` accept `tags` and `match`, return `tags_in_use`, and still honor `limit` and `offset`. `save_property` and `save_asset` store tags. Legacy asset `category` values still save and filter, mapped onto tags. Existing rows keep working: a property with no tags reads as #Property, and an asset derives a tag from its stored category.

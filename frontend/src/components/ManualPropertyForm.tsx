@@ -3,7 +3,9 @@ import { InfoTip } from "@tollbooth-dpyc/web/react";
 import type { ParcelCandidate, SavedParcelProperty } from "../data/parcels.ts";
 import { saveProperty, savePropertyFromParcel, savedPropertyFromLive, type ManualProperty } from "../lib/mcp.ts";
 import { locateNote } from "../lib/places.ts";
+import { serializeTags, tagsFromRecord } from "../lib/tags.ts";
 import { CardActions } from "./CardActions.tsx";
+import { TagInput } from "./TagInput.tsx";
 import { useOffice } from "../office.tsx";
 
 type TextKey = "name" | "address" | "town" | "county" | "state" | "owner_name" | "parcel_id" | "land_use" | "deed_book" | "deed_page";
@@ -85,16 +87,19 @@ function draftFromSaved(row: SavedParcelProperty): Draft {
 export function ManualPropertyForm({
   prefill,
   initial,
+  suggestions = [],
   onSaved,
   onCancel,
 }: {
   prefill: ParcelCandidate | null;
   initial?: SavedParcelProperty | null;
+  suggestions?: string[];
   onSaved: (row: SavedParcelProperty) => void;
   onCancel?: () => void;
 }) {
   const { scope, offices } = useOffice();
   const [draft, setDraft] = useState<Draft>(() => (initial ? draftFromSaved(initial) : EMPTY));
+  const [tags, setTags] = useState(() => (initial ? tagsFromRecord(initial, "property") : ["Property"]));
   const [source, setSource] = useState<ParcelCandidate | null>(null);
   const [seenPrefill, setSeenPrefill] = useState<ParcelCandidate | null>(null);
   const [busy, setBusy] = useState(false);
@@ -153,7 +158,7 @@ export function ManualPropertyForm({
         fromRecord = savedPropertyFromLive(answer.property);
         propertyId = answer.property.id;
       }
-      const args: ManualProperty & { property_id?: string } = { office_id: officeId, name, ...numbers };
+      const args: ManualProperty & { property_id?: string } = { office_id: officeId, name, tags: serializeTags(tags), ...numbers };
       if (propertyId) args.property_id = propertyId;
       else if (initial?.id) args.property_id = initial.id;
       for (const { key } of TEXT_FIELDS) {
@@ -164,6 +169,7 @@ export function ManualPropertyForm({
       const saved = savedPropertyFromLive(answer.property);
       onSaved(fromRecord ? { ...fromRecord, ...saved, geometry: fromRecord.geometry } : saved);
       setDraft(EMPTY);
+      setTags(["Property"]);
       setSource(null);
       setNote([`Saved ${saved.name}.`, locateNote(answer.locate)].filter(Boolean).join(" "));
     } catch (err) {
@@ -185,6 +191,7 @@ export function ManualPropertyForm({
           Name
           <input className="field" value={draft.name} onChange={(e) => set("name", e.target.value)} />
         </label>
+        <TagInput value={tags} onChange={setTags} suggestions={suggestions} />
         {TEXT_FIELDS.map(({ key, label }) => (
           <label key={key}>
             {label}

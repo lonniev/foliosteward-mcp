@@ -11,6 +11,7 @@ import {
   savedPropertyFromLive,
 } from "../lib/mcp.ts";
 import { folioRecordRef } from "../lib/mcp.ts";
+import { serializeTags, tagsFromRecord } from "../lib/tags.ts";
 import { imageMime, isImageFile } from "../lib/imageFile.ts";
 import { usd } from "../lib/money.ts";
 import { folderForRecord, uploadVaultFile } from "../lib/vault.ts";
@@ -18,6 +19,7 @@ import { forgetDisplayPhoto } from "../lib/propertyPhoto.ts";
 import { CardActions } from "./CardActions.tsx";
 import { FolioDrawer } from "./FolioDrawer.tsx";
 import { PropertyPhoto } from "./PropertyPhoto.tsx";
+import { TagInput } from "./TagInput.tsx";
 
 type Draft = {
   name: string;
@@ -143,6 +145,7 @@ export function PropertyEditSheet({
   onDelete?: () => void;
 }) {
   const [draft, setDraft] = useState<Draft>(() => fromRow(row));
+  const [tags, setTags] = useState(() => tagsFromRecord(row, "property"));
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
   const [savedNote, setSavedNote] = useState("");
@@ -253,6 +256,7 @@ export function PropertyEditSheet({
         notes: draft.notes.trim() || undefined,
         image_ref: row.image_ref || undefined,
         display_photo_document_id: photoId,
+        tags: serializeTags(tags),
         ...Object.fromEntries(Object.entries(numbers).filter(([, value]) => value !== undefined)),
       });
       let next = savedPropertyFromLive(answer.property);
@@ -319,6 +323,7 @@ export function PropertyEditSheet({
             <Field label="Name" error={errors.name} span>
               <input className="field" data-field="name" value={draft.name} onChange={(e) => set("name", e.target.value)} />
             </Field>
+            <TagInput value={tags} onChange={setTags} />
             <Field label="Land use">
               <input className="field" value={draft.land_use} onChange={(e) => set("land_use", e.target.value)} />
             </Field>

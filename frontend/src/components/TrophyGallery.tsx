@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { GalleryCarousel, type GalleryItem } from "@tollbooth-dpyc/web/react";
 import { usd, type TrophyItem } from "../lib/trophy.ts";
+import { TagList } from "./TagList.tsx";
 import { loadDisplayPhoto } from "../lib/propertyPhoto.ts";
 import { TROPHY_GALLERY } from "../lib/tableUi.ts";
 import { OfficeBadge } from "../office.tsx";
@@ -60,7 +61,7 @@ export function TrophyGallery({
     alt: item.name,
     badge: (
       <div className="meta-row">
-        <div className="kicker">{item.kind === "property" ? "Property" : item.specValue}</div>
+        <TagList tags={item.tags} empty={item.kind === "property" ? "#Property" : "—"} />
         <OfficeBadge officeId={item.officeId} />
       </div>
     ),

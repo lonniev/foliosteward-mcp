@@ -12,6 +12,8 @@ export interface Page<T> {
   limit: number;
   offset: number;
   rows: T[];
+  tags_in_use?: { tag: string; count: number }[];
+  match?: string;
   error?: string;
   error_code?: string;
 }
@@ -44,6 +46,7 @@ export interface LiveAsset {
   id: string;
   office_id: string;
   category: string;
+  tags?: string[];
   name: string;
   image_ref?: string;
   payload?: Record<string, unknown>;
@@ -294,14 +297,15 @@ export async function saveFamilyOffice(args: {
 
 export async function listAssets(
   officeId = "all",
-  opts: { limit?: number; offset?: number; category?: string } = {},
+  opts: { limit?: number; offset?: number; category?: string; tags?: string; match?: string } = {},
 ): Promise<Page<LiveAsset>> {
   return page<LiveAsset>("list_assets", { office_id: officeId, ...opts });
 }
 
 export async function saveAsset(args: {
   office_id: string;
-  category: string;
+  category?: string;
+  tags?: string;
   name: string;
   property_id?: string;
   image_ref?: string;
@@ -437,6 +441,7 @@ export interface LiveProperty {
   display_photo_document_id?: string;
   fielddata_station_id?: string;
   fielddata_station_name?: string;
+  tags?: string[];
 }
 
 /** Where a property is: from GoodEarth, or drawn on the map. */
@@ -492,7 +497,7 @@ export interface ParcelLookup {
 
 export async function listProperties(
   officeId = "all",
-  opts: { limit?: number; offset?: number } = {},
+  opts: { limit?: number; offset?: number; tags?: string; match?: string } = {},
 ): Promise<Page<LiveProperty>> {
   return page<LiveProperty>("list_properties", { office_id: officeId, ...opts });
 }
@@ -624,6 +629,7 @@ export function savedPropertyFromLive(prop: LiveProperty): SavedParcelProperty {
     display_photo_document_id: prop.display_photo_document_id || "",
     fielddata_station_id: prop.fielddata_station_id || "",
     fielddata_station_name: prop.fielddata_station_name || "",
+    tags: Array.isArray(prop.tags) ? prop.tags : ["Property"],
   };
 }
 
@@ -701,6 +707,7 @@ export interface ManualProperty {
   image_ref?: string;
   display_photo_document_id?: string;
   property_id?: string;
+  tags?: string;
 }
 
 /** Create a property by hand. A public record is optional and never required. */

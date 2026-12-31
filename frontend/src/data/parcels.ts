@@ -66,4 +66,5 @@ export interface SavedParcelProperty {
   display_photo_document_id?: string;
   fielddata_station_id?: string;
   fielddata_station_name?: string;
+  tags?: string[];
 }

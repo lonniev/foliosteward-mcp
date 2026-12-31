@@ -200,7 +200,7 @@ describe("manual property creation", () => {
     await userEvent.type(screen.getByLabelText("Grand List year"), "2025");
     await userEvent.click(screen.getByRole("button", { name: "Save property" }));
     expect(saveProperty).toHaveBeenCalledWith({
-      office_id: "of1", name: "North pasture barn", address: "12 Town Hill Rd", acreage: 12.5, assessed_year: 2025,
+      office_id: "of1", name: "North pasture barn", address: "12 Town Hill Rd", acreage: 12.5, assessed_year: 2025, tags: "Property",
     });
     expect(savePropertyFromParcel).not.toHaveBeenCalled();
     expect(await screen.findByRole("status")).toHaveTextContent("Saved North pasture barn.");

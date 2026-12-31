@@ -674,10 +674,21 @@ async def save_estate(office_id: str, name: str, estate_id: str = "", npub: Patr
 
 @tool
 @runtime.paid_tool(LIST_PROPERTIES_UUID)
-async def list_properties(office_id: str = "all", limit: int = 20, offset: int = 0, npub: PatronNpub = "") -> dict[str, Any]:
-    """Paginated properties."""
+async def list_properties(
+    office_id: str = "all", tags: str = "", match: str = "all",
+    limit: int = 20, offset: int = 0, npub: PatronNpub = "",
+) -> dict[str, Any]:
+    """Paginated properties. Filter by tags with match all (default) or any.
+
+    ``tags`` is a comma-separated list or a JSON array. Each row carries
+    ``tags``. The page also returns ``tags_in_use`` with counts. A property
+    with no stored tags reads as ``Property``.
+    """
     store = await _ready(npub, "list_properties", office_id)
-    return await access.list_collection(runtime, store, "properties", npub, office_id=office_id, limit=limit, offset=offset)
+    filters = {"tags": tags, "match": match} if tags or (match and match != "all") else None
+    return await access.list_collection(
+        runtime, store, "properties", npub, office_id=office_id, limit=limit, offset=offset, filters=filters,
+    )
 
 
 @tool
@@ -694,6 +705,7 @@ async def save_property(
     monthly_carrying_cost_usd: float | None = None,
     boundary_description: str = "", notes: str = "",
     display_photo_document_id: str | None = None,
+    tags: str | None = None,
     npub: PatronNpub = "",
 ) -> dict[str, Any]:
     """Create or update a property by hand. No public record is needed.
@@ -713,6 +725,10 @@ async def save_property(
 
     display_photo_document_id names a vault image in this office that the
     caller can read. Blank clears the photo. Omit it to leave the stored photo.
+
+    tags is a comma-separated list or JSON array of free-form labels, shown as
+    #Property. Omit tags on update to keep the stored list. A new property
+    with no tags starts as Property.
     """
     store = await _ready(npub, "save_property", office_id)
     owner = await access.owner_for_office_write(runtime, store, npub, office_id)
@@ -741,6 +757,8 @@ async def save_property(
                 store, owner, office_id=office_id, property_id=photo_id,
                 document_id=photo, caller=npub, roles=roles,
             )
+    if tags is not None:
+        extra["tags"] = tags
     saved = await domain.save_property(
         store, owner, office_id=office_id, name=name, estate_id=estate_id,
         image_ref=image_ref, property_id=property_id, **extra,
@@ -792,25 +810,45 @@ async def save_zone(office_id: str, property_id: str, name: str, zone_id: str = 
 @tool
 @runtime.paid_tool(LIST_ASSETS_UUID)
 async def list_assets(
-    office_id: str = "all", category: str = "", limit: int = 20, offset: int = 0, npub: PatronNpub = "",
+    office_id: str = "all", category: str = "", tags: str = "", match: str = "all",
+    limit: int = 20, offset: int = 0, npub: PatronNpub = "",
 ) -> dict[str, Any]:
-    """Paginated assets: house, yacht, plane, auto, golf, falconry, fine_art, boat, real_estate."""
+    """Paginated assets. Filter by tags with match all (default) or any.
+
+    ``tags`` is a comma-separated list or a JSON array. Legacy ``category``
+    still filters, mapped onto a tag such as yacht → Yacht. Each row carries
+    ``tags``. The page also returns ``tags_in_use`` with counts.
+    """
     store = await _ready(npub, "list_assets", office_id)
-    filters = {"category": category} if category else None
-    return await access.list_collection(runtime, store, "assets", npub, office_id=office_id, limit=limit, offset=offset, filters=filters)
+    filters: dict[str, Any] = {}
+    if category:
+        filters["category"] = category
+    if tags:
+        filters["tags"] = tags
+    if match and match != "all":
+        filters["match"] = match
+    elif tags or category:
+        filters["match"] = match or "all"
+    return await access.list_collection(
+        runtime, store, "assets", npub, office_id=office_id, limit=limit, offset=offset,
+        filters=filters or None,
+    )
 
 
 @tool
 @runtime.paid_tool(SAVE_ASSET_UUID)
 async def save_asset(
-    office_id: str, category: str, name: str, property_id: str = "", image_ref: str = "",
-    asset_id: str = "", estimated_value_usd: float | None = None, valuation_source: str = "",
-    valuation_as_of: str = "", monthly_income_usd: float | None = None,
+    office_id: str, name: str, category: str = "", tags: str | None = None, property_id: str = "",
+    image_ref: str = "", asset_id: str = "", estimated_value_usd: float | None = None,
+    valuation_source: str = "", valuation_as_of: str = "", monthly_income_usd: float | None = None,
     monthly_carrying_cost_usd: float | None = None, npub: PatronNpub = "",
 ) -> dict[str, Any]:
     """Create or update an asset. image_ref is a still photo reference.
 
-    Optional economics stay unchanged when omitted on update.
+    tags is a comma-separated list or JSON array of free-form labels. Legacy
+    category (house, yacht, plane, auto, golf, falconry, fine_art, boat,
+    real_estate) still works and maps onto a tag. Optional economics stay
+    unchanged when omitted on update.
     """
     store = await _ready(npub, "save_asset", office_id)
     owner = await access.owner_for_office_write(runtime, store, npub, office_id)
@@ -821,6 +859,8 @@ async def save_asset(
             "monthly_carrying_cost_usd": monthly_carrying_cost_usd,
         }.items() if value not in (None, "")
     }
+    if tags is not None:
+        extra["tags"] = tags
     saved = await domain.save_asset(
         store, owner, office_id=office_id, category=category, name=name,
         property_id=property_id, image_ref=image_ref, asset_id=asset_id, **extra,
