@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+
 from foliosteward_mcp import catalog, server
 
 
@@ -134,3 +136,15 @@ def test_playbooks_are_listed_and_readable():
     assert artisan["body"].lstrip().startswith("# Dispatch Vetted Artisan")
     assert artisan["steps"][0].startswith("Call `foliosteward_list_vendors`")
     assert any("taskbooth_request_payout" in step for step in artisan["steps"])
+
+
+async def test_the_parcel_playbook_names_only_real_tools():
+    body = catalog.get_playbook("property-from-parcel")["body"]
+    named = set(re.findall(r"`(foliosteward_[a-z_]+)`", body))
+    live = {tool.name for tool in await server.mcp.list_tools()}
+    assert {
+        "foliosteward_lookup_parcel", "foliosteward_save_property_from_parcel",
+        "foliosteward_link_goodearth_plot", "foliosteward_create_goodearth_plot",
+    } <= named
+    assert named <= live
+    assert "https://goodearth.tollbooth-dpyc.com/#/plots?block=<goodearth_plot_id>" in body
