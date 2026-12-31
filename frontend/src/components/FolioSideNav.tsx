@@ -1,3 +1,4 @@
+import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { FOLIO_SECTIONS, folioSectionFromPath, folioSectionHref, type FolioSectionId } from "../lib/folioSections.ts";
@@ -25,7 +26,7 @@ export function useTuckedNav(): [boolean, (next: boolean) => void] {
   }];
 }
 
-/** The section list. Give it onTuck and it can slide away to the left, leaving a small tab. */
+/** The section list. Give it onTuck and it can slide away to the left, leaving the same button at the window's edge. */
 export function FolioSideNav({
   counts,
   tucked = false,
@@ -37,6 +38,7 @@ export function FolioSideNav({
 }) {
   const { pathname, search } = useLocation();
   const current = folioSectionFromPath(pathname);
+  const Icon = tucked ? PanelLeftOpen : PanelLeftClose;
 
   return (
     <nav className="folio-side-nav" aria-label="Folio sections">
@@ -68,9 +70,7 @@ export function FolioSideNav({
           title={tucked ? "Show the section list" : "Hide the section list"}
           onClick={() => onTuck(!tucked)}
         >
-          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16">
-            <path d={tucked ? "M5 2H2v12h3M7 4l4 4-4 4" : "M11 2h3v12h-3M9 4L5 8l4 4"} />
-          </svg>
+          <Icon aria-hidden size={20} strokeWidth={1.5} />
         </button>
       ) : null}
     </nav>
