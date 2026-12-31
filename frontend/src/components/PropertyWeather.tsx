@@ -1,5 +1,6 @@
 import { useAppShell } from "@tollbooth-dpyc/web/react";
 import { EmptyState, FolioNotice, FolioSource, folioKind } from "./FolioNotice.tsx";
+import { LoadingQuotes } from "./LoadingQuotes.tsx";
 import { propertyWeather, type WeatherReading } from "../lib/mcp.ts";
 import { useFolioLoad } from "../lib/useFolioLoad.ts";
 import { weatherFacts } from "../lib/weatherFacts.ts";
@@ -41,11 +42,11 @@ export function PropertyWeather({
       <p className="muted" style={{ marginTop: 0 }}>
         {propertyName} · {station}
       </p>
-      <FolioSource kind={weatherKind} noun="weather" />
+      {loaded.loading ? <LoadingQuotes heading="Reading the weather…" /> : <FolioSource kind={weatherKind} noun="weather" />}
       {loaded.failed ? <FolioNotice fault={loaded.fault} onRetry={loaded.retry} scene="oak" /> : null}
-      {loaded.failed ? null : facts.length === 0 && loaded.data ? (
+      {loaded.failed || loaded.loading ? null : facts.length === 0 && loaded.data ? (
         <EmptyState scene="oak" title="No current readings for this property yet." />
-      ) : (
+      ) : loaded.loading ? null : (
         <div className="weather-grid">
           {facts.map((fact) => (
             <div key={fact.key}>

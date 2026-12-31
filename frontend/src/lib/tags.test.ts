@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   formatTag,
+  isPropertyTag,
   mergeTagCounts,
   parseTags,
   tagKey,
@@ -13,6 +14,8 @@ describe("tag normalization", () => {
     expect(parseTags("#Property, property,  Fine   art")).toEqual(["Property", "Fine art"]);
     expect(tagKey("#Yacht")).toBe("yacht");
     expect(formatTag("Vehicle")).toBe("#Vehicle");
+    expect(isPropertyTag(["House", "#Property"])).toBe(true);
+    expect(isPropertyTag(["Yacht"])).toBe(false);
   });
 
   it("derives legacy kinds when tags are missing", () => {

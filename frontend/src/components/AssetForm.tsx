@@ -23,6 +23,7 @@ export function AssetForm({
   const [imageRef, setImageRef] = useState(initial?.image_ref ?? "");
   const [value, setValue] = useState(initial?.estimated_value_usd == null ? "" : String(initial.estimated_value_usd));
   const [problem, setProblem] = useState("");
+  const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
 
   async function save() {
@@ -45,6 +46,7 @@ export function AssetForm({
     }
     setBusy(true);
     setProblem("");
+    setNote("");
     try {
       const saved = await saveAsset({
         office_id: officeId,
@@ -55,6 +57,7 @@ export function AssetForm({
         asset_id: initial?.id ?? "",
         estimated_value_usd: estimated,
       });
+      setNote(`Saved ${saved.asset.name}.`);
       onSaved(saved.asset);
     } catch (err) {
       setProblem(err instanceof Error ? err.message : "The asset could not be saved.");
@@ -80,17 +83,18 @@ export function AssetForm({
           <input className="field num" inputMode="decimal" value={value} onChange={(e) => setValue(e.target.value)} />
         </label>
       </div>
-      {problem ? <p role="alert">{problem}</p> : null}
       <CardActions>
         {onCancel ? (
-          <button type="button" className="chip" onClick={onCancel}>
+          <button type="button" className="chip" onClick={onCancel} disabled={busy}>
             Cancel
           </button>
         ) : null}
         <button type="button" className="chip chip-accent" onClick={() => void save()} disabled={busy}>
-          Save asset
+          {busy ? "Saving…" : "Save asset"}
         </button>
       </CardActions>
+      {note ? <p className="muted" role="status">{note}</p> : null}
+      {problem ? <p role="alert">{problem}</p> : null}
     </div>
   );
 }

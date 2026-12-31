@@ -122,13 +122,13 @@ describe("holding tags", () => {
     render(<App />);
     expect(await screen.findByRole("cell", { name: "Primary Residence" })).toBeInTheDocument();
     expect(screen.getByRole("cell", { name: "Harbor launch" })).toBeInTheDocument();
-    expect(screen.getByText("#Property")).toBeInTheDocument();
-    expect(screen.getByText("#Yacht")).toBeInTheDocument();
+    expect(screen.getAllByText("#Property").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("#Yacht").length).toBeGreaterThan(0);
     const holdings = screen.getByRole("region", { name: "Properties and assets" });
     expect(within(holdings).getByRole("button", { name: "All" })).toBeInTheDocument();
     expect(within(holdings).queryByRole("button", { name: "House" })).not.toBeInTheDocument();
     expect(within(holdings).queryByRole("button", { name: "Real estate" })).not.toBeInTheDocument();
-    await user.click(within(holdings).getByRole("button", { name: "#Yacht 1" }));
+    await user.click(within(holdings).getByRole("button", { name: "#Yacht, 1" }));
     expect(listAssets).toHaveBeenCalledWith("of1", expect.objectContaining({ tags: "Yacht", match: "all", limit: 20, offset: 0 }));
     expect(listProperties).toHaveBeenCalledWith("of1", expect.objectContaining({ tags: "Yacht", match: "all", limit: 20, offset: 0 }));
   });
@@ -142,8 +142,8 @@ describe("holding tags", () => {
     const user = userEvent.setup();
     render(<App />);
     expect(await screen.findByRole("cell", { name: "Primary Residence" })).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Add asset" }));
-    const dialog = screen.getByRole("dialog", { name: "Add asset" });
+    await user.click(screen.getByRole("button", { name: "Add" }));
+    const dialog = screen.getByRole("dialog", { name: "Add" });
     await user.type(within(dialog).getByLabelText("Name"), "Field jeep");
     await user.click(within(dialog).getByRole("button", { name: "#Vehicle" }));
     await user.click(within(dialog).getByRole("button", { name: "Save asset" }));

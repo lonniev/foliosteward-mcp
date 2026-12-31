@@ -146,7 +146,7 @@ describe("Folio section routes", () => {
     render(<App />);
     expect(await screen.findByRole("heading", { level: 1, name: "Properties" })).toBeInTheDocument();
     expect(await screen.findByRole("button", { name: "North pasture barn" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Add property" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Add" })).not.toBeInTheDocument();
     expect(window.location.pathname).toBe("/folio/properties");
   });
 

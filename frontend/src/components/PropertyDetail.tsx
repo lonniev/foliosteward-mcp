@@ -39,6 +39,7 @@ import { BentoGrid, BentoTile } from "./BentoGrid.tsx";
 import { CommissionsPanel } from "./CommissionsPanel.tsx";
 import { FolioDialog } from "./FolioDialog.tsx";
 import { FolioNotice } from "./FolioNotice.tsx";
+import { LoadingQuotes } from "./LoadingQuotes.tsx";
 import { PropertyHero } from "./PropertyHero.tsx";
 import { PropertySite } from "./PropertySite.tsx";
 import { PropertyWeather } from "./PropertyWeather.tsx";
@@ -107,6 +108,7 @@ export function PropertyDetail({
   const weatherLoad = useFolioLoad(live, `weather:${row.id}`, () => propertyWeather(row.id));
   const siteLoad = useFolioLoad(live, `site:${row.id}`, () => propertySite(row.id));
   const homeLoad = useFolioLoad(live, `home:${row.id}`, () => residenceStatus({ property_id: row.id }));
+  const detailLoading = weatherLoad.loading || siteLoad.loading || homeLoad.loading;
   const peopleLoad = useFolioLoad(live && open === "people", `people:${row.id}`, () => listStakeholders(row.officeId, subjectRef));
   const valuesLoad = useFolioLoad(live && open === "valuation", `values:${row.id}`, () => listValuations(row.officeId, subjectRef));
   const filesLoad = useFolioLoad(live && open === "files", `files:${row.id}`, () => listDocuments(row.officeId, { subject_ref: folioRecordRef(row.officeId, "property", row.id) }));
@@ -217,7 +219,13 @@ export function PropertyDetail({
         ) : (
           <span className="muted">{siteLoad.data?.site_note || "No site data yet"}</span>
         ),
-        detail: <PropertySite propertyId={row.id} officeId={row.officeId} plotId={row.goodearth_plot_id} preloaded={siteLoad.data} />,
+        detail: (
+          <div className="stack">
+            {row.goodearth_plot_id ? <p className="muted">GoodEarth plot {row.goodearth_plot_id}</p> : <p className="muted">No GoodEarth plot is linked yet.</p>}
+            <PropertySite propertyId={row.id} officeId={row.officeId} plotId={row.goodearth_plot_id} preloaded={siteLoad.data} />
+            {canWrite ? <PeerConnect peer="goodearth" officeId={row.officeId} onConnected={siteLoad.retry} /> : null}
+          </div>
+        ),
       },
       {
         id: "weather",
@@ -276,6 +284,7 @@ export function PropertyDetail({
         detail: (
           <div className="stack">
             <ResidenceCard propertyId={row.id} homeId={row.homedata_home_id} canLink={canWrite} preloaded={homeLoad.data} />
+            {canWrite ? <PeerConnect peer="homedata" onConnected={homeLoad.retry} /> : null}
             {snapshotAt ? <p className="muted">Last snapshot {snapshotAt}</p> : null}
             {home?.summary?.attention?.length ? (
               <details>
@@ -406,6 +415,7 @@ export function PropertyDetail({
   return (
     <section className={`property-detail property-detail-${lens}`} aria-label={row.name} data-lens={lens}>
       <PropertyHero row={row} weather={weather} lens={lens} />
+      {detailLoading ? <LoadingQuotes heading="Reading the property…" /> : null}
       {canWrite ? (
         <div className="card-actions">
           <button type="button" className="chip" onClick={() => void locate()} disabled={locating}>

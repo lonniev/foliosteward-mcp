@@ -21,6 +21,7 @@ interface OfficeContextValue {
   crossOffice: boolean;
   offices: FamilyOffice[];
   officesReady: boolean;
+  officesLoading: boolean;
   officesFailed: boolean;
   officesFault: FolioFault | null;
   retryOffices: () => void;
@@ -83,13 +84,14 @@ export function OfficeProvider({ children }: { children: ReactNode }) {
       crossOffice: scope === ALL_OFFICES,
       offices,
       officesReady: !session.signedIn || folio.data != null || (!officesAuto && !officesAsked && prices.ready),
+      officesLoading: session.signedIn && (folio.loading || folio.fetching),
       officesFailed: session.signedIn && folio.failed,
       officesFault: folio.fault,
       retryOffices: folio.retry,
       officesAsked: officesAuto || officesAsked || Boolean(folio.data),
       askOffices: () => setOfficesAsked(true),
     };
-  }, [scope, offices, session.signedIn, folio.data, folio.failed, folio.fault, folio.retry, officesAuto, officesAsked, prices.ready]);
+  }, [scope, offices, session.signedIn, folio.data, folio.failed, folio.fault, folio.loading, folio.fetching, folio.retry, officesAuto, officesAsked, prices.ready]);
 
   return <OfficeContext.Provider value={value}>{children}</OfficeContext.Provider>;
 }

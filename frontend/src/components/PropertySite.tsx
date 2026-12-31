@@ -1,6 +1,7 @@
 import { useAppShell } from "@tollbooth-dpyc/web/react";
 import { FOLIO_UNFUNDED, FolioError, propertySite } from "../lib/mcp.ts";
 import { useFolioLoad } from "../lib/useFolioLoad.ts";
+import { LoadingQuotes } from "./LoadingQuotes.tsx";
 import { PeerConnect } from "./PeerConnect.tsx";
 import { climateFacts, soilFacts, terrainFacts } from "../lib/siteFacts.ts";
 
@@ -49,7 +50,7 @@ export function PropertySite({
   const load = preloaded !== undefined
     ? { data: preloaded, failed: false, fault: null, message: "", loading: false, retry: () => undefined }
     : fetched;
-  if (load.loading) return <p className="muted">Reading the site…</p>;
+  if (load.loading) return <LoadingQuotes heading="Reading the site…" />;
   if (load.failed) {
     const copy = siteCopy(load.fault, load.message);
     return (

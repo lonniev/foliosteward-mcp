@@ -2823,3 +2823,106 @@ th.num .table-sort {
   gap: 0.4rem;
 }
 
+.chip-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.15rem;
+  padding: 0 0.35rem;
+  border-radius: 9999px;
+  background: color-mix(in srgb, var(--muted) 16%, var(--card));
+  color: var(--muted);
+  font-size: 0.7rem;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.chip-on .chip-count {
+  background: color-mix(in srgb, var(--sage) 22%, var(--card));
+  color: var(--ink);
+}
+
+.holdings-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.55rem;
+}
+
+.holdings-toolbar .table-filter {
+  flex: 1 1 11rem;
+  max-width: 18rem;
+}
+
+.holdings-toolbar .table-filter-search {
+  flex: 1 1 auto;
+  max-width: 18rem;
+}
+
+.holdings-toolbar .tag-filter {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+
+.holdings-toolbar .card-actions {
+  margin-left: auto;
+}
+
+.folio-quotes-wrap {
+  padding: 0.4rem 0 0.8rem;
+}
+
+.folio-quotes {
+  padding: 0.6rem 0.4rem 0.9rem;
+  text-align: center;
+}
+
+.folio-quotes-heading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  margin: 0 0 0.7rem;
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+.folio-quotes-spinner {
+  width: 0.9rem;
+  height: 0.9rem;
+}
+
+.folio-quotes-figure {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  max-width: 36rem;
+  margin-inline: auto;
+}
+
+.folio-quotes-text {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.02rem;
+  font-style: italic;
+  line-height: 1.45;
+  color: var(--ink);
+}
+
+.folio-quotes-mark {
+  font-style: normal;
+  color: var(--bronze);
+}
+
+.folio-quotes-author {
+  color: var(--muted);
+  font-size: 0.75rem;
+  letter-spacing: 0.04em;
+}
+
+.office-services .nav-row {
+  justify-content: flex-end;
+}
+

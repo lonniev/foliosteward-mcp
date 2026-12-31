@@ -1,5 +1,6 @@
 import { Navigate, useLocation, useParams } from "react-router-dom";
 import { FolioSideNav } from "../components/FolioSideNav.tsx";
+import { LoadingQuotes } from "../components/LoadingQuotes.tsx";
 import { PageHeader } from "../components/PageHeader.tsx";
 import {
   DEFAULT_FOLIO_SECTION,
@@ -10,6 +11,7 @@ import {
 } from "../lib/folioSections.ts";
 import { useFolioCounts } from "../lib/useFolioCounts.ts";
 import { useLens } from "../lens.tsx";
+import { useOffice } from "../office.tsx";
 import Principal from "./Principal.tsx";
 import Steward from "./Steward.tsx";
 
@@ -18,6 +20,7 @@ export default function Folio() {
   const { pathname, search } = useLocation();
   const { section: sectionParam } = useParams();
   const counts = useFolioCounts();
+  const { officesLoading } = useOffice();
 
   if (pathname === "/folio" || pathname === "/folio/") {
     return <Navigate to={folioSectionHref(DEFAULT_FOLIO_SECTION, search)} replace />;
@@ -36,6 +39,7 @@ export default function Folio() {
         <FolioSideNav counts={counts} />
         <div className="folio-main stack">
           <PageHeader title={title} />
+          {officesLoading ? <LoadingQuotes heading="Reading the family offices…" /> : null}
           {properties && lens !== "steward" ? (
             <Principal hideHeader />
           ) : (

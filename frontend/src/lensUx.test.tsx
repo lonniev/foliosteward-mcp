@@ -168,7 +168,7 @@ describe("global folio lens", () => {
     await user.click(screen.getByRole("button", { name: "Steward" }));
     expect(localStorage.getItem("foliosteward:lens")).toBe("steward");
     expect(window.location.search).toContain("lens=steward");
-    expect(await screen.findByRole("button", { name: "Add property" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Add" })).toBeInTheDocument();
 
     await user.click(screen.getByRole("link", { name: "People" }));
     expect(await screen.findByRole("heading", { name: "People" })).toBeInTheDocument();
@@ -182,7 +182,7 @@ describe("global folio lens", () => {
     window.history.pushState({}, "", "/");
     render(<App />);
     expect(await screen.findByRole("button", { name: "Steward" })).toHaveAttribute("aria-pressed", "true");
-    expect(await screen.findByRole("button", { name: "Add property" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Add" })).toBeInTheDocument();
   });
 });
 
@@ -283,7 +283,7 @@ describe("steward holdings table", () => {
     await user.click(screen.getByRole("button", { name: "Clear" }));
 
     const holdings = screen.getByRole("region", { name: "Properties and assets" });
-    await user.click(within(holdings).getByRole("button", { name: "#Yacht 1" }));
+    await user.click(within(holdings).getByRole("button", { name: "#Yacht, 1" }));
     expect(listAssets).toHaveBeenCalledWith("of1", expect.objectContaining({ tags: "Yacht", match: "all", limit: 20, offset: 0 }));
 
     await user.click(within(holdings).getByRole("button", { name: "All" }));
@@ -292,15 +292,16 @@ describe("steward holdings table", () => {
     expect(await screen.findByRole("cell", { name: "South meadow" })).toBeInTheDocument();
 
     await user.click(within(screen.getByRole("region", { name: "Properties and assets" })).getByRole("button", { name: "← Prev" }));
-    await user.click(await screen.findByRole("button", { name: "Add property" }));
-    expect(screen.getByRole("dialog", { name: "Add property" })).toBeInTheDocument();
+    await user.click(await screen.findByRole("button", { name: "Add" }));
+    expect(screen.getByRole("dialog", { name: "Add" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "#Property" }));
     await user.type(screen.getByLabelText("Name"), "Cedar lodge");
     await user.click(screen.getByRole("button", { name: "Save property" }));
     expect(saveProperty).toHaveBeenCalled();
     expect(await screen.findByRole("status")).toHaveTextContent("Saved Cedar lodge.");
 
-    await user.click(screen.getByRole("button", { name: "Add asset" }));
-    expect(screen.getByRole("dialog", { name: "Add asset" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Add" }));
+    expect(screen.getByRole("dialog", { name: "Add" })).toBeInTheDocument();
     await user.type(screen.getByLabelText("Name"), "Field jeep");
     await user.click(screen.getByRole("button", { name: "Save asset" }));
     expect(saveAsset).toHaveBeenCalled();

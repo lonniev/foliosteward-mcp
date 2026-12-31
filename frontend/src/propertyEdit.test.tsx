@@ -128,7 +128,7 @@ describe("property edit sheet", () => {
     expect(screen.queryByText("Image URL")).not.toBeInTheDocument();
     expect(screen.getByDisplayValue("44.13697, -73.35576")).toBeInTheDocument();
     expect(screen.getByText("$774,100")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Save" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save property" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Expand" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Resize se" })).toBeInTheDocument();
     expect(document.querySelector("form.property-edit")).toHaveAttribute("novalidate");
@@ -139,7 +139,7 @@ describe("property edit sheet", () => {
     render(<PropertyEditSheet row={row} onClose={() => undefined} onSaved={onSaved} />);
     await userEvent.clear(screen.getByLabelText("Town"));
     await userEvent.type(screen.getByLabelText("Town"), "Panton");
-    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save property" }));
     expect(saveProperty).toHaveBeenCalledWith(expect.objectContaining({
       name: "Primary Residence",
       town: "Panton",
@@ -170,7 +170,7 @@ describe("property edit sheet", () => {
     expect(screen.getByLabelText("FieldData station")).toHaveValue("ec6d3180-df8b-5d66-9ec4-1fd715563bf3");
     expect(screen.getByLabelText("Station name")).toHaveValue("TheDellie");
     home.focus();
-    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save property" }));
     expect(saveProperty).toHaveBeenCalledWith(expect.objectContaining({
       name: "Primary Residence",
       acreage: 21.8,
@@ -194,12 +194,14 @@ describe("property edit sheet", () => {
     await waitFor(() => {
       expect(document.querySelector(".property-photo-preview")).toBeTruthy();
     });
-    await userEvent.click(screen.getByRole("button", { name: "Save" }));
-    expect(saveDocument).toHaveBeenCalledWith(expect.objectContaining({
-      office_id: "of1",
-      subject_ref: "folio://office/of1/property/prp-1",
-      category: "photo",
-    }));
+    await userEvent.click(screen.getByRole("button", { name: "Save property" }));
+    await waitFor(() => {
+      expect(saveDocument).toHaveBeenCalledWith(expect.objectContaining({
+        office_id: "of1",
+        subject_ref: "folio://office/of1/property/prp-1",
+        category: "photo",
+      }));
+    });
     expect(requestVaultTicket).toHaveBeenCalledWith(expect.objectContaining({
       office_id: "of1",
       doc_id: "doc-1",
@@ -213,7 +215,7 @@ describe("property edit sheet", () => {
   it("shows a save error instead of doing nothing", async () => {
     vi.mocked(saveProperty).mockRejectedValue(new FolioError("tool_input_invalid", "npub must be a Nostr npub"));
     render(<PropertyEditSheet row={row} onClose={() => undefined} onSaved={() => undefined} />);
-    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save property" }));
     const alerts = await screen.findAllByRole("alert");
     expect(alerts.some((node) => /Could not save this property/.test(node.textContent || ""))).toBe(true);
     expect(alerts.some((node) => /npub must be a Nostr npub/.test(node.textContent || ""))).toBe(true);
@@ -223,7 +225,7 @@ describe("property edit sheet", () => {
   it("shows an inline name error and a summary near Save, and does not call save", async () => {
     render(<PropertyEditSheet row={row} onClose={() => undefined} onSaved={() => undefined} />);
     await userEvent.clear(screen.getByLabelText("Name"));
-    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save property" }));
     expect(await screen.findByText("Give the property a name.")).toBeInTheDocument();
     expect(document.querySelector("[data-save-error]")).toHaveTextContent(/Fix Name before saving/);
     expect(saveProperty).not.toHaveBeenCalled();
@@ -234,7 +236,7 @@ describe("property edit sheet", () => {
     const home = screen.getByLabelText("HomeData home");
     await userEvent.clear(home);
     await userEvent.type(home, "npub1notahomeid");
-    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save property" }));
     expect(await screen.findByText(/home's home.id/)).toBeInTheDocument();
     expect(document.querySelector("[data-save-error]")).toHaveTextContent(/HomeData home/);
     expect(saveProperty).not.toHaveBeenCalled();

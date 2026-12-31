@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { TableFilter, useAppShell } from "@tollbooth-dpyc/web/react";
 import { EmptyState, FolioNotice } from "../components/FolioNotice.tsx";
 import { FolioGhost, LoadAction } from "../components/FolioGhost.tsx";
+import { LoadingQuotes } from "../components/LoadingQuotes.tsx";
 import { PageHeader } from "../components/PageHeader.tsx";
 import { HoldingSpotlight } from "../components/HoldingSpotlight.tsx";
 import { TagFilter } from "../components/TagFilter.tsx";
@@ -69,6 +70,7 @@ export default function Principal({ hideHeader = false }: { hideHeader?: boolean
   const { session } = useAppShell();
   const { lens, setLens } = useLens();
   const [selected, setSelected] = useState<TrophyItem | null>(null);
+  const [openingRecord, setOpeningRecord] = useState(false);
   const [properties, setProperties] = useState<SavedParcelProperty[]>([]);
   const [creating, setCreating] = useState(false);
   const [query, setQuery] = useState("");
@@ -127,6 +129,8 @@ export default function Principal({ hideHeader = false }: { hideHeader?: boolean
     [visibleProperties, cards, query],
   );
   const loadFailed = folio.failed || officesFailed;
+  const waitingToAsk = session.signedIn && prices.ready && !listsAuto && !asked;
+  const fetching = folio.loading || folio.fetching;
   const filteredEmpty = Boolean(folio.data) && trophies.length === 0 && (selectedTags.length > 0 || query.trim());
 
   useEffect(() => {
@@ -143,12 +147,15 @@ export default function Principal({ hideHeader = false }: { hideHeader?: boolean
           lens={lens}
           banner={<FolioNotice fault={folio.failed ? folio.fault : officesFault} onRetry={folio.failed ? folio.retry : retryOffices} />}
         />
-      ) : session.signedIn && prices.ready && !listsAuto && !asked ? (
+      ) : waitingToAsk ? (
         <FolioGhost lens={lens} banner={<LoadAction label="Load properties" onClick={() => setAsked(true)} />} />
       ) : (
         <>
+          {openingRecord || (session.signedIn && (!folio.data || fetching)) ? (
+            <LoadingQuotes heading={openingRecord ? "Reading the record…" : "Reading the folio…"} />
+          ) : null}
           {folio.data && (trophies.length > 0 || tagCatalog.length > 0 || selectedTags.length > 0 || query) ? (
-            <>
+            <div className="holdings-toolbar">
               <TableFilter
                 search={{
                   value: query,
@@ -170,7 +177,7 @@ export default function Principal({ hideHeader = false }: { hideHeader?: boolean
                 onSelected={setSelectedTags}
                 onMatch={setMatch}
               />
-            </>
+            </div>
           ) : null}
           {trophies.length === 0 && folio.data ? (
             offices.length === 0 ? (
@@ -190,7 +197,7 @@ export default function Principal({ hideHeader = false }: { hideHeader?: boolean
               <EmptyState
                 scene="manor"
                 title={filteredEmpty ? "No holdings match these tags." : "No properties or assets on this folio yet."}
-                action={filteredEmpty ? undefined : { label: "Add property", onClick: () => setLens("steward") }}
+                action={filteredEmpty ? undefined : { label: "Add", onClick: () => setLens("steward") }}
               />
             )
           ) : trophies.length ? (
@@ -199,9 +206,11 @@ export default function Principal({ hideHeader = false }: { hideHeader?: boolean
               selectedId={selected?.id}
               onOpen={(item) => {
                 if (item.kind === "property") {
+                  setOpeningRecord(true);
                   void getProperty(item.id)
                     .then((full) => setSelected(propertyTrophy(savedPropertyFromLive(full), full.image_ref)))
-                    .catch(() => setSelected(item));
+                    .catch(() => setSelected(item))
+                    .finally(() => setOpeningRecord(false));
                   return;
                 }
                 setSelected(item);
