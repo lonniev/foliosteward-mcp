@@ -50,6 +50,7 @@ export interface LiveAsset {
   name: string;
   image_ref?: string;
   payload?: Record<string, unknown>;
+  renewal?: string;
   estimated_value_usd?: number | null;
   valuation_source?: string;
   valuation_as_of?: string;

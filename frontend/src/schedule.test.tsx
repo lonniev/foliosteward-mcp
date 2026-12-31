@@ -22,6 +22,7 @@ vi.mock("./lib/mcp.ts", async (importOriginal) => {
     listPendingOfficeInvites: vi.fn(),
     listWorkOrders: vi.fn(),
     listSops: vi.fn(),
+    listDocuments: vi.fn(),
   };
 });
 
@@ -41,6 +42,7 @@ import {
   listPendingOfficeInvites,
   listOfficeMembers,
   listProperties,
+  listDocuments,
   listSops,
   listWorkOrders,
   requestBooking,
@@ -86,6 +88,7 @@ beforeEach(() => {
   vi.mocked(listPendingOfficeInvites).mockResolvedValue(empty as never);
   vi.mocked(listWorkOrders).mockResolvedValue(empty as never);
   vi.mocked(listSops).mockResolvedValue(empty as never);
+  vi.mocked(listDocuments).mockResolvedValue({ ...empty, vault_ready: true, folders: [] } as never);
   vi.mocked(requestBooking).mockReset();
   vi.mocked(confirmBooking).mockReset();
   vi.mocked(cancelBooking).mockReset();
@@ -181,6 +184,44 @@ describe("Schedule", () => {
     expect(screen.queryByRole("button", { name: "Book" })).not.toBeInTheDocument();
     expect(screen.queryByText("Pending")).not.toBeInTheDocument();
     expect(await screen.findByText(/Ada · confirmed · Conflict/)).toBeInTheDocument();
+  });
+
+  it("shows asset renewals and document expiries on the steward maintenance calendar", async () => {
+    signInForTest();
+    localStorage.setItem("foliosteward:lens", "steward");
+    window.history.pushState({}, "", "/folio/schedule?lens=steward");
+    vi.mocked(listOffices).mockResolvedValue({
+      success: true,
+      total: 1,
+      limit: 20,
+      offset: 0,
+      rows: [{ id: "of1", name: "Hill House", short: "Hill", principal: "Pat", place: "Vermont", your_roles: ["steward"] }],
+    } as never);
+    vi.mocked(listAssets).mockResolvedValue({
+      ...empty,
+      total: 1,
+      rows: [{ id: "as1", office_id: "of1", category: "auto", name: "Land Rover", tags: ["Auto"], renewal: "2026-12-31" }],
+    } as never);
+    vi.mocked(listDocuments).mockResolvedValue({
+      ...empty,
+      total: 1,
+      vault_ready: true,
+      folders: [],
+      rows: [{
+        id: "doc-1",
+        office_id: "of1",
+        folder_path: "/Insurance",
+        filename: "registration.pdf",
+        title: "Vehicle registration",
+        category: "other",
+        expires_at: "2026-12-31",
+      }],
+    } as never);
+    render(<App />);
+    expect(await screen.findByText("Maintenance")).toBeInTheDocument();
+    expect((await screen.findAllByText("Land Rover renewal")).length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Vehicle registration").length).toBeGreaterThan(0);
+    expect(screen.queryByText("No maintenance in this range.")).not.toBeInTheDocument();
   });
 
   it("shows an honest empty maintenance state on the steward lens", async () => {

@@ -1,3 +1,3 @@
 - Principal lens Schedule is the family reservation calendar: Book asset, upcoming bookings on asset detail, and pending requests the Principal confirms.
-- Steward lens Schedule is a maintenance calendar from work-order due dates and SOP next-due dates, with family bookings shown as read-only context.
+- Steward lens Schedule is a maintenance calendar from work-order due dates, SOP next-due dates, asset renewal dates, and vault document expiry dates, with family bookings shown as read-only context.
 - A booking that overlaps a maintenance window is refused and named. The Principal may override. The Steward calendar flags bookings that overlap planned maintenance.

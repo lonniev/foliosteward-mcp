@@ -10,10 +10,13 @@ import {
   confirmBooking,
   listAssets,
   listBookings,
+  listDocuments,
   listProperties,
   listSops,
   listWorkOrders,
+  type LiveAsset,
   type LiveBooking,
+  type LiveDocument,
   type LiveSop,
   type LiveWorkOrder,
 } from "../lib/mcp.ts";
@@ -54,7 +57,25 @@ async function loadAllBookings(officeId: string, startsOn: string, endsOn: strin
 }
 
 function dayOf(value: string | undefined): string {
-  return (value || "").slice(0, 10);
+  const day = (value || "").slice(0, 10);
+  return /^\d{4}-\d{2}-\d{2}$/.test(day) ? day : "";
+}
+
+function assetRenewalDay(asset: LiveAsset): string {
+  if (asset.renewal) return dayOf(asset.renewal);
+  const payload = asset.payload || {};
+  return dayOf(String(payload.renewal || payload.renewal_date || ""));
+}
+
+async function loadAllDocuments(officeId: string): Promise<LiveDocument[]> {
+  const rows: LiveDocument[] = [];
+  let offset = 0;
+  while (true) {
+    const page = await listDocuments(officeId, { limit: 100, offset });
+    rows.push(...page.rows);
+    offset += page.rows.length;
+    if (offset >= page.total || page.rows.length === 0) return rows;
+  }
 }
 
 function workOrderMatches(order: LiveWorkOrder, subjectRef: string, id: string, name: string): boolean {
@@ -81,7 +102,7 @@ export function SchedulePanel() {
   const range = visibleRange(anchor, view);
   const tools = principal
     ? ["list_bookings", "list_assets", "list_properties"]
-    : ["list_bookings", "list_assets", "list_properties", "list_work_orders", "list_sops"];
+    : ["list_bookings", "list_assets", "list_properties", "list_work_orders", "list_sops", "list_documents"];
   const auto = tools.every((tool) => prices.mayAutoCall(tool));
   const canConfirm = principal && (canManageMembers(officeRole(scope === "all" ? "" : scope)) || scope === "all");
 
@@ -89,18 +110,22 @@ export function SchedulePanel() {
     prices.ready && (auto || asked),
     `schedule:${lens}:${officeId}:${range.start}:${range.end}`,
     async () => {
-      const [bookings, assets, properties, orders, sops] = await Promise.all([
+      const [bookings, assets, properties, orders, sops, documents] = await Promise.all([
         loadAllBookings(officeId, range.start, range.end),
         listAssets(officeId, { limit: 100, offset: 0 }),
         listProperties(officeId, { limit: 100, offset: 0 }),
         principal ? Promise.resolve({ rows: [] as LiveWorkOrder[] }) : listWorkOrders(officeId, { limit: 100, offset: 0 }),
         principal ? Promise.resolve({ rows: [] as LiveSop[] }) : listSops(officeId, { limit: 100, offset: 0 }),
+        principal ? Promise.resolve([] as LiveDocument[]) : loadAllDocuments(officeId),
       ]);
       rememberSectionCount(
         "schedule",
         principal
           ? bookings.filter((row) => row.status !== "canceled").length
-          : orders.rows.filter((row) => dayOf(row.due)).length + sops.rows.filter((row) => dayOf(row.next_due)).length,
+          : orders.rows.filter((row) => dayOf(row.due)).length
+            + sops.rows.filter((row) => dayOf(row.next_due)).length
+            + assets.rows.filter((row) => assetRenewalDay(row)).length
+            + documents.filter((row) => dayOf(row.expires_at)).length,
       );
       return {
         bookings,
@@ -108,6 +133,7 @@ export function SchedulePanel() {
         properties: properties.rows,
         orders: orders.rows,
         sops: sops.rows,
+        documents,
       };
     },
   );
@@ -160,6 +186,30 @@ export function SchedulePanel() {
       ends_on: due,
       detail: sop.title,
       color: "hsl(200 36% 38%)",
+    });
+  }
+  for (const asset of load.data?.assets ?? []) {
+    const due = assetRenewalDay(asset);
+    if (!due) continue;
+    maintenance.push({
+      id: `renewal-${asset.id}`,
+      title: `${asset.name} renewal`,
+      starts_on: due,
+      ends_on: due,
+      detail: `${asset.name} · renewal`,
+      color: "hsl(150 32% 36%)",
+    });
+  }
+  for (const doc of load.data?.documents ?? []) {
+    const due = dayOf(doc.expires_at);
+    if (!due) continue;
+    maintenance.push({
+      id: `doc-${doc.id}`,
+      title: doc.title || doc.filename,
+      starts_on: due,
+      ends_on: due,
+      detail: `${doc.title || doc.filename} · ${doc.category || "document"}`,
+      color: "hsl(150 32% 36%)",
     });
   }
 
