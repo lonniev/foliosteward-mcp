@@ -6,7 +6,7 @@ What a person gets:
 
 - **Folio.** One signed-in page with a Principal / Steward lens. Principal is the gallery of properties and assets. Steward is the operational view: properties, assets, Tasks, and renewals. A Family Office selector scopes one office or opens the Cross-Families View.
 - **People.** One list of contacts and team seats: Crew, Family, Advisors, and Craftsmen. An npub is optional and is what grants sign-in.
-- **Decisions.** Steward requests and signed npub responses over Secure Courier or Pricing Studio Watch.
+- **Decisions.** Write a question for a named person, ask it over Secure Courier, and record their signed answer. The decider can answer by reply, in Pricing Studio Watch, or on this page with their own key. Withdraw keeps the record; delete removes it.
 - **Bring-your-own AI.** One canonical playbook catalog any harness can follow.
 - **No-KYC identity.** Patron npub, Lightning pay-as-you-go credits, optional CommissionMarket and Purser rails.
 

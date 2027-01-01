@@ -9,7 +9,8 @@ from typing import Any
 
 from foliosteward_mcp.courier import (
     REQUEST_KIND,
-    status_for_choice,
+    answer_from_event,
+    settle_choice,
     verify_signed_reply,
 )
 from foliosteward_mcp.errors import FolioError, NotFound
@@ -54,7 +55,6 @@ from foliosteward_mcp.taskbooth import UNAVAILABLE as TASKBOOTH_UNAVAILABLE
 from foliosteward_mcp.taskbooth import TaskBoothError, TaskBoothNotConnected, craftsman_npub, task_team_ref
 from foliosteward_mcp.validate import (
     ASSET_CONDITIONS,
-    DECISION_STATUSES,
     MAX_PAGE,
     PRIORITIES,
     ROLODEX_CATEGORIES,
@@ -1215,28 +1215,66 @@ async def save_governance(store: FolioStore, steward: str, **fields: Any) -> dic
     return {"success": True, "seat": await store.upsert("governance", steward, row)}
 
 
+async def _decider(
+    store: FolioStore, steward: str, office_id: str, held: dict[str, Any], decider_id: Any, decider_npub: Any,
+) -> tuple[str, str]:
+    """Who is asked, as a directory or crew record and an npub. Naming the record alone is enough."""
+    if not decider_id and not decider_npub:
+        if not held:
+            raise FolioError("say who decides: decider_id or decider_npub")
+        return str(held.get("decider_id") or ""), str(held["decider_npub"])
+    who = optional_id(decider_id, field="decider_id")
+    if held.get("requested_at") and not decider_npub and who == held.get("decider_id"):
+        return who, str(held["decider_npub"])
+    if decider_npub:
+        return who, require_npub(str(decider_npub), field="decider_npub")
+    for kind in ("rolodex", "staff"):
+        try:
+            row = await store.get_row(kind, steward, who)
+        except NotFound:
+            continue
+        if str(row.get("office_id") or "") != office_id:
+            break
+        npub = str(row.get("npub") or "")
+        if not npub:
+            raise FolioError(f"{row.get('name')} has no npub yet. Add one to their record, so their answer can be signed")
+        return who, require_npub(npub, field="decider npub")
+    raise FolioError("decider_id does not name a person in this office")
+
+
 async def save_decision(store: FolioStore, steward: str, **fields: Any) -> dict[str, Any]:
     office = await _office(store, steward, str(fields.get("office_id") or ""))
-    status = one_of(str(fields.get("status") or "pending"), DECISION_STATUSES, field="status")
+    given = optional_id(fields.get("decision_id") or fields.get("id"), field="decision_id")
+    held = await _on_file(store, "decisions", steward, given)
+    if held and held.get("status") != "pending":
+        raise FolioError("this decision is closed. Ask a new one instead")
+    decider_id, decider_npub = await _decider(
+        store, steward, office["id"], held, fields.get("decider_id"), fields.get("decider_npub"),
+    )
+    asked = {
+        "title": clip(fields.get("title") or held.get("title"), field="title", required=True),
+        "question": clip(fields.get("question") or held.get("question"), field="question", required=True, limit=1000),
+        "options": options_list(fields.get("options") or held.get("options")),
+        "decider_npub": decider_npub,
+    }
+    if held.get("requested_at") and any(held.get(name) != value for name, value in asked.items()):
+        raise FolioError("this was already asked, so its title, question, options and decider stay. Withdraw it and ask a new one")
     row = {
-        "id": optional_id(fields.get("decision_id") or fields.get("id"), field="decision_id") or new_id("dec"),
+        **asked,
+        "id": given or new_id("dec"),
         "office_id": office["id"],
-        "title": clip(fields.get("title"), field="title", required=True),
-        "matter": clip(fields.get("matter") or "", field="matter"),
-        "question": clip(fields.get("question"), field="question", required=True, limit=1000),
-        "options": options_list(fields.get("options")),
-        "requested_by": require_npub(str(fields.get("requested_by") or steward), field="requested_by"),
-        "decider_npub": require_npub(str(fields.get("decider_npub") or ""), field="decider_npub"),
-        "decider_id": optional_id(fields.get("decider_id"), field="decider_id"),
-        "status": status,
-        "urgency": one_of(str(fields.get("urgency") or "medium"), PRIORITIES, field="urgency"),
-        "due": clip(fields.get("due") or "", field="due", limit=40),
-        "delivery": clip(fields.get("delivery") or "Secure Courier", field="delivery"),
-        "requested_at": fields.get("requested_at") or now_iso(),
-        "responded_at": fields.get("responded_at") or "",
-        "response_choice": clip(fields.get("response_choice") or "", field="response_choice"),
-        "response_note": clip(fields.get("response_note") or "", field="response_note", limit=2000),
-        "signed_event_id": clip(fields.get("signed_event_id") or "", field="signed_event_id", limit=80),
+        "matter": clip(_kept(fields, held, "matter"), field="matter"),
+        "requested_by": held.get("requested_by") or require_npub(str(fields.get("requested_by") or steward), field="requested_by"),
+        "decider_id": decider_id,
+        "status": "pending",
+        "urgency": one_of(str(fields.get("urgency") or held.get("urgency") or "medium"), PRIORITIES, field="urgency"),
+        "due": clip(_kept(fields, held, "due"), field="due", limit=40),
+        "delivery": clip(fields.get("delivery") or held.get("delivery") or "Secure Courier", field="delivery"),
+        "requested_at": held.get("requested_at") or None,
+        "responded_at": None,
+        "response_choice": "",
+        "response_note": "",
+        "signed_event_id": "",
     }
     return {"success": True, "decision": await store.upsert("decisions", steward, row)}
 
@@ -1245,6 +1283,7 @@ async def request_decision(store: FolioStore, courier: Any, steward: str, decisi
     decision = await store.get_row("decisions", steward, require_id(decision_id, field="decision_id"))
     if decision.get("status") != "pending":
         raise FolioError("only a pending decision can be sent")
+    decision["requested_at"] = decision.get("requested_at") or now_iso()
     payload = {
         "kind": REQUEST_KIND,
         "request_id": decision["id"],
@@ -1253,30 +1292,45 @@ async def request_decision(store: FolioStore, courier: Any, steward: str, decisi
         "options": decision.get("options") or [],
         "office_id": decision["office_id"],
         "requested_by": decision["requested_by"],
-        "requested_at": decision.get("requested_at"),
+        "requested_at": decision["requested_at"],
     }
     delivered = await courier.dispatch(decision["decider_npub"], payload)
-    return {"success": True, "decision": decision, **delivered}
+    return {"success": True, "decision": await store.upsert("decisions", steward, decision), **delivered}
 
 
-async def collect_decision(store: FolioStore, courier: Any, steward: str, decision_id: str) -> dict[str, Any]:
+async def collect_decision(
+    store: FolioStore, courier: Any, steward: str, decision_id: str, signed_event: Any = None,
+) -> dict[str, Any]:
+    """Record the decider's signed answer: the one given here, or else one waiting on the relays."""
     decision = await store.get_row("decisions", steward, require_id(decision_id, field="decision_id"))
     if decision.get("status") != "pending":
+        if signed_event:
+            raise FolioError("this decision is closed")
         return {"success": True, "decision": decision, "status": decision.get("status")}
-    reply = await courier.collect(decision["decider_npub"], decision["id"])
+    options = decision.get("options") or []
+    reply = (
+        answer_from_event(signed_event, decision) if signed_event
+        else await courier.collect(decision["decider_npub"], decision["id"], options)
+    )
     if reply is None:
         return {"success": True, "decision": decision, "status": "pending"}
     verified = verify_signed_reply(reply, decision["decider_npub"])
-    status = status_for_choice(verified["choice"])
+    choice, status = settle_choice(verified["choice"], options)
     decision.update({
         "status": status,
         "responded_at": now_iso(),
-        "response_choice": verified["choice"],
-        "response_note": verified["note"],
+        "response_choice": choice,
+        "response_note": clip(verified["note"], field="note", limit=2000),
         "signed_event_id": verified["event_id"],
     })
     saved = await store.upsert("decisions", steward, decision)
     return {"success": True, "decision": saved, "status": status}
+
+
+async def delete_decision(store: FolioStore, steward: str, decision_id: str) -> dict[str, Any]:
+    decision_id = require_id(decision_id, field="decision_id")
+    await store.get_row("decisions", steward, decision_id)
+    return {"success": await store.delete("decisions", steward, decision_id), "decision_id": decision_id}
 
 
 async def withdraw_decision(store: FolioStore, steward: str, decision_id: str, note: str = "") -> dict[str, Any]:

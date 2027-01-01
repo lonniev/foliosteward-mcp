@@ -60,7 +60,6 @@ ISO_WHEN = re.compile(
     r"^\d{4}-\d{2}-\d{2}"
     r"(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d{1,6})?)?(?:Z|[+-]\d{2}:\d{2})?)?$"
 )
-DECISION_STATUSES = ("pending", "approved", "declined", "deferred", "withdrawn")
 STAFF_STATUSES = ("available", "dispatched", "off_duty")
 TASK_STATUSES = ("open", "assigned", "in_progress", "waiting", "done")
 PRIORITIES = ("high", "medium", "low")

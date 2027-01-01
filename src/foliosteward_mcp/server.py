@@ -145,6 +145,7 @@ GET_DECISION_UUID = "09976c73-4725-4ac8-98df-c6e90ae1f91f"
 REQUEST_DECISION_UUID = "61306719-e6a6-414b-8072-56cd73fb22f1"
 COLLECT_DECISION_UUID = "cdf6637d-62de-465a-893f-9d5e5a0020de"
 WITHDRAW_DECISION_UUID = "9ddce5d7-b0fe-45b5-a2dd-a2e5b0877af7"
+DELETE_DECISION_UUID = "6ea3728b-e497-4e69-be95-2ae6f00b775f"
 LIST_STAFF_UUID = "7223e285-107a-4431-944f-481787088336"
 SAVE_STAFF_UUID = "19059d64-81f4-4ae9-b055-3134d0a0a71d"
 DELETE_STAFF_UUID = "c3a8e5b7-e2e0-4c55-adcd-f4f5382263c4"
@@ -280,6 +281,7 @@ _DOMAIN_TOOLS = [
     _identity(REQUEST_DECISION_UUID, "request_decision", "write", "Request decision", WRITES_REMOTE, "Deliver a decision request over Secure Courier"),
     _identity(COLLECT_DECISION_UUID, "collect_decision", "read", "Collect decision", READS_REMOTE, "Collect a signed decision response"),
     _identity(WITHDRAW_DECISION_UUID, "withdraw_decision", "write", "Withdraw decision", WRITES, "Withdraw a pending decision"),
+    _identity(DELETE_DECISION_UUID, "delete_decision", "write", "Delete decision", DELETES, "Delete a decision and its recorded answer"),
     _identity(LIST_STAFF_UUID, "list_staff", "read", "List staff", READS, "Paginated staff roster"),
     _identity(SAVE_STAFF_UUID, "save_staff", "write", "Save staff", WRITES, "Create or update a staff member"),
     _identity(DELETE_STAFF_UUID, "delete_staff", "write", "Delete staff", DELETES, "Delete a staff member"),
@@ -1327,11 +1329,17 @@ async def list_decisions(
 @tool
 @runtime.paid_tool(SAVE_DECISION_UUID)
 async def save_decision(
-    office_id: str, title: str, question: str, decider_npub: str, matter: str = "",
-    options: str = "", requested_by: str = "", decider_id: str = "", urgency: str = "medium",
-    due: str = "", delivery: str = "Secure Courier", decision_id: str = "", npub: PatronNpub = "",
+    office_id: str, title: str = "", question: str = "", decider_npub: str = "", matter: str | None = None,
+    options: str = "", requested_by: str = "", decider_id: str = "", urgency: str = "",
+    due: str | None = None, delivery: str = "", decision_id: str = "", npub: PatronNpub = "",
 ) -> dict[str, Any]:
-    """Create or update a decision request."""
+    """Create or update a question for someone to decide. It is not sent until request_decision.
+
+    A new one needs title, question, and who decides: decider_id (a directory or crew record
+    that has an npub) or decider_npub. options is a comma list; it starts as Approve, Decline,
+    Defer. With decision_id, a field you omit keeps what is stored, and "" clears matter or due.
+    Once asked, only matter, urgency, and due can change. Once answered or withdrawn, nothing can.
+    """
     store = await _ready(npub, "save_decision", office_id)
     owner = await access.owner_for_save(runtime, store, npub, office_id, "decisions", decision_id)
     saved = await domain.save_decision(
@@ -1362,12 +1370,19 @@ async def request_decision(decision_id: str, npub: PatronNpub = "") -> dict[str,
 
 @tool
 @runtime.paid_tool(COLLECT_DECISION_UUID)
-async def collect_decision(decision_id: str, npub: PatronNpub = "") -> dict[str, Any]:
-    """Collect the signed decision response. Do not ask the decider to reply in chat."""
+async def collect_decision(
+    decision_id: str, signed_event: dict[str, Any] | str | None = None, npub: PatronNpub = "",
+) -> dict[str, Any]:
+    """Collect the decider's signed answer. Do not ask the decider to reply in chat.
+
+    Leave signed_event out to look for their Secure Courier reply. The web app passes one when
+    the decider answers there: a Nostr event of kind 24244, signed by the decider, whose content
+    is JSON with request_id (the decision_id), question, choice, and note.
+    """
     store = await _ready(npub, "collect_decision")
     owner, office_id = await access.owner_for_record(runtime, store, "decisions", npub, decision_id, write=False)
     courier = await get_courier(runtime)
-    return await access.with_roles(runtime, npub, office_id, await domain.collect_decision(store, courier, owner, decision_id))
+    return await access.with_roles(runtime, npub, office_id, await domain.collect_decision(store, courier, owner, decision_id, signed_event))
 
 
 @tool
@@ -1377,6 +1392,15 @@ async def withdraw_decision(decision_id: str, note: str = "", npub: PatronNpub =
     store = await _ready(npub, "withdraw_decision")
     owner, office_id = await access.owner_for_record(runtime, store, "decisions", npub, decision_id, write=True)
     return await access.with_roles(runtime, npub, office_id, await domain.withdraw_decision(store, owner, decision_id, note))
+
+
+@tool
+@runtime.paid_tool(DELETE_DECISION_UUID)
+async def delete_decision(decision_id: str, npub: PatronNpub = "") -> dict[str, Any]:
+    """Delete a decision and its recorded answer. To keep the record, use withdraw_decision."""
+    store = await _ready(npub, "delete_decision")
+    owner, office_id = await access.owner_for_record(runtime, store, "decisions", npub, decision_id, write=True)
+    return await access.with_roles(runtime, npub, office_id, await domain.delete_decision(store, owner, decision_id))
 
 
 @tool

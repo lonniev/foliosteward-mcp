@@ -85,7 +85,8 @@ export interface LiveDecision {
   office_id: string;
   title: string;
   matter?: string;
-  question: string;
+  /** Lists leave out the question, the options and the answer: `getDecision` has them. */
+  question?: string;
   options?: string[];
   requested_by: string;
   decider_npub: string;
@@ -421,8 +422,42 @@ export async function setPersonTeam(officeId: string, memberNpub: string, team: 
   );
 }
 
-export async function listDecisions(officeId = "all"): Promise<Page<LiveDecision>> {
-  return page<LiveDecision>("list_decisions", { office_id: officeId });
+export async function listDecisions(officeId = "all", opts: { limit?: number; offset?: number } = {}): Promise<Page<LiveDecision>> {
+  return page<LiveDecision>("list_decisions", { office_id: officeId, ...opts });
+}
+
+export async function getDecision(decisionId: string): Promise<LiveDecision> {
+  return refuse(await callTool<{ success: boolean; row: LiveDecision }>("get_decision", { decision_id: decisionId }), "get_decision").row;
+}
+
+async function decisionCall(tool: string, args: Record<string, unknown>): Promise<LiveDecision> {
+  return refuse(await callTool<{ success: boolean; decision: LiveDecision }>(tool, args), tool).decision;
+}
+
+/** Creates a decision, or with `decision_id` changes only the fields given. It is not sent until `requestDecision`. */
+export async function saveDecision(args: {
+  office_id: string; decision_id?: string; title?: string; question?: string; options?: string;
+  decider_id?: string; matter?: string; urgency?: string; due?: string;
+}): Promise<LiveDecision> {
+  return decisionCall("save_decision", args);
+}
+
+/** Sends the question to the decider over Secure Courier. */
+export async function requestDecision(decisionId: string): Promise<LiveDecision> {
+  return decisionCall("request_decision", { decision_id: decisionId });
+}
+
+/** Records the decider's answer: the event signed here, or else a Secure Courier reply when one has come. */
+export async function collectDecision(decisionId: string, signedEvent?: object): Promise<LiveDecision> {
+  return decisionCall("collect_decision", { decision_id: decisionId, ...(signedEvent ? { signed_event: signedEvent } : {}) });
+}
+
+export async function withdrawDecision(decisionId: string): Promise<LiveDecision> {
+  return decisionCall("withdraw_decision", { decision_id: decisionId });
+}
+
+export async function deleteDecision(decisionId: string): Promise<{ success: boolean }> {
+  return refuse(await callTool<{ success: boolean }>("delete_decision", { decision_id: decisionId }), "delete_decision");
 }
 
 export async function listStaff(
