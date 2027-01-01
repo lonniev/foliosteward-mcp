@@ -181,7 +181,7 @@ describe("harness", () => {
     window.history.pushState({}, "", "/harness");
     render(<App />);
     expect(screen.getByText(/Demo playbook catalog for visitors/)).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "90-Day Renewal & Warranty Audit" }));
+    await user.selectOptions(screen.getByLabelText("Playbook"), "renewal");
     expect(screen.getByRole("heading", { name: "90-Day Renewal & Warranty Audit" })).toBeInTheDocument();
   });
 });
