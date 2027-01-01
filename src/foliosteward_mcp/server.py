@@ -81,7 +81,7 @@ mcp = FastMCP(
         "FolioSteward — sovereign estate operations for a principal and the steward "
         "who keeps the folio. Monetized via Tollbooth DPYC Bitcoin Lightning micropayments.\n\n"
         "## Scope\n"
-        "A family office is a Tollbooth group. The office_id is the group_id. "
+        "A family office is a Tollbooth team. Pass its office_id as team_ref to the team tools. "
         "The creator is principal. Principal and steward may invite steward, staff, "
         "or advisor, and may write the folio. Staff read operations and may book. Advisors read "
         "the directory and decisions. A team seat (crew, family, craftsmen, advisors) reaches "

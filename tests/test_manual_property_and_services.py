@@ -142,9 +142,9 @@ async def _call(tool_name: str, **arguments):
 
 
 async def _join(owner: str, member: str, office_id: str, role: str) -> None:
-    invited = await _call("invite_group_member", npub=owner, group_id=office_id, member_npub=member, role=role)
+    invited = await _call("invite_team_member", npub=owner, team_ref=office_id, member_npub=member, role=role)
     assert invited["success"], invited
-    accepted = await _call("accept_group_invite", npub=member, group_id=office_id, nonce=invited["nonce"])
+    accepted = await _call("accept_team_invite", npub=member, team_ref=office_id, nonce=invited["nonce"])
     assert accepted["success"], accepted
 
 

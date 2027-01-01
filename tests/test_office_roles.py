@@ -62,11 +62,11 @@ async def _call(name: str, **arguments):
 
 async def _join(owner: str, member: str, office_id: str, role: str) -> None:
     invited = await _call(
-        "invite_group_member", npub=owner, group_id=office_id, member_npub=member, role=role,
+        "invite_team_member", npub=owner, team_ref=office_id, member_npub=member, role=role,
     )
     assert invited["success"], invited
     accepted = await _call(
-        "accept_group_invite", npub=member, group_id=office_id, nonce=invited["nonce"],
+        "accept_team_invite", npub=member, team_ref=office_id, nonce=invited["nonce"],
     )
     assert accepted["success"], accepted
     assert accepted["role"] == role
@@ -89,17 +89,17 @@ async def test_folio_group_policy_names_the_four_office_roles():
 async def test_group_tools_are_registered_and_save_member_is_absent():
     names = {tool.name for tool in await server.mcp.list_tools()}
     for capability in (
-        "create_group",
-        "list_groups",
-        "get_group",
-        "invite_group_member",
-        "accept_group_invite",
-        "decline_group_invite",
-        "leave_group",
-        "remove_group_member",
-        "list_group_members",
-        "dissolve_group",
-        "list_my_group_invites",
+        "create_team",
+        "list_teams",
+        "get_team",
+        "invite_team_member",
+        "accept_team_invite",
+        "decline_team_invite",
+        "leave_team",
+        "remove_team_member",
+        "list_team_members",
+        "dissolve_team",
+        "list_my_team_invites",
     ):
         assert f"foliosteward_{capability}" in names
     assert "foliosteward_save_member" not in names

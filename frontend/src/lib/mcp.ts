@@ -354,8 +354,8 @@ export async function listOfficeMembers(officeId: string, status: "active" | "in
   your_roles?: string[];
 }> {
   return refuse(
-    await callTool("list_group_members", { group_id: officeId, status, limit: 20, offset }),
-    "list_group_members",
+    await callTool("list_team_members", { team_ref: officeId, status, limit: 20, offset }),
+    "list_team_members",
   );
 }
 
@@ -365,17 +365,17 @@ export async function inviteOfficeMember(officeId: string, memberNpub: string, r
   message?: string;
 }> {
   return refuse(
-    await callTool("invite_group_member", { group_id: officeId, member_npub: memberNpub, role }),
-    "invite_group_member",
+    await callTool("invite_team_member", { team_ref: officeId, member_npub: memberNpub, role }),
+    "invite_team_member",
   );
 }
 
 export async function acceptOfficeInvite(officeId: string, nonce: string): Promise<{ success: boolean; role?: string }> {
-  return refuse(await callTool("accept_group_invite", { group_id: officeId, nonce }), "accept_group_invite");
+  return refuse(await callTool("accept_team_invite", { team_ref: officeId, nonce }), "accept_team_invite");
 }
 
 export async function declineOfficeInvite(officeId: string): Promise<{ success: boolean }> {
-  return refuse(await callTool("decline_group_invite", { group_id: officeId }), "decline_group_invite");
+  return refuse(await callTool("decline_team_invite", { team_ref: officeId }), "decline_team_invite");
 }
 
 export async function removeOfficeMember(officeId: string, memberNpub: string, stepUpNonce = ""): Promise<{
@@ -385,21 +385,21 @@ export async function removeOfficeMember(officeId: string, memberNpub: string, s
   message?: string;
 }> {
   const answer = await callTool<{ success: boolean; status?: string; nonce?: string; message?: string }>(
-    "remove_group_member",
-    { group_id: officeId, member_npub: memberNpub, step_up_nonce: stepUpNonce },
+    "remove_team_member",
+    { team_ref: officeId, member_npub: memberNpub, step_up_nonce: stepUpNonce },
   );
   // Both are steps on the way to a removal, not refusals, though success is false.
   if (answer.status === "step_up_required" || answer.status === "pending") return answer;
-  return refuse(answer, "remove_group_member");
+  return refuse(answer, "remove_team_member");
 }
 
 export async function listPendingOfficeInvites(offset = 0): Promise<Page<PendingInvite>> {
   const listed = await refuse(
     await callTool<{ success: boolean; invites?: PendingInvite[]; total: number; limit: number; offset: number }>(
-      "list_my_group_invites",
+      "list_my_team_invites",
       { limit: 20, offset },
     ),
-    "list_my_group_invites",
+    "list_my_team_invites",
   );
   return { ...listed, rows: listed.invites ?? [] };
 }

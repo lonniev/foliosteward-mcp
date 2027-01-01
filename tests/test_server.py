@@ -38,7 +38,7 @@ async def test_team_listing_is_the_sdk_tool():
     assert "foliosteward_list_teams" in by_name
     assert "foliosteward_list_team_members" in by_name
     assert "foliosteward_list_pending_office_invites" not in by_name
-    assert "foliosteward_list_my_group_invites" in by_name
+    assert "foliosteward_list_my_team_invites" in by_name
     teams_tool = by_name["foliosteward_list_teams"]
     members_tool = by_name["foliosteward_list_team_members"]
     assert "belong to" in (teams_tool.description or "")

@@ -15,7 +15,7 @@ const member = { member_npub: "npub1member", role: "steward" } as OfficeMember;
 const removed = vi.fn();
 const closed = vi.fn();
 const press = () => userEvent.click(screen.getByRole("button", { name: "Remove member" }));
-const sent = (nonce: string) => ["remove_group_member", { group_id: "o1", member_npub: "npub1member", step_up_nonce: nonce }];
+const sent = (nonce: string) => ["remove_team_member", { team_ref: "o1", member_npub: "npub1member", step_up_nonce: nonce }];
 
 describe("removing an office member", () => {
   beforeEach(() => {
