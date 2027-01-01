@@ -100,7 +100,10 @@ mcp = FastMCP(
         "Every call is logged against the calling npub.\n\n"
         "## Playbooks\n"
         "Canonical SKILL.md playbooks are served as skill:// resources, @mcp.prompt "
-        "templates, and foliosteward_list_playbooks / foliosteward_get_playbook.\n\n"
+        "templates, and foliosteward_list_playbooks / foliosteward_get_playbook.\n"
+        "When someone is new, or asks what they can say, how to start, or what an SOP is, "
+        "open get-started first. It names the care-for guide for each kind of possession, "
+        "from a house to a falcon.\n\n"
         "## Reporting\n"
         "Report tools assemble folio records into a data package. A steward may ask "
         "an agent: Generate for me the Expenses data for 12/26 for <address>. "
@@ -563,6 +566,25 @@ async def _ready(npub: str, tool_name: str, office_id: str = "") -> Any:
     if npub:
         await store.log_call(npub, tool_name, office_id)
     return store
+
+
+@mcp.prompt(name="get_started", title="What Can I Say?", description="New here? What to say, how to start, and what an SOP is.")
+def get_started_prompt() -> str:
+    return catalog.get_playbook("get-started")["body"]
+
+
+@mcp.prompt(name="take_care_of", title="Take Care of Something", description="Name a thing you own, such as my trawler, and start its page and its first SOP.")
+def take_care_of_prompt(thing: str) -> str:
+    return (
+        f"I want you to take care of this for me: {thing}\n\n"
+        "Choose its guide from the table below, open it with foliosteward_get_playbook, and begin.\n\n"
+        + catalog.get_playbook("get-started")["body"]
+    )
+
+
+@mcp.prompt(name="ready_for_an_emergency", title="Ready for an Emergency", description="Plan for a storm, fire, flood, or long power cut across the estate.")
+def ready_for_an_emergency_prompt() -> str:
+    return catalog.get_playbook("ready-for-an-emergency")["body"]
 
 
 @mcp.prompt(name="onboard_estate", title="Onboard a New Estate", description="Set up a family office: its places, people, belongings, papers, and first year of recurring jobs.")
@@ -1559,7 +1581,10 @@ async def record_vendor_payment(
 @tool
 @runtime.paid_tool(LIST_PLAYBOOKS_UUID)
 async def list_playbooks(limit: int = 20, offset: int = 0, cursor: str = "", npub: PatronNpub = "") -> dict[str, Any]:
-    """Light playbook descriptors. Open one with get_playbook for the full SKILL.md body."""
+    """Light playbook descriptors. Open one with get_playbook for the full SKILL.md body.
+
+    For someone new, skip the list and open get-started.
+    """
     if npub:
         store = await get_store(runtime)
         await store.log_call(npub, "list_playbooks")
@@ -1570,7 +1595,12 @@ async def list_playbooks(limit: int = 20, offset: int = 0, cursor: str = "", npu
 @tool
 @runtime.paid_tool(GET_PLAYBOOK_UUID)
 async def get_playbook(playbook_id: str, npub: PatronNpub = "") -> dict[str, Any]:
-    """Read one canonical playbook."""
+    """Read one canonical playbook.
+
+    Open get-started when someone is new, or asks what they can say, how to start,
+    or what an SOP is. It names the care-for guide for each kind of possession,
+    such as care-for-boats.
+    """
     if npub:
         store = await get_store(runtime)
         await store.log_call(npub, "get_playbook")
