@@ -12,7 +12,7 @@ FolioSteward prepares inputs and flags questions. The CPA decides tax treatment.
 3. If the vendor is missing, call `foliosteward_save_vendor` with `office_id`, `name`, `w9_status`, and `entity_type`.
 4. Call `taskbooth_draft_task` with `idea` describing the work and `kind` `commission`. Treat `proposed` grades as suggestions; do not post them until the steward accepts them.
 5. Call `taskbooth_post_task` with `title`, `rubric`, `audience` (the vendor npub), `needed_by` (Unix seconds), `description`, and `refs` set to a list that includes the asset `ref`. Each ref must be a URI. TaskBooth stores `refs` and does not interpret them.
-6. Find later work on that asset with `taskbooth_list_tasks`, passing `ref` as the asset URI and paging with `limit` and `offset`.
+6. The commission now lists itself in the folio, because its `refs` name the asset. See it with `foliosteward_list_commissions`, giving `office_id` alone, or `kind` `asset` and `record_id` for this asset's. In TaskBooth itself, `taskbooth_list_tasks` with `ref` as the asset URI finds the same work. To track one that was posted without the asset `ref`, call `foliosteward_save_commission` with `office_id`, `market_url` (its CommissionMarket page), and `subject_ref`.
 7. Read one task with `taskbooth_get_task`; it returns the task `refs`.
 8. While nobody has claimed the task, change those URIs with `taskbooth_edit_task` and `refs`.
 9. After the work is graded and owed, call `taskbooth_request_payout` with `task_id`. The purchaser pays the invoice from their wallet. The performer calls `taskbooth_confirm_paid` with `task_id`.

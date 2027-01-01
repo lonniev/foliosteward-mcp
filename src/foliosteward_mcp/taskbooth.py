@@ -1,8 +1,8 @@
 """FolioSteward as an ordinary client of TaskBooth.
 
-Commissions for a folio ref are listed with ``list_tasks`` and its ``ref``
-filter (TaskBooth PR #89). FolioSteward never posts a task itself; CommissionMarket
-opens with the folio ref.
+``commissions`` reads the caller's tasks with ``list_tasks``, and one of them with
+``get_task``. FolioSteward never posts a task itself; CommissionMarket opens with
+the folio ref.
 """
 
 from __future__ import annotations
@@ -165,8 +165,13 @@ class MemoryTaskBooth:
         if tool == "list_tasks":
             ref = str(payload.get("ref") or "")
             rows = [dict(task) for task in self.tasks if not ref or ref in (task.get("refs") or [])]
-            limit = int(payload.get("limit") or 20)
+            limit = int(payload.get("limit") or 0) or len(rows)
             offset = int(payload.get("offset") or 0)
             page = rows[offset : offset + limit]
             return {"success": True, "tasks": page, "rows": page, "total": len(rows), "limit": limit, "offset": offset}
+        if tool == "get_task":
+            for task in self.tasks:
+                if task.get("task_id") == payload.get("task_id"):
+                    return {"ok": True, "task": dict(task)}
+            raise TaskBoothError("No such task.", code="taskbooth_refused")
         return {"success": True}

@@ -13,6 +13,8 @@ Every covered record the tools return carries `ref`. `foliosteward_get_by_ref(re
 
 ## Vendor payments
 
+A commission is work the office hires out on CommissionMarket, which keeps its terms, dates, and payments. `foliosteward_list_commissions` lists the ones an office tracks, each with its `href` there. One whose TaskBooth `refs` name the office or a record in it lists itself. `foliosteward_save_commission` relates any other from its CommissionMarket link, and `foliosteward_delete_commission` stops tracking it.
+
 `foliosteward_record_vendor_payment(office_id, vendor_id, receipt)` stores `sats`, `payment_hash`, `paid_at`, `payer`, `payee`, `refs`, `source`, and an optional `note`. A TaskBooth receipt row (`kind` deposit|milestone|award plus those payment fields) is accepted. The write is idempotent on `payment_hash`. The payment is kept on the vendor history and on the history of any assets named in `refs`. Vendors also carry first-class `w9_status` and `entity_type`. `report_vendor_roster` and `report_tax_package` read those fields and the recorded payments. FolioSteward prepares inputs only; the CPA decides treatment.
 
 # Reporting design (PR A)

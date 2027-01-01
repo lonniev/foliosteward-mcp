@@ -22,9 +22,10 @@ export function viewportSize(): { width: number; height: number } {
 export function defaultDialogRect(
   viewport = viewportSize(),
   wide = false,
+  height = Math.round(viewport.height * 0.86),
 ): DialogRect {
   const width = Math.min(wide ? 832 : 640, Math.max(MIN_DIALOG_WIDTH, viewport.width - DIALOG_MARGIN * 2));
-  const height = Math.min(Math.round(viewport.height * 0.86), Math.max(MIN_DIALOG_HEIGHT, viewport.height - DIALOG_MARGIN * 2));
+  height = Math.min(height, Math.max(MIN_DIALOG_HEIGHT, viewport.height - DIALOG_MARGIN * 2));
   return clampDialogRect(
     {
       x: Math.round((viewport.width - width) / 2),
@@ -46,7 +47,7 @@ export function clampDialogRect(rect: DialogRect, viewport = viewportSize()): Di
   return { x, y, width, height };
 }
 
-export function readDialogRect(key = DIALOG_RECT_KEY, wide = false): DialogRect {
+export function readDialogRect(key = DIALOG_RECT_KEY, wide = false, height?: number): DialogRect {
   try {
     const raw = localStorage.getItem(key);
     if (raw) {
@@ -68,12 +69,12 @@ export function readDialogRect(key = DIALOG_RECT_KEY, wide = false): DialogRect 
   } catch {
     /* private mode or bad JSON */
   }
-  return defaultDialogRect(viewportSize(), wide);
+  return defaultDialogRect(viewportSize(), wide, height);
 }
 
 /** First open is centered and clamped; a stored drag is kept only when it still fits. */
-export function openDialogRect(key = DIALOG_RECT_KEY, wide = false): DialogRect {
-  return clampDialogRect(readDialogRect(key, wide));
+export function openDialogRect(key = DIALOG_RECT_KEY, wide = false, height?: number): DialogRect {
+  return clampDialogRect(readDialogRect(key, wide, height));
 }
 
 export function writeDialogRect(rect: DialogRect, key = DIALOG_RECT_KEY): void {

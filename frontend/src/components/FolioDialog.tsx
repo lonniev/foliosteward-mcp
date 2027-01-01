@@ -35,6 +35,7 @@ export function FolioDialog({
   footer,
   wide = false,
   storageKey,
+  height,
 }: {
   title: string;
   onClose: () => void;
@@ -42,10 +43,12 @@ export function FolioDialog({
   footer?: ReactNode;
   wide?: boolean;
   storageKey?: string;
+  /** How tall a short form first opens, in pixels. Left out, it takes most of the window. */
+  height?: number;
 }) {
   const [phone, setPhone] = useState(phoneLayout);
   const [expanded, setExpanded] = useState(false);
-  const [rect, setRect] = useState<DialogRect>(() => openDialogRect(storageKey, wide));
+  const [rect, setRect] = useState<DialogRect>(() => openDialogRect(storageKey, wide, height));
   const drag = useRef<DragState | null>(null);
   const restore = useRef<DialogRect>(rect);
 

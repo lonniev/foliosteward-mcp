@@ -54,26 +54,6 @@ async function openSection(path: string) {
 }
 
 describe("Steward composition cards", () => {
-  it("links each asset, property, and Task to a new CommissionMarket commission with its folio ref", async () => {
-    await openSection("/folio/commissions?lens=steward");
-    const market = await screen.findByRole("region", { name: "CommissionMarket" });
-    const link = async (name: string) => (await within(market).findByRole("link", { name: `Commission for this asset: ${name}` })) as HTMLAnchorElement;
-
-    const asset = new URL((await link("Land Rover")).href);
-    expect(asset.origin + asset.pathname).toBe("https://commissionmarket.tollbooth-dpyc.com/commissions/new");
-    expect(asset.searchParams.get("ref")).toBe("folio://office/of1/asset/as1");
-    expect(asset.searchParams.get("title")).toBe("Work on Land Rover");
-
-    const property = new URL((await link("North pasture barn")).href);
-    expect(property.searchParams.get("ref")).toBe("folio://office/of1/property/prp-1");
-    expect(property.searchParams.get("title")).toBe("Work at North pasture barn");
-
-    const order = new URL((await link("Service the boiler (Boiler)")).href);
-    expect(order.searchParams.get("ref")).toBe("folio://office/of1/task/wo1");
-    expect(order.searchParams.get("title")).toBe("Service the boiler");
-    expect(within(market).getAllByRole("link")).toHaveLength(3);
-  });
-
   it("links a crew member with an npub to their row in Purser", async () => {
     await openSection("/folio/purser?lens=steward");
     const purser = await screen.findByRole("region", { name: "Purser" });
@@ -96,16 +76,6 @@ describe("Steward composition cards", () => {
     const purser = await screen.findByRole("region", { name: "Purser" });
     expect(within(purser).getByText(/Sponsor a crew member's Tollbooth tool use/)).toBeInTheDocument();
     expect(screen.queryByText(/payroll/i)).toBeNull();
-  });
-
-  it("says so when there is nothing to commission or fund", async () => {
-    vi.mocked(listAssets).mockResolvedValue(page([]) as never);
-    vi.mocked(listProperties).mockResolvedValue(page([]) as never);
-    vi.mocked(listTasks).mockResolvedValue(page([]) as never);
-    vi.mocked(listStaff).mockResolvedValue(page([]) as never);
-    await openSection("/folio/commissions?lens=steward");
-    const market = await screen.findByRole("region", { name: "CommissionMarket" });
-    expect(await within(market).findByText("Nothing on this folio to commission yet.")).toBeInTheDocument();
   });
 
   it("says so when there is no crew to fund", async () => {

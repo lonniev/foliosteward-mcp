@@ -1,0 +1,5 @@
+- The Commissions page lists the office's commissions: title, what each is for, who is on it, created, due, and how it stands, each a link to its CommissionMarket page. It no longer lists every asset, property, and Task with a button beside each.
+- New commission opens CommissionMarket for the whole office. What is posted there lists itself in the folio, as does one started from an asset's, a property's, or a Task's own page. Relate adds any other from its CommissionMarket link, and reads its title and dates there.
+- `list_commissions` lists a whole office, or every office, as well as one record. When TaskBooth cannot be read it still lists what is on file, and `market_error` says why.
+- New tools `save_commission` and `delete_commission` relate a commission and stop tracking it. Both need a price before they can be called. Access rules take a new kind, `commission`; staff may view it.
+- A commission's standing is shown again. TaskBooth calls it `standing`, and the folio read `status`.

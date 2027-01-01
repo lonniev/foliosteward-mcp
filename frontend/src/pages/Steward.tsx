@@ -31,7 +31,8 @@ import {
   type LiveTask,
   type TaskStatus,
 } from "../lib/mcp.ts";
-import { CommissionMarketCard, PurserCard, type CommissionTarget } from "../components/CompositionCards.tsx";
+import { CommissionsRegister } from "../components/CommissionsRegister.tsx";
+import { PurserCard } from "../components/CompositionCards.tsx";
 import { rememberSectionCount } from "../lib/folioCounts.ts";
 import { useFolioLoad } from "../lib/useFolioLoad.ts";
 import { readSopAddress } from "../lib/folioLinks.ts";
@@ -177,7 +178,7 @@ export default function Steward({ hideHeader = false, section = "properties" }: 
   const emptyPage = { success: true, total: 0, limit: PAGE_SIZE, offset: 0, rows: [] as never[], tags_in_use: [] as { tag: string; count: number }[] };
   const folio = useFolioLoad(session.signedIn, `steward:${section}:${scope}:${holdingOffset}:${holdingTags.join(",")}:${holdingMatch}:${taskOffset}:${taskStatus}`, async () => {
     const officeId = scope === "all" ? "all" : scope;
-    const needHoldings = section === "properties" || section === "sops" || section === "commissions";
+    const needHoldings = section === "properties" || section === "sops";
     // The first page is cut from the whole list, which the Principal lens and the schedule read too.
     const firstPage = section === "properties" && holdingOffset === 0;
     const holdingPage = section === "properties" && !firstPage ? { limit: PAGE_SIZE, offset: holdingOffset } : SUBJECT_PAGE;
@@ -186,7 +187,7 @@ export default function Steward({ hideHeader = false, section = "properties" }: 
       ? { tags: serializeTags(holdingTags), match: holdingMatch }
       : {};
     const [taskPage, staffPage, propertyPage, assetPage] = await Promise.all([
-      section === "tasks" || section === "commissions" || section === "properties"
+      section === "tasks" || section === "properties"
         ? listTasks(officeId, section === "tasks" ? { limit: PAGE_SIZE, offset: taskOffset, ...(taskStatus ? { status: taskStatus } : {}) } : SUBJECT_PAGE)
         : Promise.resolve(emptyPage),
       section === "purser" ? listLiveStaff(officeId) : Promise.resolve(emptyPage),
@@ -284,23 +285,6 @@ export default function Steward({ hideHeader = false, section = "properties" }: 
   const holdingPage = clampPage(pageFromOffset(holdingOffset, PAGE_SIZE), holdingTotal, PAGE_SIZE);
 
   const visibleStaff = staff.filter((row) => matches(row.officeId) || crossOffice);
-  const commissionTargets: CommissionTarget[] = [
-    ...liveAssets
-      .filter((row) => matches(row.office_id))
-      .map((row) => ({ officeId: row.office_id, kind: "asset" as const, id: row.id, name: row.name, title: "Work on " + row.name })),
-    ...savedProperties
-      .filter((row) => matches(row.officeId))
-      .map((row) => ({ officeId: row.officeId, kind: "property" as const, id: row.id, name: row.name, title: "Work at " + row.name })),
-    ...(folio.data?.tasks ?? [])
-      .filter((task) => matches(task.office_id) && task.status !== "done")
-      .map((task) => ({
-        officeId: task.office_id,
-        kind: "task" as const,
-        id: task.id,
-        name: task.subject ? `${task.title} (${task.subject})` : task.title,
-        title: task.title,
-      })),
-  ];
   const sopSubjects = [
     ...savedProperties
       .filter((row) => matches(row.officeId))
@@ -540,7 +524,7 @@ export default function Steward({ hideHeader = false, section = "properties" }: 
       )}
 
       {folio.failed || !folio.data || section !== "commissions" ? null : (
-            <CommissionMarketCard targets={commissionTargets} loaded={folio.data != null} hideHeading />
+            <CommissionsRegister scope={scope} officeId={defaultOffice} />
       )}
 
       {folio.failed || !folio.data || section !== "purser" ? null : (

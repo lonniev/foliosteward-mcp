@@ -1377,19 +1377,67 @@ export async function memberPurser(memberNpub: string): Promise<MemberPurser> {
   return refuse(await callTool<MemberPurser>("member_purser", { member_npub: memberNpub }), "member_purser");
 }
 
-export interface CommissionRow {
-  task_id?: string;
-  id?: string;
-  title?: string;
-  status?: string;
-  refs?: string[];
+/** Someone on a commission. One with an npub claimed it on CommissionMarket; the rest were named here. */
+export interface CommissionPerson {
+  ref: string;
+  name: string;
+  npub?: string;
 }
 
-export async function listCommissions(officeId: string, kind: "property" | "asset", recordId: string): Promise<Page<CommissionRow> & { ref?: string }> {
-  return refuse(
-    await callTool<Page<CommissionRow> & { ref?: string }>("list_commissions", { office_id: officeId, kind, record_id: recordId, limit: 20, offset: 0 }),
-    "list_commissions",
-  );
+export interface CommissionRow {
+  /** Left out for one that lists itself because CommissionMarket names this folio as its source. */
+  id?: string;
+  office_id: string;
+  task_id: string;
+  title: string;
+  status?: string;
+  created_on?: string;
+  due?: string;
+  people?: CommissionPerson[];
+  invited?: number;
+  subject_ref?: string;
+  subject?: string;
+  /** Its page on CommissionMarket. */
+  href: string;
+  named_here?: boolean;
+}
+
+/** When CommissionMarket cannot be read, the rows are what is on file and the code says why. */
+export type CommissionPage = Page<CommissionRow> & { market_error?: string; market_error_code?: string };
+
+/** CommissionMarket's own words for how a commission stands. */
+const STANDING: Record<string, string> = {
+  posted: "Open", expired: "Expired", claimed: "In progress", done: "Delivered", assessed: "Graded", appealed: "Appealed",
+  owed: "Award due", paid: "Paid", rejected: "Rejected", withdrawn: "Withdrawn", missed: "Missed",
+};
+
+export function commissionStanding(status = ""): string {
+  return STANDING[status] ?? status;
+}
+
+export async function listCommissions(
+  officeId: string,
+  opts: { kind?: "property" | "asset"; record_id?: string; limit?: number; offset?: number } = {},
+): Promise<CommissionPage> {
+  return page<CommissionRow>("list_commissions", { office_id: officeId, ...opts });
+}
+
+/** Relates a commission by its CommissionMarket link, or with `commission_id` changes only the fields given. */
+export async function saveCommission(args: {
+  office_id: string;
+  market_url?: string;
+  commission_id?: string;
+  subject_ref?: string;
+  people?: string;
+  title?: string;
+  created_on?: string;
+  due?: string;
+}): Promise<{ success: boolean; commission: CommissionRow }> {
+  return refuse(await callTool<{ success: boolean; commission: CommissionRow }>("save_commission", { ...args }), "save_commission");
+}
+
+export async function deleteCommission(commissionId: string): Promise<void> {
+  refuse(await callTool<{ success: boolean }>("delete_commission", { commission_id: commissionId }), "delete_commission");
 }
 
 export interface LiveZone {

@@ -5191,10 +5191,17 @@ main:has(> :is(.folio-page, .people-page, .vault-page)[data-lens="principal"]) {
 
 .form-field {
   display: grid;
+  align-content: start;
   gap: 0.25rem;
   font-size: 0.75rem;
   font-weight: 600;
   color: var(--muted);
+}
+
+/* Stays on the line with the last word of its link. */
+.link-out {
+  display: inline;
+  vertical-align: -0.1em;
 }
 
 .form-field .tag-picker-box {
