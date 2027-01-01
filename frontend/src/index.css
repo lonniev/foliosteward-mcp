@@ -757,6 +757,27 @@ table.data th.date {
   min-width: 0;
 }
 
+.nav-icon {
+  display: inline-flex;
+  flex: 0 0 auto;
+  color: var(--sage);
+}
+
+[data-theme="dark"] .nav-icon {
+  color: color-mix(in srgb, var(--sage) 45%, var(--ink));
+}
+
+/* Seven icon labels share the bar with the office and lens controls. */
+@media (max-width: 1479px) {
+  .site-nav-pages > .nav-row {
+    gap: 0.2rem;
+  }
+
+  .site-nav-pages > .nav-row .chip {
+    padding-inline: 0.5rem;
+  }
+}
+
 .nav-row.wrap-row {
   flex-wrap: wrap;
 }

@@ -290,6 +290,7 @@ describe("signed-in folio truth", () => {
         },
       ],
     });
+    await user.click(screen.getByRole("button", { name: "Profile" }));
     await user.click(screen.getByRole("link", { name: "Tollbooth" }));
     await user.click(screen.getByRole("link", { name: "Folio" }));
     expect(await screen.findByRole("option", { name: /VanZandt Family Estate/ })).toBeInTheDocument();

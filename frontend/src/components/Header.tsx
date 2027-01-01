@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
+import { BookOpen, ChartColumn, Landmark, Scale, ScrollText, Users, Vault, type LucideIcon } from "lucide-react";
 import {
   ProfileSettings,
   SiteNav,
@@ -11,16 +12,17 @@ import { OfficeSelector, useOffice } from "../office.tsx";
 import { LensToggle } from "../lens.tsx";
 import { isFolioPath } from "../lib/folioSections.ts";
 
+const navIcon = (Icon: LucideIcon) => <Icon size={16} strokeWidth={1.5} />;
+
 const PAGES = [
-  { href: "/", label: "Folio", end: true },
-  { href: "/people", label: "People" },
-  { href: "/decisions", label: "Decisions" },
-  { href: "/reporting", label: "Reporting" },
-  { href: "/vault", label: "Vault" },
-  { href: "/sources", label: "Sources" },
-  { href: "/harness", label: "Harness" },
-  { href: "/tollbooth", label: "Tollbooth" },
-] as const;
+  { href: "/", label: "Folio", icon: navIcon(BookOpen), end: true },
+  { href: "/people", label: "People", icon: navIcon(Users) },
+  { href: "/decisions", label: "Decisions", icon: navIcon(Scale) },
+  { href: "/reporting", label: "Reporting", icon: navIcon(ChartColumn) },
+  { href: "/vault", label: "Vault", icon: navIcon(Vault) },
+  { href: "/sources", label: "Sources", icon: navIcon(Landmark) },
+  { href: "/harness", label: "Harness", icon: navIcon(ScrollText) },
+];
 
 const NAV_CLASSES: SiteNavClassNames = {
   root: "header-inner site-nav",
@@ -28,6 +30,7 @@ const NAV_CLASSES: SiteNavClassNames = {
   list: "nav-row",
   item: "chip",
   active: "chip chip-on",
+  icon: "nav-icon",
   toggle: "chip",
   menu: "site-menu left-0",
   menuItem: "site-menu-item",
@@ -147,7 +150,7 @@ export default function Header() {
           onSignOut: session.signOut,
           signOutLabel: "Sign out",
         }}
-        collapse="(max-width: 1319px)"
+        collapse="(max-width: 1359px)"
         classNames={NAV_CLASSES}
       />
       {phone ? (
