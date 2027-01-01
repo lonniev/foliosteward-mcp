@@ -1,0 +1,1 @@
+- Office access is decided by one set of rules: who, what, and a level of none, view, use, or manage. Every role keeps the access it had. Rules about one person, and rules for a place or a single record, are understood by the decision but cannot be set yet.
