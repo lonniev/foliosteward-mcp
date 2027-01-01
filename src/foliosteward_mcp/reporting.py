@@ -9,7 +9,6 @@ from __future__ import annotations
 import csv
 import io
 import re
-from datetime import date
 from typing import Any
 
 from foliosteward_mcp.domain import _today, net_monthly_cash_flow
@@ -17,7 +16,7 @@ from foliosteward_mcp.errors import FolioError
 from foliosteward_mcp.identifiers import identifiers_text
 from foliosteward_mcp.obligations.catalog import ADVISOR_PRINCIPLE, calendar_for
 from foliosteward_mcp.payments import all_payments, payments_for_vendor
-from foliosteward_mcp.refs import format_ref, parse_ref
+from foliosteward_mcp.refs import format_ref
 from foliosteward_mcp.store import FolioStore
 from foliosteward_mcp.validate import MAX_PAGE, clip, page_bounds, require_id
 
@@ -197,73 +196,66 @@ def _finish(
     return out
 
 
-def _in_period(row: dict[str, Any], year: int, month: int) -> bool:
-    for key in ("due", "updated_at", "created_at"):
-        text = str(row.get(key) or "")
-        if len(text) >= 7 and text[0:4].isdigit():
-            try:
-                stamp = date.fromisoformat(text[:10]) if len(text) >= 10 and text[4] == "-" else None
-            except ValueError:
-                stamp = None
-            if stamp and stamp.year == year and stamp.month == month:
-                return True
-            if text[:7] == f"{year:04d}-{month:02d}":
-                return True
-    return False
+def _expense_date(row: dict[str, Any]) -> str:
+    """The day an expense counts on: when it was paid, or when it falls due if it is not paid yet."""
+    paid = str(row.get("paid_date") or "") if row.get("status") == "paid" else ""
+    return (paid or str(row.get("due_date") or ""))[:10]
 
 
 async def expense_register(
     store: FolioStore, steward: str, *, office_id: str, year: int, month: int,
     property_id: str = "", fmt: str = "json", limit: int = 20, offset: int = 0,
 ) -> dict[str, Any]:
+    """Recorded expenses paid in the month, and the unpaid ones that fall due in it."""
     if month < 1 or month > 12:
         raise FolioError("month must be between 1 and 12")
-    tasks = await _all_rows(store, "tasks", steward, office_id)
-    properties = {row["id"]: row for row in await _all_rows(store, "properties", steward, office_id)}
+    expenses = await _all_rows(store, "expenses", steward, office_id)
+    subjects: dict[str, tuple[str, str]] = {}
+    for kind, table in (("property", "properties"), ("asset", "assets"), ("zone", "zones")):
+        for row in await _all_rows(store, table, steward, office_id):
+            place = row["id"] if kind == "property" else str(row.get("property_id") or "")
+            subjects[format_ref(kind, office_id, row["id"])] = (str(row.get("name") or ""), place)
     rows = []
-    for task in tasks:
-        if not _in_period(task, year, month):
+    undated = False
+    totals = {"paid": 0.0, "pending": 0.0, "planned": 0.0}
+    for expense in expenses:
+        name, place = subjects.get(str(expense.get("subject_ref") or ""), ("", ""))
+        if property_id and place != property_id:
             continue
-        ref = str(task.get("subject_ref") or "")
-        subject = parse_ref(ref) if ref else {}
-        prop = properties.get(subject.get("id") or "") or {}
-        name = prop.get("name") or task.get("subject") or ""
-        if property_id and property_id not in {prop.get("id"), name}:
+        day = _expense_date(expense)
+        if not day:
+            undated = undated or int(expense.get("fiscal_year") or 0) == year
             continue
-        amount = _money(str(task.get("amount") or ""))
+        if day[:7] != f"{year:04d}-{month:02d}":
+            continue
+        amount = float(expense.get("amount_usd") or 0)
+        status = str(expense.get("status") or "planned")
+        totals[status] = round(totals.get(status, 0.0) + amount, 2)
         rows.append({
-            "task_id": task["id"],
-            "entity": task.get("office_id") or office_id,
-            "property": name,
-            "task": task.get("title") or "",
-            "status": task.get("status") or "",
-            "due": task.get("due") or "",
-            "amount": amount,
-            "repair_or_improvement": "",
+            "expense_id": expense["id"],
+            "date": day,
+            "description": expense.get("description") or "",
+            "vendor": expense.get("vendor") or "",
+            "category": expense.get("category") or "",
+            "subject": name,
+            "status": status,
+            "amount_usd": amount,
+            "receipt_ref": expense.get("receipt_ref") or "",
         })
-    gaps = [
-        "The folio does not store a coded expense ledger. This register lists Tasks in the month.",
-        "Amounts, payer entity, and repair versus improvement are blank unless a later record supplies them.",
-    ]
+    rows.sort(key=lambda row: (row["date"], row["expense_id"]))
+    gaps = ["The folio does not record whether an expense is a repair or an improvement."]
     missing = []
     if not rows:
-        missing.append(_missing(
-            "expense.no_tasks",
-            "No Tasks in this month.",
-            "/?lens=steward", "Folio",
-        ))
-    elif any(row["amount"] is None for row in rows):
-        missing.append(_missing(
-            "expense.no_amount",
-            "One or more Tasks have no amount.",
-            "/?lens=steward", "Folio",
-        ))
-    questions = ["Which Tasks should the CPA treat as repairs, and which as improvements?"]
-    columns = ["task_id", "entity", "property", "task", "status", "due", "amount", "repair_or_improvement"]
+        missing.append(_missing("expense.none", "No expenses are dated in this month.", "/folio/budgets?lens=steward", "Budgets"))
+    if undated:
+        gaps.append("One or more expenses this year have no date, so no month shows them.")
+        missing.append(_missing("expense.no_date", "One or more expenses this year have no date, so no month shows them.", "/folio/budgets?lens=steward", "Budgets"))
+    questions = ["Which of these expenses should the CPA treat as repairs, and which as improvements?"] if rows else []
+    columns = ["expense_id", "date", "description", "vendor", "category", "subject", "status", "amount_usd", "receipt_ref"]
     return _finish(
         report="expense_register", title="Monthly expense register", rows=rows,
         columns=columns, gaps=gaps, questions=questions, fmt=fmt, limit=limit, offset=offset,
-        extra={"year": year, "month": month, "office_id": office_id},
+        extra={"year": year, "month": month, "office_id": office_id, "totals": totals},
         missing=missing,
     )
 
@@ -301,14 +293,14 @@ async def vendor_roster(
     questions = ["Which vendors does the CPA treat as reportable for Form 1099-NEC?"]
     missing = []
     if not rows:
-        missing.append(_missing("vendor.none", "No vendors on this folio.", "/?lens=steward", "Folio"))
+        missing.append(_missing("vendor.none", "No vendors on this folio.", "", ""))
     else:
         if any(not row["w9_status"] for row in rows):
-            missing.append(_missing("vendor.no_w9", "One or more vendors have no W-9 status.", "/?lens=steward", "Folio"))
+            missing.append(_missing("vendor.no_w9", "One or more vendors have no W-9 status.", "", ""))
         if any(not row["entity_type"] for row in rows):
-            missing.append(_missing("vendor.no_entity", "One or more vendors have no entity type.", "/?lens=steward", "Folio"))
+            missing.append(_missing("vendor.no_entity", "One or more vendors have no entity type.", "", ""))
         if any(row["payment_count"] == 0 for row in rows):
-            missing.append(_missing("vendor.no_payments", "One or more vendors have no payments this year.", "/?lens=steward", "Folio"))
+            missing.append(_missing("vendor.no_payments", "One or more vendors have no payments this year.", "", ""))
     columns = ["vendor_id", "name", "craft", "w9_status", "entity_type", "payments_sats", "payment_count", "year"]
     return _finish(
         report="vendor_roster", title="Vendor W-9 and payment roster", rows=rows,
@@ -344,12 +336,12 @@ async def payroll_summary(
     questions = ["Which employees does the CPA report on Schedule H, and in which states?"]
     missing = []
     if not rows:
-        missing.append(_missing("payroll.none", "No staff on this folio.", "/?lens=steward", "Folio"))
+        missing.append(_missing("payroll.none", "No staff on this folio.", "/folio/purser?lens=steward", "Purser"))
     else:
         if any(row["wages"] is None for row in rows):
-            missing.append(_missing("payroll.no_wages", "One or more staff records have no wages.", "/?lens=steward", "Folio"))
+            missing.append(_missing("payroll.no_wages", "One or more staff records have no wages.", "", ""))
         if any(not row["work_location"] for row in rows):
-            missing.append(_missing("payroll.no_location", "One or more staff records have no work location.", "/?lens=steward", "Folio"))
+            missing.append(_missing("payroll.no_location", "One or more staff records have no work location.", "", ""))
     columns = ["staff_id", "name", "role", "status", "work_location", "wages", "employer_entity", "year"]
     return _finish(
         report="payroll_summary", title="Household payroll summary", rows=rows,
@@ -422,9 +414,9 @@ async def asset_inventory(
     questions = ["Does the owner of record match the trust, LLC, or individual counsel expects?"]
     missing = []
     if not rows:
-        missing.append(_missing("assets.none", "No properties or assets on this folio.", "/?lens=steward", "Folio"))
+        missing.append(_missing("assets.none", "No properties or assets on this folio.", "/folio/properties?lens=steward", "Assets"))
     elif any(row["kind"] == "property" and not row["owner"] for row in rows):
-        missing.append(_missing("assets.no_owner", "One or more properties have no owner of record.", "/?lens=steward", "Folio"))
+        missing.append(_missing("assets.no_owner", "One or more properties have no owner of record.", "/folio/properties?lens=steward", "Assets"))
     columns = [
         "kind", "id", "name", "owner", "state", "county", "parcel_id", "identifiers", "deed", "assessed_total",
         "purchased_on", "purchase_price_usd", "estimated_value_usd", "valuation_source", "valuation_as_of", "net_monthly_cash_flow_usd",
@@ -487,9 +479,9 @@ async def insurance_schedule(
     questions = ["Does the named insured match the owner of record?"]
     missing = []
     if not rows:
-        missing.append(_missing("insurance.none", "No assets on this folio.", "/", "Principal"))
+        missing.append(_missing("insurance.none", "No assets on this folio.", "/folio/properties?lens=steward", "Assets"))
     elif any(not row["carrier"] for row in rows):
-        missing.append(_missing("insurance.no_carrier", "One or more assets have no insurance carrier.", "/", "Principal"))
+        missing.append(_missing("insurance.no_carrier", "One or more assets have no insurance carrier.", "/vault", "Vault"))
     columns = ["asset_id", "name", "category", "property_id", "carrier", "named_insured", "policy", "renewal", "coverage", "limit_usd"]
     return _finish(
         report="insurance_schedule", title="Insurance schedule", rows=rows,
@@ -563,7 +555,7 @@ async def tax_package(
     payroll_page = list(payroll["rows"])
     missing = []
     if not rows:
-        missing.append(_missing("tax.no_properties", "No properties on this folio.", "/?lens=steward", "Folio"))
+        missing.append(_missing("tax.no_properties", "No properties on this folio.", "/folio/properties?lens=steward", "Assets"))
     missing.extend(vendor_missing)
     missing.extend(payroll.get("missing") or [])
     return _finish(
@@ -632,7 +624,7 @@ async def deadline_calendar(
         missing.append(_missing(
             "deadlines.no_property",
             "No property is saved. The calendar shows the federal baseline.",
-            "/?lens=steward", "Folio",
+            "/folio/properties?lens=steward", "Assets",
         ))
     if coverage:
         missing.append(_missing(

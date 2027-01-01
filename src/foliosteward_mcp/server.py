@@ -327,7 +327,7 @@ _DOMAIN_TOOLS = [
     _identity(PROPERTY_HOME_STATUS_UUID, "property_home_status", "read", "Property home status", READS_REMOTE, "HomeData presence and sensor summary for a property"),
     _identity(HOMEDATA_CONNECT_UUID, "homedata_connect", "write", "Connect HomeData", WRITES_REMOTE, "Start the HomeData npub proof"),
     _identity(HOMEDATA_CONNECT_FINISH_UUID, "homedata_connect_finish", "write", "Finish HomeData connect", WRITES_REMOTE, "Collect the HomeData npub proof reply"),
-    _identity(REPORT_EXPENSE_REGISTER_UUID, "report_expense_register", "read", "Expense register", READS, "Monthly Task register by office, period mm/yy, and property address"),
+    _identity(REPORT_EXPENSE_REGISTER_UUID, "report_expense_register", "read", "Expense register", READS, "Expenses paid or due in a month, by office, period mm/yy, and property address"),
     _identity(REPORT_TAX_PACKAGE_UUID, "report_tax_package", "read", "Tax package inputs", READS, "Year-end tax-package inputs from stored property records"),
     _identity(REPORT_VENDOR_ROSTER_UUID, "report_vendor_roster", "read", "Vendor roster", READS, "Vendor W-9 status and payment fields"),
     _identity(REPORT_PAYROLL_SUMMARY_UUID, "report_payroll_summary", "read", "Payroll summary", READS, "Household staff roster with stored wage and location fields"),
@@ -2032,12 +2032,12 @@ async def report_expense_register(
     period: str = "", address: str = "",
     limit: int = 20, offset: int = 0, npub: PatronNpub = "",
 ) -> dict[str, Any]:
-    """Monthly register of Tasks by office and property.
+    """Monthly register of recorded expenses by office and property.
 
     Use this when a steward asks an agent: Generate for me the Expenses data for 12/26
     for <address>. Pass period as mm/yy and address as the property street address.
-    year and month may be given instead of period. The package lists Tasks on file
-    and flags missing amounts. format may be json, csv, or markdown.
+    year and month may be given instead of period. The package lists expenses paid in the
+    month, and unpaid ones due in it, with totals by status. format may be json, csv, or markdown.
     """
     store, owner = await _report_scope(npub, office_id, "report_expense_register")
     year, month, property_id = await _report_inputs(

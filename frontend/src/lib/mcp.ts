@@ -1185,6 +1185,8 @@ export interface ReportResult {
   gaps: string[];
   missing?: ReportMissing[];
   questions: string[];
+  /** What an expense register adds up to, by status. */
+  totals?: Record<string, number>;
   rendered?: string;
   flag?: string;
   error?: string;
