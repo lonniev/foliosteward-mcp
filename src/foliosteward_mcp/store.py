@@ -6,6 +6,7 @@ Tests use MemoryStore. Every query is scoped to the calling steward npub.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import uuid
@@ -54,6 +55,16 @@ TABLES = {
 RETIRED_TABLES = ("foliosteward_dispatches", "foliosteward_work_orders")
 
 PARCEL_CANDIDATE_TTL_SECONDS = 24 * 60 * 60
+
+# What an office's change stamps cover: every collection kept by office that a save touches.
+STAMPED = tuple(
+    kind for kind in TABLES if kind not in {"offices", "obligations", "call_log", "parcel_candidates"}
+)
+
+
+def change_stamp(count: Any, latest: Any) -> str:
+    """A short word that changes whenever a row is added, changed, or removed. It says nothing of the rows."""
+    return hashlib.sha256(f"{int(count or 0)}:{latest or ''}".encode()).hexdigest()[:12]
 
 _DDL = [
     """CREATE TABLE IF NOT EXISTS foliosteward_offices (
@@ -522,6 +533,7 @@ class FolioStore(Protocol):
     async def find_row(self, kind: str, row_id: str) -> dict[str, Any]: ...
     async def upsert(self, kind: str, steward: str, row: dict[str, Any]) -> dict[str, Any]: ...
     async def delete(self, kind: str, steward: str, row_id: str) -> bool: ...
+    async def change_stamps(self, steward: str, office_id: str) -> dict[str, str]: ...
     async def log_call(self, steward: str, tool: str, office_id: str = "") -> None: ...
     async def remember_parcel_candidates(self, steward: str, rows: list[dict[str, Any]]) -> None: ...
     async def find_parcel_candidate(
@@ -602,6 +614,15 @@ class MemoryStore:
             if not (row.get("steward_npub") == steward and row.get("id") == row_id)
         ]
         return len(self.tables[kind]) < before
+
+    async def change_stamps(self, steward: str, office_id: str) -> dict[str, str]:
+        steward = require_npub(steward)
+
+        def stamp(kind: str, key: str) -> str:
+            rows = [row for row in self.tables[kind] if row.get("steward_npub") == steward and row.get(key) == office_id]
+            return change_stamp(len(rows), max((str(row.get("updated_at") or "") for row in rows), default=""))
+
+        return {"offices": stamp("offices", "id"), **{kind: stamp(kind, "office_id") for kind in STAMPED}}
 
     async def log_call(self, steward: str, tool: str, office_id: str = "") -> None:
         self.tables["call_log"].append({
@@ -795,6 +816,17 @@ class NeonStore:
             [steward, row_id],
         )
         return bool(result.get("rowCount") or result.get("rowcount") or 0)
+
+    async def change_stamps(self, steward: str, office_id: str) -> dict[str, str]:
+        steward = require_npub(steward)
+        parts = [f"SELECT 'offices' AS kind, COUNT(*) AS n, MAX(updated_at) AS latest FROM {self._table('offices')} WHERE steward_npub = $1 AND id = $2"]
+        parts += [
+            f"SELECT '{kind}' AS kind, COUNT(*) AS n, MAX(updated_at) AS latest FROM {self._table(kind)} "
+            "WHERE steward_npub = $1 AND office_id = $2"
+            for kind in STAMPED
+        ]
+        rows = await self._execute(" UNION ALL ".join(parts), [steward, office_id])
+        return {str(row["kind"]): change_stamp(row.get("n"), row.get("latest")) for row in rows}
 
     async def log_call(self, steward: str, tool: str, office_id: str = "") -> None:
         await self._execute(

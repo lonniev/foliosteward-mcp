@@ -178,6 +178,14 @@ async def reading(runtime: Any, folio: FolioStore, npub: str, office_id: str, ki
     return mine.view(), mine.owner
 
 
+async def office_changes(runtime: Any, folio: FolioStore, npub: str, office_id: str) -> dict[str, Any]:
+    """A stamp for each kind of record in one office. A stamp changes when a row of that kind is added, changed, or removed."""
+    owner = await office_owner(runtime, folio, office_id, npub)
+    if not await roles_in(runtime, npub, office_id):
+        raise FolioError("You are not a member of that office.")
+    return {"success": True, "office_id": office_id, "stamps": await folio.change_stamps(owner, office_id)}
+
+
 async def with_roles(
     runtime: Any, npub: str, office_id: str, payload: dict[str, Any], *, row_kind: str = "",
 ) -> dict[str, Any]:

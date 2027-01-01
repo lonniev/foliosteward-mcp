@@ -1,0 +1,1 @@
+- `office_changes` tells a member, at no charge, which kinds of record in an office have changed. The web app asks it before it pays to read a list again, so an open page stays current for the cost of what actually changed.
