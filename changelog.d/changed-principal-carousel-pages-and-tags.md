@@ -1,0 +1,2 @@
+- The Principal carousel turns a page at a time when swiped: three cards on a wide screen, two on a narrower one, one on a phone. Arrows show the place, such as "4 to 6 of 10", and closing an asset returns to its page.
+- The Principal asset list picks tags from a dropdown of tick boxes, in place of a button for every tag. The cards stay in place while a new filter is read.

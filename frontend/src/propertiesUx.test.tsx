@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { generateSecretKey, getPublicKey, nip19 } from "nostr-tools";
 import { setSessionNsec, setStoredNpub } from "@tollbooth-dpyc/web";
@@ -198,14 +198,19 @@ describe("properties toolbar and add", () => {
 });
 
 describe("principal gallery filter", () => {
-  it("uses the same tag chip and count badge on the Principal gallery", async () => {
+  it("filters the Principal gallery from a dropdown that stays open", async () => {
     localStorage.setItem("foliosteward:lens", "principal");
     window.history.pushState({}, "", "/");
     signInForTest();
     render(<App />);
     expect(await screen.findByRole("button", { name: "Primary Residence" })).toBeInTheDocument();
-    const chip = screen.getByRole("button", { name: "#Property, 1" });
-    expect(chip.querySelector(".chip-count")).toHaveTextContent("1");
+    const user = userEvent.setup();
+    expect(screen.queryByRole("checkbox", { name: "#Property, 1" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Filter by tag" }));
+    await user.click(screen.getByRole("checkbox", { name: "#Property, 1" }));
+    await waitFor(() => expect(vi.mocked(listProperties)).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ tags: "Property" })));
+    expect(screen.getByRole("checkbox", { name: "#Property, 1" })).toBeChecked();
+    expect(screen.getByRole("button", { name: "Primary Residence" })).toBeInTheDocument();
   });
 });
 
