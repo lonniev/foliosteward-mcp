@@ -922,7 +922,7 @@ async def save_asset(
     image_ref: str = "", asset_id: str = "", estimated_value_usd: float | None = None,
     valuation_source: str = "", valuation_as_of: str = "", monthly_income_usd: float | None = None,
     monthly_carrying_cost_usd: float | None = None, identifiers: list[dict[str, str]] | str | None = None,
-    parent_asset_id: str | None = None, purchased_on: str | None = None,
+    purchased_on: str | None = None,
     purchase_price_usd: float | str | None = None, seller_vendor_id: str | None = None,
     npub: PatronNpub = "",
 ) -> dict[str, Any]:
@@ -941,10 +941,10 @@ async def save_asset(
     fails its check digit. Record an owner with save_stakeholder. To add an
     asset from a photo of its title, follow the asset-from-title playbook.
 
-    parent_asset_id attaches an implement or accessory to the asset it is used
-    with, such as a mower deck to its tractor. purchased_on (YYYY-MM-DD),
-    purchase_price_usd, and seller_vendor_id (from save_vendor) say how it was
-    bought. Omit any of these four to keep what is stored; blank clears it.
+    purchased_on (YYYY-MM-DD), purchase_price_usd, and seller_vendor_id (from
+    save_vendor) say how it was bought. Omit any of these three to keep what
+    is stored; blank clears it. Assets that belong together, such as a tractor
+    and its implements, share a tag.
     To add a machine and its implements from a sales agreement, follow the
     equipment-from-sales-agreement playbook.
     """
@@ -963,7 +963,7 @@ async def save_asset(
         extra["identifiers"] = identifiers
     extra.update({
         key: value for key, value in {
-            "parent_asset_id": parent_asset_id, "purchased_on": purchased_on,
+            "purchased_on": purchased_on,
             "purchase_price_usd": purchase_price_usd, "seller_vendor_id": seller_vendor_id,
         }.items() if value is not None
     })
@@ -977,7 +977,7 @@ async def save_asset(
 @tool
 @runtime.paid_tool(GET_ASSET_UUID)
 async def get_asset(asset_id: str, npub: PatronNpub = "") -> dict[str, Any]:
-    """Read one full asset record, with its last service, latest odometer or hour reading, attached assets, and the policies in force. List first with list_assets, then get this priced detail."""
+    """Read one full asset record, with its last service, latest odometer or hour reading, and the policies in force. List first with list_assets, then get this priced detail."""
     store = await _ready(npub, "get_asset")
     return await access.get_record(runtime, store, "assets", npub, asset_id)
 

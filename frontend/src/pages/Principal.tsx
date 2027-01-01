@@ -12,7 +12,7 @@ import type { SavedParcelProperty } from "../data/parcels.ts";
 import { getProperty, listAssets, listProperties, saveFamilyOffice, savedPropertyFromLive, type LiveAsset } from "../lib/mcp.ts";
 import { TABLE_FILTER } from "../lib/tableUi.ts";
 import { mergeTagCounts, serializeTags, tagsFromRecord, tagsInUse, type TagMatch } from "../lib/tags.ts";
-import { assetTrophy, foldAttached, propertyTrophy, type TrophyItem } from "../lib/trophy.ts";
+import { assetTrophy, propertyTrophy, type TrophyItem } from "../lib/trophy.ts";
 import { forgetFolioSession, forgetFolioSessions } from "../lib/folioSession.ts";
 import { clearHoldings, holdingsKey, readHoldings, rememberHoldings } from "../lib/folioHoldings.ts";
 import { rememberSectionCount } from "../lib/folioCounts.ts";
@@ -120,13 +120,13 @@ export default function Principal({ hideHeader = false }: { hideHeader?: boolean
   );
   const tagCatalog = folio.data?.tags ?? [];
   const trophies = useMemo(
-    () => foldAttached([
+    () => [
       ...visibleProperties.map((row) => propertyTrophy(row, row.image_ref)),
       ...cards.map(assetTrophy),
-    ]).filter((item) => {
+    ].filter((item) => {
       const q = query.trim().toLowerCase();
       if (!q) return true;
-      return [item, ...(item.attached ?? [])].some((one) => `${one.name} ${one.tags.join(" ")}`.toLowerCase().includes(q));
+      return `${item.name} ${item.tags.join(" ")}`.toLowerCase().includes(q);
     }),
     [visibleProperties, cards, query],
   );
@@ -143,15 +143,12 @@ export default function Principal({ hideHeader = false }: { hideHeader?: boolean
   }
 
   useEffect(() => {
-    const listed = trophies.flatMap((item) => [item, ...(item.attached ?? [])]);
-    if (selected && !listed.some((item) => item.id === selected.id && item.kind === selected.kind)) setSelected(null);
+    if (selected && !trophies.some((item) => item.id === selected.id && item.kind === selected.kind)) setSelected(null);
   }, [trophies, selected]);
 
-  // The open asset's place in the carousel. An implement stands just after the asset it is kept with.
-  const sameItem = (a: TrophyItem, b: TrophyItem) => a.id === b.id && a.kind === b.kind;
-  const own = selected ? trophies.findIndex((item) => sameItem(item, selected)) : -1;
-  const at = own >= 0 || !selected ? own : trophies.findIndex((item) => item.attached?.some((one) => sameItem(one, selected)));
-  const before = own >= 0 ? trophies[own - 1] : trophies[at];
+  // The open asset's place in the carousel.
+  const at = selected ? trophies.findIndex((item) => item.id === selected.id && item.kind === selected.kind) : -1;
+  const before = trophies[at - 1];
   const after = at >= 0 ? trophies[at + 1] : undefined;
   const readInFull = useMemo(() => new Map<string, SavedParcelProperty>(), [folio.data]);
 
@@ -284,7 +281,6 @@ export default function Principal({ hideHeader = false }: { hideHeader?: boolean
         >
           <HoldingSpotlight
             item={selected}
-            onOpen={setSelected}
             onPropertyChange={(next) => {
               remember(next.id, next);
               readInFull.set(next.id, next);
@@ -292,7 +288,7 @@ export default function Principal({ hideHeader = false }: { hideHeader?: boolean
             }}
             onAssetChange={(next) => {
               remember(next.id, next);
-              setSelected({ ...assetTrophy(next), attached: selected.attached });
+              setSelected(assetTrophy(next));
             }}
           />
         </AssetPager>

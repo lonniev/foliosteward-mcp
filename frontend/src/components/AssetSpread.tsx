@@ -53,7 +53,7 @@ import { weatherFacts } from "../lib/weatherFacts.ts";
 const HOLD_MS = 550;
 const HOLD_SLIP_PX = 10;
 
-type CardId = "health" | "outdoors" | "indoors" | "safety" | "devices" | "value" | "place" | "day" | "care" | "attached" | "insurance";
+type CardId = "health" | "outdoors" | "indoors" | "safety" | "devices" | "value" | "place" | "day" | "care" | "insurance";
 
 interface Card {
   title: string;
@@ -265,7 +265,6 @@ function FiledDocument({ officeId, recordRef, category, empty }: { officeId: str
 export function AssetSpread({
   item,
   canManage,
-  onOpen,
   recordOpen,
   onRecord,
   onRename,
@@ -273,7 +272,6 @@ export function AssetSpread({
 }: {
   item: TrophyItem;
   canManage: boolean;
-  onOpen?: (item: TrophyItem) => void;
   recordOpen: boolean;
   onRecord: () => void;
   onRename: (name: string) => Promise<void>;
@@ -366,7 +364,6 @@ export function AssetSpread({
   const policyLoad = useFolioLoad(mayRead && prices.mayAutoCall("list_policies"), `${subjectRef}:policies`, () =>
     everyPage((offset) => listPolicies(item.officeId, { subject_ref: subjectRef, limit: 100, offset })), "The insurance could not be read.");
   const policies = policyLoad.data ?? [];
-  const attached = item.attached ?? [];
 
   const subject = { ref: subjectRef, id: item.id, name: item.name, officeId: item.officeId };
   const care = [
@@ -440,7 +437,6 @@ export function AssetSpread({
     );
   }
 
-  if (attached.length) rows.push({ id: "attached", label: "Kept with it", value: attached.length === 1 ? attached[0].name : `${attached.length} implements` });
   if (policyLoad.failed) rows.push({ id: "insurance", label: "Insurance", value: "Unknown" });
   else if (policies.length) rows.push({ id: "insurance", label: "Insured until", value: dayAndYear(policies[0].expires_on, today) });
 
@@ -562,14 +558,6 @@ export function AssetSpread({
           ["Smoke", hazardText(home, home.smoke, "Clear")],
           ["Carbon monoxide", hazardText(home, home.carbonMonoxide, "Clear")],
         ],
-      };
-    }
-    if (open.id === "attached") {
-      return {
-        title: "Kept with it",
-        body: attached.map((one) => (
-          <button key={one.id} type="button" className="spread-action" onClick={() => onOpen?.(one)}>{one.name}</button>
-        )),
       };
     }
     if (open.id === "insurance") {
