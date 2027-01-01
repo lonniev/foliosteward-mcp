@@ -41,6 +41,20 @@ export interface TrophyItem {
   status: string;
   property?: SavedParcelProperty;
   asset?: LiveAsset;
+  /** Implements and accessories kept with this asset. */
+  attached?: TrophyItem[];
+}
+
+/** Folds each implement into the asset it is used with. One whose asset is not in the list stands alone. */
+export function foldAttached(items: TrophyItem[]): TrophyItem[] {
+  const ids = new Set(items.map((item) => item.id));
+  const parentOf = (item: TrophyItem) => item.asset?.parent_asset_id || "";
+  return items
+    .filter((item) => !ids.has(parentOf(item)))
+    .map((item) => {
+      const attached = items.filter((other) => parentOf(other) === item.id);
+      return attached.length ? { ...item, attached } : item;
+    });
 }
 
 export function propertyTrophy(row: SavedParcelProperty, imageRef?: string | null): TrophyItem {

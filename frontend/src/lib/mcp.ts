@@ -57,6 +57,11 @@ export interface LiveAsset {
   image_ref?: string;
   payload?: Record<string, unknown>;
   renewal?: string;
+  /** The asset this one is used with, such as the tractor a mower belongs to. */
+  parent_asset_id?: string;
+  purchased_on?: string;
+  purchase_price_usd?: number | null;
+  seller_name?: string;
   estimated_value_usd?: number | null;
   valuation_source?: string;
   valuation_as_of?: string;
@@ -1301,6 +1306,26 @@ export async function listServiceRecords(
   filters: { subject_ref?: string; limit?: number; offset?: number } = {},
 ): Promise<Page<LiveServiceRecord>> {
   return page<LiveServiceRecord>("list_service_records", { office_id: officeId, limit: 50, offset: 0, ...filters });
+}
+
+export interface LivePolicy {
+  id: string;
+  office_id: string;
+  policy_number: string;
+  coverage: string;
+  carrier: string;
+  effective_on: string;
+  expires_on: string;
+  premium_usd?: number | null;
+  covers?: { subject_ref: string; label?: string; limit_usd?: number | null }[];
+  vendor_name?: string;
+}
+
+export async function listPolicies(
+  officeId: string,
+  filters: { subject_ref?: string; include_expired?: boolean; limit?: number; offset?: number } = {},
+): Promise<Page<LivePolicy>> {
+  return page<LivePolicy>("list_policies", { office_id: officeId, limit: 50, offset: 0, ...filters });
 }
 
 export async function saveSop(args: Record<string, unknown>): Promise<{ success: boolean; sop: LiveSop }> {

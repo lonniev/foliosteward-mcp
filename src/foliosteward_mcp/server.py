@@ -42,6 +42,7 @@ from foliosteward_mcp import (
     domain,
     payments,
     people,
+    policies,
     reporting,
     servicing,
     sops,
@@ -86,7 +87,7 @@ mcp = FastMCP(
         "Grammar: folio://office/<office_id> or "
         "folio://office/<office_id>/<kind>/<id> with kind estate, property, "
         "zone, asset, staff, vendor, work_order, dispatch, sop, sop_run, budget, expense, "
-        "person, document, or service_record.\n\n"
+        "person, document, service_record, or policy.\n\n"
         "## Guardrails\n"
         "Never return alarm codes, gate PINs, camera feeds, or resident schedules. "
         "Every call is logged against the calling npub.\n\n"
@@ -229,6 +230,10 @@ LIST_SERVICE_RECORDS_UUID = "4e84aa8f-66de-5fa8-92ee-0ff840b83f17"
 SAVE_SERVICE_RECORD_UUID = "e9daba70-c89f-5c86-b657-05ca10230b85"
 DELETE_SERVICE_RECORD_UUID = "cbb638db-16e6-5b54-a1d9-48b0a4d380fa"
 
+LIST_POLICIES_UUID = "0730a3b6-cc90-5fef-a0d3-9f6d1cf9b7f0"
+SAVE_POLICY_UUID = "ed551820-5b9a-527f-b6dc-aa2552108c44"
+DELETE_POLICY_UUID = "4e655218-c88c-502c-816a-db7567c5e71c"
+
 
 def _listed(kind: str, page: dict[str, Any]) -> dict[str, Any]:
     """A list answer is a page of light descriptors, never the full record."""
@@ -306,7 +311,7 @@ _DOMAIN_TOOLS = [
     _identity(REPORT_VENDOR_ROSTER_UUID, "report_vendor_roster", "read", "Vendor roster", READS, "Vendor W-9 status and payment fields"),
     _identity(REPORT_PAYROLL_SUMMARY_UUID, "report_payroll_summary", "read", "Payroll summary", READS, "Household staff roster with stored wage and location fields"),
     _identity(REPORT_ASSET_INVENTORY_UUID, "report_asset_inventory", "read", "Asset inventory", READS, "Asset and title inventory by owner"),
-    _identity(REPORT_INSURANCE_SCHEDULE_UUID, "report_insurance_schedule", "read", "Insurance schedule", READS, "Insurance fields stored on assets"),
+    _identity(REPORT_INSURANCE_SCHEDULE_UUID, "report_insurance_schedule", "read", "Insurance schedule", READS, "Insurance policies in force, by the asset or property they cover"),
     _identity(REPORT_DEADLINE_CALENDAR_UUID, "report_deadline_calendar", "read", "Deadline calendar", READS, "Jurisdiction deadline calendar for an office or property"),
     _identity(LIST_OBLIGATIONS_UUID, "list_obligations", "free", "List obligations", READS, "Paginated obligation catalog"),
     _identity(GET_OBLIGATION_UUID, "get_obligation", "free", "Get obligation", READS, "Read one obligation"),
@@ -343,6 +348,9 @@ _DOMAIN_TOOLS = [
     _identity(LIST_SERVICE_RECORDS_UUID, "list_service_records", "read", "List service records", READS, "Paginated service history for a property or asset"),
     _identity(SAVE_SERVICE_RECORD_UUID, "save_service_record", "write", "Save service record", WRITES, "Record work done on a property or asset, with its vendor and meter reading"),
     _identity(DELETE_SERVICE_RECORD_UUID, "delete_service_record", "write", "Delete service record", DELETES, "Delete a service record"),
+    _identity(LIST_POLICIES_UUID, "list_policies", "read", "List insurance policies", READS, "Insurance policies in force, soonest to expire first"),
+    _identity(SAVE_POLICY_UUID, "save_policy", "write", "Save insurance policy", WRITES, "Record one term of an insurance policy and what it covers"),
+    _identity(DELETE_POLICY_UUID, "delete_policy", "write", "Delete insurance policy", DELETES, "Delete one term of an insurance policy"),
     _identity(LIST_SOPS_UUID, "list_sops", "read", "List SOPs", READS, "Paginated household manuals and preventive maintenance SOPs"),
     _identity(SAVE_SOP_UUID, "save_sop", "write", "Save SOP", WRITES, "Create or update a household SOP"),
     _identity(DELETE_SOP_UUID, "delete_sop", "write", "Delete SOP", DELETES, "Archive or delete a household SOP"),
@@ -573,6 +581,16 @@ def service_from_invoice_prompt() -> str:
     return catalog.get_playbook("service-from-invoice")["body"]
 
 
+@mcp.prompt(name="equipment_from_sales_agreement", title="Equipment from Sales Agreement", description="Read an equipment sales agreement yourself, then add the machine, its implements, and what they cost.")
+def equipment_from_sales_agreement_prompt() -> str:
+    return catalog.get_playbook("equipment-from-sales-agreement")["body"]
+
+
+@mcp.prompt(name="policy_from_declarations", title="Policy from Declarations", description="Read an insurance declarations page yourself, then record the policy, what it covers, and its renewal.")
+def policy_from_declarations_prompt() -> str:
+    return catalog.get_playbook("policy-from-declarations")["body"]
+
+
 @mcp.prompt(name="renewal_audit", title="90-Day Renewal Audit", description="Surface every cover that expires inside ninety days.")
 def renewal_audit_prompt() -> str:
     return catalog.get_playbook("renewal-audit")["body"]
@@ -693,7 +711,7 @@ async def get_by_ref(ref: str, npub: PatronNpub = "") -> dict[str, Any]:
 
     Grammar: ``folio://office/<office_id>`` or
     ``folio://office/<office_id>/<kind>/<id>`` where kind is estate, property,
-    zone, asset, staff, vendor, work_order, dispatch, sop, sop_run, budget, expense, person, document, or service_record. Permission checks
+    zone, asset, staff, vendor, work_order, dispatch, sop, sop_run, budget, expense, person, document, service_record, or policy. Permission checks
     match the record's own get path.
     """
     store = await _ready(npub, "get_by_ref")
@@ -899,6 +917,8 @@ async def save_asset(
     image_ref: str = "", asset_id: str = "", estimated_value_usd: float | None = None,
     valuation_source: str = "", valuation_as_of: str = "", monthly_income_usd: float | None = None,
     monthly_carrying_cost_usd: float | None = None, identifiers: list[dict[str, str]] | str | None = None,
+    parent_asset_id: str | None = None, purchased_on: str | None = None,
+    purchase_price_usd: float | str | None = None, seller_vendor_id: str | None = None,
     npub: PatronNpub = "",
 ) -> dict[str, Any]:
     """Create or update an asset. image_ref is a still photo reference.
@@ -915,6 +935,13 @@ async def save_asset(
     the office holds is refused, naming that asset. warnings says when a VIN
     fails its check digit. Record an owner with save_stakeholder. To add an
     asset from a photo of its title, follow the asset-from-title playbook.
+
+    parent_asset_id attaches an implement or accessory to the asset it is used
+    with, such as a mower deck to its tractor. purchased_on (YYYY-MM-DD),
+    purchase_price_usd, and seller_vendor_id (from save_vendor) say how it was
+    bought. Omit any of these four to keep what is stored; blank clears it.
+    To add a machine and its implements from a sales agreement, follow the
+    equipment-from-sales-agreement playbook.
     """
     store = await _ready(npub, "save_asset", office_id)
     owner = await access.owner_for_office_write(runtime, store, npub, office_id)
@@ -929,6 +956,12 @@ async def save_asset(
         extra["tags"] = tags
     if identifiers is not None:
         extra["identifiers"] = identifiers
+    extra.update({
+        key: value for key, value in {
+            "parent_asset_id": parent_asset_id, "purchased_on": purchased_on,
+            "purchase_price_usd": purchase_price_usd, "seller_vendor_id": seller_vendor_id,
+        }.items() if value is not None
+    })
     saved = await domain.save_asset(
         store, owner, office_id=office_id, category=category, name=name,
         property_id=property_id, image_ref=image_ref, asset_id=asset_id, **extra,
@@ -939,7 +972,7 @@ async def save_asset(
 @tool
 @runtime.paid_tool(GET_ASSET_UUID)
 async def get_asset(asset_id: str, npub: PatronNpub = "") -> dict[str, Any]:
-    """Read one full asset record, with its last service and latest odometer or hour reading. List first with list_assets, then get this priced detail."""
+    """Read one full asset record, with its last service, latest odometer or hour reading, attached assets, and the policies in force. List first with list_assets, then get this priced detail."""
     store = await _ready(npub, "get_asset")
     return await access.get_record(runtime, store, "assets", npub, asset_id)
 
@@ -1970,7 +2003,7 @@ async def report_insurance_schedule(
     office_id: str, property_id: str = "", format: str = "json", period: str = "", address: str = "",
     limit: int = 20, offset: int = 0, npub: PatronNpub = "",
 ) -> dict[str, Any]:
-    """Insurance fields stored on assets, by named insured when that field is present.
+    """Each thing an insurance policy in force covers, and each asset with no policy.
 
     Use this when a steward asks an agent: Generate for me the Insurance data for 12/26
     for <address>. Pass period as mm/yy and address as the property street address.
@@ -2382,6 +2415,70 @@ async def delete_service_record(service_id: str, npub: PatronNpub = "") -> dict[
     store = await _ready(npub, "delete_service_record")
     owner, office_id = await access.owner_for_record(runtime, store, "service_records", npub, service_id, write=True)
     deleted = await servicing.delete_service_record(store, owner, service_id)
+    return await access.with_roles(runtime, npub, office_id, deleted)
+
+
+@tool
+@runtime.paid_tool(LIST_POLICIES_UUID)
+async def list_policies(
+    office_id: str = "all", subject_ref: str = "", expiring_within_days: int = 0, include_expired: bool = False,
+    limit: int = 20, offset: int = 0, cursor: str = "", npub: PatronNpub = "",
+) -> dict[str, Any]:
+    """Insurance policies in force, soonest to expire first. Filter by subject_ref or expiring_within_days. include_expired adds past terms. Open one with get_by_ref."""
+    await _ready(npub, "list_policies", office_id)
+
+    async def _load(folio, owner, oid, limit=limit, offset=offset, cursor=cursor):
+        return await policies.list_policies(
+            folio, owner, office_id=oid, subject_ref=subject_ref, expiring_within_days=expiring_within_days,
+            include_expired=include_expired, limit=limit, offset=offset, cursor=cursor,
+        )
+
+    return await _owned_page(npub, office_id, "policies", _load, limit=limit, offset=offset, cursor=cursor)
+
+
+@tool
+@runtime.paid_tool(SAVE_POLICY_UUID)
+async def save_policy(
+    office_id: str, policy_number: str = "", carrier: str = "", effective_on: str = "", expires_on: str = "",
+    covers: list[dict[str, Any]] | str | None = None, coverage: str = "", named_insured: str = "",
+    premium_usd: float | None = None, deductible_usd: float | None = None, limit_usd: float | None = None,
+    other_limits: list[dict[str, Any]] | str | None = None, exclusions: str = "", vendor_id: str = "",
+    document_id: str = "", notes: str = "", policy_id: str = "", npub: PatronNpub = "",
+) -> dict[str, Any]:
+    """Record one term of an insurance policy, as its declarations page states it.
+
+    policy_number, carrier, effective_on, expires_on (YYYY-MM-DD), and covers
+    are required on a new record. Each of covers has the subject_ref of a
+    property or asset, and optional label (the line as printed) and limit_usd.
+    An item with no record of its own takes the subject_ref of what it is
+    fitted to, and its label. coverage is physical_damage, liability, auto,
+    homeowners, umbrella, flood, marine, aviation, fine_art, or other.
+    limit_usd is the limit for one occurrence. Each of other_limits has a
+    label and amount_usd. exclusions is what the page says it does not cover.
+    vendor_id is the agent or administrator to call, from save_vendor.
+    document_id is the page in the Vault. With policy_id, a field you omit
+    keeps what is stored. A renewal is a new record, so leave policy_id out.
+    To read a declarations page, follow the policy-from-declarations playbook.
+    """
+    store = await _ready(npub, "save_policy", office_id)
+    owner = await access.owner_for_office_write(runtime, store, npub, office_id)
+    saved = await policies.save_policy(
+        store, owner, office_id=office_id, policy_number=policy_number, carrier=carrier,
+        effective_on=effective_on, expires_on=expires_on, covers=covers, coverage=coverage,
+        named_insured=named_insured, premium_usd=premium_usd, deductible_usd=deductible_usd, limit_usd=limit_usd,
+        other_limits=other_limits, exclusions=exclusions, vendor_id=vendor_id, document_id=document_id,
+        notes=notes, policy_id=policy_id,
+    )
+    return await access.with_roles(runtime, npub, office_id, saved)
+
+
+@tool
+@runtime.paid_tool(DELETE_POLICY_UUID)
+async def delete_policy(policy_id: str, npub: PatronNpub = "") -> dict[str, Any]:
+    """Delete one term of an insurance policy. What it covered and its Vault document stay."""
+    store = await _ready(npub, "delete_policy")
+    owner, office_id = await access.owner_for_record(runtime, store, "policies", npub, policy_id, write=True)
+    deleted = await policies.delete_policy(store, owner, policy_id)
     return await access.with_roles(runtime, npub, office_id, deleted)
 
 

@@ -39,6 +39,7 @@ vi.mock("./lib/mcp.ts", async (importOriginal) => {
     getOfficeServices: vi.fn(),
     checkOfficeServices: vi.fn(),
     listSops: vi.fn(),
+    listPolicies: vi.fn(),
     listBudgets: vi.fn(),
     listExpenses: vi.fn(),
     budgetSummary: vi.fn(),
@@ -69,6 +70,7 @@ import {
   getOfficeServices,
   checkOfficeServices,
   listSops,
+  listPolicies,
   listBudgets,
   listExpenses,
   budgetSummary,
@@ -128,6 +130,7 @@ function emptyAll() {
   vi.mocked(residenceStatus).mockResolvedValue({ success: true, linked: false });
   vi.mocked(listMyHomes).mockResolvedValue({ ...emptyPage(), homes: [] });
   vi.mocked(listCommissions).mockResolvedValue(emptyPage());
+  vi.mocked(listPolicies).mockResolvedValue(emptyPage());
   vi.mocked(listTeams).mockResolvedValue(emptyPage());
   vi.mocked(listTeamMembers).mockResolvedValue({ ...emptyPage(), members: [] });
   vi.mocked(propertyWeather).mockResolvedValue({ success: true, readings: [] });
@@ -199,7 +202,8 @@ describe("signed-in folio truth", () => {
     expect(document.body.textContent).not.toMatch(SAMPLE);
 
     await user.click(screen.getByRole("link", { name: /Renewals/ }));
-    expect(await screen.findByText("Renewals and warranties are not on this folio yet.")).toBeInTheDocument();
+    await user.click(await screen.findByRole("button", { name: "Show the policies" }));
+    expect(await screen.findByText("No insurance policies on this folio yet.")).toBeInTheDocument();
     expectDecorativeScene("/images/yachts.jpg");
     expect(document.body.textContent).not.toMatch(SAMPLE);
 
@@ -338,7 +342,7 @@ describe("signed-in folio truth", () => {
 
     await user.click(screen.getByRole("button", { name: "Steward" }));
     expect((await screen.findAllByText(/Can't reach the folio right now/)).length).toBeGreaterThan(0);
-    expect(screen.queryByText("Renewals and warranties are not on this folio yet.")).not.toBeInTheDocument();
+    expect(screen.queryByText("No insurance policies on this folio yet.")).not.toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(SAMPLE);
   });
 

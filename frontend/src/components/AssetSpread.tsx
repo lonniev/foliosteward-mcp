@@ -29,6 +29,7 @@ import {
   folioSubjectRef,
   listBookings,
   listDocuments,
+  listPolicies,
   listServiceRecords,
   listSops,
   listWorkOrders,
@@ -52,7 +53,7 @@ import { weatherFacts } from "../lib/weatherFacts.ts";
 const HOLD_MS = 550;
 const HOLD_SLIP_PX = 10;
 
-type CardId = "health" | "outdoors" | "indoors" | "safety" | "devices" | "value" | "place" | "day" | "care";
+type CardId = "health" | "outdoors" | "indoors" | "safety" | "devices" | "value" | "place" | "day" | "care" | "attached" | "insurance";
 
 interface Card {
   title: string;
@@ -264,6 +265,7 @@ function FiledDocument({ officeId, recordRef, category, empty }: { officeId: str
 export function AssetSpread({
   item,
   canManage,
+  onOpen,
   recordOpen,
   onRecord,
   onRename,
@@ -271,6 +273,7 @@ export function AssetSpread({
 }: {
   item: TrophyItem;
   canManage: boolean;
+  onOpen?: (item: TrophyItem) => void;
   recordOpen: boolean;
   onRecord: () => void;
   onRename: (name: string) => Promise<void>;
@@ -359,6 +362,12 @@ export function AssetSpread({
   const serviceLoad = useFolioLoad(mayReadServices, `${subjectRef}:services`, () =>
     everyPage((offset) => listServiceRecords(item.officeId, { subject_ref: subjectRef, limit: 100, offset })), "The service history could not be read.");
 
+  // Insurance is its own read for the same reason. The policies come soonest to end first.
+  const policyLoad = useFolioLoad(mayRead && prices.mayAutoCall("list_policies"), `${subjectRef}:policies`, () =>
+    everyPage((offset) => listPolicies(item.officeId, { subject_ref: subjectRef, limit: 100, offset })), "The insurance could not be read.");
+  const policies = policyLoad.data ?? [];
+  const attached = item.attached ?? [];
+
   const subject = { ref: subjectRef, id: item.id, name: item.name, officeId: item.officeId };
   const care = [
     ...careEvents(careLoad.data?.orders ?? [], careLoad.data?.sops ?? [], subject),
@@ -430,6 +439,10 @@ export function AssetSpread({
       },
     );
   }
+
+  if (attached.length) rows.push({ id: "attached", label: "Kept with it", value: attached.length === 1 ? attached[0].name : `${attached.length} implements` });
+  if (policyLoad.failed) rows.push({ id: "insurance", label: "Insurance", value: "Unknown" });
+  else if (policies.length) rows.push({ id: "insurance", label: "Insured until", value: dayAndYear(policies[0].expires_on, today) });
 
   function eventRows(event: AssetEvent): [string, ReactNode][] {
     return [
@@ -551,6 +564,34 @@ export function AssetSpread({
         ],
       };
     }
+    if (open.id === "attached") {
+      return {
+        title: "Kept with it",
+        body: attached.map((one) => (
+          <button key={one.id} type="button" className="spread-action" onClick={() => onOpen?.(one)}>{one.name}</button>
+        )),
+      };
+    }
+    if (open.id === "insurance") {
+      if (policyLoad.failed) return { title: "Insurance", body: <FolioNotice fault={policyLoad.fault} message={policyLoad.message} onRetry={policyLoad.retry} /> };
+      return {
+        title: "Insurance",
+        body: policies.map((row) => (
+          <section key={row.id} className="spread-also">
+            <h4>{row.carrier}</h4>
+            <CardRows
+              rows={[
+                ["Cover", sentence(row.coverage.replaceAll("_", " "))],
+                ["Policy", row.policy_number],
+                ["Ends", dayAndYear(row.expires_on, today)],
+                ...(row.premium_usd != null ? [["Premium", usd(row.premium_usd)] as [string, ReactNode]] : []),
+                ...(row.vendor_name ? [["Call", row.vendor_name] as [string, ReactNode]] : []),
+              ]}
+            />
+          </section>
+        )),
+      };
+    }
     if (open.id === "place" && property) {
       return {
         title: place,
@@ -574,6 +615,9 @@ export function AssetSpread({
           ...money("Assessed total", property?.assessed_total),
           ...(estimated ? money("Estimated value", listed) : []),
           ...(source ? [["Source", source] as [string, ReactNode]] : []),
+          ...(item.asset?.purchased_on ? [["Bought", `${shortDay(item.asset.purchased_on)}, ${item.asset.purchased_on.slice(0, 4)}`] as [string, ReactNode]] : []),
+          ...money("Paid", item.asset?.purchase_price_usd),
+          ...(item.asset?.seller_name ? [["From", item.asset.seller_name] as [string, ReactNode]] : []),
         ],
         body: (
           <FiledDocument

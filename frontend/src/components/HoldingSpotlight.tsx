@@ -62,11 +62,13 @@ function AssetRecord({ asset }: { asset: LiveAsset }) {
 export function HoldingSpotlight({
   item,
   onClose,
+  onOpen,
   onPropertyChange,
   onAssetChange,
 }: {
   item: TrophyItem;
   onClose: () => void;
+  onOpen?: (item: TrophyItem) => void;
   onPropertyChange?: (row: NonNullable<TrophyItem["property"]>) => void;
   onAssetChange?: (row: LiveAsset) => void;
 }) {
@@ -100,6 +102,7 @@ export function HoldingSpotlight({
       <AssetSpread
         item={item}
         canManage={canManage}
+        onOpen={onOpen}
         recordOpen={recordOpen}
         onRecord={() => setRecordOpen((open) => !open)}
         onRename={rename}

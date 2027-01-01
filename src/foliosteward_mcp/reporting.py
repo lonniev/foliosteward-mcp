@@ -12,7 +12,7 @@ import re
 from datetime import date
 from typing import Any
 
-from foliosteward_mcp.domain import net_monthly_cash_flow
+from foliosteward_mcp.domain import _today, net_monthly_cash_flow
 from foliosteward_mcp.errors import FolioError
 from foliosteward_mcp.identifiers import identifiers_text
 from foliosteward_mcp.obligations.catalog import ADVISOR_PRINCIPLE, calendar_for
@@ -382,6 +382,8 @@ async def asset_inventory(
             "identifiers": "",
             "deed": " ".join(part for part in (prop.get("deed_book") or "", prop.get("deed_page") or "") if part),
             "assessed_total": prop.get("assessed_total"),
+            "purchased_on": "",
+            "purchase_price_usd": None,
             "estimated_value_usd": prop.get("estimated_value_usd"),
             "valuation_source": prop.get("valuation_source") or "",
             "valuation_as_of": prop.get("valuation_as_of") or "",
@@ -405,6 +407,8 @@ async def asset_inventory(
             "assessed_total": None,
             "category": asset.get("category") or "",
             "property_id": asset.get("property_id") or "",
+            "purchased_on": asset.get("purchased_on") or "",
+            "purchase_price_usd": asset.get("purchase_price_usd"),
             "estimated_value_usd": asset.get("estimated_value_usd"),
             "valuation_source": asset.get("valuation_source") or "",
             "valuation_as_of": asset.get("valuation_as_of") or "",
@@ -421,7 +425,7 @@ async def asset_inventory(
         missing.append(_missing("assets.no_owner", "One or more properties have no owner of record.", "/?lens=steward", "Folio"))
     columns = [
         "kind", "id", "name", "owner", "state", "county", "parcel_id", "identifiers", "deed", "assessed_total",
-        "estimated_value_usd", "valuation_source", "valuation_as_of", "net_monthly_cash_flow_usd",
+        "purchased_on", "purchase_price_usd", "estimated_value_usd", "valuation_source", "valuation_as_of", "net_monthly_cash_flow_usd",
     ]
     return _finish(
         report="asset_inventory", title="Asset and title inventory by owner", rows=rows,
@@ -435,22 +439,45 @@ async def insurance_schedule(
     store: FolioStore, steward: str, *, office_id: str, property_id: str = "",
     fmt: str = "json", limit: int = 20, offset: int = 0,
 ) -> dict[str, Any]:
+    """One row for each thing a policy in force covers, and one for each asset with no policy."""
     assets = await _all_rows(store, "assets", steward, office_id)
+    properties = await _all_rows(store, "properties", steward, office_id)
+    today = _today()
+    in_force = [row for row in await _all_rows(store, "policies", steward, office_id) if str(row.get("expires_on") or "") > today]
+    subjects = [(format_ref("property", office_id, row["id"]), row, row["id"]) for row in properties]
+    subjects += [(format_ref("asset", office_id, row["id"]), row, str(row.get("property_id") or "")) for row in assets]
     rows = []
-    for asset in assets:
-        if property_id and asset.get("property_id") != property_id:
+    for ref, subject, place in subjects:
+        if property_id and place != property_id:
             continue
-        fields = _fields(asset)
+        base = {
+            "asset_id": subject["id"], "name": subject.get("name") or "",
+            "category": subject.get("category") or "", "property_id": place,
+        }
+        lines = [(policy, line) for policy in in_force for line in policy.get("covers") or [] if line.get("subject_ref") == ref]
+        for policy, line in lines:
+            rows.append({
+                **base,
+                "name": line.get("label") or base["name"],
+                "carrier": policy.get("carrier") or "",
+                "named_insured": policy.get("named_insured") or "",
+                "policy": policy.get("policy_number") or "",
+                "renewal": policy.get("expires_on") or "",
+                "coverage": str(policy.get("coverage") or "").replace("_", " "),
+                "limit_usd": line.get("limit_usd"),
+            })
+        if lines or "/property/" in ref:
+            continue
+        # Assets saved before policies had records of their own keep these on the asset.
+        fields = _fields(subject)
         rows.append({
-            "asset_id": asset["id"],
-            "name": asset.get("name") or "",
-            "category": asset.get("category") or "",
-            "property_id": asset.get("property_id") or "",
+            **base,
             "carrier": fields.get("insurance_carrier") or fields.get("carrier") or "",
             "named_insured": fields.get("named_insured") or "",
             "policy": fields.get("policy") or fields.get("policy_number") or "",
             "renewal": fields.get("renewal") or fields.get("renewal_date") or "",
             "coverage": fields.get("coverage") or "",
+            "limit_usd": None,
         })
     gaps = []
     if any(not row["carrier"] for row in rows):
@@ -461,7 +488,7 @@ async def insurance_schedule(
         missing.append(_missing("insurance.none", "No assets on this folio.", "/", "Principal"))
     elif any(not row["carrier"] for row in rows):
         missing.append(_missing("insurance.no_carrier", "One or more assets have no insurance carrier.", "/", "Principal"))
-    columns = ["asset_id", "name", "category", "property_id", "carrier", "named_insured", "policy", "renewal", "coverage"]
+    columns = ["asset_id", "name", "category", "property_id", "carrier", "named_insured", "policy", "renewal", "coverage", "limit_usd"]
     return _finish(
         report="insurance_schedule", title="Insurance schedule", rows=rows,
         columns=columns, gaps=gaps, questions=questions, fmt=fmt, limit=limit, offset=offset,

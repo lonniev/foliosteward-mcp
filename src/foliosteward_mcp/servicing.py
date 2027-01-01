@@ -5,8 +5,8 @@ from __future__ import annotations
 import json
 from typing import Any
 
-from foliosteward_mcp.domain import _all_kind_rows, _office, _record_number, require_subject
-from foliosteward_mcp.errors import FolioError, NotFound
+from foliosteward_mcp.domain import _all_kind_rows, _linked, _office, _record_number, require_subject
+from foliosteward_mcp.errors import FolioError
 from foliosteward_mcp.refs import parse_ref
 from foliosteward_mcp.store import FolioStore, new_id
 from foliosteward_mcp.validate import (
@@ -50,16 +50,6 @@ def service_items(raw: Any) -> list[dict[str, Any]]:
             "amount_usd": None if amount in (None, "") else _record_number(amount, field="item amount_usd"),
         })
     return found
-
-
-async def _linked(store: FolioStore, steward: str, kind: str, row_id: str, office_id: str, *, field: str) -> dict[str, Any]:
-    try:
-        row = await store.get_row(kind, steward, row_id)
-    except NotFound as exc:
-        raise FolioError(f"{field} does not name a record in this office") from exc
-    if str(row.get("office_id") or "") != office_id:
-        raise FolioError(f"{field} does not name a record in this office")
-    return row
 
 
 async def save_service_record(store: FolioStore, steward: str, **fields: Any) -> dict[str, Any]:
