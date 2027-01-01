@@ -54,7 +54,10 @@ _LIGHT: dict[str, tuple[str, ...]] = {
     ),
     "commissions": ("id", "task_id", "title", "status", "ref"),
     "playbooks": ("id", "title", "summary", "uri"),
-    "obligations": ("id", "title", "jurisdiction_code", "obligation_type"),
+    "obligations": (
+        "id", "title", "jurisdiction_code", "obligation_type",
+        "as_of", "review", "verified", "source_url", "source_title",
+    ),
 }
 
 _HEADLINE: dict[str, tuple[str, ...]] = {

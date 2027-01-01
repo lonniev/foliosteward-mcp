@@ -122,3 +122,18 @@ async def test_list_rows_carry_stored_renewal_and_expiry_dates(store, steward, g
     row = next(item for item in docs["rows"] if item["id"] == saved["document"]["id"])
     assert row["expires_at"] == "2026-12-31"
     assert "notes" not in row
+
+
+async def test_obligation_list_keeps_what_the_sources_page_shows(store, steward, groups):
+    _key, npub = steward
+    page = await _body("list_obligations", jurisdiction="VT", limit=50, npub=npub)
+    rows = {row["id"]: row for row in page["rows"]}
+    homestead = rows["vt-hs"]
+    assert homestead["source_url"] == "https://tax.vermont.gov/homestead-declaration"
+    assert homestead["source_title"]
+    assert homestead["as_of"]
+    assert (homestead["verified"], homestead["review"]) == (True, "verified")
+    gap = rows["vt-prop"]
+    assert (gap["verified"], gap["review"]) == (False, "gap")
+    assert "source_url" not in gap
+    assert "notes" not in homestead
