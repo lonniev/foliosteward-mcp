@@ -163,7 +163,7 @@ describe("SOPs and budgets on the Folio", () => {
     expect(screen.queryByLabelText("Add SOP")).not.toBeInTheDocument();
   });
 
-  it("shows SOP due badges, a link to the page, and Complete run", async () => {
+  it("shows SOP due badges, a link to the page, and Mark Done", async () => {
     signInForTest();
     vi.mocked(listSops).mockResolvedValue({
       success: true,
@@ -187,21 +187,20 @@ describe("SOPs and budgets on the Folio", () => {
     expect((await screen.findAllByText("Boiler service")).length).toBeGreaterThan(0);
     expect(screen.getAllByText("2026-03-01").length).toBeGreaterThan(0);
     expect(screen.getByRole("link", { name: "Boiler service" })).toHaveAttribute("href", "/folio/sops?sop=off-1%2Fsop-1");
-    await user.click(screen.getAllByRole("button", { name: "Complete run" })[0]);
+    await user.click(screen.getByRole("button", { name: "Mark Done" }));
     expect(completeSop).not.toHaveBeenCalled();
     await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Cancel" }));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(completeSop).not.toHaveBeenCalled();
 
-    await user.click(screen.getByRole("button", { name: "Complete + Task" }));
-    expect(screen.getByText("It also files a finished Task.")).toBeInTheDocument();
-    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Complete run" }));
-    expect(completeSop).toHaveBeenCalledWith({ sop_id: "sop-1", create_task: true, completed_at: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) });
+    await user.click(screen.getByRole("button", { name: "Mark Done" }));
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Mark Done" }));
+    expect(completeSop).toHaveBeenCalledWith({ sop_id: "sop-1", completed_at: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) });
 
     await user.click(await screen.findByRole("button", { name: "Undo" }));
-    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Undo run" }));
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Undo" }));
     expect(undoSopRun).toHaveBeenCalledWith("sop-1", "run-1");
-    expect(await screen.findByText(/Run undone/)).toBeInTheDocument();
+    expect(await screen.findByText(/Undone/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Undo" })).not.toBeInTheDocument();
   });
 

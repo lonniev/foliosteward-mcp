@@ -3533,7 +3533,17 @@ th.num .table-sort {
 
 .tag-picker-held {
   gap: 0.25rem;
+  max-width: 100%;
   cursor: pointer;
+}
+
+.tag-picker-held > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tag-picker-held > svg {
+  flex: none;
 }
 
 .tag-picker-list {
