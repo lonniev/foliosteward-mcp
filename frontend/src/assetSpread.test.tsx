@@ -243,6 +243,58 @@ describe("asset spread on the Principal lens", () => {
     expect(await screen.findByRole("button", { name: "The Manor" })).toBeInTheDocument();
   });
 
+  it("moves through the carousel by swipe or button, and stops at either end", async () => {
+    const lodge = { ...manor, id: "prp-2", name: "Lake Lodge" };
+    vi.mocked(listProperties).mockResolvedValue(page([manor, lodge]));
+    vi.mocked(listAssets).mockResolvedValue(page([{ id: "a1", office_id: "of1", name: "Tractor", category: "auto", tags: ["Tractor"] }]));
+    const user = await openManor();
+    const swipe = (by: [number, number], on: Element = screen.getByRole("region", { name: "About this asset" })) => {
+      const at = (x: number, y: number) => ({ touches: [{ clientX: x, clientY: y }] });
+      fireEvent.touchStart(on, at(300, 300));
+      fireEvent.touchMove(on, at(300 + by[0] / 2, 300 + by[1] / 2));
+      fireEvent.touchMove(on, at(300 + by[0], 300 + by[1]));
+      fireEvent.touchEnd(on, { touches: [] });
+    };
+    expect(screen.getByText("1 of 3", { exact: false })).toBeInTheDocument();
+    swipe([120, 0]);
+    swipe([-60, -200]);
+    expect(screen.getByRole("heading", { name: "Primary Residence" })).toBeInTheDocument();
+
+    vi.mocked(getProperty).mockClear();
+    vi.mocked(getProperty).mockResolvedValue(lodge as never);
+    swipe([-120, 10]);
+    expect(await screen.findByRole("heading", { name: "Lake Lodge" })).toBeInTheDocument();
+    await user.click(day());
+    swipe([-120, 0], screen.getByRole("dialog"));
+    expect(screen.getByRole("heading", { name: "Lake Lodge" })).toBeInTheDocument();
+
+    const next = screen.getByRole("button", { name: "Next asset, Tractor" });
+    await user.click(next);
+    expect(screen.getByRole("heading", { name: "Tractor" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Next asset" })).toHaveFocus();
+    swipe([-120, 0]);
+    expect(screen.getByRole("heading", { name: "Tractor" })).toBeInTheDocument();
+    swipe([120, 0]);
+    expect(screen.getByRole("heading", { name: "Lake Lodge" })).toBeInTheDocument();
+    expect(getProperty).toHaveBeenCalledTimes(1);
+  });
+
+  it("steps out from an implement to the asset it is kept with, and on to the one after", async () => {
+    vi.mocked(listAssets).mockResolvedValue(page([
+      { id: "a1", office_id: "of1", name: "Tractor", category: "auto", tags: ["Tractor"] },
+      { id: "a2", office_id: "of1", name: "Mower deck", category: "auto", tags: [], parent_asset_id: "a1" },
+      { id: "a3", office_id: "of1", name: "Launch", category: "yacht", tags: [] },
+    ]));
+    const user = await openManor();
+    await user.click(screen.getByRole("button", { name: "Next asset, Tractor" }));
+    await user.click(await screen.findByRole("button", { name: /Kept with it/ }));
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Mower deck" }));
+    expect(screen.getByRole("heading", { name: "Mower deck" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Next asset, Launch" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Previous asset, Tractor" }));
+    expect(screen.getByRole("heading", { name: "Tractor" })).toBeInTheDocument();
+  });
+
   it("keeps the typed name when the save fails", async () => {
     vi.mocked(saveProperty).mockRejectedValue(new FolioError("refused", "Not allowed"));
     const user = await openManor();

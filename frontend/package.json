@@ -20,7 +20,8 @@
     "nostr-tools": "^2.25.2",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "react-router-dom": "^7.18.4"
+    "react-router-dom": "^7.18.4",
+    "react-swipeable": "^7.0.2"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.3",

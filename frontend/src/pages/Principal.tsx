@@ -4,6 +4,7 @@ import { EmptyState, FolioNotice } from "../components/FolioNotice.tsx";
 import { FolioGhost } from "../components/FolioGhost.tsx";
 import { LoadingQuotes } from "../components/LoadingQuotes.tsx";
 import { PageHeader } from "../components/PageHeader.tsx";
+import { AssetPager } from "../components/AssetPager.tsx";
 import { HoldingSpotlight } from "../components/HoldingSpotlight.tsx";
 import { TagFilter } from "../components/TagFilter.tsx";
 import { TrophyGallery } from "../components/TrophyGallery.tsx";
@@ -144,6 +145,30 @@ export default function Principal({ hideHeader = false }: { hideHeader?: boolean
     if (selected && !listed.some((item) => item.id === selected.id && item.kind === selected.kind)) setSelected(null);
   }, [trophies, selected]);
 
+  // The open asset's place in the carousel. An implement stands just after the asset it is kept with.
+  const sameItem = (a: TrophyItem, b: TrophyItem) => a.id === b.id && a.kind === b.kind;
+  const own = selected ? trophies.findIndex((item) => sameItem(item, selected)) : -1;
+  const at = own >= 0 || !selected ? own : trophies.findIndex((item) => item.attached?.some((one) => sameItem(one, selected)));
+  const before = own >= 0 ? trophies[own - 1] : trophies[at];
+  const after = at >= 0 ? trophies[at + 1] : undefined;
+  const readInFull = useMemo(() => new Map<string, SavedParcelProperty>(), [folio.data]);
+
+  /** Show a neighbour at once from the list, then fill in the rest of a property when it arrives. */
+  function step(by: -1 | 1) {
+    const item = by > 0 ? after : before;
+    if (!item) return;
+    const held = readInFull.get(item.id);
+    setSelected(held ? propertyTrophy(held, held.image_ref) : item);
+    if (held || item.kind !== "property") return;
+    void getProperty(item.id)
+      .then((answer) => {
+        const full = savedPropertyFromLive(answer);
+        readInFull.set(item.id, full);
+        setSelected((current) => (current?.property && current.property === item.property ? propertyTrophy(full, full.image_ref) : current));
+      })
+      .catch(() => undefined);
+  }
+
   return (
     <div className={hideHeader ? "stack" : "page stack"}>
       <div>
@@ -232,20 +257,30 @@ export default function Principal({ hideHeader = false }: { hideHeader?: boolean
         </>
       )}
       {selected && !loadFailed ? (
-        <HoldingSpotlight
-          key={`${selected.kind}-${selected.id}`}
-          item={selected}
+        <AssetPager
+          id={`${selected.kind}-${selected.id}`}
+          name={selected.name}
+          position={at + 1}
+          total={trophies.length}
+          previous={before?.name}
+          next={after?.name}
+          onStep={step}
           onClose={() => setSelected(null)}
-          onOpen={setSelected}
-          onPropertyChange={(next) => {
-            remember(next.id, next);
-            setSelected(propertyTrophy(next, next.image_ref));
-          }}
-          onAssetChange={(next) => {
-            remember(next.id, next);
-            setSelected({ ...assetTrophy(next), attached: selected.attached });
-          }}
-        />
+        >
+          <HoldingSpotlight
+            item={selected}
+            onOpen={setSelected}
+            onPropertyChange={(next) => {
+              remember(next.id, next);
+              readInFull.set(next.id, next);
+              setSelected(propertyTrophy(next, next.image_ref));
+            }}
+            onAssetChange={(next) => {
+              remember(next.id, next);
+              setSelected({ ...assetTrophy(next), attached: selected.attached });
+            }}
+          />
+        </AssetPager>
       ) : null}
     </div>
   );

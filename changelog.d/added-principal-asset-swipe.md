@@ -1,0 +1,1 @@
+- On the Principal lens, swiping left or right on an open asset moves to the next or previous one in the carousel. Previous and next buttons beside "All assets" do the same and show the place, such as "2 of 5". Swiping uses the react-swipeable library.
