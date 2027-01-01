@@ -1,0 +1,1 @@
+- Tollbooth leaves the top navbar. The Profile menu still opens it.

@@ -117,7 +117,9 @@ describe("navigation", () => {
     await user.click(within(nav).getByRole("link", { name: "Harness" }));
     expect(screen.getByRole("heading", { level: 1, name: "Harness" })).toBeInTheDocument();
 
-    await user.click(within(nav).getByRole("link", { name: "Tollbooth" }));
+    expect(within(nav).queryByRole("link", { name: "Tollbooth" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Profile" }));
+    await user.click(screen.getByRole("link", { name: "Tollbooth" }));
     expect(screen.getByRole("heading", { name: "Tollbooth" })).toBeInTheDocument();
 
     await user.click(within(nav).getByRole("link", { name: "Folio" }));
@@ -266,6 +268,7 @@ describe("folio error UX", () => {
     signInForTest();
     const user = userEvent.setup();
     render(<App />);
+    await user.click(screen.getByRole("button", { name: "Profile" }));
     await user.click(screen.getByRole("link", { name: "Tollbooth" }));
     expect(await screen.findByRole("heading", { name: "Wallet" })).toBeInTheDocument();
     expect(await screen.findByRole("alert")).toHaveTextContent(/Can't reach the folio right now/);
@@ -279,6 +282,7 @@ describe("tollbooth patron view", () => {
     signInForTest();
     const user = userEvent.setup();
     render(<App />);
+    await user.click(screen.getByRole("button", { name: "Profile" }));
     await user.click(screen.getByRole("link", { name: "Tollbooth" }));
     expect(screen.getByRole("heading", { name: "Wallet" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Balance" })).toBeInTheDocument();

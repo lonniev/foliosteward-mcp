@@ -19,7 +19,6 @@ const PAGES = [
   { href: "/vault", label: "Vault" },
   { href: "/sources", label: "Sources" },
   { href: "/harness", label: "Harness" },
-  { href: "/tollbooth", label: "Tollbooth" },
 ] as const;
 
 const NAV_CLASSES: SiteNavClassNames = {
