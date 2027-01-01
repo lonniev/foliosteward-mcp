@@ -1,0 +1,1 @@
+- The Vault shows each file's folder, and picking a folder no longer breaks the page. Signed and restricted files are labelled as such again. The search row lines up, and the page controls always show.

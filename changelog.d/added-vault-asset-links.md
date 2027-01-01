@@ -1,0 +1,1 @@
+- Each file in the Vault links to the properties and assets that cite it: as the file's own subject, a display photo, a service record, or an insurance policy. A link opens the record in the lens in use. `list_documents` returns the same answer as `cited_by`.

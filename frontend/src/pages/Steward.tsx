@@ -36,6 +36,7 @@ import { CommissionMarketCard, PurserCard, type CommissionTarget } from "../comp
 import { clearHoldings, holdingsKey, readHoldings, rememberHoldings } from "../lib/folioHoldings.ts";
 import { rememberSectionCount } from "../lib/folioCounts.ts";
 import { useFolioLoad } from "../lib/useFolioLoad.ts";
+import { useOpenHolding, type HoldingAddress } from "../lib/openHolding.ts";
 import { usePriceSignals } from "../lib/usePriceSignals.ts";
 import { AssetForm } from "../components/AssetForm.tsx";
 import { InfoTip } from "@tollbooth-dpyc/web/react";
@@ -463,6 +464,26 @@ export default function Steward({ hideHeader = false, section = "properties" }: 
       setOpeningRecord(false);
     }
   }
+
+  async function openHolding({ kind, id }: HoldingAddress) {
+    setOpeningRecord(true);
+    try {
+      if (kind === "property") {
+        setViewingProperty(savedPropertyFromLive(await getProperty(id)));
+        return;
+      }
+      const row = await getAsset(id);
+      // An asset has no page to read in this lens, only its form, so a reader is shown its row instead.
+      if (canManageMembers(officeRole(row.office_id))) setEditingAsset(row);
+      else setHoldingQuery(row.name);
+    } catch {
+      setSavedNote("That asset could not be opened.");
+    } finally {
+      setOpeningRecord(false);
+    }
+  }
+
+  useOpenHolding(section === "properties" && Boolean(folio.data) && offices.length > 0, (address) => void openHolding(address));
 
   const fetching = folio.loading || folio.fetching;
   const loadingHeading = openingRecord

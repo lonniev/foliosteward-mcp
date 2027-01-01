@@ -27,6 +27,7 @@ vi.mock("./lib/mcp.ts", async (importOriginal) => {
     listOfficeMembers: vi.fn(),
     listPendingOfficeInvites: vi.fn(),
     listAssets: vi.fn(),
+    getAsset: vi.fn(),
     listProperties: vi.fn(),
     listPeople: vi.fn(),
     listStaff: vi.fn(),
@@ -41,6 +42,7 @@ vi.mock("./lib/mcp.ts", async (importOriginal) => {
 
 import {
   budgetSummary,
+  getAsset,
   listAssets,
   listBudgets,
   listDispatches,
@@ -339,6 +341,52 @@ describe("vault page", () => {
     expect(await screen.findByText(/does not have enough credits/)).toBeInTheDocument();
     expect(screen.queryByText("No files in this folder yet.")).not.toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/\{"success"/);
+  });
+});
+
+describe("assets that cite a file", () => {
+  const cite = (kind: "asset" | "property", id: string, name: string, via = ["policy"]) => ({
+    ref: `folio://office/off-1/${kind}/${id}`, kind, id, name, via,
+  });
+  const tractor = { id: "ast-1", office_id: "off-1", category: "tractor", name: "Tractor", tags: ["tractor"] };
+
+  async function openVault(lens: string, cited_by: LiveDocument["cited_by"]) {
+    signInForTest();
+    localStorage.setItem("foliosteward:lens", lens);
+    // The live list leaves out what it does not hold, a folder included, so the page may not lean on one.
+    const { folder_path: _gone, ...row } = { ...vaultRows[0], cited_by };
+    vi.mocked(listDocuments).mockResolvedValue({ ...empty, vault_ready: true, folders: ["/Insurance"], rows: [row as LiveDocument], total: 1 });
+    vi.mocked(listAssets).mockResolvedValue({ ...empty, rows: [tractor], total: 1 });
+    vi.mocked(getAsset).mockResolvedValue(tractor);
+    const user = userEvent.setup();
+    render(<App />);
+    await user.selectOptions(await screen.findByLabelText("Principal / Family Office"), "off-1");
+    await screen.findByText("Vendor COI");
+    return user;
+  }
+
+  it("links each one, leaves a long list to the details, and says how each cites it", async () => {
+    const user = await openVault("steward", [
+      cite("asset", "ast-1", "Tractor", ["document", "policy"]), cite("asset", "ast-2", "Loader"),
+      cite("property", "prp-1", "Barn", ["display_photo"]), cite("asset", "ast-3", "Forks"),
+    ]);
+    expect(screen.getByRole("link", { name: "Barn" })).toHaveAttribute("href", "/folio/properties?open=property%2Fprp-1");
+    expect(screen.queryByRole("link", { name: "Forks" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "and 1 more" }));
+    const cites = await screen.findByRole("list", { name: "Assets that cite this file" });
+    expect(cites).toHaveTextContent("Tractor · filed with this asset, insurance policy");
+    expect(cites).toHaveTextContent("Forks · insurance policy");
+    expect(screen.getByRole("navigation", { name: "Pages" })).toHaveTextContent("Page 1 of 1");
+    await user.click(screen.getByRole("button", { name: "Insurance" }));
+    await waitFor(() => expect(listDocuments).toHaveBeenCalledWith("off-1", expect.objectContaining({ folder_path: "/Insurance" })));
+    expect(await screen.findByRole("cell", { name: /Vendor COI/ })).toBeInTheDocument();
+  });
+
+  it.each([["steward", "dialog", "Edit asset"], ["principal", "heading", "Tractor"]])("opens the asset in the %s lens", async (lens, role, name) => {
+    const user = await openVault(lens, [cite("asset", "ast-1", "Tractor")]);
+    await user.click(screen.getByRole("link", { name: "Tractor" }));
+    expect(await screen.findByRole(role, { name })).toBeInTheDocument();
+    await waitFor(() => expect(window.location.search).not.toContain("open="));
   });
 });
 

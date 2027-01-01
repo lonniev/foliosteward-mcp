@@ -2001,57 +2001,84 @@ textarea.field {
   gap: 0.35rem;
 }
 
+.vault-main {
+  padding: 0.9rem;
+}
+
+.vault-main .table-pages {
+  margin-top: 0.7rem;
+}
+
 .vault-filters {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 0.4rem;
+  gap: 0.5rem;
   margin-bottom: 0.7rem;
   max-width: 100%;
 }
 
-.vault-filter {
-  display: flex;
-  flex-direction: column;
-  gap: 0.12rem;
-  min-width: 0;
-  flex: 1 1 8.5rem;
-  font-size: 0.72rem;
-  font-weight: 600;
-  letter-spacing: 0.01em;
-  color: var(--muted);
+/* One height across the row: a browser sizes a search box, a button and a select differently. */
+.vault-filters,
+.vault-filters .table-filter-search,
+.vault-filters .table-filter-dates {
+  align-items: stretch;
 }
 
-.vault-filter .field {
-  width: 100%;
-  min-width: 0;
-  color: var(--ink);
-  font-weight: 400;
+.vault-filters .table-filter-search {
+  flex: 1 1 11rem;
+  flex-wrap: nowrap;
 }
 
-.vault-filter-date {
-  flex: 0 1 9.75rem;
+.vault-filters .table-filter-dates {
+  flex: 0 1 auto;
 }
 
-.vault-filter-day {
-  flex: 0 1 8.5rem;
+.vault-filters .table-filter-dates .field {
+  flex: 1 1 auto;
+  width: auto;
 }
 
 .vault-filter-clear {
   margin-left: auto;
-  align-self: flex-end;
 }
 
 @media (max-width: 767px) {
-  .vault-filter,
-  .vault-filter-date,
-  .vault-filter-day {
-    flex: 1 1 calc(50% - 0.4rem);
+  .vault-filters .table-filter-search,
+  .vault-filters .table-filter-dates {
+    flex-basis: 100%;
   }
+}
 
-  .vault-filter-clear {
-    margin-left: 0;
-  }
+.vault-main .vault-title,
+.vault-main .vault-cites,
+.vault-main .vault-folder {
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+
+/* Two by two, so a file's four buttons line up from row to row. */
+.vault-main .vault-actions .card-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(4.5rem, 1fr));
+  width: max-content;
+  margin-left: auto;
+}
+
+.vault-main td .vault-title {
+  min-width: 9rem;
+}
+
+.vault-main td .vault-cites,
+.vault-main td.vault-folder {
+  min-width: 7rem;
+}
+
+.vault-cites {
+  display: grid;
+  gap: 0.2rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
 .vault-branch {

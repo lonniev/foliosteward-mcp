@@ -17,6 +17,7 @@ import { forgetFolioSession, forgetFolioSessions } from "../lib/folioSession.ts"
 import { clearHoldings, holdingsKey, readHoldings, rememberHoldings } from "../lib/folioHoldings.ts";
 import { rememberSectionCount } from "../lib/folioCounts.ts";
 import { useFolioLoad } from "../lib/useFolioLoad.ts";
+import { useOpenHolding } from "../lib/openHolding.ts";
 import { usePriceSignals } from "../lib/usePriceSignals.ts";
 import { useLens } from "../lens.tsx";
 import { useOffice } from "../office.tsx";
@@ -169,6 +170,23 @@ export default function Principal({ hideHeader = false }: { hideHeader?: boolean
       .catch(() => undefined);
   }
 
+  function openItem(item: TrophyItem) {
+    if (item.kind !== "property") {
+      setSelected(item);
+      return;
+    }
+    setOpeningRecord(true);
+    void getProperty(item.id)
+      .then((full) => setSelected(propertyTrophy(savedPropertyFromLive(full), full.image_ref)))
+      .catch(() => setSelected(item))
+      .finally(() => setOpeningRecord(false));
+  }
+
+  useOpenHolding(Boolean(folio.data), ({ kind, id }) => {
+    const item = trophies.flatMap((one) => [one, ...(one.attached ?? [])]).find((one) => one.kind === kind && one.id === id);
+    if (item) openItem(item);
+  });
+
   return (
     <div className={hideHeader ? "stack" : "page stack"}>
       <div>
@@ -217,17 +235,7 @@ export default function Principal({ hideHeader = false }: { hideHeader?: boolean
               {trophies.length ? (
                 <TrophyGallery
                   items={trophies}
-                  onOpen={(item) => {
-                    if (item.kind === "property") {
-                      setOpeningRecord(true);
-                      void getProperty(item.id)
-                        .then((full) => setSelected(propertyTrophy(savedPropertyFromLive(full), full.image_ref)))
-                        .catch(() => setSelected(item))
-                        .finally(() => setOpeningRecord(false));
-                      return;
-                    }
-                    setSelected(item);
-                  }}
+                  onOpen={openItem}
                 />
               ) : null}
             </div>

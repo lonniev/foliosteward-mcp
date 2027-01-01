@@ -24,7 +24,7 @@ from foliosteward_mcp.config import get_settings
 from foliosteward_mcp.domain import _all_kind_rows
 from foliosteward_mcp.errors import FolioError, NotFound
 from foliosteward_mcp.guardrails import looks_secret
-from foliosteward_mcp.refs import parse_ref
+from foliosteward_mcp.refs import format_ref, parse_ref
 from foliosteward_mcp.store import FolioStore, new_id
 from foliosteward_mcp.validate import (
     DOCUMENT_CATEGORIES,
@@ -659,6 +659,42 @@ def _expiring(row: dict[str, Any], within_days: int, *, today: date) -> bool:
     return expires <= today + timedelta(days=within_days)
 
 
+async def _cited_by(
+    store: FolioStore, steward: str, office_id: str, documents: list[dict[str, Any]],
+) -> dict[str, list[dict[str, Any]]]:
+    """The properties and assets that point at each of these documents, and through what.
+
+    A document names its own subject, a property may show it as its photo, and a
+    service record or a policy may keep it as its paper.
+    """
+    found: dict[str, dict[str, set[str]]] = {str(row["id"]): {} for row in documents}
+
+    def cite(document_id: Any, ref: Any, via: str) -> None:
+        if str(document_id or "") in found and ref:
+            found[str(document_id)].setdefault(str(ref), set()).add(via)
+
+    holdings: dict[str, dict[str, str]] = {}
+    for kind, table in (("property", "properties"), ("asset", "assets")):
+        for row in await _all_kind_rows(store, table, steward, office_id=office_id):
+            ref = format_ref(kind, str(row.get("office_id") or ""), str(row["id"]))
+            holdings[ref] = {"ref": ref, "kind": kind, "id": str(row["id"]), "name": str(row.get("name") or "")}
+            cite(row.get("display_photo_document_id"), ref, "display_photo")
+    for row in documents:
+        cite(row["id"], row.get("subject_ref"), "document")
+    for row in await _all_kind_rows(store, "service_records", steward, office_id=office_id):
+        cite(row.get("document_id"), row.get("subject_ref"), "service_record")
+    for row in await _all_kind_rows(store, "policies", steward, office_id=office_id):
+        for line in row.get("covers") or []:
+            cite(row.get("document_id"), line.get("subject_ref"), "policy")
+    return {
+        document_id: sorted(
+            ({**holdings[ref], "via": sorted(via)} for ref, via in cites.items() if ref in holdings),
+            key=lambda item: (item["name"].casefold(), item["id"]),
+        )
+        for document_id, cites in found.items()
+    }
+
+
 async def list_documents(
     store: FolioStore,
     steward: str,
@@ -734,6 +770,13 @@ async def list_documents(
     kept.sort(key=lambda item: (str(item.get("folder_path") or ""), str(item.get("title") or ""), str(item.get("id") or "")))
     page = _page(kept, limit, offset, cursor)
     page["folders"] = sorted(folders)
+    # An advisor may read a document without being able to open the assets it concerns.
+    sees_assets = not caller_npub or access.is_office_principal(caller_npub, office_owner, caller_roles) or any(
+        role in access.read_roles("assets") for role in caller_roles
+    )
+    if page["rows"] and sees_assets:
+        cites = await _cited_by(store, steward, "" if office_id == "all" else office_id, page["rows"])
+        page["rows"] = [{**row, "cited_by": cites[str(row["id"])]} for row in page["rows"]]
     return page
 
 

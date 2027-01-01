@@ -1,11 +1,12 @@
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 import { DATE_PRESET_IDS, clampPage, type SortDir } from "@tollbooth-dpyc/web";
 import { PageControls, SortHeader, TableFilter, TableShell, useAppShell } from "@tollbooth-dpyc/web/react";
 import { EmptyState, FolioNotice } from "../components/FolioNotice.tsx";
 import { PageHeader } from "../components/PageHeader.tsx";
 import { CardActions } from "../components/CardActions.tsx";
 import { VisibilityPicker, audiencePeople } from "../components/VaultAccess.tsx";
-import { listDocuments, listOfficeMembers, listPeople, saveDocument, type LiveDocument } from "../lib/mcp.ts";
+import { getByRef, listDocuments, listOfficeMembers, listPeople, saveDocument, type DocumentCitation, type LiveDocument } from "../lib/mcp.ts";
 import {
   DOCUMENT_CATEGORIES,
   PIN_REMINDER,
@@ -20,6 +21,7 @@ import {
 } from "../lib/vault.ts";
 import { audienceLabel, signDocumentAttestation, signatureBadge, truncateNpub } from "../lib/documentSign.ts";
 import { useFolioLoad } from "../lib/useFolioLoad.ts";
+import { holdingHref } from "../lib/openHolding.ts";
 import { canManageMembers, useOffice } from "../office.tsx";
 import { FolioGhost } from "../components/FolioGhost.tsx";
 import { usePriceSignals } from "../lib/usePriceSignals.ts";
@@ -53,6 +55,16 @@ function childFolders(folders: string[], current: string): string[] {
   }
   return [...kids].sort();
 }
+
+/** Assets named in a table row before the rest are left to the file's details. */
+const ROW_CITATIONS = 3;
+
+const CITED_THROUGH: Record<string, string> = {
+  document: "filed with this asset",
+  display_photo: "display photo",
+  service_record: "service record",
+  policy: "insurance policy",
+};
 
 const EMPTY_DRAFT = {
   title: "",
@@ -129,7 +141,7 @@ export default function Vault() {
   }, [load.data]);
   const vaultReady = load.data?.vault_ready !== false;
   const visible = sortRows(
-    rows.filter((row) => folder === "/" || row.folder_path === folder || row.folder_path.startsWith(`${folder}/`)),
+    rows,
     sortCol,
     sortDir,
     (row, col) => {
@@ -220,6 +232,12 @@ export default function Vault() {
     setEditVisibility(doc.visibility === "selected" ? "selected" : "office");
     setEditAllowed(doc.allowed_npubs ?? []);
     setFault("");
+    // The list says whether a file is signed. Who signed it is on the full record.
+    if (doc.ref && !doc.signatures && doc.signature_status && !doc.signature_status.unsigned) {
+      void getByRef(doc.ref)
+        .then(({ row }) => setDetail((current) => (row && current?.id === doc.id ? { ...current, signatures: row.signatures } : current)))
+        .catch(() => undefined);
+    }
   }
 
   async function saveAccess() {
@@ -235,7 +253,7 @@ export default function Vault() {
         visibility: editVisibility,
         allowed_npubs: editVisibility === "selected" ? editAllowed : [],
       });
-      setDetail(saved.document);
+      setDetail({ ...saved.document, cited_by: detail.cited_by });
       load.retry();
     } catch (err) {
       setFault(err instanceof Error ? err.message : "Access could not be saved.");
@@ -247,7 +265,7 @@ export default function Vault() {
     setFault("");
     try {
       const signed = await signAndSave(detail);
-      setDetail(signed.document);
+      setDetail({ ...signed.document, cited_by: detail.cited_by });
       load.retry();
     } catch (err) {
       setFault(err instanceof Error ? err.message : "The document could not be signed.");
@@ -446,6 +464,7 @@ export default function Vault() {
                 <thead>
                   <tr>
                     <SortHeader label="Title" col="title" activeCol={sortCol} dir={sortDir} onSort={(col, dir) => { setSortCol(col); setSortDir(dir); }} initialDir="asc" classNames={SORT_HEADER} />
+                    <th>Assets</th>
                     <SortHeader label="Folder" col="folder" activeCol={sortCol} dir={sortDir} onSort={(col, dir) => { setSortCol(col); setSortDir(dir); }} initialDir="asc" classNames={SORT_HEADER} />
                     <SortHeader label="Category" col="category" activeCol={sortCol} dir={sortDir} onSort={(col, dir) => { setSortCol(col); setSortDir(dir); }} initialDir="asc" classNames={SORT_HEADER} />
                     <SortHeader label="Expires" col="expires" activeCol={sortCol} dir={sortDir} onSort={(col, dir) => { setSortCol(col); setSortDir(dir); }} initialDir="asc" classNames={{ ...SORT_HEADER, cell: "num" }} />
@@ -469,10 +488,13 @@ export default function Vault() {
                             </div>
                           </div>
                         </td>
-                        <td>{doc.folder_path}</td>
+                        <td>
+                          <CitedBy doc={doc} onMore={() => openDetail(doc)} />
+                        </td>
+                        <td className="vault-folder"><FolderPath path={doc.folder_path} /></td>
                         <td>{doc.category}</td>
                         <td className="num">{doc.expires_at || "—"}</td>
-                        <td>
+                        <td className="vault-actions">
                           <CardActions>
                             <button type="button" className="chip" onClick={() => openDetail(doc)}>Details</button>
                             {isPreviewable(doc) || doc.file_url ? (
@@ -496,7 +518,6 @@ export default function Vault() {
                 pageSize={PAGE_SIZE}
                 total={total}
                 onPage={(next) => setOffset(next * PAGE_SIZE)}
-                hideSinglePage
                 classNames={PAGE_CONTROLS}
               />
             </>
@@ -515,6 +536,16 @@ export default function Vault() {
                   {signatureBadge(detail).label}
                 </span>
               </div>
+              {detail.cited_by?.length ? (
+                <ul className="vault-cites" aria-label="Assets that cite this file">
+                  {detail.cited_by.map((item) => (
+                    <li key={item.ref}>
+                      <HoldingLink item={item} />
+                      <span className="muted"> · {item.via.map((via) => CITED_THROUGH[via] ?? via).join(", ")}</span>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
               {detail.sha256 ? <p className="muted">Fingerprint {detail.sha256.slice(0, 12)}</p> : null}
               {(detail.signatures ?? []).length ? (
                 <ul className="attach-list">
@@ -531,9 +562,7 @@ export default function Vault() {
                     </li>
                   ))}
                 </ul>
-              ) : (
-                <p className="muted">Unsigned</p>
-              )}
+              ) : null}
               {canWrite ? (
                 <>
                   <VisibilityPicker
@@ -573,6 +602,34 @@ export default function Vault() {
         </section>
       </div>
     </div>
+  );
+}
+
+/** A folder path that breaks after a slash, never inside a name. */
+function FolderPath({ path = "" }: { path?: string }) {
+  return path.split("/").map((part, index) => (
+    <Fragment key={index}>{index ? <>/<wbr /></> : null}{part}</Fragment>
+  ));
+}
+
+function HoldingLink({ item }: { item: DocumentCitation }) {
+  return <Link to={holdingHref(item)}>{item.name}</Link>;
+}
+
+/** The assets that point at a file, each a link to the asset. */
+function CitedBy({ doc, onMore }: { doc: LiveDocument; onMore: () => void }) {
+  const cites = doc.cited_by ?? [];
+  if (!cites.length) return <>—</>;
+  const rest = cites.length - ROW_CITATIONS;
+  return (
+    <ul className="vault-cites">
+      {cites.slice(0, ROW_CITATIONS).map((item) => (
+        <li key={item.ref}><HoldingLink item={item} /></li>
+      ))}
+      {rest > 0 ? (
+        <li><button type="button" className="table-sort" onClick={onMore}>and {rest} more</button></li>
+      ) : null}
+    </ul>
   );
 }
 
