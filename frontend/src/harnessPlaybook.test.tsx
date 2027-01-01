@@ -12,13 +12,14 @@ vi.mock("./lib/mcp.ts", async (importOriginal) => {
     ...actual,
     listOffices: vi.fn(),
     listPlaybooks: vi.fn(),
+    getPlaybook: vi.fn(),
     listProperties: vi.fn(),
     listAssets: vi.fn(),
     listTasks: vi.fn(),
   };
 });
 
-import { listAssets, listOffices, listPlaybooks, listProperties, listTasks } from "./lib/mcp.ts";
+import { getPlaybook, listAssets, listOffices, listPlaybooks, listProperties, listTasks } from "./lib/mcp.ts";
 
 function signInForTest() {
   const secret = generateSecretKey();
@@ -49,6 +50,7 @@ beforeEach(() => {
   window.history.pushState({}, "", "/harness");
   vi.mocked(listOffices).mockResolvedValue({ success: true, total: 0, limit: 20, offset: 0, rows: [] });
   vi.mocked(listPlaybooks).mockResolvedValue({ success: true, total: 0, limit: 20, offset: 0, rows: [] });
+  vi.mocked(getPlaybook).mockResolvedValue({ id: "dispatch-artisan", title: "Dispatch Artisan", summary: "Dispatch a vetted artisan.", body: LIVE_BODY });
   vi.mocked(listProperties).mockResolvedValue({ success: true, total: 0, limit: 20, offset: 0, rows: [] });
   vi.mocked(listAssets).mockResolvedValue({ success: true, total: 0, limit: 20, offset: 0, rows: [] });
   vi.mocked(listTasks).mockResolvedValue({ success: true, total: 0, limit: 20, offset: 0, rows: [] });
@@ -59,7 +61,7 @@ describe("harness playbooks", () => {
     const user = userEvent.setup();
     render(<App />);
     expect(screen.getByText(/Demo playbook catalog for visitors/)).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Dispatch Vetted Artisan via CommissionMarket" }));
+    await user.selectOptions(screen.getByLabelText("Playbook"), "Dispatch Vetted Artisan via CommissionMarket");
     const article = document.querySelector("article.playbook");
     expect(article?.querySelector(".tb-md")).not.toBeNull();
     expect(article?.querySelector("ol")).not.toBeNull();
@@ -86,8 +88,6 @@ describe("harness playbooks", () => {
           id: "dispatch-artisan",
           title: "Dispatch Artisan",
           summary: "Dispatch a vetted artisan.",
-          steps: ["Call `foliosteward_list_vendors` with `office_id`."],
-          body: LIVE_BODY,
         },
       ],
     });
@@ -115,8 +115,6 @@ describe("harness playbooks", () => {
           id: "dispatch-artisan",
           title: "Dispatch Artisan",
           summary: "Dispatch a vetted artisan.",
-          steps: [],
-          body: LIVE_BODY,
         },
       ],
     });
@@ -126,6 +124,26 @@ describe("harness playbooks", () => {
     expect(document.querySelector('article.playbook a[href^="javascript:"]')).toBeNull();
     expect((window as unknown as { __playbookXss?: number }).__playbookXss).toBeUndefined();
     expect(screen.queryByRole("link", { name: "bad" })).not.toBeInTheDocument();
+  });
+
+  it("lists every page of the catalog and opens the one chosen", async () => {
+    signInForTest();
+    const user = userEvent.setup();
+    const row = (n: number) => ({ id: `p-${n}`, title: `Playbook ${n}`, summary: `About ${n}.` });
+    vi.mocked(listPlaybooks).mockImplementation(async (offset = 0) => ({
+      success: true, total: 3, limit: 2, offset, rows: [row(1), row(2), row(3)].slice(offset, offset + 2),
+    }));
+    vi.mocked(getPlaybook).mockImplementation(async (id) => {
+      if (id === "p-2") throw new Error("down");
+      return { id, title: id, summary: "", body: `Body of ${id}` };
+    });
+    render(<App />);
+    expect(await screen.findByText("Body of p-1")).toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText("Playbook"), "Playbook 3");
+    expect(await screen.findByText("Body of p-3")).toBeInTheDocument();
+    expect(screen.queryByText("Body of p-1")).not.toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText("Playbook"), "Playbook 2");
+    expect(await screen.findByRole("button", { name: /try again|retry/i })).toBeInTheDocument();
   });
 
   it("builds Markdown from steps when a catalog row has no body", () => {

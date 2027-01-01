@@ -1,41 +1,36 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { MarkdownText } from "@tollbooth-dpyc/web/markdown";
 import { useAppShell } from "@tollbooth-dpyc/web/react";
 import { DEMO_PLAYBOOKS } from "../data/demoPlaybooks.ts";
 import type { Playbook } from "../data/folio.ts";
 import { EmptyState, FolioNotice } from "../components/FolioNotice.tsx";
 import { PageHeader } from "../components/PageHeader.tsx";
-import { listPlaybooks } from "../lib/mcp.ts";
+import { everyPage, getPlaybook, listPlaybooks } from "../lib/mcp.ts";
 import { useFolioLoad } from "../lib/useFolioLoad.ts";
 
 const HARNESSES = ["Claude", "Cursor", "ChatGPT", "Custom agent"] as const;
 
 export function playbookMarkdown(playbook: Playbook): string {
   if (playbook.body?.trim()) return playbook.body;
-  const steps = playbook.steps.map((step, index) => `${index + 1}. ${step}`).join("\n");
+  const steps = (playbook.steps ?? []).map((step, index) => `${index + 1}. ${step}`).join("\n");
   return [`# ${playbook.title}`, "", playbook.summary, "", steps].filter((line, index, all) => line !== "" || all[index - 1] !== "").join("\n");
+}
+
+/** One live playbook. The catalog lists only its title and summary, so this opens the rest. */
+function LivePlaybookText({ playbook }: { playbook: Playbook }) {
+  const opened = useFolioLoad<Playbook>(true, `playbook:${playbook.id}`, () => getPlaybook(playbook.id), "This playbook could not be opened.");
+  if (opened.failed) return <FolioNotice fault={opened.fault} onRetry={opened.retry} />;
+  if (!opened.data) return <p className="muted" style={{ margin: 0 }}>{playbook.summary}</p>;
+  return <MarkdownText text={playbookMarkdown(opened.data)} />;
 }
 
 export default function Harness() {
   const { session } = useAppShell();
   const [harness, setHarness] = useState<(typeof HARNESSES)[number]>("Claude");
   const [playbookId, setPlaybookId] = useState("");
-  const folio = useFolioLoad(session.signedIn, "playbooks", async () => {
-    const page = await listPlaybooks();
-    return page.rows.map((row) => ({
-      id: row.id,
-      title: row.title,
-      summary: row.summary,
-      steps: row.steps,
-      body: row.body,
-    }));
-  });
+  const folio = useFolioLoad<Playbook[]>(session.signedIn, "playbooks", () => everyPage(listPlaybooks));
   const playbooks = session.signedIn ? (folio.data ?? []) : DEMO_PLAYBOOKS;
   const playbook = playbooks.find((p) => p.id === playbookId) ?? playbooks[0];
-
-  useEffect(() => {
-    if (playbooks[0]) setPlaybookId(playbooks[0].id);
-  }, [playbooks]);
 
   return (
     <div className="page stack">
@@ -110,22 +105,19 @@ export default function Harness() {
           <EmptyState scene="jet" title="No playbooks on this folio yet." />
         ) : (
           <>
-            <div className="nav-row wrap-row" style={{ marginBottom: "0.8rem" }}>
-              {playbooks.map((p) => (
-                <button
-                  key={p.id}
-                  type="button"
-                  className={playbookId === p.id ? "chip chip-on" : "chip"}
-                  onClick={() => setPlaybookId(p.id)}
-                >
-                  {p.title}
-                </button>
-              ))}
-            </div>
+            <select
+              className="field"
+              aria-label="Playbook"
+              style={{ marginBottom: "0.8rem" }}
+              value={playbook?.id ?? ""}
+              onChange={(event) => setPlaybookId(event.target.value)}
+            >
+              {playbooks.map((p) => <option key={p.id} value={p.id}>{p.title}</option>)}
+            </select>
             {playbook ? (
               <article className="playbook" style={{ padding: "0.85rem" }} aria-live="polite">
                 <div className="kicker">{harness}</div>
-                <MarkdownText text={playbookMarkdown(playbook)} />
+                {session.signedIn ? <LivePlaybookText key={playbook.id} playbook={playbook} /> : <MarkdownText text={playbookMarkdown(playbook)} />}
               </article>
             ) : null}
           </>

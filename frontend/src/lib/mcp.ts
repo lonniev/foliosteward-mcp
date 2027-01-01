@@ -155,7 +155,7 @@ export interface LivePlaybook {
   id: string;
   title: string;
   summary: string;
-  steps: string[];
+  steps?: string[];
   body?: string;
 }
 
@@ -486,8 +486,13 @@ export async function listVendors(
   return page<{ id: string; office_id: string; name: string }>("list_vendors", { office_id: officeId, ...opts });
 }
 
-export async function listPlaybooks(): Promise<Page<LivePlaybook>> {
-  return page<LivePlaybook>("list_playbooks");
+/** One page of the catalog. Rows carry no steps or body: open one with getPlaybook. */
+export async function listPlaybooks(offset = 0): Promise<Page<LivePlaybook>> {
+  return page<LivePlaybook>("list_playbooks", { limit: 100, offset });
+}
+
+export async function getPlaybook(playbookId: string): Promise<LivePlaybook> {
+  return refuse(await callTool<LivePlaybook & { success: boolean }>("get_playbook", { playbook_id: playbookId }), "get_playbook");
 }
 
 export async function propertyWeather(propertyId: string): Promise<WeatherResult> {

@@ -76,7 +76,7 @@ export interface Playbook {
   id: string;
   title: string;
   summary: string;
-  steps: string[];
+  steps?: string[];
   body?: string;
 }
 
