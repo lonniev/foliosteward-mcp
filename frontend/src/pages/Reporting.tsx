@@ -201,7 +201,7 @@ export default function Reporting() {
       {officesFailed ? (
         <FolioGhost lens={lens} banner={<FolioNotice fault={officesFault} onRetry={retryOffices} />} />
       ) : null}
-      {session.signedIn && !officeId && !officesFailed ? (
+      {session.signedIn && !officesFailed && (!officesReady || !officeId) ? (
         <FolioGhost lens={lens} />
       ) : null}
       {!officesFailed && officesReady && !officeId ? (
@@ -210,7 +210,8 @@ export default function Reporting() {
           scene="manor"
         />
       ) : null}
-      {!officesFailed && officeId ? (
+      {/* The offices answer first, so a refusal is drawn once and stays where it is. */}
+      {!officesFailed && officesReady && officeId ? (
         <>
           <section className="card report-controls">
             <div className="nav-row" role="group" aria-label="Report">
