@@ -9,6 +9,8 @@ export interface AssetEvent {
   start: string;
   end: string;
   care: boolean;
+  /** What a care day is called, when it is not maintenance. */
+  word?: string;
   pending: boolean;
   title: string;
   kind: string;
@@ -63,6 +65,25 @@ export function todayIso(now = new Date()): string {
 
 export function longDay(iso: string): string {
   return parseIsoDate(iso).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" });
+}
+
+export function shortDay(iso: string): string {
+  return parseIsoDate(iso).toLocaleDateString("en-US", { month: "long", day: "numeric" });
+}
+
+/** A day, with its year once it is more than half a year away. */
+export function dayAndYear(iso: string, today: string): string {
+  const days = Math.abs(parseIsoDate(iso).getTime() - parseIsoDate(today).getTime()) / 86_400_000;
+  return days < 183 ? shortDay(iso) : `${shortDay(iso)}, ${iso.slice(0, 4)}`;
+}
+
+export function dueText(event: AssetEvent, today: string): string {
+  if (event.end < today) return `was due ${dayAndYear(event.end, today)}`;
+  return event.start <= today ? "today" : dayAndYear(event.start, today);
+}
+
+export function sentence(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
 export function bookingEvents(rows: LiveBooking[]): AssetEvent[] {

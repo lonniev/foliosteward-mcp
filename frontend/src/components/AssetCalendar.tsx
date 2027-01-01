@@ -5,12 +5,12 @@ const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 function dayLabel(iso: string, events: AssetEvent[], known: boolean, today: string): string {
   const what = events.length
-    ? events.map((event) => `${event.title}, ${event.care ? "maintenance" : event.pending ? "requested" : "reserved"}`).join("; ")
+    ? events.map((event) => `${event.title}, ${event.care ? event.word ?? "maintenance" : event.pending ? "requested" : "reserved"}`).join("; ")
     : known ? "free" : "not read yet";
   return `${longDay(iso)}${iso === today ? ", today" : ""}, ${what}`;
 }
 
-/** One asset's month, laid over its photo. */
+/** One asset's or person's month, laid over its photo. */
 export function AssetCalendar({
   month,
   today,

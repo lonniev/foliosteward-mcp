@@ -1,0 +1,3 @@
+- A person on the Principal lens opens as a magazine spread, like an asset: name, place and contacts beside their portrait, with the month laid over it. Swipe or press to turn to the next person. The calendar is the office's own, narrowed to that person's stays, tasks and routines. People carry no value.
+- People have a photo, added from the edit form. Without one, an npub's avatar is shown, and without an npub, a ghosted headshot.
+- `share_my_location` lets a person share their own GPS position with their office, or stop. Only the last position is kept, and only principals, stewards and the person see it. It needs a price in Pricing Studio before it can be called.

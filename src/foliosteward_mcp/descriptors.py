@@ -27,7 +27,10 @@ _LIGHT: dict[str, tuple[str, ...]] = {
     ),
     "vendors": ("id", "office_id", "name", "category", "your_roles"),
     "rolodex": ("id", "office_id", "name", "category", "role", "your_roles"),
-    "people": ("id", "office_id", "name", "role", "teams", "category", "rolodex_id", "staff_id"),
+    "people": (
+        "id", "office_id", "name", "role", "teams", "category", "rolodex_id", "staff_id",
+        "npub", "email", "phone", "display_photo_document_id", "location",
+    ),
     "governance": ("id", "office_id", "name", "role", "your_roles"),
     "decisions": ("id", "office_id", "title", "status", "your_roles"),
     "valuations": (
@@ -37,7 +40,7 @@ _LIGHT: dict[str, tuple[str, ...]] = {
     "stakeholders": ("id", "office_id", "subject_ref", "name", "role", "your_roles"),
     "bookings": (
         "id", "office_id", "subject_ref", "status", "starts_on", "ends_on",
-        "holder_name", "booked_for_npub", "timezone", "your_roles",
+        "holder_name", "holder_person_id", "booked_for_npub", "timezone", "your_roles",
     ),
     "sops": (
         "id", "office_id", "title", "category", "cadence", "next_due", "last_completed_at", "assignee",
@@ -119,8 +122,14 @@ def light_row(kind: str, row: dict[str, Any]) -> dict[str, Any]:
         out["name"] = row.get("name") or row.get("title") or row.get("filename") or row.get("policy_number") or ""
     office_id = str(row.get("office_id") or (row.get("id") if kind == "offices" else "") or "")
     record_id = str(row.get("id") or row.get("task_id") or "")
-    stamped = stamp(kind if kind != "people" else "rolodex", {**row, "office_id": office_id, "id": record_id})
-    if stamped.get("ref"):
+    stamped = {} if kind == "people" else stamp(kind, {**row, "office_id": office_id, "id": record_id})
+    if kind == "people":
+        # A team seat alone is a person with no record of their own, so there is no ref to give.
+        for held, name in (("rolodex_id", "person"), ("staff_id", "staff")):
+            if row.get(held):
+                out["ref"] = format_ref(name, office_id, str(row[held]))
+                break
+    elif stamped.get("ref"):
         out["ref"] = stamped["ref"]
     elif office_id and record_id and kind not in {"commissions", "playbooks", "obligations"}:
         kind_name = _kind_name(kind)

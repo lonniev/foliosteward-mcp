@@ -40,34 +40,32 @@ export function fallbackPhoto(row: SavedParcelProperty): string {
   return parcelPreviewSrc(row) || photoFor("property", row.image_ref);
 }
 
-export async function loadDisplayPhoto(row: SavedParcelProperty): Promise<string> {
-  const docId = row.display_photo_document_id || "";
-  if (!docId) return fallbackPhoto(row);
+/** A Vault image as something an <img> can show, or nothing when it cannot be read. */
+export async function loadVaultPhoto(officeId: string, docId: string, subjectRef: string): Promise<string> {
+  if (!docId) return "";
   const cached = cache.get(docId);
   if (cached) return cached;
   try {
-    const ref = folioRecordRef(row.officeId, "property", row.id).replace(/\/property\/.+$/, `/document/${docId}`);
     let doc: LiveDocument | undefined;
     try {
-      const answer = await getByRef(`folio://office/${row.officeId}/document/${docId}`);
+      const answer = await getByRef(`folio://office/${officeId}/document/${docId}`);
       doc = answer.row as LiveDocument | undefined;
     } catch {
-      const page = await listDocuments(row.officeId, { subject_ref: folioRecordRef(row.officeId, "property", row.id) });
+      const page = await listDocuments(officeId, { subject_ref: subjectRef });
       doc = page.rows.find((item) => item.id === docId);
     }
-    void ref;
-    if (!doc) return fallbackPhoto(row);
-    if (doc.file_url) {
-      cache.set(docId, doc.file_url);
-      return doc.file_url;
-    }
-    const blob = await downloadVaultFile(doc);
-    const url = URL.createObjectURL(blob);
+    if (!doc) return "";
+    const url = doc.file_url || URL.createObjectURL(await downloadVaultFile(doc));
     cache.set(docId, url);
     return url;
   } catch {
-    return fallbackPhoto(row);
+    return "";
   }
+}
+
+export async function loadDisplayPhoto(row: SavedParcelProperty): Promise<string> {
+  const src = await loadVaultPhoto(row.officeId, row.display_photo_document_id || "", folioRecordRef(row.officeId, "property", row.id));
+  return src || fallbackPhoto(row);
 }
 
 export function forgetDisplayPhoto(docId: string) {

@@ -172,7 +172,7 @@ async def test_display_photo_respects_selected_visibility(store, groups):
     assert saved["property"]["display_photo_document_id"] == photo["id"]
     with pytest.raises(FolioError, match="cannot open"):
         await vault.require_display_photo(
-            store, owner, office_id=office_id, property_id=prop["id"],
+            store, owner, office_id=office_id, subject_ref=format_ref("property", office_id, prop["id"]),
             document_id=photo["id"], caller=advisor, roles=["advisor"],
         )
     listed = await vault.list_documents(

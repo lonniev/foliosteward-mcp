@@ -18,8 +18,10 @@ function keepsTheGesture(target: EventTarget | null, within: HTMLElement | null)
   return false;
 }
 
-/** The open asset, with the ones either side of it a swipe or a press away. */
-export function AssetPager({
+/** The open page, with the ones either side of it a swipe or a press away. */
+export function SpreadPager({
+  one,
+  many,
   id,
   name,
   position,
@@ -30,6 +32,9 @@ export function AssetPager({
   onClose,
   children,
 }: {
+  /** What one page is, and several: "asset", "assets". */
+  one: string;
+  many: string;
   id: string;
   name: string;
   position: number;
@@ -86,13 +91,13 @@ export function AssetPager({
     >
       <div className="asset-pager-bar">
         <button type="button" className="spread-back" onClick={onClose}>
-          <span aria-hidden="true">←</span> All assets
+          <span aria-hidden="true">←</span> All {many}
         </button>
         {total > 1 ? (
-          <div className="asset-pager-steps" role="group" aria-label="Other assets">
+          <div className="asset-pager-steps" role="group" aria-label={`Other ${many}`}>
             <button
               type="button"
-              aria-label={previous ? `Previous asset, ${previous}` : "Previous asset"}
+              aria-label={previous ? `Previous ${one}, ${previous}` : `Previous ${one}`}
               aria-disabled={!previous}
               onClick={() => { if (previous) step(-1); }}
             >
@@ -103,7 +108,7 @@ export function AssetPager({
             </span>
             <button
               type="button"
-              aria-label={next ? `Next asset, ${next}` : "Next asset"}
+              aria-label={next ? `Next ${one}, ${next}` : `Next ${one}`}
               aria-disabled={!next}
               onClick={() => { if (next) step(1); }}
             >

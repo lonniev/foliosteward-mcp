@@ -2,12 +2,10 @@ import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { clampPage, filterRows, type SortDir } from "@tollbooth-dpyc/web";
 import {
-  CardGallery,
   PageControls,
   SortHeader,
   TableFilter,
   TableShell,
-  monogramFrom,
   useAppShell,
   type GalleryItem,
 } from "@tollbooth-dpyc/web/react";
@@ -16,7 +14,10 @@ import { EmptyState, FolioNotice } from "../components/FolioNotice.tsx";
 import { LoadingQuotes } from "../components/LoadingQuotes.tsx";
 import { PageHeader } from "../components/PageHeader.tsx";
 import { MembersPanel } from "../components/MembersPanel.tsx";
-import { folioRecordRef, listPeople, savePerson, setPersonTeam, type LivePerson } from "../lib/mcp.ts";
+import {
+  everyPage, folioFailureMessage, folioRecordRef, listPeople, saveDocument, savePerson, setPersonTeam, type LivePerson,
+} from "../lib/mcp.ts";
+import { forgetFolioSessions } from "../lib/folioSession.ts";
 import { useFolioLoad } from "../lib/useFolioLoad.ts";
 import { OfficeBadge, canManageMembers, useOffice } from "../office.tsx";
 import { FolioGhost } from "../components/FolioGhost.tsx";
@@ -25,7 +26,16 @@ import { FolioModal } from "../components/FolioModal.tsx";
 import { useLens } from "../lens.tsx";
 import { AttachmentsPanel } from "../components/AttachmentsPanel.tsx";
 import { CardActions } from "../components/CardActions.tsx";
-import { PAGE_CONTROLS, PEOPLE_GALLERY, SORT_HEADER, TABLE_FILTER, TABLE_SHELL, pageFromOffset, sortRows } from "../lib/tableUi.ts";
+import { FacePlaceholder } from "../components/PersonFace.tsx";
+import { PagedCarousel } from "../components/PagedCarousel.tsx";
+import { PersonSpotlight } from "../components/PersonSpread.tsx";
+import { SpreadPager } from "../components/SpreadPager.tsx";
+import { imageMime, isImageFile } from "../lib/imageFile.ts";
+import { usePersonPictures } from "../lib/personFaces.ts";
+import { getPersonRecord } from "../lib/personRecord.ts";
+import { forgetDisplayPhoto } from "../lib/propertyPhoto.ts";
+import { uploadVaultFile } from "../lib/vault.ts";
+import { PAGE_CONTROLS, PORTRAIT_RATIO, SORT_HEADER, TABLE_FILTER, TABLE_SHELL, pageFromOffset, sortRows } from "../lib/tableUi.ts";
 import { ActionButton } from "../components/ActionButton.tsx";
 
 const TEAMS = [
@@ -58,18 +68,21 @@ const EMPTY = {
   phone: "",
   notes: "",
   category: "vendor",
+  nip05: "",
+  /** Fields this form does not show, kept as they are. */
+  otherFields: [] as { key: string; value: string }[],
+  photoId: "",
+  photo: null as File | null,
 };
 
 const PAGE_SIZE = 20;
+
+const NOBODY: LivePerson[] = [];
 
 type PersonDraft = typeof EMPTY;
 
 function personLabel(person: LivePerson): string {
   return person.name || person.npub || "Person";
-}
-
-function personMonogram(person: LivePerson): string {
-  return monogramFrom(person.name || person.role || person.category || "");
 }
 
 function categoryLabel(category: string): string {
@@ -117,12 +130,32 @@ function PersonForm({
         Notes
         <textarea className="field" rows={2} value={draft.notes} onChange={(e) => onChange({ ...draft, notes: e.target.value })} />
       </label>
+      <label>
+        Photo
+        <input
+          className="field"
+          type="file"
+          accept="image/*"
+          onChange={(e) => onChange({ ...draft, photo: e.target.files?.[0] ?? null })}
+        />
+      </label>
+      {draft.photoId ? (
+        <CardActions>
+          <ActionButton action="delete" onClick={() => onChange({ ...draft, photoId: "", photo: null })}>Remove photo</ActionButton>
+        </CardActions>
+      ) : null}
     </div>
   );
 }
 
-function draftFromPerson(person: LivePerson): PersonDraft {
+/** The form, filled from the person's own record, since a save replaces every field. */
+async function draftFromPerson(person: LivePerson): Promise<PersonDraft> {
+  const record = await getPersonRecord(person);
   return {
+    nip05: record.nip05,
+    otherFields: record.custom_fields.filter((field) => !/^(e-?mail|phone|tel|telephone|mobile|cell)$/i.test(field.key.trim())),
+    photoId: person.display_photo_document_id || "",
+    photo: null,
     id: person.rolodex_id || "",
     officeId: person.office_id,
     name: person.name,
@@ -130,7 +163,7 @@ function draftFromPerson(person: LivePerson): PersonDraft {
     npub: person.npub,
     email: person.email,
     phone: person.phone,
-    notes: person.notes,
+    notes: record.notes,
     category: person.category || "vendor",
   };
 }
@@ -148,6 +181,8 @@ function PersonDetails({
   onClose: () => void;
   onToggleTeam: (person: LivePerson, label: string) => void;
 }) {
+  const record = useFolioLoad(Boolean(selected.rolodex_id), `person-record:${selected.office_id}:${selected.rolodex_id}`, () => getPersonRecord(selected));
+  const notes = record.data?.notes ?? selected.notes;
   return (
     <section className="card people-spotlight" aria-label="Person details">
       <div className="meta-row" style={{ marginBottom: "0.7rem" }}>
@@ -167,7 +202,7 @@ function PersonDetails({
       <div className="muted">{[selected.role, selected.category].filter(Boolean).join(" · ")}</div>
       {selected.email ? <div className="muted">{selected.email}</div> : null}
       {selected.phone ? <div className="muted">{selected.phone}</div> : null}
-      {selected.notes ? <p className="muted">{selected.notes}</p> : null}
+      {notes ? <p className="muted">{notes}</p> : null}
       {selected.npub ? (
         <div className="mono" style={{ fontSize: "0.75rem", overflowWrap: "anywhere" }}>{selected.npub}</div>
       ) : (
@@ -212,24 +247,33 @@ export default function People() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [sortCol, setSortCol] = useState("");
   const [sortDir, setSortDir] = useState<SortDir>("asc");
+  const [lastOpen, setLastOpen] = useState("");
+  const [saving, setSaving] = useState(false);
+  const principal = lens === "principal";
   const prices = usePriceSignals();
   const folio = useFolioLoad(
     session.signedIn && prices.ready,
-    `${scope}:${team}:${offset}`,
-    () => listPeople(scope === "all" ? "all" : scope, team, { limit: PAGE_SIZE, offset }),
+    principal ? `people:${scope}:${team}:every` : `people:${scope}:${team}:${offset}`,
+    async () => {
+      const office = scope === "all" ? "all" : scope;
+      if (!principal) return listPeople(office, team, { limit: PAGE_SIZE, offset });
+      // The pages turn through everyone, so this lens reads them all.
+      const everyone = await everyPage((from) => listPeople(office, team, { limit: 100, offset: from }));
+      return { rows: everyone, total: everyone.length };
+    },
     "People could not be loaded.",
   );
-  const rows = folio.data?.rows ?? [];
+  const rows = folio.data?.rows ?? NOBODY;
   const total = folio.data?.total ?? 0;
   const officeId = scope === "all" ? (offices[0]?.id ?? "") : scope;
   const manage = officeId ? canManageMembers(officeRole(officeId)) : false;
   const group = TEAMS.find((item) => item.id === team)?.label ?? "All";
-  const principal = lens === "principal";
 
   useEffect(() => {
     setNote("");
     setOffset(0);
     setSelectedId(null);
+    setLastOpen("");
   }, [scope, team, lens]);
 
   const visible = useMemo(() => {
@@ -252,10 +296,13 @@ export default function People() {
   const selected = rows.find((person) => person.id === selectedId) ?? null;
   const page = clampPage(pageFromOffset(offset, PAGE_SIZE), total, PAGE_SIZE);
 
-  const galleryItems: GalleryItem[] = visible.map((person) => ({
+  // The open person's place in the row.
+  const at = principal && selected ? visible.indexOf(selected) : -1;
+  const pictures = usePersonPictures(principal ? rows : NOBODY);
+  const cards: GalleryItem[] = visible.map((person) => ({
     id: person.id,
+    src: pictures[person.id] || undefined,
     alt: personLabel(person),
-    monogram: personMonogram(person),
     badge: (
       <div className="meta-row">
         <div className="kicker">{person.role || categoryLabel(person.category) || "Person"}</div>
@@ -263,56 +310,66 @@ export default function People() {
       </div>
     ),
     caption: personLabel(person),
-    meta: (
-      <>
-        <div className="muted">{[person.role, person.category].filter(Boolean).join(" · ")}</div>
-        <dl className="trophy-stats">
-          <div>
-            <dt>Team</dt>
-            <dd>{person.teams.length ? person.teams.join(", ") : "—"}</dd>
-          </div>
-          <div>
-            <dt>Category</dt>
-            <dd>{categoryLabel(person.category) || "—"}</dd>
-          </div>
-          <div>
-            <dt>Sign-in</dt>
-            <dd>
-              <span className="badge badge-ok">{person.npub ? "Keyed" : "None"}</span>
-            </dd>
-          </div>
-        </dl>
-      </>
-    ),
+    meta: <div className="muted">{person.teams.map((label) => TEAMS.find((item) => item.id === label)?.label ?? label).join(", ")}</div>,
   }));
 
   async function save() {
     if (!draft) return;
     const name = draft.name.trim();
     if (!name) return;
+    const office = draft.officeId || officeId;
     const fields = [
+      ...draft.otherFields,
       draft.email.trim() ? { key: "email", value: draft.email.trim() } : null,
       draft.phone.trim() ? { key: "phone", value: draft.phone.trim() } : null,
     ].filter((field): field is { key: string; value: string } => field != null);
+    if (draft.photo && !isImageFile(draft.photo)) {
+      setNote("Choose an image for the photo.");
+      return;
+    }
+    setSaving(true);
+    setNote("");
     try {
-      const saved = await savePerson({
-        office_id: draft.officeId || officeId,
+      const entry = {
+        office_id: office,
         name,
         role: draft.role.trim(),
         contact_npub: draft.npub.trim(),
         notes: draft.notes.trim(),
         category: draft.category || "vendor",
         custom_fields: JSON.stringify(fields),
-        entry_id: draft.id.startsWith("rol-") || draft.id.startsWith("r-") ? draft.id : "",
-      });
-      if (team && draft.npub.trim()) {
-        await setPersonTeam(draft.officeId || officeId, draft.npub.trim(), team, true);
+        nip05: draft.nip05,
+      };
+      let id = draft.id;
+      if (draft.photo) {
+        // The picture is filed on the person, so someone new is saved before it.
+        if (!id) id = (await savePerson(entry)).entry?.id ?? "";
+        setDraft({ ...draft, id });
+        const filed = await saveDocument({
+          office_id: office,
+          subject_ref: folioRecordRef(office, "person", id),
+          title: `${name} photo`,
+          filename: draft.photo.name || "portrait.jpg",
+          category: "photo",
+          folder_path: `/People/${name.replaceAll("/", "-")}`,
+          mime_type: imageMime(draft.photo),
+        });
+        const photo = await uploadVaultFile(filed.document, draft.photo);
+        await savePerson({ ...entry, entry_id: id, display_photo_document_id: photo.id });
+        if (draft.photoId) forgetDisplayPhoto(draft.photoId);
+      } else {
+        await savePerson({ ...entry, entry_id: id, ...(id ? { display_photo_document_id: draft.photoId } : {}) });
       }
-      void saved;
+      if (team && draft.npub.trim()) {
+        await setPersonTeam(office, draft.npub.trim(), team, true);
+      }
+      forgetFolioSessions("person-record:");
       setDraft(null);
       folio.retry();
     } catch (err) {
-      setNote(err instanceof Error ? err.message : "The person could not be saved.");
+      setNote(folioFailureMessage(err, "The person could not be saved."));
+    } finally {
+      setSaving(false);
     }
   }
 
@@ -326,6 +383,15 @@ export default function People() {
       folio.retry();
     } catch (err) {
       setNote(err instanceof Error ? err.message : "The team seat could not be changed.");
+    }
+  }
+
+  async function openEdit(person: LivePerson) {
+    setNote("");
+    try {
+      setDraft(await draftFromPerson(person));
+    } catch (err) {
+      setNote(folioFailureMessage(err, "The record could not be opened to edit."));
     }
   }
 
@@ -346,7 +412,7 @@ export default function People() {
   }
 
   return (
-    <div className="page stack" data-lens={lens}>
+    <div className="page people-page stack" data-lens={lens}>
       <PageHeader
         title="People"
         action={manage ? (
@@ -356,38 +422,27 @@ export default function People() {
         ) : null}
       />
 
-      <div className="nav-row wrap-row" role="group" aria-label="Team">
-        {TEAMS.map((item) => (
-          <button
-            key={item.id || "all"}
-            type="button"
-            className={team === item.id ? "chip chip-on" : "chip"}
-            onClick={() => setTeam(item.id)}
-          >
-            {item.label}
-          </button>
-        ))}
-      </div>
+      {at >= 0 ? null : (
+        <div className="nav-row wrap-row" role="group" aria-label="Team">
+          {TEAMS.map((item) => (
+            <button
+              key={item.id || "all"}
+              type="button"
+              className={team === item.id ? "chip chip-on" : "chip"}
+              onClick={() => setTeam(item.id)}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+      )}
 
-      {draft && principal ? (
-        <section className="card form-card" aria-label={draft.id ? "Edit person" : "Add person"}>
-          <PersonForm draft={draft} onChange={setDraft} />
-          <div className="card-actions" style={{ marginTop: "0.7rem" }}>
-            <ActionButton action="save" accent onClick={() => void save()}>
-              Save
-            </ActionButton>
-            <ActionButton action="close" onClick={() => setDraft(null)}>
-              Cancel
-            </ActionButton>
-          </div>
-        </section>
-      ) : null}
-
-      {draft && !principal ? (
+      {draft ? (
         <FolioModal title={draft.id ? "Edit person" : "Add person"} onClose={() => setDraft(null)}>
           <PersonForm draft={draft} onChange={setDraft} />
+          {note ? <p className="muted" role="alert">{note}</p> : null}
           <div className="card-actions" style={{ marginTop: "0.7rem" }}>
-            <ActionButton action="save" accent onClick={() => void save()}>
+            <ActionButton action="save" accent onClick={() => void save()} disabled={saving}>
               Save
             </ActionButton>
             <ActionButton action="close" onClick={() => setDraft(null)}>
@@ -397,7 +452,7 @@ export default function People() {
         </FolioModal>
       ) : null}
 
-      {note ? <p className="muted" role="status">{note}</p> : null}
+      {note && !draft ? <p className="muted" role="status">{note}</p> : null}
 
       {folio.failed ? (
         <FolioGhost lens={lens} kind="people" banner={<FolioNotice fault={folio.fault} message={folio.message} onRetry={folio.retry} />} />
@@ -419,37 +474,53 @@ export default function People() {
           action={manage ? { label: "Add a person", onClick: openAdd } : undefined}
         />
       ) : principal ? (
-        <>
-          <CardGallery
-            items={galleryItems}
-            layout="grid"
-            selectedId={selectedId ?? undefined}
-            onSelect={(item) => setSelectedId(item.id)}
-            aspectRatio="4 / 5"
-            objectPosition="center top"
-            label="People gallery"
-            classNames={PEOPLE_GALLERY}
-          />
-          {total > PAGE_SIZE ? (
-            <PageControls
-              page={page}
-              pageSize={PAGE_SIZE}
-              total={total}
-              onPage={(next) => setOffset(next * PAGE_SIZE)}
-              hideSinglePage
-              classNames={PAGE_CONTROLS}
+        at >= 0 && selected ? (
+          <SpreadPager
+            one="person"
+            many="people"
+            id={selected.id}
+            name={personLabel(selected)}
+            position={at + 1}
+            total={visible.length}
+            previous={visible[at - 1] && personLabel(visible[at - 1])}
+            next={visible[at + 1] && personLabel(visible[at + 1])}
+            onStep={(by) => setSelectedId(visible[at + by]?.id ?? null)}
+            onClose={() => {
+              setLastOpen(selected.id);
+              setSelectedId(null);
+            }}
+          >
+            <PersonSpotlight
+              person={selected}
+              name={personLabel(selected)}
+              role={selected.role || categoryLabel(selected.category) || "Person"}
+              picture={pictures[selected.id] || ""}
+              onLocation={folio.retry}
+              record={(close) => (
+                <PersonDetails
+                  selected={selected}
+                  manage={manage}
+                  onEdit={() => void openEdit(selected)}
+                  onClose={close}
+                  onToggleTeam={(person, label) => void toggleTeam(person, label)}
+                />
+              )}
             />
-          ) : null}
-          {selected ? (
-            <PersonDetails
-              selected={selected}
-              manage={manage}
-              onEdit={() => setDraft(draftFromPerson(selected))}
-              onClose={() => setSelectedId(null)}
-              onToggleTeam={(person, label) => void toggleTeam(person, label)}
+          </SpreadPager>
+        ) : (
+          <div className="assets-board people-board">
+            <PagedCarousel
+              cards={cards}
+              many="people"
+              startAt={lastOpen}
+              filter={`${scope}:${team}`}
+              onOpen={setSelectedId}
+              aspectRatio={PORTRAIT_RATIO}
+              objectPosition="center top"
+              renderPlaceholder={(card) => <FacePlaceholder npub={visible.find((person) => person.id === card.id)?.npub ?? ""} />}
             />
-          ) : null}
-        </>
+          </div>
+        )
       ) : (
         <section className="stack" aria-label="People directory">
           <TableFilter
@@ -493,7 +564,7 @@ export default function People() {
                     <CardActions>
                       <ActionButton action="view" label="View" onClick={() => setSelectedId(person.id)} />
                       {manage ? (
-                        <ActionButton action="edit" label="Edit" onClick={() => setDraft(draftFromPerson(person))} />
+                        <ActionButton action="edit" label="Edit" onClick={() => void openEdit(person)} />
                       ) : null}
                     </CardActions>
                   </td>
@@ -512,7 +583,7 @@ export default function People() {
             <PersonDetails
               selected={selected}
               manage={manage}
-              onEdit={() => setDraft(draftFromPerson(selected))}
+              onEdit={() => void openEdit(selected)}
               onClose={() => setSelectedId(null)}
               onToggleTeam={(person, label) => void toggleTeam(person, label)}
             />
@@ -523,7 +594,7 @@ export default function People() {
       )}
 
       {team === "family" ? <MembersPanel /> : null}
-      <ConnectedServices />
+      {at >= 0 ? null : <ConnectedServices />}
     </div>
   );
 }

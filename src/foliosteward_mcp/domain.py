@@ -1177,8 +1177,15 @@ async def save_rolodex(store: FolioStore, steward: str, **fields: Any) -> dict[s
     office = await _office(store, steward, str(fields.get("office_id") or ""))
     extras = custom_fields(fields.get("custom_fields"))
     refuse_secret_fields(extras)
+    entry_id = optional_id(fields.get("entry_id") or fields.get("id"), field="entry_id")
+    photo = fields.get("display_photo_document_id")
+    if photo is None and entry_id:
+        try:
+            photo = (await store.get_row("rolodex", steward, entry_id)).get("display_photo_document_id")
+        except NotFound:
+            photo = ""
     row = {
-        "id": optional_id(fields.get("entry_id") or fields.get("id"), field="entry_id") or new_id("rol"),
+        "id": entry_id or new_id("rol"),
         "office_id": office["id"],
         "category": one_of(str(fields.get("category") or ""), ROLODEX_CATEGORIES, field="category"),
         "name": clip(fields.get("name"), field="name", required=True),
@@ -1187,6 +1194,7 @@ async def save_rolodex(store: FolioStore, steward: str, **fields: Any) -> dict[s
         "nip05": optional_nip05(fields.get("nip05")),
         "notes": clip(fields.get("notes") or "", field="notes", limit=2000),
         "custom_fields": extras,
+        "display_photo_document_id": clip(photo or "", field="display_photo_document_id", limit=80),
     }
     return {"success": True, "entry": await store.upsert("rolodex", steward, row)}
 
