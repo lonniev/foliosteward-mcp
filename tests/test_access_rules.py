@@ -20,6 +20,7 @@ READERS = {
     **dict.fromkeys((
         "estates", "properties", "zones", "assets", "staff", "tasks", "vendors", "valuations",
         "stakeholders", "sops", "service_records", "policies", "budgets", "expenses",
+        "commissions",
     ), OPERATIONS),
 }
 

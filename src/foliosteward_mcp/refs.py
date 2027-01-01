@@ -13,7 +13,7 @@ Every other covered record::
 
 ``kind`` is one of: estate, property, zone, asset, staff, vendor,
 task, sop, sop_run, budget, expense, person, document, service_record,
-policy. A ref written when a Task was still a ``work_order`` or a
+policy, commission. A ref written when a Task was still a ``work_order`` or a
 ``dispatch`` is read as the ``task`` with the same id.
 """
 
@@ -47,6 +47,7 @@ KIND_TABLE: dict[str, str] = {
     "document": "documents",
     "service_record": "service_records",
     "policy": "policies",
+    "commission": "commissions",
 }
 
 # Kinds a Task had before they were one record. Refs already handed out keep working.
@@ -73,6 +74,7 @@ PAYLOAD_KEYS: dict[str, str] = {
     "document": "documents",
     "service_record": "service_records",
     "policy": "policies",
+    "commission": "commissions",
 }
 
 _OFFICE_RE = re.compile(
@@ -130,7 +132,7 @@ def parse_ref(value: str) -> dict[str, str]:
         "ref must be folio://office/<office_id> or "
         "folio://office/<office_id>/<kind>/<id> with kind estate, property, "
         "zone, asset, staff, vendor, task, sop, sop_run, budget, expense, "
-        "person, document, service_record, or policy"
+        "person, document, service_record, policy, or commission"
     )
 
 
