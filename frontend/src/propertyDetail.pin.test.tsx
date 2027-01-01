@@ -2,6 +2,7 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router-dom";
+import { ALMANAC } from "./data/weather.fixture.ts";
 import { PropertyCard } from "./components/PropertyCard.tsx";
 import type { SavedParcelProperty } from "./data/parcels.ts";
 
@@ -185,6 +186,20 @@ describe("property detail layout", () => {
     await userEvent.click(within(shelf).getByRole("button", { name: "About SOPs" }));
     expect(await screen.findByText(/Standard Operating Procedures/)).toBeInTheDocument();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("shows today's forecast when no station reports, and opens the full dashboard", async () => {
+    vi.mocked(propertyWeather).mockResolvedValue({ success: true, readings: [] });
+    vi.mocked(propertySite).mockResolvedValue({
+      success: true, property_id: "prp-calm", ref: "", parcel: null, terrain: null, soil: null, climate: ALMANAC,
+      plot_id: "map-mtgjwprp", linked: true, errors: {},
+    });
+    render(<PropertyCard row={residence({ id: "prp-calm" })} canLocate onChange={() => undefined} />);
+    const tile = await screen.findByRole("button", { name: /^Weather.*High .*low /s });
+    await userEvent.click(tile);
+    const dialog = await screen.findByRole("dialog", { name: "Weather" });
+    expect(within(dialog).getByRole("region", { name: "Forecast" })).toBeInTheDocument();
+    expect(within(dialog).getByRole("link", { name: /Open in GoodEarth/ })).toBeInTheDocument();
   });
 
   it("asks only for this property's SOPs", async () => {

@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { Coins, FolderOpen, Hammer, House, ListChecks, MapPin, Mountain, PiggyBank, ScrollText, Users, type LucideIcon } from "lucide-react";
-import { formatArea } from "@tollbooth-dpyc/web";
+import { formatArea, formatTemperature } from "@tollbooth-dpyc/web";
 import { TableShell, useAppShell, useUnits } from "@tollbooth-dpyc/web/react";
 import type { SavedParcelProperty } from "../data/parcels.ts";
 import { parseBoundary } from "../lib/boundary.ts";
@@ -26,6 +26,8 @@ import { siteSummary } from "../lib/siteFacts.ts";
 import { TABLE_SHELL_COMPACT } from "../lib/tableUi.ts";
 import { formatTag, tagsFromRecord } from "../lib/tags.ts";
 import { useFolioLoad } from "../lib/useFolioLoad.ts";
+import { markFolioChanged } from "../lib/folioQuery.ts";
+import { almanacOf } from "../lib/weatherBoard.ts";
 import { weatherFacts } from "../lib/weatherFacts.ts";
 import { useLens, type FolioLens } from "../lens.tsx";
 import { AttachmentsPanel } from "./AttachmentsPanel.tsx";
@@ -233,7 +235,7 @@ export function PropertyDetail({
     }
   }
 
-  const weatherLoad = useFolioLoad(live, `weather:${row.id}`, () => propertyWeather(row.id));
+  const weatherLoad = useFolioLoad(live, `weather:${row.id}`, () => propertyWeather(row.id), "The weather could not be read.");
   const siteLoad = useFolioLoad(live, `site:${row.id}`, () => propertySite(row.id));
   const homeLoad = useFolioLoad(live, `home:${row.id}`, () => residenceStatus({ property_id: row.id }));
   // One notice speaks for every reading that ran out of credits.
@@ -241,6 +243,11 @@ export function PropertyDetail({
 
   const weather = weatherFacts(weatherLoad.data?.readings, units);
   const sky = weather.find((fact) => fact.key === "temperature") ?? weather[0];
+  const today = almanacOf(siteLoad.data?.climate)?.conditions;
+  const ahead = [
+    today?.high_f != null ? `High ${formatTemperature(today.high_f, "F", units)}` : "",
+    today?.low_f != null ? `low ${formatTemperature(today.low_f, "F", units)}` : "",
+  ].filter(Boolean).join(", ");
   const site = siteLoad.data ? siteSummary(siteLoad.data) : [];
   const ground = site.find((fact) => fact.label === "Drainage") ?? site[0];
   const home = homeLoad.data;
@@ -261,9 +268,17 @@ export function PropertyDetail({
       case "valuation":
         return <PropertyValue row={row} />;
       case "weather":
-        return weatherLoad.failed
-          ? <FolioNotice fault={weatherLoad.fault} onRetry={weatherLoad.retry} />
-          : <PropertyWeather propertyId={row.id} propertyName={row.name} preloaded={weatherLoad.data} />;
+        return (
+          <PropertyWeather
+            propertyId={row.id}
+            propertyName={row.name}
+            officeId={row.officeId}
+            plotId={row.goodearth_plot_id}
+            canWrite={canWrite}
+            preloaded={weatherLoad}
+            site={{ ...siteLoad, retry: () => void markFolioChanged("property_site").then(siteLoad.retry) }}
+          />
+        );
       case "home":
         return (
           <div className="stack">
@@ -329,11 +344,11 @@ export function PropertyDetail({
     {
       id: "weather",
       loading: weatherLoad.loading,
-      art: <span className="weather-glyph">{weather.find((fact) => fact.glyph)?.glyph ?? "🌡️"}</span>,
-      figure: weatherLoad.failed ? "No reading" : sky ? <span className="num">{sky.value}</span> : "No readings yet",
+      art: <span className="weather-glyph">{today?.sky.emoji ?? weather.find((fact) => fact.glyph)?.glyph ?? "🌡️"}</span>,
+      figure: sky ? <span className="num">{sky.value}</span> : today ? today.sky.label : weatherLoad.failed ? "No reading" : "No readings yet",
       note: weatherLoad.failed
         ? missing(weatherLoad, "FieldData")
-        : weather.filter((fact) => fact !== sky).map((fact) => <span key={fact.key} className="num" title={fact.label}>{fact.value}</span>),
+        : !sky ? ahead : weather.filter((fact) => fact !== sky).map((fact) => <span key={fact.key} className="num" title={fact.label}>{fact.value}</span>),
     },
     {
       id: "home",
@@ -395,7 +410,12 @@ export function PropertyDetail({
         </div>
       </div>
       {open ? (
-        <FolioDialog title={title} onClose={() => setOpen("")} storageKey="foliosteward:dialog-rect:property-tile">
+        <FolioDialog
+          title={title}
+          onClose={() => setOpen("")}
+          wide={open === "weather"}
+          storageKey={`foliosteward:dialog-rect:property-${open === "weather" ? "weather" : "tile"}`}
+        >
           {detail(open)}
         </FolioDialog>
       ) : null}
