@@ -156,7 +156,7 @@ export function SopEditor({
         )}
       </div>
       {preview ? (
-        <div className="sop-page">{draft.body.trim() ? <SopBody text={draft.body} /> : <p className="muted">Nothing written yet.</p>}</div>
+        <div className="sop-paper">{draft.body.trim() ? <SopBody text={draft.body} /> : <p className="muted">Nothing written yet.</p>}</div>
       ) : (
         <textarea
           ref={box}
