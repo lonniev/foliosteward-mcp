@@ -1,6 +1,7 @@
 import type { SavedParcelProperty } from "../data/parcels.ts";
 import { folioRecordRef, getByRef, listDocuments, type LiveDocument } from "./mcp.ts";
 import { downloadVaultFile } from "./vault.ts";
+import { forgetEveryFile } from "./vaultFile.ts";
 import { photoFor } from "./trophy.ts";
 import { polygonRings } from "./places.ts";
 
@@ -100,8 +101,9 @@ export function forgetDisplayPhoto(docId: string) {
   void photoShelf().then((shelf) => shelf?.delete(shelfKey(docId))).catch(() => undefined);
 }
 
-/** Sign-out, or another person signing in: no photo is kept. */
+/** Sign-out, or another person signing in: no photo or file is kept. */
 export function forgetEveryPhoto() {
+  forgetEveryFile();
   cache.clear();
   if (typeof caches !== "undefined") void caches.delete(SHELF).catch(() => undefined);
 }

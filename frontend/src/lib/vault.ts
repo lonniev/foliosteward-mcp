@@ -98,6 +98,22 @@ export async function uploadVaultFile(doc: LiveDocument, file: File): Promise<Li
   return saved.document;
 }
 
+export const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
+export const TOO_LARGE = "That file is larger than 25 MB, the most the Vault can hold.";
+
+/** A record that only points at a page elsewhere, with no stored file of its own. */
+export function isLinkOnly(doc: LiveDocument): boolean {
+  return Boolean(doc.file_url);
+}
+
+/** Puts a new file in the place of the one stored. Its title, folder, links and access stay. */
+export async function replaceVaultFile(doc: LiveDocument, file: File, expires_at = doc.expires_at || ""): Promise<LiveDocument> {
+  if (file.size > MAX_UPLOAD_BYTES) throw new Error(TOO_LARGE);
+  const sha256 = await sha256Hex(file);
+  if (sha256 === doc.sha256) throw new Error("That is the same file that is already stored.");
+  return uploadVaultFile({ ...doc, filename: file.name, sha256, expires_at }, file);
+}
+
 export async function downloadVaultFile(doc: LiveDocument): Promise<Blob> {
   if (doc.file_url) {
     const response = await fetch(doc.file_url);

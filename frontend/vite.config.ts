@@ -1,6 +1,7 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
+import { viteStaticCopy } from "vite-plugin-static-copy";
 import { execSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { agentGuide } from "@tollbooth-dpyc/web/agent-guide";
@@ -21,6 +22,10 @@ export default defineConfig({
   plugins: [
     react(),
     tailwindcss(),
+    // What the PDF reader asks for by name: scan decoders, standard fonts and character maps.
+    viteStaticCopy({
+      targets: ["wasm", "standard_fonts", "cmaps"].map((folder) => ({ src: `node_modules/pdfjs-dist/${folder}/*`, dest: `pdf/${folder}`, rename: { stripBase: true } })),
+    }),
     agentGuide({
       name: "FolioSteward",
       summary:

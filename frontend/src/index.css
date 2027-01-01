@@ -2003,38 +2003,55 @@ textarea.field {
 
 .vault-layout {
   display: grid;
-  grid-template-columns: minmax(10rem, 14rem) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
   gap: 0.8rem;
   max-width: 100%;
 }
 
-.vault-tree,
+.vault-layout.has-file {
+  grid-template-columns: minmax(0, 1fr) 23rem;
+}
+
 .vault-main,
-.vault-branch {
+.vault-side {
   min-width: 0;
   max-width: 100%;
-}
-
-.vault-tree {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 0.35rem;
-}
-
-.vault-main {
   padding: 0.9rem;
+}
+
+/* The open file stays in view however far down the list it was chosen. */
+.vault-side {
+  position: sticky;
+  top: 4.5rem;
+  max-height: calc(100vh - 5.5rem);
+  overflow-y: auto;
 }
 
 .vault-main .table-pages {
   margin-top: 0.7rem;
 }
 
+.vault-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.vault-toolbar .vault-filters {
+  flex: 1 1 16rem;
+  margin: 0;
+}
+
+.vault-main > :is(.vault-toolbar, .drop-strip) {
+  margin-bottom: 0.7rem;
+}
+
 .vault-filters {
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
-  margin-bottom: 0.7rem;
   max-width: 100%;
 }
 
@@ -2071,27 +2088,45 @@ textarea.field {
 }
 
 .vault-main .vault-title,
-.vault-main .vault-cites,
-.vault-main .vault-folder {
+.vault-main .vault-concerns {
   white-space: normal;
   overflow-wrap: break-word;
-}
-
-/* Two by two, so a file's four buttons line up from row to row. */
-.vault-main .vault-actions .card-actions {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(4.5rem, 1fr));
-  width: max-content;
-  margin-left: auto;
 }
 
 .vault-main td .vault-title {
   min-width: 9rem;
 }
 
-.vault-main td .vault-cites,
-.vault-main td.vault-folder {
+.vault-main td.vault-concerns {
   min-width: 7rem;
+}
+
+.vault-row {
+  cursor: pointer;
+}
+
+.vault-row:is(:hover, .is-open) > td {
+  background-color: var(--card-2);
+}
+
+.vault-row.is-open > td:first-child {
+  box-shadow: inset 3px 0 0 var(--sage);
+}
+
+.vault-row.is-over > td {
+  background-color: color-mix(in srgb, var(--sage) 16%, var(--card));
+}
+
+.vault-name {
+  justify-self: start;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
 }
 
 .vault-cites {
@@ -2100,13 +2135,6 @@ textarea.field {
   margin: 0;
   padding: 0;
   list-style: none;
-}
-
-.vault-branch {
-  display: flex;
-  flex-direction: column;
-  gap: 0.3rem;
-  padding-left: 0.6rem;
 }
 
 .attachments {
@@ -2199,10 +2227,178 @@ textarea.field {
   background: var(--page-2);
 }
 
-@media (max-width: 767px) {
-  .vault-layout {
-    grid-template-columns: 1fr;
-  }
+.vault-facts a {
+  color: var(--sage);
+  text-decoration: underline;
+}
+
+:root[data-theme="dark"] .vault-facts a {
+  color: var(--ink);
+}
+
+.vault-facts {
+  display: grid;
+  gap: 0.45rem;
+  margin: 0;
+}
+
+.vault-facts > div {
+  display: grid;
+  grid-template-columns: 5.5rem minmax(0, 1fr);
+  gap: 0.6rem;
+}
+
+.vault-facts dt {
+  color: var(--muted);
+}
+
+.vault-facts dd {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.vault-field {
+  display: grid;
+  gap: 0.3rem;
+}
+
+.vault-chosen {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.vault-more summary {
+  padding: 0.4rem 0;
+  cursor: pointer;
+}
+
+.folder-option {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.3rem 0.6rem;
+  border: 0;
+  border-radius: 0.45rem;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.folder-option:hover {
+  background-color: var(--card-2);
+}
+
+.folder-option small {
+  display: block;
+}
+
+/* One slim line that takes a dropped file, on either lens. */
+.drop-strip {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+  min-height: 2.75rem;
+  padding: 0.3rem 0.9rem;
+  border: 1px dashed var(--line);
+  border-radius: 0.6rem;
+  color: var(--muted);
+}
+
+.drop-strip svg {
+  flex: none;
+}
+
+.drop-strip button {
+  min-height: 2rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-decoration: underline 1px;
+  text-underline-offset: 0.25em;
+  cursor: pointer;
+}
+
+.drop-strip.is-over {
+  border-color: var(--sage);
+  background-color: color-mix(in srgb, var(--sage) 12%, var(--card));
+  color: var(--ink);
+}
+
+/* A file's first page, whole, on a plain ground. */
+.file-plate {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  padding: 0.9rem;
+  border-radius: 0.6rem;
+  background-color: var(--page-2);
+}
+
+.file-plate.is-over {
+  outline: 2px dashed var(--sage);
+  outline-offset: -6px;
+}
+
+.file-plate.is-over .file-open {
+  opacity: 0.25;
+}
+
+.drop-word {
+  position: absolute;
+  font-weight: 600;
+  pointer-events: none;
+}
+
+.file-open {
+  display: block;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: zoom-in;
+}
+
+.first-page {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  height: auto;
+  max-height: var(--first-page, 15rem);
+  background-color: #fff;
+  box-shadow: 0 0.3rem 1.1rem rgb(0 0 0 / 0.18);
+}
+
+.first-page.is-sheet {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 0.6rem;
+  height: var(--first-page, 15rem);
+  aspect-ratio: 17 / 22;
+  background-color: var(--card);
+  color: var(--muted);
+}
+
+.first-page.is-reading {
+  animation: first-page-waits 1.6s ease-in-out infinite alternate;
+}
+
+@keyframes first-page-waits {
+  to { opacity: 0.55; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .first-page.is-reading { animation: none; }
 }
 
 .header-trailing {
@@ -3357,7 +3553,7 @@ th.num .table-sort {
 /* ── Principal lens ─────────────────────────────────────────────────────────
    Set like a shelter magazine. Everything here hangs off the Principal lens or
    the .spread, so the Steward lens keeps its own dress. */
-main:has(> :is(.folio-page, .people-page)[data-lens="principal"]) {
+main:has(> :is(.folio-page, .people-page, .vault-page)[data-lens="principal"]) {
   --page: #f3f1ea;
   --page-2: #e9e5dc;
   --card: #fffdf8;
@@ -3372,7 +3568,7 @@ main:has(> :is(.folio-page, .people-page)[data-lens="principal"]) {
   font-family: var(--font-sans);
 }
 
-:root[data-theme="dark"] main:has(> :is(.folio-page, .people-page)[data-lens="principal"]) {
+:root[data-theme="dark"] main:has(> :is(.folio-page, .people-page, .vault-page)[data-lens="principal"]) {
   --page: #1f1a1b;
   --page-2: #292324;
   --card: #2a2425;
@@ -3384,7 +3580,7 @@ main:has(> :is(.folio-page, .people-page)[data-lens="principal"]) {
   --on-sage: #2a2425;
 }
 
-:is(.folio-page, .people-page)[data-lens="principal"] h1 {
+:is(.folio-page, .people-page, .vault-page)[data-lens="principal"] h1 {
   font-weight: 400;
   letter-spacing: -0.01em;
 }
@@ -4199,6 +4395,119 @@ main:has(> :is(.folio-page, .people-page)[data-lens="principal"]) {
   }
 }
 
+/* A Vault file, set as a page: its first page at the left, a few words at the right. */
+.spread.is-file {
+  --first-page: 25rem;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+  align-items: stretch;
+  background-color: var(--card);
+}
+
+.is-file .file-plate {
+  min-height: 29rem;
+  padding: 2rem;
+  border-radius: 0;
+}
+
+.file-words {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1.1rem;
+  min-width: 0;
+  padding: 2rem 2.5rem;
+}
+
+.file-words h2 {
+  font-family: var(--font-display);
+  font-size: clamp(1.7rem, 3vw, 2.5rem);
+  font-weight: 400;
+  font-variant-numeric: lining-nums;
+  line-height: 1.15;
+  overflow-wrap: break-word;
+}
+
+.file-words hr {
+  width: 6rem;
+  margin: 0;
+  border: 0;
+  border-top: 1px solid #a79f98;
+}
+
+.file-words dl {
+  display: grid;
+  gap: 0.9rem;
+}
+
+.file-words dt {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.file-words dd {
+  font-size: 1.05rem;
+}
+
+.file-words ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.1rem 1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.file-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+/* The chips here keep their own shape; .spread strips a button bare. */
+.spread .file-acts .chip {
+  padding: 0.4rem 0.9rem;
+  border: 1px solid var(--line);
+  background-color: var(--card);
+}
+
+.spread .file-acts .chip-accent {
+  border-color: var(--sage);
+  background-color: var(--sage);
+  color: var(--on-sage);
+}
+
+.vault-page .asset-pager-bar {
+  gap: 0.5rem;
+}
+
+.asset-pager-bar .vault-toolbar {
+  flex: 0 1 34rem;
+}
+
+.vault-side > .meta-row {
+  margin-bottom: 0.6rem;
+}
+
+@media (max-width: 47.99rem) {
+  .spread.is-file {
+    --first-page: 17rem;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .is-file .file-plate {
+    min-height: 0;
+    padding: 1.25rem;
+  }
+
+  .file-words {
+    padding: 1.25rem;
+  }
+
+  .vault-page .asset-pager-bar {
+    flex-wrap: wrap;
+  }
+}
+
 /* The open asset and its neighbours. Sideways drags are ours; the page still scrolls and zooms. */
 .asset-pager {
   touch-action: pan-y pinch-zoom;
@@ -4220,6 +4529,7 @@ main:has(> :is(.folio-page, .people-page)[data-lens="principal"]) {
 }
 
 .asset-pager-steps {
+  margin-left: auto;
   gap: 0.25rem;
   color: var(--muted);
   font-size: 0.95rem;
