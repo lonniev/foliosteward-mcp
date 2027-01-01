@@ -42,7 +42,7 @@ export default function Folio() {
       <div className={canTuck && navTucked ? "folio-layout is-tucked" : "folio-layout"}>
         <FolioSideNav counts={counts} tucked={canTuck && navTucked} onTuck={canTuck ? setNavTucked : undefined} />
         <div className="folio-main stack">
-          <PageHeader title={title} />
+          {section === "schedule" ? null : <PageHeader title={title} />}
           {officesLoading ? <LoadingQuotes heading="Reading the family offices…" /> : null}
           {section === "schedule" ? (
             <SchedulePanel />

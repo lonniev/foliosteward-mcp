@@ -1,0 +1,3 @@
+- The Schedule filters by family office, by asset, and by who the work is assigned to, each with a count, and "Nobody yet" finds work no one has been given. The Principal filters by person and by tag as well.
+- The Schedule's title, dates, filters, and Month or Week share one row, and the picked day sits beside the Bookings under the calendar. Each entry carries a picture of what it is, and an (i) says what a Booking is.
+- Stepping to another month stays there. It used to fall back to the current month when the answer arrived, and a month with nothing in it had no calendar to step from.

@@ -5,6 +5,8 @@ import { setSessionNsec, setStoredNpub } from "@tollbooth-dpyc/web";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App.tsx";
 import { FolioError } from "./lib/mcp.ts";
+import { todayIso } from "./lib/assetCalendar.ts";
+import { monthLabel, parseIsoDate } from "./lib/schedule.ts";
 
 vi.mock("./lib/mcp.ts", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./lib/mcp.ts")>();
@@ -23,6 +25,7 @@ vi.mock("./lib/mcp.ts", async (importOriginal) => {
     listTasks: vi.fn(),
     listSops: vi.fn(),
     listDocuments: vi.fn(),
+    listZones: vi.fn(),
   };
 });
 
@@ -39,9 +42,11 @@ import {
   listDocuments,
   listSops,
   listTasks,
+  listZones,
   requestBooking,
 } from "./lib/mcp.ts";
 
+const today = todayIso();
 const empty = { success: true, total: 0, limit: 20, offset: 0, rows: [] };
 
 function signInForTest() {
@@ -95,7 +100,7 @@ describe("Schedule", () => {
     expect(await screen.findByRole("heading", { level: 1, name: "Schedule" })).toBeInTheDocument();
     const side = screen.getByRole("navigation", { name: "Folio sections" });
     expect(within(side).getByRole("link", { name: /Schedule/ })).toHaveAttribute("aria-current", "page");
-    expect(await screen.findByText("No bookings in this range.")).toBeInTheDocument();
+    expect(await screen.findByText("No bookings this month.")).toBeInTheDocument();
     expect(screen.queryByText(/sample/i)).not.toBeInTheDocument();
   });
 
@@ -122,23 +127,23 @@ describe("Schedule", () => {
         id: "bkg-1",
         office_id: "of1",
         subject_ref: "folio://office/of1/asset/as1",
-        starts_on: "2026-12-31",
-        ends_on: "2026-12-31",
+        starts_on: today,
+        ends_on: today,
         holder_name: "Ada",
         kind: "family_stay",
         status: "requested",
       }],
     } as never);
     vi.mocked(requestBooking).mockRejectedValue(
-      new FolioError("tool_input_invalid", "Conflicts with Pat from 2026-12-31 to 2026-12-31"),
+      new FolioError("tool_input_invalid", "Conflicts with Pat"),
     );
     render(<App />);
-    expect(await screen.findByText("Pending")).toBeInTheDocument();
+    expect(await screen.findByRole("region", { name: "Pending" })).toBeInTheDocument();
     expect(await screen.findByRole("cell", { name: "Ada" })).toBeInTheDocument();
     await user.click(screen.getAllByRole("button", { name: "Book" })[0]);
-    await user.selectOptions(screen.getByLabelText("Person"), "p1");
-    await user.type(screen.getByLabelText("Start"), "2026-12-31");
-    await user.type(screen.getByLabelText("End"), "2026-12-31");
+    await user.selectOptions(within(screen.getByRole("dialog", { name: "Book asset" })).getByLabelText("Person"), "p1");
+    await user.type(screen.getByLabelText("Start"), today);
+    await user.type(screen.getByLabelText("End"), today);
     await user.click(screen.getByRole("button", { name: "Save" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Conflicts with Pat");
   });
@@ -157,7 +162,7 @@ describe("Schedule", () => {
     vi.mocked(listTasks).mockResolvedValue({
       ...empty,
       total: 1,
-      rows: [{ id: "wo1", office_id: "of1", title: "Yard service", subject: "Land Rover", subject_ref: "folio://office/of1/asset/as1", due: "2026-12-31", status: "open" }],
+      rows: [{ id: "wo1", office_id: "of1", title: "Yard service", subject: "Land Rover", subject_ref: "folio://office/of1/asset/as1", due: today, status: "open" }],
     } as never);
     vi.mocked(listBookings).mockResolvedValue({
       ...empty,
@@ -166,18 +171,18 @@ describe("Schedule", () => {
         id: "bkg-1",
         office_id: "of1",
         subject_ref: "folio://office/of1/asset/as1",
-        starts_on: "2026-12-30",
-        ends_on: "2026-12-31",
+        starts_on: today,
+        ends_on: today,
         holder_name: "Ada",
         kind: "family_stay",
         status: "confirmed",
       }],
     } as never);
     render(<App />);
-    expect(await screen.findByText("Maintenance")).toBeInTheDocument();
+    expect(await screen.findByRole("region", { name: "Bookings" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Book" })).not.toBeInTheDocument();
-    expect(screen.queryByText("Pending")).not.toBeInTheDocument();
-    expect(await screen.findByText(/Ada · confirmed · Conflict/)).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Pending" })).not.toBeInTheDocument();
+    expect(within(screen.getByRole("region", { name: "Bookings" })).getByText(/Ada · confirmed · Conflict/)).toBeInTheDocument();
   });
 
   it("shows asset renewals and document expiries on the steward maintenance calendar", async () => {
@@ -194,7 +199,7 @@ describe("Schedule", () => {
     vi.mocked(listAssets).mockResolvedValue({
       ...empty,
       total: 1,
-      rows: [{ id: "as1", office_id: "of1", category: "auto", name: "Land Rover", tags: ["Auto"], renewal: "2026-12-31" }],
+      rows: [{ id: "as1", office_id: "of1", category: "auto", name: "Land Rover", tags: ["Auto"], renewal: today }],
     } as never);
     vi.mocked(listDocuments).mockResolvedValue({
       ...empty,
@@ -208,31 +213,31 @@ describe("Schedule", () => {
         filename: "registration.pdf",
         title: "Vehicle registration",
         category: "other",
-        expires_at: "2026-12-31",
+        expires_at: today,
       }],
     } as never);
     render(<App />);
-    expect(await screen.findByText("Maintenance")).toBeInTheDocument();
+    expect(await screen.findByRole("region", { name: "Bookings" })).toBeInTheDocument();
     expect((await screen.findAllByText("Land Rover renewal")).length).toBeGreaterThan(0);
     expect(screen.getAllByText("Vehicle registration").length).toBeGreaterThan(0);
-    expect(screen.queryByText("No maintenance in this range.")).not.toBeInTheDocument();
+    expect(screen.queryByText("Nothing is scheduled this month.")).not.toBeInTheDocument();
   });
 
   it("keeps the bookings list when leaving Schedule or switching lens", async () => {
     signInForTest();
     const user = userEvent.setup();
     render(<App />);
-    expect(await screen.findByText("No bookings in this range.")).toBeInTheDocument();
+    expect(await screen.findByText("No bookings this month.")).toBeInTheDocument();
     const calls = vi.mocked(listBookings).mock.calls.length;
     expect(calls).toBeGreaterThan(0);
     const side = screen.getByRole("navigation", { name: "Folio sections" });
     await user.click(within(side).getByRole("link", { name: /Assets/ }));
     expect(await screen.findByRole("heading", { level: 1, name: "Assets" })).toBeInTheDocument();
     await user.click(within(side).getByRole("link", { name: /Schedule/ }));
-    expect(await screen.findByText("No bookings in this range.")).toBeInTheDocument();
+    expect(await screen.findByText("No bookings this month.")).toBeInTheDocument();
     expect(vi.mocked(listBookings).mock.calls.length).toBe(calls);
     await user.click(screen.getByRole("button", { name: "Steward" }));
-    expect(await screen.findByText("Maintenance")).toBeInTheDocument();
+    expect(await screen.findByRole("region", { name: "Bookings" })).toBeInTheDocument();
     expect(vi.mocked(listBookings).mock.calls.length).toBe(calls);
   });
 
@@ -241,7 +246,80 @@ describe("Schedule", () => {
     localStorage.setItem("foliosteward:lens", "steward");
     window.history.pushState({}, "", "/folio/schedule?lens=steward");
     render(<App />);
-    expect(await screen.findByText("No maintenance in this range.")).toBeInTheDocument();
+    expect(await screen.findByText("Nothing is scheduled this month.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Book" })).not.toBeInTheDocument();
+  });
+
+  it("narrows the calendar by family office, asset and who the work is given to", async () => {
+    signInForTest();
+    const user = userEvent.setup();
+    localStorage.setItem("foliosteward:lens", "steward");
+    localStorage.setItem("foliosteward:office", "all");
+    window.history.pushState({}, "", "/folio/schedule?lens=steward");
+    const office = (id: string, name: string) => ({ id, name, short: name, principal: "Pat", place: "Vermont", your_roles: ["steward"] });
+    vi.mocked(listOffices).mockResolvedValue({ ...empty, total: 2, rows: [office("of1", "Hill House"), office("of2", "Lake House")] } as never);
+    vi.mocked(listZones).mockResolvedValue({ ...empty, total: 1, rows: [{ id: "zon-1", office_id: "of1", property_id: "prp-1", name: "Loft" }] } as never);
+    const task = (id: string, title: string, office_id: string, subject_ref: string, assignee: string) => ({ id, title, office_id, subject_ref, assignee, due: today, status: "open" });
+    vi.mocked(listTasks).mockResolvedValue({
+      ...empty,
+      total: 3,
+      rows: [
+        task("t1", "Yard service", "of1", "folio://office/of1/asset/as1", "Sam"),
+        task("t2", "Sweep the loft", "of1", "folio://office/of1/zone/zon-1", ""),
+        task("t3", "Check the dock", "of2", "", "Kim"),
+      ],
+    } as never);
+    vi.mocked(listBookings).mockResolvedValue({
+      ...empty,
+      total: 1,
+      rows: [{ id: "bkg-1", office_id: "of1", subject_ref: "folio://office/of1/property/prp-1", starts_on: today, ends_on: today, holder_name: "Ada", kind: "family_stay", status: "confirmed" }],
+    } as never);
+    render(<App />);
+    const list = await screen.findByRole("region", { name: "Day" });
+    const titles = () => within(list).queryAllByRole("listitem").map((row) => row.querySelector("strong")?.textContent);
+    expect(titles()).toEqual(["Yard service", "Sweep the loft", "Check the dock", "North pasture barn"]);
+
+    await user.click(screen.getByRole("button", { name: "Filter by family office" }));
+    await user.click(screen.getByRole("checkbox", { name: "Lake House, 1" }));
+    expect(titles()).toEqual(["Check the dock"]);
+    await user.click(screen.getByRole("button", { name: "Clear all" }));
+
+    // The loft is a zone of the barn, so its work is found under the barn.
+    await user.click(screen.getByRole("button", { name: "Filter by asset" }));
+    await user.click(await screen.findByRole("checkbox", { name: "North pasture barn, 2" }));
+    expect(titles()).toEqual(["Sweep the loft", "North pasture barn"]);
+    await user.click(screen.getByRole("button", { name: "Clear all" }));
+
+    await user.click(screen.getByRole("button", { name: "Filter by assigned person" }));
+    await user.click(screen.getByRole("checkbox", { name: "Nobody yet, 1" }));
+    expect(titles()).toEqual(["Sweep the loft"]);
+    await user.click(screen.getByRole("checkbox", { name: "Sam, 1" }));
+    expect(titles()).toEqual(["Yard service", "Sweep the loft"]);
+    expect(screen.getByText(/Bookings are not assigned to anyone/)).toBeInTheDocument();
+
+    // What was ticked for every office does not follow into one of them.
+    await user.selectOptions(screen.getByRole("combobox", { name: "Principal / Family Office" }), "of1");
+    expect(screen.getByRole("button", { name: "Filter by assigned person" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Filter by family office/ })).not.toBeInTheDocument();
+  });
+
+  it("stays on the next month once its bookings arrive, and comes back with Today", async () => {
+    signInForTest();
+    const user = userEvent.setup();
+    render(<App />);
+    expect(await screen.findByText("No bookings this month.")).toBeInTheDocument();
+    const at = parseIsoDate(today);
+    const next = monthLabel(new Date(at.getFullYear(), at.getMonth() + 1, 1));
+    const calls = vi.mocked(listBookings).mock.calls.length;
+    let answer: (page: never) => void = () => undefined;
+    vi.mocked(listBookings).mockReturnValueOnce(new Promise((resolve) => { answer = resolve; }) as never);
+    await user.click(screen.getByRole("button", { name: "Next month" }));
+    expect(screen.getByRole("heading", { name: next })).toBeInTheDocument();
+    await vi.waitFor(() => expect(vi.mocked(listBookings).mock.calls.length).toBe(calls + 1));
+    answer(empty as never);
+    await vi.waitFor(() => expect(screen.getByRole("group", { name: "Month" })).toHaveAttribute("aria-busy", "false"));
+    expect(screen.getByRole("heading", { name: next })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Today" }));
+    expect(screen.getByRole("heading", { name: monthLabel(at) })).toBeInTheDocument();
   });
 });
