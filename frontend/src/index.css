@@ -4048,3 +4048,79 @@ main:has(> .folio-page[data-lens="principal"]) {
     transition: none;
   }
 }
+
+/* The open asset and its neighbours. Sideways drags are ours; the page still scrolls and zooms. */
+.asset-pager {
+  touch-action: pan-y pinch-zoom;
+}
+
+.asset-pager > *,
+.asset-pager-sheet > * {
+  max-width: none;
+}
+
+.asset-pager-bar,
+.asset-pager-steps {
+  display: flex;
+  align-items: center;
+}
+
+.asset-pager-bar {
+  justify-content: space-between;
+}
+
+.asset-pager-steps {
+  gap: 0.25rem;
+  color: var(--muted);
+  font-size: 0.95rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.asset-pager-steps button {
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border: 0;
+  border-radius: 0.7rem;
+  background: none;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.asset-pager-steps button:hover {
+  background-color: var(--card);
+}
+
+.asset-pager-steps button[aria-disabled="true"] {
+  background: none;
+  cursor: default;
+  opacity: 0.3;
+}
+
+.asset-pager-steps button:focus-visible {
+  outline: 2px solid #c99b62;
+  outline-offset: -2px;
+}
+
+.asset-pager-sheet > .is-from-right {
+  animation: asset-arrives 0.35s ease-out;
+}
+
+.asset-pager-sheet > .is-from-left {
+  --arrives-from: -3rem;
+  animation: asset-arrives 0.35s ease-out;
+}
+
+@keyframes asset-arrives {
+  from {
+    opacity: 0;
+    transform: translateX(var(--arrives-from, 3rem));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .asset-pager-sheet > * {
+    animation: none !important;
+  }
+}

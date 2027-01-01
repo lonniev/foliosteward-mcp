@@ -61,13 +61,11 @@ function AssetRecord({ asset }: { asset: LiveAsset }) {
 /** One asset on the Principal lens: the spread, and the full record when it is asked for. */
 export function HoldingSpotlight({
   item,
-  onClose,
   onOpen,
   onPropertyChange,
   onAssetChange,
 }: {
   item: TrophyItem;
-  onClose: () => void;
   onOpen?: (item: TrophyItem) => void;
   onPropertyChange?: (row: NonNullable<TrophyItem["property"]>) => void;
   onAssetChange?: (row: LiveAsset) => void;
@@ -96,9 +94,6 @@ export function HoldingSpotlight({
 
   return (
     <section className="spotlight-spread stack" aria-label="Spotlight">
-      <button type="button" className="spread-back" onClick={onClose}>
-        <span aria-hidden="true">←</span> All assets
-      </button>
       <AssetSpread
         item={item}
         canManage={canManage}
