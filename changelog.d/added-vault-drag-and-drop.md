@@ -1,0 +1,1 @@
+- Drop a file on the Vault page to add it, or on a file to replace the one stored. Replacing asks first, and keeps the title, folder, links and access. Both can also be done with a file picker.

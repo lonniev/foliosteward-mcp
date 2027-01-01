@@ -1,10 +1,11 @@
 import { officePicker } from "./test/officePicker.ts";
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { generateSecretKey, getPublicKey, nip19 } from "nostr-tools";
 import { setSessionNsec, setStoredNpub } from "@tollbooth-dpyc/web";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App.tsx";
+import { folderTree } from "./lib/folderTree.ts";
 import { folderForRecord, vaultDateRange } from "./lib/vault.ts";
 import { audienceLabel, signatureBadge } from "./lib/documentSign.ts";
 import type { LiveDocument } from "./lib/mcp.ts";
@@ -25,6 +26,7 @@ vi.mock("./lib/mcp.ts", async (importOriginal) => {
     listOffices: vi.fn(),
     listDocuments: vi.fn(),
     saveDocument: vi.fn(),
+    requestVaultTicket: vi.fn(),
     deleteDocument: vi.fn(),
     listOfficeMembers: vi.fn(),
     listPendingOfficeInvites: vi.fn(),
@@ -57,6 +59,7 @@ import {
   listSops,
   listStaff,
   listTasks,
+  requestVaultTicket,
   saveDocument,
 } from "./lib/mcp.ts";
 
@@ -126,8 +129,7 @@ function documentDate(row: LiveDocument): string {
 
 function filterVaultRows(filters: {
   folder_path?: string;
-  name?: string;
-  content?: string;
+  q?: string;
   date_from?: string;
   date_to?: string;
 } = {}) {
@@ -135,13 +137,9 @@ function filterVaultRows(filters: {
     if (filters.folder_path && row.folder_path !== filters.folder_path && !row.folder_path.startsWith(`${filters.folder_path}/`)) {
       return false;
     }
-    if (filters.name) {
-      const hay = `${row.title} ${row.filename}`.toLowerCase();
-      if (!hay.includes(filters.name.toLowerCase())) return false;
-    }
-    if (filters.content) {
-      const hay = `${row.notes || ""} ${row.category} ${row.folder_path} ${row.subject_ref || ""}`.toLowerCase();
-      if (!hay.includes(filters.content.toLowerCase())) return false;
+    if (filters.q) {
+      const hay = `${row.title} ${row.filename} ${row.notes || ""} ${row.category} ${row.folder_path}`.toLowerCase();
+      if (!hay.includes(filters.q.toLowerCase())) return false;
     }
     const stamp = documentDate(row);
     if (filters.date_from && stamp < filters.date_from) return false;
@@ -158,6 +156,7 @@ function signInForTest() {
 
 beforeEach(() => {
   localStorage.clear();
+  localStorage.setItem("foliosteward:lens", "steward");
   window.history.pushState({}, "", "/vault");
   vi.mocked(listOffices).mockResolvedValue({
     success: true,
@@ -230,116 +229,108 @@ beforeEach(() => {
 });
 
 describe("vault page", () => {
-  it("shows the folder tree, files, and name date content filters", async () => {
+  async function openPage(lens = "steward") {
     signInForTest();
+    localStorage.setItem("foliosteward:lens", lens);
     const user = userEvent.setup();
     render(<App />);
     await user.selectOptions(await officePicker(), "off-1");
-    expect(await screen.findByRole("heading", { level: 1, name: "Vault" })).toBeInTheDocument();
-    expect(await screen.findByRole("navigation", { name: "Folders" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "All files" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Properties" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Insurance" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Tax & CPA" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Vendors" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "COIs" })).toBeInTheDocument();
+    await screen.findByRole("button", { name: /^Folder/ });
+    return user;
+  }
+  const pdf = (name: string, text = "new") => new File([text], name, { type: "application/pdf" });
+  const dropping = (...files: File[]) => ({ dataTransfer: { types: ["Files"], files, dropEffect: "none" } });
+
+  it("keeps the folders in one menu that narrows the list", async () => {
+    const user = await openPage();
     expect(await screen.findByText("Vendor COI")).toBeInTheDocument();
-    expect(screen.getByText("Deed")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Expiring soon" })).not.toBeInTheDocument();
-    expect(screen.getByRole("searchbox", { name: "Name" })).toBeInTheDocument();
-    expect(screen.getByLabelText("Date range")).toBeInTheDocument();
-    expect(screen.getByRole("searchbox", { name: "Content" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Clear" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Insurance" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Folder: All files" }));
+    const menu = screen.getByRole("group", { name: "Folders" });
+    expect(within(menu).getAllByRole("button").map((item) => item.textContent)).toEqual([
+      "All files", "Insurance", "Properties", "Primary Residence", "Tax & CPA", "Vendors", "COIs",
+    ]);
+    await user.click(within(menu).getByRole("button", { name: "Insurance" }));
+    await waitFor(() => expect(listDocuments).toHaveBeenCalledWith("off-1", expect.objectContaining({ folder_path: "/Insurance" })));
+    await waitFor(() => expect(screen.queryByText("Vendor COI")).not.toBeInTheDocument());
+    expect(screen.getByRole("button", { name: "Folder: Insurance" })).toBeInTheDocument();
   });
 
-  it("filters by name, date, and content, then clears", async () => {
-    signInForTest();
-    const user = userEvent.setup();
-    render(<App />);
-    await user.selectOptions(await officePicker(), "off-1");
-    expect(await screen.findByText("Vendor COI")).toBeInTheDocument();
-
-    await user.type(screen.getByRole("searchbox", { name: "Name" }), "Deed");
-    await user.keyboard("{Enter}");
-    await waitFor(() => {
-      expect(listDocuments).toHaveBeenCalledWith("off-1", expect.objectContaining({ name: "Deed" }));
-    });
-    expect(await screen.findByText("Deed")).toBeInTheDocument();
-    expect(screen.queryByText("Vendor COI")).not.toBeInTheDocument();
-
-    await user.clear(screen.getByRole("searchbox", { name: "Name" }));
-    await user.keyboard("{Enter}");
-    await user.selectOptions(screen.getByLabelText("Date range"), "30");
-    const recent = vaultDateRange("30");
-    await waitFor(() => {
-      expect(listDocuments).toHaveBeenCalledWith("off-1", expect.objectContaining(recent));
-    });
-    expect(await screen.findByText("Vendor COI")).toBeInTheDocument();
-    expect(screen.queryByText("Deed")).not.toBeInTheDocument();
-
-    await user.selectOptions(screen.getByLabelText("Date range"), "custom");
-    expect(screen.getByLabelText("From date")).toBeInTheDocument();
-    expect(screen.getByLabelText("To date")).toBeInTheDocument();
-    await user.type(screen.getByLabelText("From date"), "2024-03-01");
-    await user.type(screen.getByLabelText("To date"), "2024-03-31");
-    await waitFor(() => {
-      expect(listDocuments).toHaveBeenCalledWith(
-        "off-1",
-        expect.objectContaining({ date_from: "2024-03-01", date_to: "2024-03-31" }),
-      );
-    });
-    expect(await screen.findByText("Deed")).toBeInTheDocument();
-    expect(screen.queryByText("Vendor COI")).not.toBeInTheDocument();
-
-    await user.selectOptions(screen.getByLabelText("Date range"), "any");
-    await user.type(screen.getByRole("searchbox", { name: "Content" }), "flood");
-    await user.keyboard("{Enter}");
-    await waitFor(() => {
-      expect(listDocuments).toHaveBeenCalledWith("off-1", expect.objectContaining({ content: "flood" }));
-    });
-    expect(await screen.findByText("Homeowners policy")).toBeInTheDocument();
-    expect(screen.queryByText("Deed")).not.toBeInTheDocument();
-
-    await user.click(screen.getByRole("button", { name: "Insurance" }));
-    await waitFor(() => {
-      expect(listDocuments).toHaveBeenCalledWith(
-        "off-1",
-        expect.objectContaining({ folder_path: "/Insurance", content: "flood" }),
-      );
-    });
-    expect(await screen.findByText("Homeowners policy")).toBeInTheDocument();
-
+  it("filters by words and date, then clears", async () => {
+    const user = await openPage();
+    await user.type(screen.getByRole("searchbox", { name: "Search files" }), "flood{Enter}");
+    await waitFor(() => expect(listDocuments).toHaveBeenCalledWith("off-1", expect.objectContaining({ q: "flood" })));
+    await waitFor(() => expect(screen.queryByText("Vendor COI")).not.toBeInTheDocument());
+    expect(screen.getByText("Homeowners policy")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Clear" }));
-    expect(screen.getByRole("searchbox", { name: "Name" })).toHaveValue("");
-    expect(screen.getByRole("searchbox", { name: "Content" })).toHaveValue("");
-    expect(screen.getByLabelText("Date range")).toHaveValue("any");
-    expect(screen.queryByRole("button", { name: "Clear" })).not.toBeInTheDocument();
-    expect(await screen.findByText("Homeowners policy")).toBeInTheDocument();
+    expect(await screen.findByText("Vendor COI")).toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText("Date range"), "30");
+    await waitFor(() => expect(listDocuments).toHaveBeenCalledWith("off-1", expect.objectContaining(vaultDateRange("30"))));
   });
 
-  it("keeps Add file collapsed until the right-aligned action opens it", async () => {
-    signInForTest();
-    const user = userEvent.setup();
-    render(<App />);
-    await user.selectOptions(await officePicker(), "off-1");
-    expect(await screen.findByRole("heading", { name: "Vault" })).toBeInTheDocument();
-    expect(screen.queryByLabelText("Add file")).not.toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Add file" }));
-    expect(screen.getByLabelText("Add file")).toBeInTheDocument();
-    expect(screen.getByText("Do not store alarm codes or gate PINs in plain files.")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Cancel" }));
-    expect(screen.queryByLabelText("Add file")).not.toBeInTheDocument();
-  });
-
-  it("asks before a file is deleted", async () => {
-    signInForTest();
-    const user = userEvent.setup();
-    render(<App />);
-    await user.selectOptions(await officePicker(), "off-1");
-    await user.click((await screen.findAllByRole("button", { name: "Delete" }))[0]);
+  it("opens a chosen file's details over the list, and asks before it is deleted", async () => {
+    const user = await openPage();
+    expect(screen.queryByRole("button", { name: "Delete" })).not.toBeInTheDocument();
+    await user.click(await screen.findByRole("button", { name: "Vendor COI" }));
+    const details = screen.getByRole("dialog", { name: "Vendor COI" });
+    await user.click(within(details).getByRole("button", { name: "Delete" }));
     expect(screen.getByRole("dialog", { name: "Delete this file?" })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Cancel" }));
     expect(deleteDocument).not.toHaveBeenCalled();
+  });
+
+  it("adds a file dropped anywhere on the page, in the folder being looked at", async () => {
+    await openPage();
+    await screen.findByText("Vendor COI");
+    fireEvent.drop(document.body, dropping(pdf("a.pdf"), pdf("b.pdf")));
+    expect(await screen.findByRole("alert")).toHaveTextContent("one file at a time");
+    fireEvent.drop(document.body, dropping(pdf("Roof warranty.pdf")));
+    const form = await screen.findByRole("dialog", { name: "Add file" });
+    expect(within(form).getByLabelText("Title")).toHaveValue("Roof warranty");
+    expect(within(form).getByLabelText("Folder")).toHaveValue("/Unfiled");
+    expect(form).toHaveTextContent("Do not store alarm codes or gate PINs in plain files.");
+    vi.mocked(requestVaultTicket).mockResolvedValue({ url: "https://vault.example/put", r2_key: "k" } as never);
+    vi.mocked(fetch).mockResolvedValueOnce(new Response("Saved."));
+    await userEvent.click(within(form).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Add file" })).not.toBeInTheDocument());
+    expect(saveDocument).toHaveBeenLastCalledWith(expect.objectContaining({ r2_key: "k" }));
+  });
+
+  it("replaces the file something is dropped on, once confirmed, and keeps its record", async () => {
+    const user = await openPage();
+    vi.mocked(saveDocument).mockClear();
+    const row = (await screen.findByText("Homeowners policy")).closest("tr")!;
+    fireEvent.drop(row, dropping(pdf("policy-2027.pdf")));
+    const ask = await screen.findByRole("dialog", { name: "Replace this file?" });
+    expect(screen.queryByRole("dialog", { name: "Add file" })).not.toBeInTheDocument();
+    expect(ask).toHaveTextContent("“policy-2027.pdf” will take the place of “Homeowners policy”");
+    expect(saveDocument).not.toHaveBeenCalled();
+    vi.mocked(requestVaultTicket).mockResolvedValue({ url: "https://vault.example/put", r2_key: "k" } as never);
+    vi.mocked(fetch).mockResolvedValueOnce(new Response("Saved."));
+    await user.click(within(ask).getByRole("button", { name: "Replace file" }));
+    await waitFor(() => expect(saveDocument).toHaveBeenCalledWith(expect.objectContaining({
+      doc_id: "doc-3", title: "Homeowners policy", folder_path: "/Insurance", filename: "policy-2027.pdf",
+      sha256: expect.not.stringMatching(/^b+$/),
+    })));
+  });
+
+  it("does not offer to replace a file kept at a link", async () => {
+    await openPage();
+    fireEvent.drop((await screen.findByText("Vendor COI")).closest("tr")!, dropping(pdf("coi-2027.pdf")));
+    expect(screen.queryByRole("dialog", { name: "Replace this file?" })).not.toBeInTheDocument();
+    expect(await screen.findByRole("dialog", { name: "Add file" })).toBeInTheDocument();
+  });
+
+  it("gives the principal one file at a time, and hands its management to the steward", async () => {
+    const user = await openPage("principal");
+    const first = await screen.findByRole("article", { name: "Vendor COI" });
+    expect(first).toHaveTextContent("January 15, 2026");
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+    expect(screen.queryByText("Unsigned")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Next file, Deed" }));
+    const deed = await screen.findByRole("article", { name: "Deed" });
+    await user.click(within(deed).getByRole("button", { name: "Manage" }));
+    expect(await screen.findByRole("dialog", { name: "Deed" })).toBeInTheDocument();
   });
 
   it("shows a load error without an empty state on top of it", async () => {
@@ -372,7 +363,7 @@ describe("assets that cite a file", () => {
     const user = userEvent.setup();
     render(<App />);
     await user.selectOptions(await officePicker(), "off-1");
-    await screen.findByText("Vendor COI");
+    await screen.findByRole(lens === "steward" ? "table" : "article");
     return user;
   }
 
@@ -381,16 +372,14 @@ describe("assets that cite a file", () => {
       cite("asset", "ast-1", "Tractor", ["document", "policy"]), cite("asset", "ast-2", "Loader"),
       cite("property", "prp-1", "Barn", ["display_photo"]), cite("asset", "ast-3", "Forks"),
     ]);
-    expect(screen.getByRole("link", { name: "Barn" })).toHaveAttribute("href", "/folio/properties?open=property%2Fprp-1");
+    expect(screen.getByRole("link", { name: "Tractor" })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Forks" })).not.toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "and 1 more" }));
+    await user.click(screen.getByRole("button", { name: "and 3 more" }));
     const cites = await screen.findByRole("list", { name: "Assets that cite this file" });
     expect(cites).toHaveTextContent("Tractor · filed with this asset, insurance policy");
     expect(cites).toHaveTextContent("Forks · insurance policy");
+    expect(within(cites).getByRole("link", { name: "Barn" })).toHaveAttribute("href", "/folio/properties?open=property%2Fprp-1");
     expect(screen.getByRole("navigation", { name: "Pages" })).toHaveTextContent("Page 1 of 1");
-    await user.click(screen.getByRole("button", { name: "Insurance" }));
-    await waitFor(() => expect(listDocuments).toHaveBeenCalledWith("off-1", expect.objectContaining({ folder_path: "/Insurance" })));
-    expect(await screen.findByRole("cell", { name: /Vendor COI/ })).toBeInTheDocument();
   });
 
   it.each([["steward", "dialog", "Edit asset"], ["principal", "heading", "Tractor"]])("opens the asset in the %s lens", async (lens, role, name) => {
@@ -407,7 +396,8 @@ describe("vault access and signatures", () => {
     const user = userEvent.setup();
     render(<App />);
     await user.selectOptions(await officePicker(), "off-1");
-    await user.click(await screen.findByRole("button", { name: "Add file" }));
+    await user.click(await screen.findByRole("button", { name: "add a link" }));
+    await user.click(screen.getByText("Access"));
     expect(screen.getByRole("button", { name: "Whole office" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Selected people" })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Selected people" }));
@@ -415,6 +405,7 @@ describe("vault access and signatures", () => {
     expect(screen.getByLabelText("Add a person by npub")).toBeInTheDocument();
     await user.click(screen.getByLabelText(/Ada Counsel/));
     await user.type(screen.getByLabelText("Title"), "Counsel packet");
+    await user.type(screen.getByLabelText("Link"), "https://example.com/packet");
     await user.click(screen.getByRole("button", { name: "Save" }));
     expect(saveDocument).toHaveBeenCalledWith(expect.objectContaining({
       visibility: "selected",
@@ -422,18 +413,17 @@ describe("vault access and signatures", () => {
     }));
   });
 
-  it("shows restricted, verified, unsigned, and mismatched badges", async () => {
+  it("shows restricted, verified, and mismatched badges, and says nothing of an unsigned file", async () => {
     signInForTest();
     const user = userEvent.setup();
     render(<App />);
     await user.selectOptions(await officePicker(), "off-1");
     expect(await screen.findByText("Restricted · 2 people")).toBeInTheDocument();
     expect(screen.getByText("Signed · 1 verified")).toBeInTheDocument();
-    expect(screen.getByText("Unsigned")).toBeInTheDocument();
+    expect(screen.queryByText("Unsigned")).not.toBeInTheDocument();
     expect(screen.getByText("File changed since signed")).toBeInTheDocument();
-    await user.click(screen.getAllByRole("button", { name: "Details" })[1]);
-    expect(await screen.findByLabelText("File details")).toBeInTheDocument();
-    expect(screen.getByText(/Verified/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Deed" }));
+    expect(within(await screen.findByRole("dialog", { name: "Deed" })).getByText(/Verified/)).toBeInTheDocument();
   });
 
   it("signs a document with the connected signer", async () => {
@@ -461,7 +451,7 @@ describe("vault access and signatures", () => {
     });
     render(<App />);
     await user.selectOptions(await officePicker(), "off-1");
-    await user.click((await screen.findAllByRole("button", { name: "Details" }))[1]);
+    await user.click(await screen.findByRole("button", { name: "Deed" }));
     await user.click(await screen.findByRole("button", { name: "Sign document" }));
     expect(saveDocument).toHaveBeenCalledWith(expect.objectContaining({
       doc_id: "doc-2",
@@ -476,6 +466,14 @@ describe("signature helpers", () => {
     expect(signatureBadge(vaultRows[0]).label).toBe("Unsigned");
     expect(signatureBadge(vaultRows[1]).label).toBe("Signed · 1 verified");
     expect(signatureBadge(vaultRows[2]).label).toBe("File changed since signed");
+  });
+});
+
+describe("folder tree", () => {
+  it("lists each folder after its parent, naming parents no file is in", () => {
+    expect(folderTree(["/Assets/B", "/Assets/A/Old", "/Assets 2", "/"]).map((item) => `${item.depth} ${item.path}`)).toEqual([
+      "0 /Assets", "1 /Assets/A", "2 /Assets/A/Old", "1 /Assets/B", "0 /Assets 2",
+    ]);
   });
 });
 

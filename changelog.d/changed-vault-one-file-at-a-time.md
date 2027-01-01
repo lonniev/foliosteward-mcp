@@ -1,0 +1,2 @@
+- The Vault's folders are one searchable menu instead of a column of buttons, and one search box covers titles, file names, notes, folders and categories.
+- In the Principal lens the Vault shows one file at a time, its first page at the left, and turns to the next by swipe, button or arrow. In the Steward lens the list is shorter, and a chosen file opens beside it on a wide screen or over it on a narrow one, no longer below the table.

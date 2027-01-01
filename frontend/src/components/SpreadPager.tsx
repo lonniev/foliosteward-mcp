@@ -30,6 +30,7 @@ export function SpreadPager({
   next,
   onStep,
   onClose,
+  lead,
   children,
 }: {
   /** What one page is, and several: "asset", "assets". */
@@ -42,7 +43,10 @@ export function SpreadPager({
   previous?: string;
   next?: string;
   onStep: (by: -1 | 1) => void;
-  onClose: () => void;
+  /** Left out where the pages are the whole view, with no list behind them. */
+  onClose?: () => void;
+  /** What stands at the left of the bar instead of the way back. */
+  lead?: ReactNode;
   children: ReactNode;
 }) {
   const box = useRef<HTMLDivElement | null>(null);
@@ -90,9 +94,12 @@ export function SpreadPager({
       onTouchCancel={() => { tracking.current = false; follow(null); }}
     >
       <div className="asset-pager-bar">
-        <button type="button" className="spread-back" onClick={onClose}>
-          <span aria-hidden="true">←</span> All {many}
-        </button>
+        {onClose ? (
+          <button type="button" className="spread-back" onClick={onClose}>
+            <span aria-hidden="true">←</span> All {many}
+          </button>
+        ) : null}
+        {lead}
         {total > 1 ? (
           <div className="asset-pager-steps" role="group" aria-label={`Other ${many}`}>
             <button

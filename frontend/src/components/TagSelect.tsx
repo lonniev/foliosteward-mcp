@@ -1,6 +1,7 @@
 import { Check, ChevronDown, Search } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { formatTag, suggestTags, tagKey, type TagCount, type TagMatch } from "../lib/tags.ts";
+import { useLeave } from "../lib/useLeave.ts";
 
 /** Up to this many tags the whole list is in view, and a search field would only be in the way. */
 const SEARCH_FROM = 7;
@@ -36,17 +37,7 @@ export function TagSelect({
     setTyped("");
   }
 
-  useEffect(() => {
-    if (!open) return;
-    // Safari does not focus a pressed button, so leaving is judged by where the press lands.
-    const away = (event: Event) => { if (!box.current?.contains(event.target as Node)) close(); };
-    document.addEventListener("pointerdown", away);
-    document.addEventListener("focusin", away);
-    return () => {
-      document.removeEventListener("pointerdown", away);
-      document.removeEventListener("focusin", away);
-    };
-  }, [open]);
+  useLeave(box, open, close);
 
   return (
     <div
