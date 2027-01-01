@@ -118,7 +118,7 @@ export function SopsPanel({
             <li key={row.id} className="card" style={{ padding: "0.8rem" }}>
               <div className="meta-row">
                 <div>
-                  <Link className="sop-name" to={sopHref(row.office_id, row.id)}>{row.title}</Link>
+                  <Link className="sop-name" to={sopHref(row.office_id, row.id)}>{row.title}</Link>{" "}
                   {row.written === false ? <span className="badge">Not written yet</span> : null}
                   <div className="muted">{subjectLabel(row.subject_ref)} · {row.category.replaceAll("_", " ")} · {(row.cadence || "").replaceAll("_", " ")}</div>
                 </div>
@@ -127,8 +127,12 @@ export function SopsPanel({
               <div className="card-actions" style={{ marginTop: "0.55rem" }}>
                 {canWrite ? (
                   <>
-                    <button type="button" className="chip chip-accent" onClick={() => void complete(row, false)}>Complete run</button>
-                    <button type="button" className="chip" onClick={() => void complete(row, true)}>Complete + order</button>
+                    {row.written === false ? null : (
+                      <>
+                        <button type="button" className="chip chip-accent" onClick={() => void complete(row, false)}>Complete run</button>
+                        <button type="button" className="chip" onClick={() => void complete(row, true)}>Complete + order</button>
+                      </>
+                    )}
                     <button type="button" className="chip" onClick={() => void archive(row)}>Archive</button>
                   </>
                 ) : null}

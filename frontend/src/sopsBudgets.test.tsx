@@ -173,7 +173,7 @@ describe("SOPs and budgets on the Folio", () => {
         category: "maintenance",
         cadence: "quarterly",
         next_due: "2026-03-01",
-        written: false,
+        written: true,
       }],
     });
     const user = userEvent.setup();
@@ -182,7 +182,6 @@ describe("SOPs and budgets on the Folio", () => {
     expect((await screen.findAllByText("Boiler service")).length).toBeGreaterThan(0);
     expect(screen.getAllByText("2026-03-01").length).toBeGreaterThan(0);
     expect(screen.getByRole("link", { name: "Boiler service" })).toHaveAttribute("href", "/folio/sops?sop=off-1%2Fsop-1");
-    expect(screen.getByText("Not written yet")).toBeInTheDocument();
     await user.click(screen.getAllByRole("button", { name: "Complete run" })[0]);
     expect(completeSop).toHaveBeenCalled();
   });
