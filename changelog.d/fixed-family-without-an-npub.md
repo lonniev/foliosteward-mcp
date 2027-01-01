@@ -1,0 +1,1 @@
+- Someone saved with the Family category is listed under Family even without an npub or a Family seat. Their access does not change.

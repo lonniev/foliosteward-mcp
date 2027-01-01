@@ -36,3 +36,15 @@ async def test_a_lapsed_family_seat_does_not_hide_the_principal(store, groups): 
     groups.members[(teams.team_id(office_id, "family"), owner)]["expires_at"] = 1
     assert (await teams.list_members(server.runtime, office_id, "family"))["members"] == []
     assert [row["npub"] for row in await _family(owner, office_id)] == [owner]
+
+
+async def test_family_without_an_npub_is_listed_and_gains_no_seat(store, groups):  # noqa: F811
+    _, owner = _person()
+    office_id = await _office(store, owner)
+    await _call("save_person", npub=owner, office_id=office_id, name="Cousin Theo", category="family")
+    await _call("save_person", npub=owner, office_id=office_id, name="Ada Counsel", category="lawyer")
+
+    family = await _family(owner, office_id)
+    assert {row["name"] for row in family} == {"", "Cousin Theo"}  # the blank name is the principal's
+    theo = next(row for row in family if row["name"] == "Cousin Theo")
+    assert theo["teams"] == []
