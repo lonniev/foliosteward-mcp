@@ -53,6 +53,7 @@ from foliosteward_mcp.tags import (
 from foliosteward_mcp.taskbooth import UNAVAILABLE as TASKBOOTH_UNAVAILABLE
 from foliosteward_mcp.taskbooth import TaskBoothError, TaskBoothNotConnected, craftsman_npub, task_team_ref
 from foliosteward_mcp.validate import (
+    ASSET_CONDITIONS,
     DECISION_STATUSES,
     DISPATCH_STATUSES,
     MAX_PAGE,
@@ -61,6 +62,7 @@ from foliosteward_mcp.validate import (
     STAFF_STATUSES,
     STAKEHOLDER_ROLES,
     STAKEHOLDER_STATUSES,
+    USAGE_UNITS,
     VALUATION_KINDS,
     WORK_STATUSES,
     clip,
@@ -2029,6 +2031,18 @@ async def record_valuation(store: FolioStore, steward: str, **fields: Any) -> di
     value = fields.get("value_usd")
     if value in (None, ""):
         raise FolioError("value_usd is required")
+    amounts = {
+        key: None if fields.get(key) in (None, "") else _record_number(fields[key], field=key)
+        for key in ("low_usd", "high_usd", "usage_reading")
+    }
+    if any(amount is not None and amount < 0 for amount in amounts.values()):
+        raise FolioError("low_usd, high_usd, and usage_reading must be zero or more")
+    if amounts["low_usd"] is not None and amounts["high_usd"] is not None and amounts["low_usd"] > amounts["high_usd"]:
+        raise FolioError("low_usd must not be more than high_usd")
+    unit = str(fields.get("usage_unit") or "").strip().lower()
+    if (amounts["usage_reading"] is None) != (not unit):
+        raise FolioError("Give usage_reading and usage_unit together")
+    condition = str(fields.get("condition") or "").strip().lower().replace(" ", "_")
     row = {
         "id": optional_id(fields.get("valuation_id") or fields.get("id"), field="valuation_id") or new_id("val"),
         "office_id": office["id"],
@@ -2038,6 +2052,9 @@ async def record_valuation(store: FolioStore, steward: str, **fields: Any) -> di
         "source": clip(fields.get("source") or "", field="source"),
         "as_of": require_iso_date(fields.get("as_of"), field="as_of", required=False),
         "notes": clip(fields.get("notes") or "", field="notes", limit=2000),
+        "condition": one_of(condition, ASSET_CONDITIONS, field="condition") if condition else "",
+        "usage_unit": one_of(unit, USAGE_UNITS, field="usage_unit") if unit else "",
+        **amounts,
     }
     return {"success": True, "valuation": await store.upsert("valuations", steward, row)}
 

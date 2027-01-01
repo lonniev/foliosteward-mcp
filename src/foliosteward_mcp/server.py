@@ -556,6 +556,11 @@ def asset_from_title_prompt() -> str:
     return catalog.get_playbook("asset-from-title")["body"]
 
 
+@mcp.prompt(name="vehicle_valuation", title="Vehicle Valuation", description="Look up what a vehicle is worth from its VIN, mileage, and condition, then record it.")
+def vehicle_valuation_prompt() -> str:
+    return catalog.get_playbook("vehicle-valuation")["body"]
+
+
 @mcp.prompt(name="renewal_audit", title="90-Day Renewal Audit", description="Surface every cover that expires inside ninety days.")
 def renewal_audit_prompt() -> str:
     return catalog.get_playbook("renewal-audit")["body"]
@@ -951,14 +956,25 @@ async def list_valuations(
 @runtime.paid_tool(RECORD_VALUATION_UUID)
 async def record_valuation(
     office_id: str, subject_ref: str, value_usd: float, kind: str, source: str = "",
-    as_of: str = "", notes: str = "", valuation_id: str = "", npub: PatronNpub = "",
+    as_of: str = "", notes: str = "", valuation_id: str = "", condition: str = "",
+    usage_reading: float | None = None, usage_unit: str = "", low_usd: float | None = None,
+    high_usd: float | None = None, npub: PatronNpub = "",
 ) -> dict[str, Any]:
-    """Record a valuation. kind is retail_comp, appraisal, assessed, purchase, or insured."""
+    """Record a valuation in the history of a property or asset.
+
+    kind is retail_comp, market_estimate (a price guide), appraisal, assessed,
+    purchase, or insured. condition is excellent, very_good, good, fair, or
+    poor. usage_reading with usage_unit (miles, km, or hours) is the odometer
+    or hour meter the value assumes. low_usd and high_usd bound the value.
+    The value shown on the asset itself is estimated_value_usd on save_asset.
+    To value a vehicle, follow the vehicle-valuation playbook.
+    """
     store = await _ready(npub, "record_valuation", office_id)
     owner = await access.owner_for_office_write(runtime, store, npub, office_id)
     saved = await domain.record_valuation(
         store, owner, office_id=office_id, subject_ref=subject_ref, value_usd=value_usd,
         kind=kind, source=source, as_of=as_of, notes=notes, valuation_id=valuation_id,
+        condition=condition, usage_reading=usage_reading, usage_unit=usage_unit, low_usd=low_usd, high_usd=high_usd,
     )
     return await access.with_roles(runtime, npub, office_id, saved)
 

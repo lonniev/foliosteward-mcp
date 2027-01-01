@@ -162,7 +162,8 @@ _DDL = [
     """CREATE TABLE IF NOT EXISTS foliosteward_valuations (
         id TEXT NOT NULL, steward_npub TEXT NOT NULL, office_id TEXT NOT NULL,
         subject_ref TEXT NOT NULL, value_usd DOUBLE PRECISION NOT NULL, kind TEXT NOT NULL,
-        source TEXT, as_of TEXT, notes TEXT,
+        source TEXT, as_of TEXT, notes TEXT, condition TEXT,
+        usage_reading DOUBLE PRECISION, usage_unit TEXT, low_usd DOUBLE PRECISION, high_usd DOUBLE PRECISION,
         created_at TIMESTAMPTZ DEFAULT NOW(), updated_at TIMESTAMPTZ DEFAULT NOW(),
         PRIMARY KEY (steward_npub, id))""",
     """CREATE TABLE IF NOT EXISTS foliosteward_stakeholders (
@@ -326,6 +327,11 @@ _PROPERTY_COLUMNS = [
     "ALTER TABLE foliosteward_properties ADD COLUMN IF NOT EXISTS tags JSONB",
     "ALTER TABLE foliosteward_assets ADD COLUMN IF NOT EXISTS tags JSONB",
     "ALTER TABLE foliosteward_assets ADD COLUMN IF NOT EXISTS identifiers JSONB",
+    "ALTER TABLE foliosteward_valuations ADD COLUMN IF NOT EXISTS condition TEXT",
+    "ALTER TABLE foliosteward_valuations ADD COLUMN IF NOT EXISTS usage_reading DOUBLE PRECISION",
+    "ALTER TABLE foliosteward_valuations ADD COLUMN IF NOT EXISTS usage_unit TEXT",
+    "ALTER TABLE foliosteward_valuations ADD COLUMN IF NOT EXISTS low_usd DOUBLE PRECISION",
+    "ALTER TABLE foliosteward_valuations ADD COLUMN IF NOT EXISTS high_usd DOUBLE PRECISION",
     "ALTER TABLE foliosteward_documents ADD COLUMN IF NOT EXISTS visibility TEXT NOT NULL DEFAULT 'office'",
     "ALTER TABLE foliosteward_documents ADD COLUMN IF NOT EXISTS allowed_npubs JSONB NOT NULL DEFAULT '[]'::jsonb",
     "ALTER TABLE foliosteward_documents ADD COLUMN IF NOT EXISTS signatures JSONB NOT NULL DEFAULT '[]'::jsonb",

@@ -41,7 +41,9 @@ ASSET_CATEGORIES = (
     "boat",
     "real_estate",
 )
-VALUATION_KINDS = ("retail_comp", "appraisal", "assessed", "purchase", "insured")
+VALUATION_KINDS = ("retail_comp", "market_estimate", "appraisal", "assessed", "purchase", "insured")
+ASSET_CONDITIONS = ("excellent", "very_good", "good", "fair", "poor")
+USAGE_UNITS = ("miles", "km", "hours")
 STAKEHOLDER_ROLES = ("owner", "co_owner", "investor", "prospective_buyer", "lender", "manager")
 STAKEHOLDER_STATUSES = ("active", "in_talks", "offer_made", "former")
 BOOKING_KINDS = ("family_stay", "guest", "maintenance_hold", "charter", "blackout")
