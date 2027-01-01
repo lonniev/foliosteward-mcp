@@ -1,0 +1,1 @@
+- The Sources page shows each obligation's source link, as-of date, and review status again. `list_obligations` had stopped sending them, so every row read "Unverified" and "No source recorded".
