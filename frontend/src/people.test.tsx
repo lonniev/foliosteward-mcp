@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App.tsx";
 import { FolioError } from "./lib/mcp.ts";
 import { longDay, todayIso } from "./lib/assetCalendar.ts";
+vi.mock("./lib/townName.ts", () => ({ townAt: vi.fn().mockResolvedValue("Panton, Vermont") }));
 import { PEOPLE_PORTRAITS } from "./lib/peoplePortraits.ts";
 
 vi.mock("./lib/mcp.ts", async (importOriginal) => {
@@ -301,7 +302,7 @@ describe("person spread", () => {
   it("shows the last known location, and lets only the person themself share or stop", async () => {
     signInForTest();
     const me = getStoredNpub()!;
-    const location = { lat: 44.13, lon: -73.31, located_at: new Date(Date.now() - 2 * 3_600_000).toISOString() };
+    const location = { lat: 44.13, lon: -73.31, located_at: new Date(Date.now() - 2 * 3_600_000).toISOString(), place: "At Lake Lodge" };
     vi.mocked(listPeople).mockResolvedValue(some([person("r1", "Ada", { npub: "npub1a", location }), person("r2", "Me", { npub: me }), person("r3", "Zed")]));
     vi.mocked(shareMyLocation).mockResolvedValue({ success: true });
     Object.defineProperty(navigator, "geolocation", {
@@ -309,13 +310,15 @@ describe("person spread", () => {
       value: { getCurrentPosition: (done: (at: unknown) => void) => done({ coords: { latitude: 1, longitude: 2, accuracy: 9 } }) },
     });
     const user = await open("Ada");
-    await user.click(screen.getByRole("button", { name: "Last known location, 2 hours ago" }));
+    await user.click(screen.getByRole("button", { name: /^At Lake Lodge\s*2 hours ago$/ }));
+    expect(screen.getByRole("dialog", { name: "At Lake Lodge" })).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/44\.13|73\.31/);
     expect(screen.getByRole("dialog")).toHaveTextContent("Ada on the map, 2 hours ago");
     expect(screen.queryByRole("button", { name: /my location|Stop sharing/ })).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /^Next person/ }));
     await user.click(screen.getByRole("button", { name: "Share my location" }));
     await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Share my location" }));
-    expect(shareMyLocation).toHaveBeenCalledWith("off-ash", { lat: 1, lon: 2, accuracy_m: 9 });
+    expect(shareMyLocation).toHaveBeenCalledWith("off-ash", { lat: 1, lon: 2, accuracy_m: 9, town: "Panton, Vermont" });
     await user.click(screen.getByRole("button", { name: /^Next person/ }));
     expect(screen.queryByText(/location/i)).not.toBeInTheDocument();
   });

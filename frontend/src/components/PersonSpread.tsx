@@ -13,6 +13,7 @@ import {
 } from "../lib/mcp.ts";
 import { personStays, personWork, placeNames } from "../lib/personCalendar.ts";
 import { localTimeZone } from "../lib/schedule.ts";
+import { townAt } from "../lib/townName.ts";
 import { useFolioLoad } from "../lib/useFolioLoad.ts";
 
 function readPosition(): Promise<GeolocationPosition> {
@@ -87,13 +88,14 @@ export function PersonSpread({
   const [problem, setProblem] = useState("");
   const isMe = Boolean(person.npub) && person.npub === session.npub;
   const seen = person.location ? agoText(person.location.located_at) : "";
+  const whereabouts = person.location ? person.location.place || "Out and about" : "";
 
   async function share(on: boolean) {
     setBusy(true);
     setProblem("");
     try {
       const at = on ? (await readPosition()).coords : null;
-      await shareMyLocation(officeId, at && { lat: at.latitude, lon: at.longitude, accuracy_m: at.accuracy });
+      await shareMyLocation(officeId, at && { lat: at.latitude, lon: at.longitude, accuracy_m: at.accuracy, town: await townAt(at.latitude, at.longitude) });
       onLocation();
     } catch (err) {
       setProblem(folioFailureMessage(err, err instanceof Error ? err.message : "Your location could not be shared."));
@@ -115,12 +117,11 @@ export function PersonSpread({
     if (open.id === "place") {
       const at = person.location;
       return {
-        title: "Last known location",
-        note: at ? [sentence(seen), at.accuracy_m ? `within ${at.accuracy_m} m` : ""].filter(Boolean).join(", ") : "Your office sees only the last place you share.",
+        title: whereabouts || "Where you are",
+        note: at ? sentence(seen) : "Your office sees only the last place you share.",
         body: (
           <>
             {at ? <LocationMap lat={at.lat} lon={at.lon} outline={null} label={`${name} on the map, ${seen}`} /> : null}
-            {at ? <CardRows rows={[["Position", `${at.lat.toFixed(5)}, ${at.lon.toFixed(5)}`]]} /> : null}
             {isMe ? (
               <>
                 <button type="button" className="spread-action" disabled={busy} onClick={() => void share(true)}>
@@ -183,7 +184,8 @@ export function PersonSpread({
           <hr />
           {person.location || isMe ? (
             <button type="button" className="spread-place spread-touch is-rest" onClick={() => show("place")}>
-              <span className="spread-line">{person.location ? `Last known location, ${seen}` : "Share my location"}</span>
+              <span className="spread-line">{whereabouts || "Share my location"}</span>
+              {seen ? <small>{sentence(seen)}</small> : null}
             </button>
           ) : null}
         </div>
