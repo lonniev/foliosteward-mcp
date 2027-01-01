@@ -1,0 +1,1 @@
+- An `equipment-valuation` playbook teaches the calling agent to value a tractor and its implements from comparable listings, without counting the loader twice. It is also served as the `equipment_valuation` prompt.

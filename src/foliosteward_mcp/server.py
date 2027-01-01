@@ -576,6 +576,11 @@ def vehicle_valuation_prompt() -> str:
     return catalog.get_playbook("vehicle-valuation")["body"]
 
 
+@mcp.prompt(name="equipment_valuation", title="Equipment Valuation", description="Estimate what a tractor, implement, or other equipment is worth from comparable listings, then record it.")
+def equipment_valuation_prompt() -> str:
+    return catalog.get_playbook("equipment-valuation")["body"]
+
+
 @mcp.prompt(name="service_from_invoice", title="Service from Invoice", description="Read a service invoice yourself, then record the work, the vendor, and the odometer reading.")
 def service_from_invoice_prompt() -> str:
     return catalog.get_playbook("service-from-invoice")["body"]
@@ -1012,7 +1017,8 @@ async def record_valuation(
     poor. usage_reading with usage_unit (miles, km, or hours) is the odometer
     or hour meter the value assumes. low_usd and high_usd bound the value.
     The value shown on the asset itself is estimated_value_usd on save_asset.
-    To value a vehicle, follow the vehicle-valuation playbook.
+    To value a vehicle, follow the vehicle-valuation playbook; for a tractor or
+    other equipment, follow equipment-valuation.
     """
     store = await _ready(npub, "record_valuation", office_id)
     owner = await access.owner_for_office_write(runtime, store, npub, office_id)
