@@ -1,1 +1,0 @@
-- The Principal carousel gives an implement its own card, just after the machine it is kept with. Before, implements were missing from the full list and its count.

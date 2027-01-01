@@ -18,7 +18,7 @@ _LIGHT: dict[str, tuple[str, ...]] = {
     "zones": ("id", "office_id", "property_id", "name"),
     "assets": (
         "id", "office_id", "name", "tags", "category", "image_ref",
-        "estimated_value_usd", "parent_asset_id", "purchased_on", "purchase_price_usd", "seller_name", "your_roles",
+        "estimated_value_usd", "purchased_on", "purchase_price_usd", "seller_name", "your_roles",
     ),
     "staff": ("id", "office_id", "name", "role", "status", "your_roles"),
     "dispatches": ("id", "office_id", "title", "status", "staff_id", "your_roles"),

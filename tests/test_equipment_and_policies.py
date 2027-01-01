@@ -1,4 +1,4 @@
-"""A machine keeps its implements and its purchase, and a policy keeps what it covers."""
+"""An asset keeps its purchase, and a policy keeps what it covers."""
 
 from __future__ import annotations
 
@@ -20,7 +20,7 @@ async def farm(store, steward):
         store, npub, office_id=office, name="Tractor", tags="tractor", purchased_on="2018-08-29",
         purchase_price_usd="18,000", seller_vendor_id=dealer,
     ))["asset"]
-    mower = (await domain.save_asset(store, npub, office_id=office, name="Mower", tags="implement", parent_asset_id=tractor["id"]))["asset"]
+    mower = (await domain.save_asset(store, npub, office_id=office, name="Mower", tags="implement"))["asset"]
     return npub, office, tractor, mower
 
 
@@ -32,33 +32,12 @@ def _policy(office: str, *refs: str, **extra):
     }
 
 
-async def test_an_asset_keeps_its_purchase_and_its_implements(store, farm):
-    npub, office, tractor, mower = farm
+async def test_an_asset_keeps_its_purchase(store, farm):
+    npub, office, tractor, _ = farm
     assert (tractor["purchased_on"], tractor["purchase_price_usd"], tractor["seller_name"]) == ("2018-08-29", 18000, "Village Tractors")
     # An update keeps what it does not name, and a blank clears.
-    again = (await domain.save_asset(store, npub, office_id=office, asset_id=mower["id"], name="Deck"))["asset"]
-    assert again["parent_asset_id"] == tractor["id"]
     kept = (await domain.save_asset(store, npub, office_id=office, asset_id=tractor["id"], name="Tractor", purchase_price_usd=""))["asset"]
     assert kept["purchased_on"] == "2018-08-29" and kept["purchase_price_usd"] is None
-    shown = await domain.attach_subject_picture(store, npub, "assets", kept)
-    assert [row["name"] for row in shown["attached_assets"]] == ["Deck"]
-    assert descriptors.light_row("assets", again)["parent_asset_id"] == tractor["id"]
-    loose = (await domain.save_asset(store, npub, office_id=office, asset_id=mower["id"], name="Deck", parent_asset_id=""))["asset"]
-    assert loose["parent_asset_id"] == ""
-
-
-async def test_attachment_is_one_level_and_inside_one_office(store, farm):
-    npub, office, tractor, mower = farm
-    other = (await domain.save_office(store, npub, name="Else", short="E", principal="P", place="X"))["office"]["id"]
-    for asset_id, parent, where in (
-        (tractor["id"], tractor["id"], office), (tractor["id"], mower["id"], office), ("", mower["id"], office),
-        ("", "ast-none", office), ("", tractor["id"], other),
-    ):
-        with pytest.raises(FolioError):
-            await domain.save_asset(store, npub, office_id=where, asset_id=asset_id, name="x", tags="t", parent_asset_id=parent)
-    third = (await domain.save_asset(store, npub, office_id=office, name="Car", tags="auto"))["asset"]
-    with pytest.raises(FolioError, match="others attached"):
-        await domain.save_asset(store, npub, office_id=office, asset_id=tractor["id"], name="x", parent_asset_id=third["id"])
 
 
 async def test_a_policy_shows_on_all_it_covers_until_it_ends(store, farm, monkeypatch):

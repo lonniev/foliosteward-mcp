@@ -61,12 +61,10 @@ function AssetRecord({ asset }: { asset: LiveAsset }) {
 /** One asset on the Principal lens: the spread, and the full record when it is asked for. */
 export function HoldingSpotlight({
   item,
-  onOpen,
   onPropertyChange,
   onAssetChange,
 }: {
   item: TrophyItem;
-  onOpen?: (item: TrophyItem) => void;
   onPropertyChange?: (row: NonNullable<TrophyItem["property"]>) => void;
   onAssetChange?: (row: LiveAsset) => void;
 }) {
@@ -97,7 +95,6 @@ export function HoldingSpotlight({
       <AssetSpread
         item={item}
         canManage={canManage}
-        onOpen={onOpen}
         recordOpen={recordOpen}
         onRecord={() => setRecordOpen((open) => !open)}
         onRename={rename}

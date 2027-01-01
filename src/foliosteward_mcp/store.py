@@ -347,7 +347,7 @@ _PROPERTY_COLUMNS = [
     "ALTER TABLE foliosteward_properties ADD COLUMN IF NOT EXISTS tags JSONB",
     "ALTER TABLE foliosteward_assets ADD COLUMN IF NOT EXISTS tags JSONB",
     "ALTER TABLE foliosteward_assets ADD COLUMN IF NOT EXISTS identifiers JSONB",
-    "ALTER TABLE foliosteward_assets ADD COLUMN IF NOT EXISTS parent_asset_id TEXT",
+    "ALTER TABLE foliosteward_assets DROP COLUMN IF EXISTS parent_asset_id",
     "ALTER TABLE foliosteward_assets ADD COLUMN IF NOT EXISTS purchased_on TEXT",
     "ALTER TABLE foliosteward_assets ADD COLUMN IF NOT EXISTS purchase_price_usd DOUBLE PRECISION",
     "ALTER TABLE foliosteward_assets ADD COLUMN IF NOT EXISTS seller_vendor_id TEXT",
@@ -372,7 +372,7 @@ FILTERS = {
     "category", "status", "property_id", "estate_id", "staff_id", "priority",
     "jurisdiction_code", "obligation_type", "review", "vendor_id",
     "subject_ref", "kind", "role", "archived", "cadence", "sop_id",
-    "fiscal_year", "budget_id", "folder_path", "reference", "policy_number", "parent_asset_id",
+    "fiscal_year", "budget_id", "folder_path", "reference", "policy_number",
 }
 
 

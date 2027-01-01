@@ -58,7 +58,6 @@ export interface LiveAsset {
   payload?: Record<string, unknown>;
   renewal?: string;
   /** The asset this one is used with, such as the tractor a mower belongs to. */
-  parent_asset_id?: string;
   purchased_on?: string;
   purchase_price_usd?: number | null;
   seller_name?: string;
