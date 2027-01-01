@@ -2298,12 +2298,14 @@ async def save_person(
 @runtime.paid_tool(SHARE_MY_LOCATION_UUID)
 async def share_my_location(
     office_id: str, lat: float | None = None, lon: float | None = None, accuracy_m: float | None = None,
-    share: bool = True, npub: PatronNpub = "",
+    town: str = "", share: bool = True, npub: PatronNpub = "",
 ) -> dict[str, Any]:
     """Share your own GPS position with your family office, or stop with share false.
 
     It records only the npub that calls. Each call replaces the last position, and
     share false deletes it. Principals and stewards see it on your entry in People.
+    town is what people call the place, such as "Panton, Vermont". At one of the office's
+    properties, the property's name is shown instead.
     """
     store = await _ready(npub, "share_my_location", office_id)
     owner = await access.office_owner(runtime, store, office_id, npub)
@@ -2312,7 +2314,7 @@ async def share_my_location(
         return await people.stop_sharing_location(store, owner, office_id, npub)
     if not await access.roles_in(runtime, npub, office_id):
         raise FolioError("You are not a member of that office.")
-    return await people.share_location(store, owner, office_id, npub, lat=lat, lon=lon, accuracy_m=accuracy_m)
+    return await people.share_location(store, owner, office_id, npub, lat=lat, lon=lon, accuracy_m=accuracy_m, town=town)
 
 
 @tool

@@ -3940,6 +3940,21 @@ main:has(> :is(.folio-page, .people-page)[data-lens="principal"]) {
   text-decoration: none;
 }
 
+.spread.is-person .spread-place {
+  display: grid;
+  gap: 0.3rem;
+  padding: 0.5rem 0;
+  line-height: 1.35;
+  text-align: center;
+  text-wrap: balance;
+}
+
+.spread.is-person .spread-place small {
+  font-family: var(--font-sans);
+  font-size: 0.8rem;
+  opacity: 0.7;
+}
+
 /* A person. The portrait keeps the left of the plate, so the month never covers a face. */
 .spread .spread-verdict:is(div) {
   padding-bottom: 1.1rem;

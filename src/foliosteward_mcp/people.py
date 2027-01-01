@@ -11,10 +11,10 @@ from __future__ import annotations
 import math
 from typing import Any
 
-from foliosteward_mcp import domain, teams
+from foliosteward_mcp import domain, teams, whereabouts
 from foliosteward_mcp.errors import FolioError, NotFound
 from foliosteward_mcp.store import FolioStore, now_iso
-from foliosteward_mcp.validate import optional_npub, page_bounds, require_npub
+from foliosteward_mcp.validate import clip, optional_npub, page_bounds, require_npub
 
 TEAM_LABELS = teams.TEAM_LABELS
 LOCATION_ROLES = ("principal", "steward")
@@ -227,6 +227,11 @@ async def assemble(runtime: Any, store: FolioStore, owner: str, office_id: str) 
         person["sign_in"] = person_sign_in(person.get("npub"))
         if person["npub"]:
             person["location"] = places.get((person["office_id"], person["npub"]))
+    placed = [person for person in found if person["location"]]
+    homes = await _all_rows(store, "properties", owner, office_id) if placed else []
+    for person in placed:
+        nearby = [row for row in homes if row.get("office_id") == person["office_id"]]
+        person["location"] = {**person["location"], "place": whereabouts.describe(person["location"], nearby)}
     return found
 
 
@@ -260,7 +265,7 @@ def hide_locations(rows: list[dict[str, Any]], caller: str, roles: Any) -> list[
 
 async def share_location(
     store: FolioStore, owner: str, office_id: str, caller: str, *,
-    lat: float | None, lon: float | None, accuracy_m: float | None = None,
+    lat: float | None, lon: float | None, accuracy_m: float | None = None, town: str = "",
 ) -> dict[str, Any]:
     """Keep the caller's own position, replacing the last one. No trail of earlier places is kept."""
     if lat is None or lon is None or not (-90 <= lat <= 90 and -180 <= lon <= 180):
@@ -270,6 +275,8 @@ async def share_location(
     location = {"lat": round(lat, 6), "lon": round(lon, 6), "located_at": now_iso()}
     if accuracy_m is not None:
         location["accuracy_m"] = round(accuracy_m)
+    if town.strip():
+        location["town"] = clip(town, field="town", limit=120)
     await store.upsert("person_locations", owner, {
         "id": _location_id(office_id, caller), "office_id": office_id, "npub": caller, "location": location,
     })

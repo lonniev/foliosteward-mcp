@@ -1,0 +1,2 @@
+- A person's page says where they were last in words, not coordinates: at one of the office's properties by name, else in a town. `list_people` returns it as `location.place`.
+- When someone shares from the app, their device asks BigDataCloud for the town's name. `share_my_location` takes it as `town`.

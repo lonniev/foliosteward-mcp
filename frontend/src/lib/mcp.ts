@@ -463,6 +463,8 @@ export interface PersonLocation {
   lon: number;
   located_at: string;
   accuracy_m?: number;
+  /** Where that is, in words: "At Lake Lodge", "In Panton, Vermont". */
+  place?: string;
 }
 
 export interface LivePerson {
@@ -501,7 +503,7 @@ export async function listPeople(
 }
 
 /** Share where the caller is with one office, or with no place given, stop sharing. */
-export async function shareMyLocation(officeId: string, place: Omit<PersonLocation, "located_at"> | null): Promise<{ success: boolean }> {
+export async function shareMyLocation(officeId: string, place: { lat: number; lon: number; accuracy_m?: number; town?: string } | null): Promise<{ success: boolean }> {
   return refuse(await callTool("share_my_location", { office_id: officeId, ...(place ?? { share: false }) }), "share_my_location");
 }
 
