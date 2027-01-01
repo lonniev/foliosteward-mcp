@@ -16,7 +16,7 @@ import { TagList } from "./TagList.tsx";
 import { SopsPanel } from "./SopsPanel.tsx";
 
 /** Everything the folio holds on an asset that is not a property. */
-function AssetRecord({ asset }: { asset: LiveAsset }) {
+export function AssetRecord({ asset }: { asset: LiveAsset }) {
   return (
     <>
       <div className="meta-row">

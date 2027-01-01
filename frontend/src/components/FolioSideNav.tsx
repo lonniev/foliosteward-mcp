@@ -26,15 +26,15 @@ export function useTuckedNav(): [boolean, (next: boolean) => void] {
   }];
 }
 
-/** The section list. Give it onTuck and it can slide away to the left, leaving the same button at the window's edge. */
+/** The section list. It can slide away to the left, leaving the same button at the window's edge. */
 export function FolioSideNav({
   counts,
-  tucked = false,
+  tucked,
   onTuck,
 }: {
   counts?: FolioSectionCounts;
-  tucked?: boolean;
-  onTuck?: (next: boolean) => void;
+  tucked: boolean;
+  onTuck: (next: boolean) => void;
 }) {
   const { pathname, search } = useLocation();
   const current = folioSectionFromPath(pathname);
@@ -60,19 +60,17 @@ export function FolioSideNav({
           );
         })}
       </ul>
-      {onTuck ? (
-        <button
-          type="button"
-          className="folio-side-tab"
-          aria-expanded={!tucked}
-          aria-controls="folio-side-list"
-          aria-label={tucked ? "Show the section list" : "Hide the section list"}
-          title={tucked ? "Show the section list" : "Hide the section list"}
-          onClick={() => onTuck(!tucked)}
-        >
-          <Icon aria-hidden size={20} strokeWidth={1.5} />
-        </button>
-      ) : null}
+      <button
+        type="button"
+        className="folio-side-tab"
+        aria-expanded={!tucked}
+        aria-controls="folio-side-list"
+        aria-label={tucked ? "Show the section list" : "Hide the section list"}
+        title={tucked ? "Show the section list" : "Hide the section list"}
+        onClick={() => onTuck(!tucked)}
+      >
+        <Icon aria-hidden size={20} strokeWidth={1.5} />
+      </button>
     </nav>
   );
 }
