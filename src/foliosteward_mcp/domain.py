@@ -1286,16 +1286,18 @@ async def withdraw_decision(store: FolioStore, steward: str, decision_id: str, n
 
 async def save_staff(store: FolioStore, steward: str, **fields: Any) -> dict[str, Any]:
     office = await _office(store, steward, str(fields.get("office_id") or ""))
-    extras = custom_fields(fields.get("custom_fields"))
+    given = optional_id(fields.get("staff_id") or fields.get("id"), field="staff_id")
+    held = await _on_file(store, "staff", steward, given)
+    extras = list(held.get("custom_fields") or []) if fields.get("custom_fields") is None else custom_fields(fields.get("custom_fields"))
     refuse_secret_fields(extras)
     row = {
-        "id": optional_id(fields.get("staff_id") or fields.get("id"), field="staff_id") or new_id("stf"),
+        "id": given or new_id("stf"),
         "office_id": office["id"],
         "name": clip(fields.get("name"), field="name", required=True),
-        "role": clip(fields.get("role") or "", field="role"),
+        "role": clip(_kept(fields, held, "role"), field="role"),
         "npub": require_npub(str(fields.get("staff_npub") or fields.get("member_npub") or ""), field="staff npub"),
-        "status": one_of(str(fields.get("status") or "available"), STAFF_STATUSES, field="status"),
-        "notes": clip(fields.get("notes") or "", field="notes", limit=2000),
+        "status": one_of(_kept(fields, held, "status", "available"), STAFF_STATUSES, field="status"),
+        "notes": clip(_kept(fields, held, "notes"), field="notes", limit=2000),
         "custom_fields": extras,
         "team_id": clip(fields.get("team_id") or "", field="team_id", limit=80),
         "member_npub": require_npub(str(fields.get("member_npub") or fields.get("staff_npub") or ""), field="staff npub"),
@@ -1303,20 +1305,38 @@ async def save_staff(store: FolioStore, steward: str, **fields: Any) -> dict[str
     return {"success": True, "staff": await store.upsert("staff", steward, row)}
 
 
+async def _on_file(store: FolioStore, kind: str, steward: str, row_id: str) -> dict[str, Any]:
+    """The stored row an update changes, or an empty one when it is new."""
+    if not row_id:
+        return {}
+    try:
+        return await store.get_row(kind, steward, row_id)
+    except NotFound:
+        return {}
+
+
+def _kept(fields: dict[str, Any], held: dict[str, Any], name: str, default: str = "") -> str:
+    """A field left out keeps what is stored. An empty one clears it."""
+    value = fields.get(name)
+    return str(held.get(name) or default) if value is None else str(value or default)
+
+
 async def save_dispatch(store: FolioStore, steward: str, **fields: Any) -> dict[str, Any]:
     office = await _office(store, steward, str(fields.get("office_id") or ""))
-    staff_id = require_id(str(fields.get("staff_id") or ""), field="staff_id")
+    given = optional_id(fields.get("dispatch_id") or fields.get("id"), field="dispatch_id")
+    held = await _on_file(store, "dispatches", steward, given)
+    dispatch_id = given or new_id("dsp")
+    staff_id = require_id(str(fields.get("staff_id") or held.get("staff_id") or ""), field="staff_id")
     await store.get_row("staff", steward, staff_id)
-    dispatch_id = optional_id(fields.get("dispatch_id") or fields.get("id"), field="dispatch_id") or new_id("dsp")
     row = {
         "id": dispatch_id,
         "office_id": office["id"],
-        "title": clip(fields.get("title"), field="title", required=True, limit=300),
-        "estate": clip(fields.get("estate") or "", field="estate"),
+        "title": clip(fields.get("title") or held.get("title"), field="title", required=True, limit=300),
+        "estate": clip(_kept(fields, held, "estate"), field="estate"),
         "staff_id": staff_id,
-        "status": one_of(str(fields.get("status") or "queued"), DISPATCH_STATUSES, field="status"),
-        "due": clip(fields.get("due") or "", field="due", limit=40),
-        "sop_id": await _cited_sop(store, steward, "dispatches", dispatch_id, office["id"], fields.get("sop_id")),
+        "status": one_of(_kept(fields, held, "status", "queued"), DISPATCH_STATUSES, field="status"),
+        "due": clip(_kept(fields, held, "due"), field="due", limit=40),
+        "sop_id": await _cited_sop(store, steward, held, office["id"], fields.get("sop_id")),
     }
     saved = await store.upsert("dispatches", steward, row)
     if saved["status"] != "done":
@@ -1333,14 +1353,11 @@ async def set_dispatch_status(store: FolioStore, steward: str, dispatch_id: str,
 
 
 async def _cited_sop(
-    store: FolioStore, steward: str, kind: str, row_id: str, office_id: str, sop_id: str | None,
+    store: FolioStore, steward: str, held: dict[str, Any], office_id: str, sop_id: str | None,
 ) -> str:
     """The SOP a work order or dispatch follows. None keeps the one on file, and "" removes it."""
     if sop_id is None:
-        try:
-            return str((await store.get_row(kind, steward, row_id)).get("sop_id") or "")
-        except NotFound:
-            return ""
+        return str(held.get("sop_id") or "")
     wanted = optional_id(sop_id, field="sop_id")
     if not wanted:
         return ""
@@ -1355,18 +1372,19 @@ async def _cited_sop(
 
 async def save_work_order(store: FolioStore, steward: str, **fields: Any) -> dict[str, Any]:
     office = await _office(store, steward, str(fields.get("office_id") or ""))
-    work_order_id = optional_id(fields.get("work_order_id") or fields.get("id"), field="work_order_id") or new_id("wrk")
+    given = optional_id(fields.get("work_order_id") or fields.get("id"), field="work_order_id")
+    held = await _on_file(store, "work_orders", steward, given)
     row = {
-        "id": work_order_id,
+        "id": given or new_id("wrk"),
         "office_id": office["id"],
-        "asset": clip(fields.get("asset") or "", field="asset"),
-        "task": clip(fields.get("task"), field="task", required=True, limit=300),
-        "priority": one_of(str(fields.get("priority") or "medium"), PRIORITIES, field="priority"),
-        "assignee": clip(fields.get("assignee") or "", field="assignee"),
-        "due": clip(fields.get("due") or "", field="due", limit=40),
-        "status": one_of(str(fields.get("status") or "open"), WORK_STATUSES, field="status"),
-        "vendor_id": optional_id(fields.get("vendor_id"), field="vendor_id"),
-        "sop_id": await _cited_sop(store, steward, "work_orders", work_order_id, office["id"], fields.get("sop_id")),
+        "asset": clip(_kept(fields, held, "asset"), field="asset"),
+        "task": clip(fields.get("task") or held.get("task"), field="task", required=True, limit=300),
+        "priority": one_of(_kept(fields, held, "priority", "medium"), PRIORITIES, field="priority"),
+        "assignee": clip(_kept(fields, held, "assignee"), field="assignee"),
+        "due": clip(_kept(fields, held, "due"), field="due", limit=40),
+        "status": one_of(_kept(fields, held, "status", "open"), WORK_STATUSES, field="status"),
+        "vendor_id": optional_id(_kept(fields, held, "vendor_id"), field="vendor_id"),
+        "sop_id": await _cited_sop(store, steward, held, office["id"], fields.get("sop_id")),
     }
     return {"success": True, "work_order": await store.upsert("work_orders", steward, row)}
 
