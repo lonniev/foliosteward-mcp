@@ -5637,6 +5637,11 @@ main:has(> :is(.folio-page, .people-page, .vault-page)[data-lens="principal"]) {
   line-height: 1.35;
 }
 
+/* These scripts have no true italic, and a slanted one is hard to read. */
+:is(:lang(ja), :lang(zh), :lang(hi)) .journey-words q {
+  font-style: normal;
+}
+
 .journey-arrow {
   position: absolute;
   right: 0;

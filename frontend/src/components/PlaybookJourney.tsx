@@ -1,26 +1,26 @@
 import type { ReactNode } from "react";
+import { useT } from "@tollbooth-dpyc/web/react";
+import { FOLIO_NS } from "../i18n/register.ts";
 
 type Lane = 1 | 2 | 3;
 
 interface Step {
+  key: "s1" | "s2" | "s3" | "s4" | "s5" | "s6";
   from: Lane;
   to: Lane;
   /** Both ends speak, as when one asks and the other answers. */
   both?: boolean;
-  title: string;
-  line: string;
-  said?: string;
+  /** Whether someone's own words are shown. */
+  said?: boolean;
 }
 
-const WHO = ["You", "Your AI", "FolioSteward"] as const;
-
 const STEPS: Step[] = [
-  { from: 1, to: 2, title: "You ask", line: "In your own words, in the AI app you already use.", said: "The 1967 Porsche only comes out in summer. How should we store it?" },
-  { from: 2, to: 3, title: "Your AI looks for a guide", line: "It asks FolioSteward for the playbook that fits." },
-  { from: 3, to: 2, title: "FolioSteward hands it over", line: "Care for Cars: what to ask, what to save, and the year's jobs." },
-  { from: 2, to: 1, both: true, title: "It asks, and you answer", line: "With a sentence, a photo, or a receipt.", said: "Where does it live, and who services it?" },
-  { from: 2, to: 3, title: "Your AI does the paperwork", line: "It saves the car, its papers, and its winter and spring jobs, using FolioSteward's tools." },
-  { from: 3, to: 1, title: "Your folio is up to date", line: "See it here, or ask again from any AI you connect." },
+  { key: "s1", from: 1, to: 2, said: true },
+  { key: "s2", from: 2, to: 3 },
+  { key: "s3", from: 3, to: 2 },
+  { key: "s4", from: 2, to: 1, both: true, said: true },
+  { key: "s5", from: 2, to: 3 },
+  { key: "s6", from: 3, to: 1 },
 ];
 
 /** The brass ring around each figure at the head of a lane. */
@@ -62,26 +62,27 @@ const LEDGER = (
   </Medallion>
 );
 
-const HEADS: { art: ReactNode; note: string }[] = [
-  { art: PORTRAIT, note: "Family or steward" },
-  { art: SPARK, note: "Claude, ChatGPT, Grok, or another" },
-  { art: LEDGER, note: "Playbooks, tools, and your records" },
-];
-
 /** One request, followed from a person to their own AI, to FolioSteward, and back. */
 export function PlaybookJourney() {
+  const t = useT(FOLIO_NS);
+  const who = [t("harness.you"), t("harness.ai"), "FolioSteward"];
+  const heads = [
+    { art: PORTRAIT, note: t("harness.you.note") },
+    { art: SPARK, note: t("harness.ai.note") },
+    { art: LEDGER, note: t("harness.folio.note") },
+  ];
   return (
     <figure className="journey" aria-labelledby="journey-title">
       <figcaption>
-        <h2 id="journey-title">How one request travels</h2>
-        <p>You talk to your AI. FolioSteward teaches it what a good steward knows.</p>
+        <h2 id="journey-title">{t("harness.journey")}</h2>
+        <p>{t("harness.journey.sub")}</p>
       </figcaption>
       <div className="journey-board">
         <div className="journey-heads" aria-hidden="true">
-          {HEADS.map((head, index) => (
-            <div key={WHO[index]}>
+          {heads.map((head, index) => (
+            <div key={who[index]}>
               {head.art}
-              <strong>{WHO[index]}</strong>
+              <strong>{who[index]}</strong>
               <span>{head.note}</span>
             </div>
           ))}
@@ -92,14 +93,16 @@ export function PlaybookJourney() {
             const wide = Math.abs(step.from - step.to) === 2;
             return (
               <li
-                key={step.title}
+                key={step.key}
                 className={[wide ? "is-wide" : left === 1 ? "is-left" : "is-right", step.to < step.from ? "goes-back" : "", step.both ? "goes-both" : ""].join(" ")}
               >
-                <span className="sr-only">{step.both ? `${WHO[step.from - 1]} and ${WHO[step.to - 1]}: ` : `${WHO[step.from - 1]} to ${WHO[step.to - 1]}: `}</span>
+                <span className="sr-only">
+                  {t(step.both ? "harness.bothWays" : "harness.oneWay", { from: who[step.from - 1], to: who[step.to - 1] })}{" "}
+                </span>
                 <div className="journey-words">
-                  <h3><b aria-hidden="true">{index + 1}</b>{step.title}</h3>
-                  {step.said ? <q>{step.said}</q> : null}
-                  <p>{step.line}</p>
+                  <h3><b aria-hidden="true">{index + 1}</b>{t(`harness.${step.key}`)}</h3>
+                  {step.said ? <q>{t(`harness.${step.key}.said`)}</q> : null}
+                  <p>{t(`harness.${step.key}.line`)}</p>
                 </div>
                 <i className="journey-arrow" aria-hidden="true" />
               </li>

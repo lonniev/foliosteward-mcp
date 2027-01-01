@@ -1,9 +1,10 @@
-import { render, screen, within } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { generateSecretKey, getPublicKey, nip19 } from "nostr-tools";
-import { setSessionNsec, setStoredNpub } from "@tollbooth-dpyc/web";
+import { setLanguage, setSessionNsec, setStoredNpub } from "@tollbooth-dpyc/web";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App.tsx";
+import { en } from "./i18n/en.ts";
 
 vi.mock("./lib/mcp.ts", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./lib/mcp.ts")>();
@@ -153,5 +154,33 @@ describe("harness playbooks", () => {
     expect(screen.queryByText("Body of p-1")).not.toBeInTheDocument();
     await user.selectOptions(screen.getByLabelText("Playbook"), "Playbook 2");
     expect(await screen.findByRole("button", { name: /try again|retry/i })).toBeInTheDocument();
+  });
+
+  it.each([
+    ["fr", "Gardez l’IA que vous utilisez déjà.", "Aide-moi avec le playbook « Care For Boats » de FolioSteward."],
+    ["es", "Trae la IA que ya usas.", "Ayúdame con el playbook «Care For Boats» de FolioSteward."],
+    ["ja", "いつもの AI をそのまま使えます。", "FolioSteward の「Care For Boats」プレイブックを使って手伝って。"],
+    ["zh", "用您已有的 AI 就好。", "请用 FolioSteward 的“Care For Boats”手册来帮我。"],
+    ["hi", "वही AI साथ लाएँ जो आप पहले से इस्तेमाल करते हैं।", "FolioSteward की \"Care For Boats\" प्लेबुक से मेरी मदद करो।"],
+  ] as const)("reads in %s, and says the playbooks are in English", async (code, lead, request) => {
+    vi.mocked(listPlaybooks).mockResolvedValue({
+      success: true, total: 1, limit: 100, offset: 0, rows: [{ id: "care-for-boats", title: "Care For Boats", summary: "Start looking after a boat." }],
+    });
+    vi.mocked(getPlaybook).mockResolvedValue({ id: "care-for-boats", title: "Care For Boats", summary: "", body: "# Guide" });
+    render(<App />);
+    expect(await screen.findByText('Use FolioSteward\'s "Care For Boats" playbook to help me.')).toBeInTheDocument();
+    const ours = Object.entries(en).filter(([key]) => key.startsWith("harness.") && key !== "harness.playbook").map(([, words]) => words);
+    await act(() => setLanguage(code));
+    try {
+      expect(screen.getByText(lead)).toBeInTheDocument();
+      expect(screen.getByText(request)).toBeInTheDocument();
+      expect(screen.getByRole("figure").querySelectorAll("li")).toHaveLength(6);
+      const main = document.querySelector("main")!.textContent!;
+      expect(ours.filter((words) => words.length > 8 && main.includes(words))).toEqual([]);
+      expect(document.querySelector("article.playbook")).toHaveAttribute("lang", "en");
+    } finally {
+      await act(() => setLanguage("en"));
+    }
+    expect(screen.queryByText(/written in English/)).not.toBeInTheDocument();
   });
 });
