@@ -5058,3 +5058,331 @@ main:has(> :is(.folio-page, .people-page, .vault-page)[data-lens="principal"]) {
 .sop-runs ul { list-style: none; margin: 0; padding: 0; }
 .sop-runs li { display: flex; align-items: center; justify-content: space-between; gap: 0.8rem; padding: 0.4rem 0; }
 .sop-runs p { margin: 0.2rem 0 0; }
+
+/* Harness. The journey is drawn like an estate ledger: green leather, brass, and cream.
+   Its colours are its own in both themes. */
+.harness-lead {
+  max-width: 44rem;
+  margin-top: 0.6rem;
+}
+
+.harness-lead p {
+  margin: 0;
+  line-height: 1.55;
+}
+
+.harness-lead .display {
+  margin-bottom: 0.35rem;
+  font-size: clamp(1.7rem, 4vw, 2.4rem);
+  line-height: 1.15;
+}
+
+.journey {
+  --leather: #20372c;
+  --leather-deep: #172a21;
+  --brass: #d3ac68;
+  --cream: #f6eedc;
+  --cream-quiet: #cdd3c2;
+  position: relative;
+  margin: 0;
+  padding: clamp(1.8rem, 4vw, 3rem) clamp(1rem, 4vw, 3rem);
+  border-radius: 0.9rem;
+  background: radial-gradient(ellipse 65% 15rem at 50% 0, #34564a, transparent) var(--leather);
+  color: var(--cream);
+}
+
+.journey::before {
+  content: "";
+  position: absolute;
+  inset: 0.6rem;
+  border: 3px double color-mix(in srgb, var(--brass) 70%, transparent);
+  border-radius: 0.5rem;
+  pointer-events: none;
+}
+
+.journey figcaption {
+  text-align: center;
+}
+
+.journey h2 {
+  margin: 0;
+  color: var(--cream);
+  font-family: var(--font-display);
+  font-size: clamp(1.5rem, 3.5vw, 2.1rem);
+  font-weight: 500;
+}
+
+.journey figcaption p {
+  margin: 0.3rem 0 1.6rem;
+  color: var(--cream-quiet);
+}
+
+.journey-board {
+  position: relative;
+  max-width: 62rem;
+  margin: 0 auto;
+}
+
+/* The three lanes run down the middle of each third. */
+.journey-steps::before {
+  content: "";
+  position: absolute;
+  inset: -0.8rem 0 0;
+  --lane: linear-gradient(color-mix(in srgb, var(--brass) 55%, transparent) 55%, transparent 0);
+  background: var(--lane) 16.667% 0 / 1px 9px repeat-y, var(--lane) 50% 0 / 1px 9px repeat-y, var(--lane) 83.333% 0 / 1px 9px repeat-y;
+}
+
+.journey-heads {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  text-align: center;
+}
+
+.journey-heads > div {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  justify-self: center;
+  max-width: 13rem;
+  padding: 0 0.3rem 0.6rem;
+}
+
+.journey-medallion {
+  width: clamp(4.5rem, 14vw, 8rem);
+  margin-bottom: 0.6rem;
+}
+
+.journey-medallion .brass { fill: none; stroke: var(--brass); }
+.journey-medallion .enamel { fill: #345645; }
+.journey-medallion .cream { fill: var(--cream); }
+.journey-medallion .gold { fill: var(--brass); }
+.journey-medallion .green { fill: #345645; }
+.journey-medallion .ruling { fill: none; stroke: #345645; stroke-width: 1.5; }
+
+.journey-heads strong {
+  font-family: var(--font-display);
+  font-size: clamp(1.05rem, 2.6vw, 1.5rem);
+  font-weight: 500;
+}
+
+.journey-heads span {
+  color: var(--cream-quiet);
+  font-size: 0.8rem;
+  line-height: 1.35;
+}
+
+.journey-steps {
+  position: relative;
+  display: grid;
+  gap: 1.5rem;
+  margin: 1.2rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.journey-steps li {
+  position: relative;
+  width: 33.333%;
+  margin-left: 16.667%;
+  padding-bottom: 1.1rem;
+}
+
+.journey-steps li.is-right { margin-left: 50%; }
+.journey-steps li.is-wide { width: 66.667%; }
+
+.journey-words {
+  margin: 0 0.9rem;
+  text-align: center;
+}
+
+/* The widest step crosses the middle lane, which stops behind its words. */
+.is-wide .journey-words {
+  width: fit-content;
+  margin: 0 auto;
+  padding: 0 0.8rem 0.3rem;
+  background-color: var(--leather);
+}
+
+.journey h3 {
+  margin: 0;
+  color: var(--cream);
+  font-family: var(--font-display);
+  font-size: 1.2rem;
+  font-weight: 500;
+  line-height: 1.3;
+}
+
+.journey h3 b {
+  display: inline-grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  margin-right: 0.5rem;
+  border-radius: 50%;
+  background-color: var(--brass);
+  color: var(--leather-deep);
+  font-family: var(--font-sans);
+  font-size: 0.8rem;
+  font-weight: 700;
+  vertical-align: 0.1rem;
+}
+
+.journey-words p {
+  text-wrap: balance;
+  margin: 0.25rem 0 0;
+  color: var(--cream-quiet);
+  font-size: 0.875rem;
+  line-height: 1.45;
+}
+
+.journey-words q {
+  display: block;
+  margin: 0.45rem 0;
+  padding: 0.5rem 0.75rem;
+  border-radius: 0.7rem;
+  background-color: var(--cream);
+  color: #23201b;
+  font-family: var(--font-display);
+  font-size: 1rem;
+  font-style: italic;
+  line-height: 1.35;
+}
+
+.journey-arrow {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 2px;
+  margin: 0 3px;
+  background-color: var(--brass);
+}
+
+.journey-arrow::before,
+.journey-arrow::after {
+  content: "";
+  position: absolute;
+  top: -5px;
+  border: 6px solid transparent;
+}
+
+.journey-arrow::after { right: -1px; border-right-width: 0; border-left: 10px solid var(--brass); }
+.journey-arrow::before { left: -1px; border-left-width: 0; border-right: 10px solid var(--brass); }
+.journey-steps li:not(.goes-back) .journey-arrow::before,
+.journey-steps li.goes-back:not(.goes-both) .journey-arrow::after { display: none; }
+
+.harness-choice {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
+  gap: 0.9rem;
+}
+
+.harness-choice article {
+  padding: 1rem 1.1rem;
+  border: 1px solid var(--line);
+  border-radius: 0.9rem;
+}
+
+.harness-choice .is-ours {
+  border-color: var(--sage);
+  background-color: var(--card);
+}
+
+.harness-choice h2,
+.harness-start h2,
+.harness-start h3 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.15rem;
+}
+
+.harness-choice p {
+  margin: 0.35rem 0 0;
+  line-height: 1.55;
+}
+
+.harness-start {
+  padding: 0.9rem;
+}
+
+.harness-start ol {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+  gap: 1.2rem;
+  margin: 0.8rem 0 0;
+  padding: 0;
+  counter-reset: start;
+  list-style: none;
+}
+
+.harness-start li {
+  counter-increment: start;
+  min-width: 0;
+}
+
+.harness-start h3 {
+  font-size: 1rem;
+}
+
+.harness-start h3::before {
+  content: counter(start) ". ";
+  color: var(--bronze);
+}
+
+.harness-start p {
+  margin: 0.2rem 0 0.6rem;
+  color: var(--muted);
+}
+
+.copy-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  padding: 0.4rem 0.4rem 0.4rem 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: 0.7rem;
+  background-color: var(--card-2);
+}
+
+.copy-line > span:first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+.copy-line .chip {
+  flex: none;
+}
+
+.harness-say {
+  display: grid;
+  gap: 0.35rem;
+  margin-bottom: 0.9rem;
+}
+
+@media (max-width: 47.99rem) {
+  .journey {
+    padding-inline: 1rem;
+  }
+
+  /* Words take the whole width here. The arrow beneath still runs lane to lane. */
+  .journey-steps li,
+  .journey-steps li.is-right,
+  .journey-steps li.is-wide {
+    width: auto;
+    margin-left: 0;
+  }
+
+  .journey-words {
+    width: fit-content;
+    margin: 0 auto;
+    padding: 0.2rem 0.5rem 0.4rem;
+    background-color: var(--leather);
+  }
+
+  .journey-steps .journey-arrow { right: 50%; left: 16.667%; }
+  .journey-steps .is-right .journey-arrow { right: 16.667%; left: 50%; }
+  .journey-steps .is-wide .journey-arrow { right: 16.667%; }
+}

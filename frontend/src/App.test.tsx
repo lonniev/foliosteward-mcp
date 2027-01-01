@@ -169,15 +169,20 @@ describe("principal gallery", () => {
 });
 
 describe("harness", () => {
-  it("shows the three FastMCP playbook layers without competitor copy", async () => {
+  it("says why the page exists, how a request travels, and how to start, without competitor names", async () => {
     signInForTest();
     const user = userEvent.setup();
     render(<App />);
     await user.click(screen.getByRole("link", { name: "Harness" }));
-    expect(screen.getByRole("heading", { name: "SkillCatalogProvider" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "@mcp.prompt" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "list_playbooks / get_playbook" })).toBeInTheDocument();
-    expect(screen.getAllByText(/Claude, Cursor, ChatGPT, and custom agents/i).length).toBeGreaterThan(0);
+    expect(screen.getByText("Bring the AI you already use.")).toBeInTheDocument();
+    const journey = screen.getByRole("figure", { name: "How one request travels" });
+    const steps = within(journey).getAllByRole("listitem").map((step) => step.textContent);
+    expect(steps).toHaveLength(6);
+    expect(steps[0]).toMatch(/^You to Your AI: .*You ask/);
+    expect(steps[2]).toMatch(/^FolioSteward to Your AI: /);
+    expect(steps[3]).toMatch(/^Your AI and You: /);
+    expect(screen.getByText("https://foliosteward-mcp.fastmcp.app/mcp")).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/SkillCatalogProvider|@mcp\.prompt|SKILL\.md/);
     expect(document.body.textContent).not.toMatch(/estatespace|estate space|lily|competitor|competitive/i);
   });
 
