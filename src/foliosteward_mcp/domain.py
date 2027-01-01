@@ -50,8 +50,6 @@ from foliosteward_mcp.tags import (
     tags_match,
     with_tags,
 )
-from foliosteward_mcp.taskbooth import UNAVAILABLE as TASKBOOTH_UNAVAILABLE
-from foliosteward_mcp.taskbooth import TaskBoothError, TaskBoothNotConnected, craftsman_npub, task_team_ref
 from foliosteward_mcp.validate import (
     ASSET_CONDITIONS,
     MAX_PAGE,
@@ -1998,57 +1996,6 @@ async def member_purser(purser: Any, caller: str, member_npub: str) -> dict[str,
         "moves_sats": False,
         **sponsorship,
     }
-
-
-async def list_commissions(
-    store: FolioStore, taskbooth: Any, steward: str, caller: str, *,
-    office_id: str, kind: str, record_id: str, seat: Any = None, check: Any = None,
-    limit: int = 20, offset: int = 0,
-) -> dict[str, Any]:
-    """TaskBooth commissions whose refs include this folio URI. Seats craftsmen on the time-boxed team."""
-    if kind not in {"property", "asset"}:
-        raise FolioError("commissions are listed for a property or an asset")
-    table = "properties" if kind == "property" else "assets"
-    row = await store.get_row(table, steward, require_id(record_id, field="id"))
-    if row.get("office_id") != office_id:
-        raise NotFound(f"No {table} row answers to {record_id}")
-    ref = format_ref(kind, office_id, record_id)
-    try:
-        answer = await taskbooth.call(caller, "list_tasks", {"ref": ref, "limit": limit, "offset": offset})
-    except TaskBoothNotConnected as exc:
-        return {"success": False, "ref": ref, "error": str(exc), "error_code": "taskbooth_connect"}
-    except TaskBoothError:
-        return {"success": False, "ref": ref, "error": TASKBOOTH_UNAVAILABLE, "error_code": "taskbooth_unavailable"}
-    tasks = answer.get("tasks") or answer.get("rows") or []
-    seated = []
-    checks = []
-    for task in tasks:
-        payload = task if isinstance(task, dict) else {}
-        npub = craftsman_npub(payload)
-        if not npub:
-            continue
-        hosted = task_team_ref(payload)
-        if hosted and check is not None:
-            verdict = await check(hosted, npub)
-            checks.append({"team_ref": hosted, "member_npub": npub, **verdict})
-            if verdict.get("success") is not True:
-                continue
-        if seat is None:
-            continue
-        member = await seat(office_id, steward, npub)
-        seated.append(member)
-    out = {
-        "success": True,
-        "ref": ref,
-        "total": int(answer.get("total") or len(tasks)),
-        "limit": limit,
-        "offset": offset,
-        "rows": tasks,
-        "craftsmen": seated,
-    }
-    if checks:
-        out["team_checks"] = checks
-    return out
 
 
 SUBJECT_KINDS = ("property", "asset")

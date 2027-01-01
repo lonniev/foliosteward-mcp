@@ -14,6 +14,7 @@ vi.mock("./lib/mcp.ts", async (importOriginal) => {
     listProperties: vi.fn(),
     listStaff: vi.fn(),
     listTasks: vi.fn(),
+    listCommissions: vi.fn(),
     listSops: vi.fn(),
     listBudgets: vi.fn(),
     listExpenses: vi.fn(),
@@ -46,6 +47,7 @@ import {
   listSops,
   listStaff,
   listTasks,
+  listCommissions,
   runReport,
 } from "./lib/mcp.ts";
 
@@ -74,6 +76,7 @@ beforeEach(() => {
   vi.mocked(listAssets).mockResolvedValue(empty as never);
   vi.mocked(listStaff).mockResolvedValue({ ...empty, total: 1, rows: [{ id: "st1", office_id: "of1", name: "Ada Keeper", status: "available" }] } as never);
   vi.mocked(listTasks).mockResolvedValue(empty as never);
+  vi.mocked(listCommissions).mockResolvedValue(empty as never);
   vi.mocked(listSops).mockResolvedValue(empty as never);
   vi.mocked(listBudgets).mockResolvedValue(empty as never);
   vi.mocked(listExpenses).mockResolvedValue(empty as never);
@@ -114,6 +117,7 @@ describe("waiting views keep a ghost of the real layout", () => {
     vi.mocked(listProperties).mockReturnValue(hang() as never);
     vi.mocked(listAssets).mockReturnValue(hang() as never);
     vi.mocked(listTasks).mockReturnValue(hang() as never);
+    vi.mocked(listCommissions).mockReturnValue(hang() as never);
     vi.mocked(listStaff).mockReturnValue(hang() as never);
     vi.mocked(listSops).mockReturnValue(hang() as never);
     vi.mocked(listBudgets).mockReturnValue(hang() as never);
@@ -152,6 +156,7 @@ describe("waiting views keep a ghost of the real layout", () => {
       vi.mocked(listProperties).mockRejectedValue(refused);
       vi.mocked(listAssets).mockRejectedValue(refused);
       vi.mocked(listTasks).mockRejectedValue(refused);
+      vi.mocked(listCommissions).mockRejectedValue(refused);
       vi.mocked(listStaff).mockRejectedValue(refused);
       vi.mocked(listSops).mockRejectedValue(refused);
       vi.mocked(listBudgets).mockRejectedValue(refused);
@@ -178,7 +183,7 @@ describe("waiting views keep a ghost of the real layout", () => {
   it.each(SECTIONS)("keeps one Buy credits link on $path when the offices answer last", async ({ path }) => {
     signInForTest();
     const refused = unfunded();
-    for (const read of [listProperties, listAssets, listTasks, listStaff, listSops, listBudgets, listExpenses, budgetSummary, listPeople, listDecisions, listRolodex, listDocuments]) {
+    for (const read of [listProperties, listAssets, listTasks, listCommissions, listStaff, listSops, listBudgets, listExpenses, budgetSummary, listPeople, listDecisions, listRolodex, listDocuments]) {
       vi.mocked(read).mockRejectedValue(refused);
     }
     let refuseOffices: () => void = () => undefined;

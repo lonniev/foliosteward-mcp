@@ -1,9 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { COMMISSION_MARKET_URL, PURSER_URL, commissionForAssetHref, folioRef, fundCrewMemberHref } from "./deepLinks.ts";
+import { COMMISSION_MARKET_URL, PURSER_URL, commissionForAssetHref, folioRef, fundCrewMemberHref, newCommissionHref } from "./deepLinks.ts";
 
 describe("folio deep links", () => {
   it("names a record by the folio ref grammar", () => {
     expect(folioRef("of1", "property", "prp-1")).toBe("folio://office/of1/property/prp-1");
+  });
+
+  it("names the whole office as the source of a commission that is for no one record", () => {
+    const url = new URL(newCommissionHref("of1"));
+    expect(url.origin + url.pathname).toBe(`${COMMISSION_MARKET_URL}/commissions/new`);
+    expect([...url.searchParams]).toEqual([["ref", "folio://office/of1"]]);
   });
 
   it("opens CommissionMarket's new commission with the ref and title, URL-encoded, and no project", () => {

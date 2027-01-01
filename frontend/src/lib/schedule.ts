@@ -62,6 +62,16 @@ export function visibleRange(anchor: Date, view: ScheduleView): { start: string;
   return { start: isoDate(days[0]), end: isoDate(days[41]), days };
 }
 
+/** A span of days as a person writes it: one day once, and the month once when both ends share it. */
+export function spanLabel(startsOn: string, endsOn: string): string {
+  const start = parseIsoDate(startsOn);
+  const end = parseIsoDate(endsOn || startsOn);
+  const text = start.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  if (isoDate(start) === isoDate(end)) return text;
+  const sameMonth = start.getMonth() === end.getMonth() && start.getFullYear() === end.getFullYear();
+  return `${text} – ${end.toLocaleDateString("en-US", sameMonth ? { day: "numeric" } : { month: "short", day: "numeric" })}`;
+}
+
 export function bookingDay(value: string): string {
   return (value || "").slice(0, 10);
 }

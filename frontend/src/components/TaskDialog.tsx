@@ -1,8 +1,10 @@
 import { useState, type ReactNode } from "react";
+import { ExternalLink } from "lucide-react";
 import { ActionButton } from "./ActionButton.tsx";
 import { AttachmentsPanel } from "./AttachmentsPanel.tsx";
 import { FolioModal } from "./FolioModal.tsx";
 import { RecordPicker, type RecordKind } from "./RecordPicker.tsx";
+import { commissionForAssetHref } from "../lib/deepLinks.ts";
 import { folioFailureMessage, folioRecordRef, saveTask, type LiveTask, type TaskStatus } from "../lib/mcp.ts";
 import { canManageMembers, useOffice } from "../office.tsx";
 
@@ -116,6 +118,17 @@ export function TaskDialog({ start, held = null, sopTitle = "", heading = "New T
           </div>
           {fault ? <p role="alert" className="muted">{fault}</p> : null}
           <div className="card-actions" style={{ marginTop: "0.7rem" }}>
+            {draft.id && draft.status !== "done" ? (
+              <a
+                className="chip"
+                href={commissionForAssetHref({ officeId: draft.office_id, kind: "task", id: draft.id, title: draft.title })}
+                target="_blank"
+                rel="noreferrer"
+              >
+                Commission this work
+                <ExternalLink size={14} aria-hidden="true" />
+              </a>
+            ) : null}
             <ActionButton action="save" accent disabled={saving || !draft.title.trim()} onClick={() => void save()}>
               {saving ? "Saving…" : "Save"}
             </ActionButton>

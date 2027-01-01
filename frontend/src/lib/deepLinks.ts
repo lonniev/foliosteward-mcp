@@ -30,6 +30,11 @@ export function commissionForAssetHref(source: { officeId: string; kind: FolioKi
   return `${COMMISSION_MARKET_URL}/commissions/new?${params.toString()}`;
 }
 
+/** CommissionMarket's new-commission page, with the whole office as its source, so what is posted lists itself in the folio. */
+export function newCommissionHref(officeId: string): string {
+  return `${COMMISSION_MARKET_URL}/commissions/new?${new URLSearchParams({ ref: `folio://office/${officeId}` }).toString()}`;
+}
+
 /** Purser's People page, opened at the sponsored person's row. Purser addresses a row by the person's npub. */
 export function fundCrewMemberHref(npub: string): string {
   return `${PURSER_URL}/people?open=${encodeURIComponent(npub.trim())}`;

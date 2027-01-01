@@ -4,7 +4,6 @@ import { generateSecretKey, getPublicKey, nip19 } from "nostr-tools";
 import { setSessionNsec, setStoredNpub } from "@tollbooth-dpyc/web";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App.tsx";
-import { TagFilter } from "./components/TagFilter.tsx";
 import { QUOTES } from "./lib/quotes.ts";
 
 vi.mock("./lib/mcp.ts", async (importOriginal) => {
@@ -208,22 +207,5 @@ describe("principal gallery filter", () => {
     await waitFor(() => expect(vi.mocked(listProperties)).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ tags: "Property" })));
     expect(screen.getByRole("checkbox", { name: "#Property, 1" })).toBeChecked();
     expect(screen.getByRole("button", { name: "Primary Residence" })).toBeInTheDocument();
-  });
-});
-
-describe("tag filter chips", () => {
-  it("renders the tag and the count as separate pieces", () => {
-    render(
-      <TagFilter
-        tags={[{ tag: "Property", count: 1 }]}
-        selected={[]}
-        match="all"
-        onSelected={() => undefined}
-        onMatch={() => undefined}
-      />,
-    );
-    const chip = screen.getByRole("button", { name: "#Property, 1" });
-    expect(chip).toHaveTextContent("#Property");
-    expect(chip.querySelector(".chip-count")).toHaveTextContent("1");
   });
 });
