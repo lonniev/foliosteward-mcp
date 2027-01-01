@@ -24,6 +24,7 @@ vi.mock("./lib/mcp.ts", async (importOriginal) => {
     listOffices: vi.fn(),
     listDocuments: vi.fn(),
     saveDocument: vi.fn(),
+    deleteDocument: vi.fn(),
     listOfficeMembers: vi.fn(),
     listPendingOfficeInvites: vi.fn(),
     listAssets: vi.fn(),
@@ -41,6 +42,7 @@ vi.mock("./lib/mcp.ts", async (importOriginal) => {
 
 import {
   budgetSummary,
+  deleteDocument,
   getAsset,
   listAssets,
   listBudgets,
@@ -326,6 +328,17 @@ describe("vault page", () => {
     expect(screen.getByText("Do not store alarm codes or gate PINs in plain files.")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Cancel" }));
     expect(screen.queryByLabelText("Add file")).not.toBeInTheDocument();
+  });
+
+  it("asks before a file is deleted", async () => {
+    signInForTest();
+    const user = userEvent.setup();
+    render(<App />);
+    await user.selectOptions(await screen.findByLabelText("Principal / Family Office"), "off-1");
+    await user.click((await screen.findAllByRole("button", { name: "Delete" }))[0]);
+    expect(screen.getByRole("dialog", { name: "Delete this file?" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(deleteDocument).not.toHaveBeenCalled();
   });
 
   it("shows a load error without an empty state on top of it", async () => {

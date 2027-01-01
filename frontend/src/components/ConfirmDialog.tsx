@@ -42,6 +42,8 @@ export function ConfirmDialog({ title, confirmLabel, children, onConfirm, onClos
       className="confirm-dialog card"
       aria-labelledby={heading}
       aria-describedby={words}
+      // Escape answers this question only, not the dialog it was asked from.
+      onKeyDown={(event) => event.stopPropagation()}
       onCancel={(event) => { event.preventDefault(); if (!busy) onClose(); }}
     >
       <h2 id={heading} className="display">{title}</h2>
