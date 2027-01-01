@@ -1,0 +1,2 @@
+- The office's principal is listed under Family even when their Family seat is missing or has lapsed.
+- Each person shows the name saved here, their NIP-05 alias, and their npub, on their card, their page, and in Family Members. An alias read from Nostr shows only when its domain confirms it. The edit form has a NIP-05 field.
