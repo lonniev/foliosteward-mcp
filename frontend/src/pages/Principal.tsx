@@ -6,7 +6,7 @@ import { LoadingQuotes } from "../components/LoadingQuotes.tsx";
 import { PageHeader } from "../components/PageHeader.tsx";
 import { AssetPager } from "../components/AssetPager.tsx";
 import { HoldingSpotlight } from "../components/HoldingSpotlight.tsx";
-import { TagFilter } from "../components/TagFilter.tsx";
+import { TagSelect } from "../components/TagSelect.tsx";
 import { TrophyGallery } from "../components/TrophyGallery.tsx";
 import type { SavedParcelProperty } from "../data/parcels.ts";
 import { getProperty, listAssets, listProperties, saveFamilyOffice, savedPropertyFromLive, type LiveAsset } from "../lib/mcp.ts";
@@ -73,6 +73,7 @@ export default function Principal({ hideHeader = false }: { hideHeader?: boolean
   const { session } = useAppShell();
   const { lens, setLens } = useLens();
   const [selected, setSelected] = useState<TrophyItem | null>(null);
+  const [lastOpen, setLastOpen] = useState("");
   const [openingRecord, setOpeningRecord] = useState(false);
   const [edits, setEdits] = useState<Record<string, SavedParcelProperty | LiveAsset>>({});
   const [creating, setCreating] = useState(false);
@@ -204,11 +205,11 @@ export default function Principal({ hideHeader = false }: { hideHeader?: boolean
         </>
       ) : (
         <>
-          {openingRecord || (session.signedIn && (!folio.data || fetching)) ? (
+          {openingRecord || (session.signedIn && !folio.data) ? (
             <LoadingQuotes heading={openingRecord ? "Reading the record…" : "Reading the folio…"} />
           ) : null}
           {folio.data && !selected && (trophies.length > 0 || tagCatalog.length > 0 || selectedTags.length > 0 || query) ? (
-            <div className="assets-board">
+            <div className="assets-board" aria-busy={fetching}>
               <div className="holdings-toolbar">
                 <TableFilter
                   search={{
@@ -224,7 +225,7 @@ export default function Principal({ hideHeader = false }: { hideHeader?: boolean
                   }}
                   classNames={TABLE_FILTER}
                 />
-                <TagFilter
+                <TagSelect
                   tags={tagCatalog}
                   selected={selectedTags}
                   match={match}
@@ -235,6 +236,8 @@ export default function Principal({ hideHeader = false }: { hideHeader?: boolean
               {trophies.length ? (
                 <TrophyGallery
                   items={trophies}
+                  startAt={lastOpen}
+                  filter={`${folioKey}:${query.trim()}`}
                   onOpen={openItem}
                 />
               ) : null}
@@ -273,7 +276,11 @@ export default function Principal({ hideHeader = false }: { hideHeader?: boolean
           previous={before?.name}
           next={after?.name}
           onStep={step}
-          onClose={() => setSelected(null)}
+          onClose={() => {
+            const card = trophies[at] ?? selected;
+            setLastOpen(`${card.kind}-${card.id}`);
+            setSelected(null);
+          }}
         >
           <HoldingSpotlight
             item={selected}

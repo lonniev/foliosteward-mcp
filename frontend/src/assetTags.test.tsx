@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { generateSecretKey, getPublicKey, nip19 } from "nostr-tools";
@@ -5,6 +6,7 @@ import { setSessionNsec, setStoredNpub } from "@tollbooth-dpyc/web";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App.tsx";
 import { TagInput } from "./components/TagInput.tsx";
+import { TagSelect } from "./components/TagSelect.tsx";
 import { TagPicker } from "./components/TagPicker.tsx";
 import { clearHoldings, holdingsKey, rememberHoldings } from "./lib/folioHoldings.ts";
 
@@ -165,6 +167,36 @@ describe("holding tags", () => {
     render(<App />);
     const cell = await screen.findByRole("cell", { name: "Harbor launch" });
     expect(cell.querySelector("img.holding-thumb")).toHaveAttribute("src", "https://example.com/launch.jpg");
+  });
+
+  it("ticks several tags in one open list, and keeps one that is no longer in use", async () => {
+    const user = userEvent.setup();
+    const onMatch = vi.fn();
+    const tags = ["Auto", "Boat", "Hay", "Kubota", "Yacht", "Tractor", "Winter", "Barn"].map((tag, index) => ({ tag, count: 9 - index }));
+    function Held() {
+      const [selected, setSelected] = useState(["Retired"]);
+      return <><TagSelect tags={tags} selected={selected} match="all" onSelected={setSelected} onMatch={onMatch} /><button type="button">Elsewhere</button></>;
+    }
+    render(<Held />);
+    const trigger = screen.getByRole("button", { name: "Filter by tag: #Retired" });
+    await user.click(trigger);
+    await user.click(screen.getByRole("checkbox", { name: "#Retired, 0" }));
+    expect(screen.queryByRole("checkbox", { name: "#Retired, 0" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("checkbox", { name: "#Boat, 8" }));
+    await user.click(screen.getByRole("checkbox", { name: "#Kubota, 6" }));
+    expect(trigger).toHaveTextContent("#Boat, #Kubota");
+    await user.selectOptions(screen.getByRole("combobox", { name: "Match tags" }), "any");
+    expect(onMatch).toHaveBeenCalledWith("any");
+    await user.click(screen.getByRole("checkbox", { name: "#Auto, 9" }));
+    expect(trigger).toHaveTextContent("3 tags");
+    await user.click(screen.getByRole("button", { name: "Clear" }));
+    expect(trigger).toHaveTextContent("Tags");
+    await user.keyboard("{Escape}");
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
+    expect(trigger).toHaveFocus();
+    await user.click(trigger);
+    await user.click(screen.getByRole("button", { name: "Elsewhere" }));
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
   });
 
   it("counts each tag once when the list comes from the held holdings", async () => {

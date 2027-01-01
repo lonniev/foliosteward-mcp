@@ -13,6 +13,7 @@ from tollbooth.tools.proof import ApprovalReply
 os.environ.setdefault("TOLLBOOTH_NOSTR_OPERATOR_NSEC", PrivateKey().nsec)
 
 from foliosteward_mcp import access, domain, server, vault
+from foliosteward_mcp.errors import FolioError
 from tests.memory_groups import MemoryGroupStore
 
 
@@ -122,3 +123,40 @@ async def test_list_rows_carry_stored_renewal_and_expiry_dates(store, steward, g
     row = next(item for item in docs["rows"] if item["id"] == saved["document"]["id"])
     assert row["expires_at"] == "2026-12-31"
     assert "notes" not in row
+
+
+async def test_obligation_list_keeps_what_the_sources_page_shows(store, steward, groups):
+    _key, npub = steward
+    page = await _body("list_obligations", jurisdiction="VT", limit=50, npub=npub)
+    rows = {row["id"]: row for row in page["rows"]}
+    homestead = rows["vt-hs"]
+    assert homestead["source_url"] == "https://tax.vermont.gov/homestead-declaration"
+    assert homestead["source_title"]
+    assert homestead["as_of"]
+    assert (homestead["verified"], homestead["review"]) == (True, "verified")
+    gap = rows["vt-prop"]
+    assert (gap["verified"], gap["review"]) == (False, "gap")
+    assert "source_url" not in gap
+    assert "notes" not in homestead
+
+
+async def test_obligation_list_for_an_office_is_federal_plus_its_property_states(store, steward, groups, monkeypatch):
+    _key, npub = steward
+    office = (await access.save_office(server.runtime, store, npub, name="Hill House"))["office"]["id"]
+    bare = await _body("list_obligations", office_id=office, limit=100, npub=npub)
+    assert {row["jurisdiction_code"] for row in bare["rows"]} == {"US"}
+    await domain.save_property(store, npub, office_id=office, name="Farm", state="vt")
+    for scope in (office, "all"):
+        page = await _body("list_obligations", office_id=scope, limit=100, npub=npub)
+        assert {row["jurisdiction_code"] for row in page["rows"]} == {"US", "VT"}
+        assert page["coverage"] == ""
+    await domain.save_property(store, npub, office_id=office, name="Flat", state="NY")
+    page = await _body("list_obligations", office_id=office, limit=100, npub=npub)
+    assert page["coverage"] == "no obligations recorded for NY yet"
+
+    async def _unproven(_npub: str):
+        return {"success": False, "error": "proof is required"}
+
+    monkeypatch.setattr(server.runtime, "require_caller_proof", _unproven)
+    with pytest.raises(FolioError, match="proof is required"):
+        await _body("list_obligations", office_id="all", npub=npub)

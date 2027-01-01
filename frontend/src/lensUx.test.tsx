@@ -247,8 +247,8 @@ describe("principal trophy gallery", () => {
     render(<App />);
     expect(await screen.findByRole("button", { name: "North pasture barn" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Harbor launch" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Prev" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Next" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Previous assets" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Next assets" })).toBeInTheDocument();
     expect(screen.getByText("$510,000")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "North pasture barn" }));
     expect(await screen.findByRole("region", { name: "Spotlight" })).toBeInTheDocument();

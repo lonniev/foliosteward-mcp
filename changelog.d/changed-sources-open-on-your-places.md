@@ -1,0 +1,1 @@
+- The Sources page opens on "Your places": federal obligations plus those for the states where the chosen family office has property. The other jurisdictions and All stay in the menu. `list_obligations` takes an `office_id` for the same view.

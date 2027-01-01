@@ -43,6 +43,7 @@ export const hi: Record<FolioKey, string> = {
   "review.none": "नहीं मिला",
   "review.gap": "कमी",
   "review.unverified": "असत्यापित",
+  "jurisdiction.mine": "आपके स्थान",
   "jurisdiction.all": "सभी",
   "jurisdiction.us": "संघीय",
   "jurisdiction.ca": "कैलिफ़ोर्निया",

@@ -51,7 +51,7 @@ The roll rule is separate from the date rule. If the computed date falls on a Sa
 
 Read tools, paginated:
 
-- `list_obligations`, `get_obligation`
+- `list_obligations` (with `office_id`, the federal rows plus the states where that office has property), `get_obligation`
 - `report_expense_register`, `report_payroll_summary`, `report_vendor_roster`, `report_asset_inventory`, `report_insurance_schedule`, `report_tax_package`
 - `report_deadline_calendar` — federal obligations, plus obligations for each property's state, county, and locality. If a jurisdiction has no obligations, the calendar says `no obligations recorded for <jurisdiction> yet` and points to the research skill.
 

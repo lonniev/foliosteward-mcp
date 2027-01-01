@@ -43,6 +43,7 @@ export const es: Record<FolioKey, string> = {
   "review.none": "No encontrada",
   "review.gap": "Hueco",
   "review.unverified": "Sin verificar",
+  "jurisdiction.mine": "Sus lugares",
   "jurisdiction.all": "Todas",
   "jurisdiction.us": "Federal",
   "jurisdiction.ca": "California",
