@@ -27,6 +27,7 @@ async def test_the_fields_the_playbooks_teach_are_ones_the_tools_take():
 @pytest.mark.parametrize("name", [
     "carry-out-sop", "assign-crew-work", "steward-week-ahead", "expense-from-receipt",
     "paper-into-vault", "prepare-for-a-stay", "grounds-walkthrough", "onboard-estate",
+    "family-member-from-photo",
 ])
 async def test_a_stewards_playbook_names_only_real_tools_and_playbooks(name):
     body = catalog.get_playbook(name)["body"]
@@ -48,6 +49,7 @@ async def test_every_field_a_playbook_passes_is_one_its_tools_take():
     for name in (
         "carry-out-sop", "assign-crew-work", "steward-week-ahead", "expense-from-receipt",
         "paper-into-vault", "prepare-for-a-stay", "grounds-walkthrough", "onboard-estate",
+        "family-member-from-photo",
     ):
         body = catalog.get_playbook(name)["body"]
         taken = set().union(*(tools[tool] for tool in re.findall(r"`(foliosteward_[a-z_]+)`", body)))

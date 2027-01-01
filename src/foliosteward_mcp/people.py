@@ -286,23 +286,25 @@ def _location_id(office_id: str, npub: str) -> str:
 
 
 async def save_person(store: FolioStore, owner: str, **fields: Any) -> dict[str, Any]:
-    """Save the contact record. A blank npub is allowed and grants no sign-in."""
-    npub = optional_npub(fields.get("contact_npub") or fields.get("npub"), field="contact npub")
-    saved = await domain.save_rolodex(
-        store,
-        owner,
-        office_id=fields.get("office_id"),
-        category=fields.get("category") or "vendor",
-        name=fields.get("name"),
-        contact_npub=npub,
-        role=fields.get("role") or "",
-        nip05=fields.get("nip05") or "",
-        notes=fields.get("notes") or "",
-        custom_fields=fields.get("custom_fields") or "",
-        entry_id=fields.get("entry_id") or fields.get("rolodex_id") or "",
-        display_photo_document_id=fields.get("display_photo_document_id"),
-    )
-    return {"success": True, "entry": saved["entry"], "sign_in": person_sign_in(npub)}
+    """Save the contact record. A field left out keeps what is stored. A blank npub is allowed and grants no sign-in."""
+    entry_id = str(fields.get("entry_id") or "").strip()
+    fields["contact_npub"] = await _own_npub(store, owner, str(fields.get("office_id") or ""), entry_id, fields.get("contact_npub"))
+    if not entry_id and not fields.get("category"):
+        fields["category"] = "vendor"
+    saved = await domain.save_rolodex(store, owner, **fields)
+    return {"success": True, "entry": saved["entry"], "sign_in": person_sign_in(saved["entry"].get("npub"))}
+
+
+async def _own_npub(store: FolioStore, owner: str, office_id: str, entry_id: str, given: str | None) -> str | None:
+    """The npub being saved, refused when another person in the office already holds it."""
+    if given is None:
+        return None
+    npub = optional_npub(given, field="contact npub")
+    if npub:
+        for row in await _all_rows(store, "rolodex", owner, office_id):
+            if row.get("npub") == npub and row["id"] != entry_id:
+                raise FolioError(f"{row['name']} already holds that npub. Pass entry_id {row['id']} to update them.")
+    return npub
 
 
 async def set_team(

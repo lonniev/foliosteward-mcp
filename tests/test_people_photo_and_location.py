@@ -106,3 +106,54 @@ async def test_a_stranger_or_an_impossible_place_is_refused(store, groups):  # n
     for lat, lon in ((91, 0), (0, 181), (float("nan"), 0), (None, None)):
         with pytest.raises(FolioError, match="lat must be"):
             await people.share_location(store, owner, office_id, owner, lat=lat, lon=lon)
+
+
+async def test_an_update_keeps_what_it_leaves_out_and_a_blank_clears_it(store, groups):  # noqa: F811
+    _, owner = _person()
+    _, ada = _person()
+    office_id = await _office(store, owner)
+    made = (await _call(
+        "save_person", npub=owner, office_id=office_id, name="Ada Ash", category="family", role="Daughter",
+        contact_npub=ada, nip05="ada@ash.example", notes="Rides", custom_fields='{"email": "ada@ash.example"}',
+    ))["entry"]
+    photo = (await vault.save_document(
+        store, owner, office_id=office_id, title="Ada", filename="ada.png", category="photo", mime_type="image/png",
+        subject_ref=format_ref("person", office_id, made["id"]), caller=owner, roles=["principal"],
+    ))["document"]["id"]
+
+    saved = await _call("save_person", npub=owner, office_id=office_id, entry_id=made["id"], display_photo_document_id=photo)
+    assert saved["sign_in"] is True
+    same = ("name", "category", "role", "npub", "nip05", "notes", "custom_fields")
+    assert {key: saved["entry"][key] for key in same} == {key: made[key] for key in same}
+    assert saved["entry"]["display_photo_document_id"] == photo
+
+    kept = (await _call(
+        "save_rolodex", npub=owner, office_id=office_id, entry_id=made["id"], category="family", name="Ada Ash", contact_npub=ada,
+    ))["entry"]
+    assert (kept["role"], kept["nip05"], kept["notes"]) == ("Daughter", "ada@ash.example", "Rides")
+
+    bare = await _call("save_person", npub=owner, office_id=office_id, entry_id=made["id"], contact_npub="", role="", custom_fields="")
+    assert (bare["entry"]["npub"], bare["entry"]["role"], bare["entry"]["custom_fields"], bare["sign_in"]) == ("", "", [], False)
+    assert bare["entry"]["nip05"] == "ada@ash.example"
+
+
+async def test_a_new_person_needs_a_name_and_is_a_vendor_unless_said(store, groups):  # noqa: F811
+    _, owner = _person()
+    office_id = await _office(store, owner)
+    with pytest.raises(FolioError, match="name"):
+        await _call("save_person", npub=owner, office_id=office_id, category="family")
+    assert (await _call("save_person", npub=owner, office_id=office_id, name="Bea"))["entry"]["category"] == "vendor"
+
+
+async def test_an_alias_names_the_npub_and_one_npub_is_one_person(store, groups, monkeypatch):  # noqa: F811
+    _, owner = _person()
+    _, ada = _person()
+    office_id = await _office(store, owner)
+    monkeypatch.setattr("tollbooth.nip05.resolve_nip05", lambda alias: {"ada@ash.example": ada}[alias])
+    who = {"npub": owner, "office_id": office_id, "category": "family", "contact_npub": "ada@ash.example", "nip05": "ada@ash.example"}
+    made = (await _call("save_person", name="Ada Ash", **who))["entry"]
+    assert (made["npub"], made["nip05"]) == (ada, "ada@ash.example")
+
+    with pytest.raises(FolioError, match=made["id"]):
+        await _call("save_person", name="Ada A.", **who)
+    assert (await _call("save_person", name="Ada A.", entry_id=made["id"], **who))["entry"]["id"] == made["id"]

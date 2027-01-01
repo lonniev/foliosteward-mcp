@@ -51,6 +51,8 @@ Covered records carry a `ref`. Offices use `folio://office/<office_id>`. Estates
 
 An asset carries `identifiers` such as a VIN, hull number, tail number, or serial number. FolioSteward runs no AI of its own. To add an asset from a photo of its title, the calling agent reads the photo and saves what it found, following the `asset-from-title` playbook.
 
+A person carries a name, a role, an npub, a NIP-05 alias, and a display photo from the Vault. An update keeps the fields it leaves out, and each npub belongs to one person in an office. The `family-member-from-photo` playbook tells the calling agent how to add or update a family member from a portrait.
+
 An asset can also carry `purchased_on`, `purchase_price_usd`, and `seller_vendor_id`. Assets that belong together, such as a tractor and its implements, share a tag. The `equipment-from-sales-agreement` playbook tells the calling agent how to add a machine and its implements from the dealer's paperwork.
 
 An insurance policy is one record for each term: the carrier, the number, the dates, the amounts, who to call, and each property or asset it covers. The Renewals page, the insurance schedule, and each covered asset read it. The `policy-from-declarations` playbook tells the calling agent how to read a declarations page, save the policy, and set its renewal task.

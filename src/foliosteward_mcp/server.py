@@ -580,6 +580,11 @@ def asset_from_title_prompt() -> str:
     return catalog.get_playbook("asset-from-title")["body"]
 
 
+@mcp.prompt(name="family_member_from_photo", title="Family Member from a Photo", description="Add a family member, or update the one on file, with their portrait, name, and Nostr alias.")
+def family_member_from_photo_prompt() -> str:
+    return catalog.get_playbook("family-member-from-photo")["body"]
+
+
 @mcp.prompt(name="sop_from_description", title="SOP from Description", description="Turn a steward's own account of a job into a clear SOP with links to what it names.")
 def sop_from_description_prompt() -> str:
     return catalog.get_playbook("sop-from-description")["body"]
@@ -1264,11 +1269,11 @@ async def list_rolodex(
 @tool
 @runtime.paid_tool(SAVE_ROLODEX_UUID)
 async def save_rolodex(
-    office_id: str, category: str, name: str, contact_npub: str, role: str = "",
-    nip05: str = "", notes: str = "", custom_fields: str = "", entry_id: str = "",
+    office_id: str, category: str, name: str, contact_npub: str, role: str | None = None,
+    nip05: str | None = None, notes: str | None = None, custom_fields: str | None = None, entry_id: str = "",
     npub: PatronNpub = "",
 ) -> dict[str, Any]:
-    """Create or update a rolodex entry. Email and phone are optional custom fields, never required."""
+    """Create or update a rolodex entry. Email and phone are optional custom fields, never required. With entry_id, a role, nip05, notes, or custom_fields you omit keeps what is stored."""
     store = await _ready(npub, "save_rolodex", office_id)
     if not str(contact_npub or "").strip():
         raise FolioError("contact npub must be a Nostr npub")
@@ -2224,14 +2229,20 @@ async def list_people(
 @tool
 @runtime.paid_tool(SAVE_PERSON_UUID)
 async def save_person(
-    office_id: str, name: str, category: str = "vendor", role: str = "", contact_npub: str = "",
-    nip05: str = "", notes: str = "", custom_fields: str = "", entry_id: str = "",
+    office_id: str, name: str | None = None, category: str | None = None, role: str | None = None,
+    contact_npub: str | None = None, nip05: str | None = None, notes: str | None = None,
+    custom_fields: str | None = None, entry_id: str = "",
     display_photo_document_id: str | None = None, npub: PatronNpub = "",
 ) -> dict[str, Any]:
-    """Create or update a person. A blank npub grants no sign-in. Categories include owner and family.
+    """Create or update a person. Categories include owner and family; a new person is a vendor unless you say.
 
+    With entry_id, a field you omit keeps what is stored, and a blank one
+    clears it. A new person needs a name. contact_npub is their npub, or a
+    NIP-05 alias to look it up from; without one they cannot sign in. Each
+    npub belongs to one person in an office. nip05 is the alias to show.
     display_photo_document_id names a vault image in this office that the
-    caller can read. Blank clears the photo. Omit it to leave the stored photo.
+    caller can read. To add someone from a photo, follow the
+    family-member-from-photo playbook.
     """
     store = await _ready(npub, "save_person", office_id)
     owner = await access.owner_for_save(runtime, store, npub, office_id, "rolodex", entry_id)
@@ -2245,7 +2256,7 @@ async def save_person(
         )
     saved = await people.save_person(
         store, owner, office_id=office_id, name=name, category=category, role=role,
-        contact_npub=optional_npub(contact_npub, field="contact npub"), nip05=nip05, notes=notes,
+        contact_npub=contact_npub, nip05=nip05, notes=notes,
         custom_fields=custom_fields, entry_id=entry_id, display_photo_document_id=photo,
     )
     return await access.with_roles(runtime, npub, office_id, saved)

@@ -16,7 +16,7 @@ Do this in sittings. After each part, say what is done and what comes next, and 
 
 ## The people
 
-5. Call `foliosteward_save_person` for family, advisors, and craftsmen: `name`, `category`, and `role`. A blank `contact_npub` is fine, and gives no sign-in.
+5. Call `foliosteward_save_person` for family, advisors, and craftsmen: `name`, `category`, and `role`. A blank `contact_npub` is fine, and gives no sign-in. When you have their portrait, follow `family-member-from-photo`.
 6. Call `foliosteward_save_staff` for the crew. It needs each person's own npub and gives them a seat in the office, so ask the steward before each one.
 7. Call `foliosteward_save_governance` for who decides what, and who holds a power of attorney. Record what the steward says. Counsel decides what it means.
 

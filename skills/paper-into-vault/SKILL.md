@@ -15,6 +15,7 @@ A paper is useful when someone can find it from the thing it is about.
    - an insurance declarations page: `policy-from-declarations`
    - a repair order or service invoice: `service-from-invoice`
    - a receipt or a bill: `expense-from-receipt`
+   - a portrait of a family member: `family-member-from-photo`
 2. For anything else, go on here.
 
 ## Look at it
