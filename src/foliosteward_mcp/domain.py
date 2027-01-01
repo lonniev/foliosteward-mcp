@@ -1129,21 +1129,6 @@ async def _apply_purchase(
         row["seller_name"] = str(vendor.get("name") or "")
 
 
-async def _parent_asset(store: FolioStore, steward: str, office_id: str, asset_id: str, parent_id: str) -> str:
-    """The asset this one is used with. One level only, so an implement cannot carry its own implements."""
-    parent_id = optional_id(parent_id, field="parent_asset_id")
-    if not parent_id:
-        return ""
-    if parent_id == asset_id:
-        raise FolioError("An asset cannot be attached to itself")
-    parent = await _linked(store, steward, "assets", parent_id, office_id, field="parent_asset_id")
-    if parent.get("parent_asset_id"):
-        raise FolioError(f"{parent.get('name')} is itself attached to another asset. Attach this one to that asset.")
-    if await _all_kind_rows(store, "assets", steward, office_id=office_id, filters={"parent_asset_id": asset_id}):
-        raise FolioError("This asset has others attached to it, so it cannot be attached itself")
-    return parent_id
-
-
 async def save_asset(store: FolioStore, steward: str, **fields: Any) -> dict[str, Any]:
     office = await _office(store, steward, str(fields.get("office_id") or ""))
     property_id = optional_id(fields.get("property_id"), field="property_id")
@@ -1183,10 +1168,6 @@ async def save_asset(store: FolioStore, steward: str, **fields: Any) -> dict[str
     apply_homes(row, _homes_from_fields(fields, existing or row))
     _apply_economics(row, existing, fields)
     await _apply_purchase(store, steward, row, existing, fields)
-    row["parent_asset_id"] = (
-        await _parent_asset(store, steward, office["id"], asset_id, fields["parent_asset_id"])
-        if "parent_asset_id" in fields else existing.get("parent_asset_id") or ""
-    )
     given = row["identifiers"] if "identifiers" in fields else []
     await _refuse_held_identifier(store, steward, office["id"], asset_id, given)
     saved = with_tags("assets", await store.upsert("assets", steward, row))
@@ -2080,11 +2061,6 @@ async def attach_subject_picture(
         if str(item.get("expires_on") or "") > today
         and any(line.get("subject_ref") == subject_ref for line in item.get("covers") or [])
     ), key=lambda item: str(item["expires_on"]))
-    if kind == "assets":
-        out["attached_assets"] = [
-            {"id": item["id"], "name": item.get("name") or "", "ref": format_ref("asset", office_id, item["id"])}
-            for item in await _all_kind_rows(store, "assets", steward, office_id=office_id, filters={"parent_asset_id": row["id"]})
-        ]
     return out
 
 

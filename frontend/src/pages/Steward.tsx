@@ -584,9 +584,6 @@ export default function Steward({ hideHeader = false, section = "properties" }: 
                           {row.asset ? <img src={assetTrophy(row.asset).photo} alt="" className="holding-thumb" /> : null}
                           {row.name}
                         </span>
-                        {row.asset?.parent_asset_id ? (
-                          <span className="muted">With {liveAssets.find((one) => one.id === row.asset?.parent_asset_id)?.name ?? "another asset"}</span>
-                        ) : null}
                       </td>
                       <td><TagList tags={row.tags} /></td>
                       <td>{row.place}</td>

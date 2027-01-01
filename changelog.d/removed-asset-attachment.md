@@ -1,0 +1,1 @@
+- An asset is no longer attached to another. `save_asset` drops `parent_asset_id`, `get_asset` drops `attached_assets`, and the stored links go with them. Every asset has its own card in the Principal carousel, and a shared tag groups a tractor with its implements.

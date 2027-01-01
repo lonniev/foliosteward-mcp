@@ -141,24 +141,19 @@ describe("asset spread on the Principal lens", () => {
     expect(await screen.findByRole("button", { name: /Well pump repair.*Last cared for April 2, 2021/ })).toBeInTheDocument();
   });
 
-  it("folds an implement into its machine, with its insurance and purchase", async () => {
+  it("shows an asset's insurance and purchase", async () => {
     vi.mocked(listProperties).mockResolvedValue(page());
     vi.mocked(listAssets).mockResolvedValue(page([
       { id: "a1", office_id: "of1", name: "Field tractor", category: "", tags: ["tractor"], purchased_on: "2018-08-29", purchase_price_usd: 18000, seller_name: "Village Tractors" },
-      { id: "a2", office_id: "of1", name: "Mower deck", category: "", tags: ["implement"], parent_asset_id: "a1" },
     ]));
     vi.mocked(listPolicies).mockResolvedValue(page([{
       id: "p1", office_id: "of1", policy_number: "P-1", coverage: "physical_damage", carrier: "Sample Mutual", effective_on: "2020-01-01", expires_on: "2099-01-27", vendor_name: "Sample Agency",
     }]));
     const user = await openAsset("Field tractor");
-    expect(screen.queryByRole("button", { name: "Mower deck" })).not.toBeInTheDocument();
     await user.click(await screen.findByRole("button", { name: /Insured until.*January 27, 2099/ }));
     expect(screen.getByRole("dialog", { name: "Insurance" })).toHaveTextContent(/Sample Mutual.*Physical damage.*Sample Agency/);
     await user.click(screen.getByRole("button", { name: /Value not recorded/ }));
     expect(screen.getByRole("dialog", { name: "Value" })).toHaveTextContent(/August 29, 2018.*\$18,000.*Village Tractors/);
-    await user.click(screen.getByRole("button", { name: /Kept with it/ }));
-    await user.click(screen.getByRole("button", { name: "Mower deck" }));
-    expect(await screen.findByRole("heading", { name: "Mower deck" })).toBeInTheDocument();
   });
 
   it("says so plainly when no upkeep is on record", async () => {
@@ -279,20 +274,18 @@ describe("asset spread on the Principal lens", () => {
     expect(getProperty).toHaveBeenCalledTimes(1);
   });
 
-  it("steps out from an implement to the asset it is kept with, and on to the one after", async () => {
+  it("gives every asset its own card, and searches by tag", async () => {
     vi.mocked(listAssets).mockResolvedValue(page([
-      { id: "a1", office_id: "of1", name: "Tractor", category: "auto", tags: ["Tractor"] },
-      { id: "a2", office_id: "of1", name: "Mower deck", category: "auto", tags: [], parent_asset_id: "a1" },
+      { id: "a2", office_id: "of1", name: "Mower deck", category: "auto", tags: ["Implement"] },
       { id: "a3", office_id: "of1", name: "Launch", category: "yacht", tags: [] },
+      { id: "a1", office_id: "of1", name: "Tractor", category: "auto", tags: ["Tractor"] },
     ]));
     const user = await openManor();
-    await user.click(screen.getByRole("button", { name: "Next asset, Tractor" }));
-    await user.click(await screen.findByRole("button", { name: /Kept with it/ }));
-    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Mower deck" }));
-    expect(screen.getByRole("heading", { name: "Mower deck" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Next asset, Launch" })).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Previous asset, Tractor" }));
-    expect(screen.getByRole("heading", { name: "Tractor" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "All assets" }));
+    const cards = () => [...document.querySelectorAll(".trophy-carousel > *")].map((card) => card.getAttribute("aria-label"));
+    await waitFor(() => expect(cards()).toEqual(["Primary Residence", "Mower deck", "Launch", "Tractor"]));
+    await user.type(screen.getByRole("searchbox", { name: "Search assets" }), "implement{Enter}");
+    await waitFor(() => expect(cards()).toEqual(["Mower deck"]));
   });
 
   it("keeps the typed name when the save fails", async () => {

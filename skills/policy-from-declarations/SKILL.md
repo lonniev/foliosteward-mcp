@@ -26,7 +26,7 @@ You do the reading. FolioSteward does not scan images: look at the photo with yo
 
 6. Call `foliosteward_list_family_offices` and keep the `office_id`. Call `foliosteward_list_assets` and `foliosteward_list_properties`, then open each match. Match an item by its serial number, not by its name. If a covered asset is not there yet, add it first.
 7. An item with no record of its own, such as a bolted-on kit, takes the `subject_ref` of the asset it is fitted to. Give it a `label`.
-8. Tell the steward about any item whose serial number differs from the folio, and any attached implement the policy leaves out.
+8. Tell the steward about any item whose serial number differs from the folio, and any implement sharing the machine's tag that the policy leaves out.
 
 ## Save it
 

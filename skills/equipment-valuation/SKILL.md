@@ -9,7 +9,7 @@ Use this for a machine that has no VIN and no consumer price guide: a tractor, i
 
 ## Gather the facts
 
-1. Call `foliosteward_list_assets` with the `office_id`, then `foliosteward_get_asset` with the machine's `asset_id`. Its `attached_assets` are the implements. Value each one as its own asset.
+1. Call `foliosteward_list_assets` with the `office_id`, then `foliosteward_get_asset` with the machine's `asset_id`. Its implements are the assets that share a tag with it, so list again with that tag. If you are not sure which belong, ask the steward. Value each one as its own asset.
 2. Take the full model number of each. A suffix can name another machine or transmission.
 3. Ask the steward for the hour meter reading and the condition: excellent, very good, good, fair, or poor. `latest_usage` holds the newest reading from a service record. If you have neither, go on with a stated assumption, and say so in `notes`.
 
