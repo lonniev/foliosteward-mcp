@@ -362,6 +362,23 @@ async def list_collection(
     return page
 
 
+async def property_states(runtime: Any, folio: FolioStore, npub: str, office_id: str) -> list[str]:
+    """State codes of the properties this caller may read, in one office or in all of them."""
+    refused = await runtime.require_caller_proof(npub)
+    if refused is not None:
+        raise FolioError(str(refused.get("error") or "Prove this npub to read an office."))
+    found: set[str] = set()
+    offset = 0
+    while True:
+        page = await list_collection(
+            runtime, folio, "properties", npub, office_id=office_id, limit=MAX_PAGE, offset=offset,
+        )
+        found.update(str(row.get("state") or "").strip().upper() for row in page["rows"])
+        offset += len(page["rows"])
+        if offset >= int(page["total"]) or not page["rows"]:
+            return sorted(found - {""})
+
+
 async def owner_for_office_write(runtime: Any, folio: FolioStore, npub: str, office_id: str) -> str:
     owner = await office_owner(runtime, folio, office_id, npub)
     await require_office_role(runtime, npub, office_id, *WRITE_ROLES)

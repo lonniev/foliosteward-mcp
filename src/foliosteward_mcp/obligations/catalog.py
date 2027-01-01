@@ -67,21 +67,27 @@ async def list_obligations(
     *,
     jurisdiction: str = "",
     obligation_type: str = "",
+    states: list[str] | None = None,
     limit: int = 20,
     offset: int = 0,
 ) -> dict[str, Any]:
+    """Obligations for one jurisdiction, or for federal plus ``states`` when given."""
     size, skip = page_bounds(limit, offset)
     rows = list(seed_obligations())
     if store is not None and steward:
         recorded = await _recorded(store, steward)
         seed_ids = {row["id"] for row in rows}
         rows.extend(row for row in recorded if row.get("id") not in seed_ids)
-    rows = [row for row in rows if _matches(row, jurisdiction, obligation_type)]
+    places = [jurisdiction] if states is None else ["US", *states]
+    rows = [row for row in rows if any(_matches(row, place, obligation_type) for place in places)]
     rows.sort(key=lambda row: (str(row.get("jurisdiction_code") or ""), str(row.get("id") or "")))
     page = rows[skip: skip + size]
     coverage = ""
     if jurisdiction and jurisdiction not in {"", "all", "US"} and not rows:
         coverage = f"no obligations recorded for {jurisdiction} yet"
+    bare = [state for state in states or [] if not any(_matches(row, state, "") for row in rows)]
+    if bare:
+        coverage = f"no obligations recorded for {', '.join(bare)} yet"
     return {
         "success": True,
         "principle": ADVISOR_PRINCIPLE,

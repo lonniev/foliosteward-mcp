@@ -41,6 +41,7 @@ export const en = {
   "review.none": "None found",
   "review.gap": "Gap",
   "review.unverified": "Unverified",
+  "jurisdiction.mine": "Your places",
   "jurisdiction.all": "All",
   "jurisdiction.us": "Federal",
   "jurisdiction.ca": "California",
