@@ -2321,47 +2321,19 @@ html[data-theme="dark"] .ghost-portrait {
   min-width: 0;
 }
 
-.people-gallery {
-  display: grid;
-  gap: 0.875rem;
-  grid-template-columns: minmax(0, 1fr);
-  min-width: 0;
-}
-
-.people-gallery .trophy-card,
 .people-card.trophy-card {
   flex: none;
   width: 100%;
   min-width: 0;
 }
 
-.people-portrait,
-.people-monogram-frame {
+.people-portrait {
   display: block;
   width: 100%;
   aspect-ratio: 4 / 5;
   object-fit: cover;
   object-position: center top;
   background-color: var(--page-2);
-}
-
-.people-monogram-frame {
-  display: grid;
-  place-items: center;
-  background:
-    linear-gradient(180deg, color-mix(in srgb, var(--sage) 18%, var(--page-2)), var(--page-2));
-}
-
-.people-monogram {
-  font-family: var(--font-display);
-  font-size: 2.4rem;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  color: var(--sage);
-}
-
-[data-theme="dark"] .people-monogram {
-  color: var(--bronze);
 }
 
 .people-spotlight {
@@ -2551,8 +2523,7 @@ th.num .table-sort {
   }
 }
 
-.people-ghost .tb-ghost-card,
-.people-gallery .tb-gallery-card {
+.people-ghost .tb-ghost-card {
   flex: none !important;
   width: 100% !important;
   max-width: none !important;
@@ -3365,7 +3336,7 @@ th.num .table-sort {
 /* ── Principal lens ─────────────────────────────────────────────────────────
    Set like a shelter magazine. Everything here hangs off the Principal lens or
    the .spread, so the Steward lens keeps its own dress. */
-main:has(> .folio-page[data-lens="principal"]) {
+main:has(> :is(.folio-page, .people-page)[data-lens="principal"]) {
   --page: #f3f1ea;
   --page-2: #e9e5dc;
   --card: #fffdf8;
@@ -3380,7 +3351,7 @@ main:has(> .folio-page[data-lens="principal"]) {
   font-family: var(--font-sans);
 }
 
-:root[data-theme="dark"] main:has(> .folio-page[data-lens="principal"]) {
+:root[data-theme="dark"] main:has(> :is(.folio-page, .people-page)[data-lens="principal"]) {
   --page: #1f1a1b;
   --page-2: #292324;
   --card: #2a2425;
@@ -3392,7 +3363,7 @@ main:has(> .folio-page[data-lens="principal"]) {
   --on-sage: #2a2425;
 }
 
-.folio-page[data-lens="principal"] h1 {
+:is(.folio-page, .people-page)[data-lens="principal"] h1 {
   font-weight: 400;
   letter-spacing: -0.01em;
 }
@@ -3969,6 +3940,71 @@ main:has(> .folio-page[data-lens="principal"]) {
   text-decoration: none;
 }
 
+/* A person. The portrait keeps the left of the plate, so the month never covers a face. */
+.spread .spread-verdict:is(div) {
+  padding-bottom: 1.1rem;
+}
+
+.spread .spread-headline {
+  overflow-wrap: anywhere;
+}
+
+.page .spread a.spread-reading {
+  color: inherit;
+  text-decoration: none;
+}
+
+.spread-reading .spread-line {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.spread.is-person .spread-photo > :is(img, .person-stand-in) {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 58%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center top;
+}
+
+.person-stand-in,
+.people-board .tb-gallery-placeholder {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  overflow: hidden;
+  background: linear-gradient(180deg, #b9afa6, #8d827c);
+}
+
+.person-glyph {
+  font-size: 7rem;
+  line-height: 1;
+}
+
+.person-stand-in .person-glyph {
+  font-size: clamp(9rem, 16vw, 14rem);
+}
+
+:is(.spread, .people-board) .person-headshot {
+  width: 100%;
+  height: 100%;
+  fill: #f3f1ea;
+  stroke: none;
+  opacity: 0.42;
+}
+
+.people-board .carousel-steps {
+  grid-column: 1 / -1;
+  justify-self: end;
+}
+
+.spread-card .location-map {
+  height: 13rem;
+  margin: 0.5rem 0;
+  border-radius: 0;
+}
+
 .spread-record {
   scroll-margin-top: 4.6rem;
 }
@@ -3999,6 +4035,16 @@ main:has(> .folio-page[data-lens="principal"]) {
 
   .spread-photo {
     min-height: 38rem;
+  }
+
+  .spread.is-person .spread-photo {
+    min-height: 51rem;
+  }
+
+  .spread.is-person .spread-photo > :is(img, .person-stand-in) {
+    inset: auto 0 0;
+    width: 100%;
+    height: 27rem;
   }
 
   .spread-calendar {

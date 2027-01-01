@@ -351,6 +351,14 @@ export async function listRolodex(officeId = "all"): Promise<Page<LiveRolodex>> 
   return page<LiveRolodex>("list_rolodex", { office_id: officeId });
 }
 
+/** The last place a person shared from their own device. */
+export interface PersonLocation {
+  lat: number;
+  lon: number;
+  located_at: string;
+  accuracy_m?: number;
+}
+
 export interface LivePerson {
   id: string;
   office_id: string;
@@ -365,6 +373,9 @@ export interface LivePerson {
   teams: string[];
   rolodex_id: string;
   staff_id: string;
+  display_photo_document_id?: string;
+  /** Only for the office's principals and stewards, and for the person. */
+  location?: PersonLocation;
 }
 
 export async function listPeople(
@@ -372,12 +383,20 @@ export async function listPeople(
   team = "",
   opts: { limit?: number; offset?: number } = {},
 ): Promise<Page<LivePerson>> {
-  return page<LivePerson>("list_people", {
+  const answer = await page<LivePerson>("list_people", {
     office_id: officeId,
     team,
     limit: opts.limit ?? 20,
     offset: opts.offset ?? 0,
   });
+  // A list leaves out what is blank.
+  const blank = { role: "", npub: "", notes: "", email: "", phone: "", category: "", teams: [], rolodex_id: "", staff_id: "" };
+  return { ...answer, rows: answer.rows.map((row) => ({ ...blank, ...row })) };
+}
+
+/** Share where the caller is with one office, or with no place given, stop sharing. */
+export async function shareMyLocation(officeId: string, place: Omit<PersonLocation, "located_at"> | null): Promise<{ success: boolean }> {
+  return refuse(await callTool("share_my_location", { office_id: officeId, ...(place ?? { share: false }) }), "share_my_location");
 }
 
 export async function savePerson(fields: {
@@ -387,9 +406,11 @@ export async function savePerson(fields: {
   role?: string;
   contact_npub?: string;
   notes?: string;
+  nip05?: string;
   custom_fields?: string;
   entry_id?: string;
-}): Promise<{ success: boolean }> {
+  display_photo_document_id?: string;
+}): Promise<{ success: boolean; entry?: { id: string } }> {
   return refuse(await callTool("save_person", fields), "save_person");
 }
 

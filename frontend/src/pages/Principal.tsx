@@ -4,7 +4,7 @@ import { EmptyState, FolioNotice } from "../components/FolioNotice.tsx";
 import { FolioGhost } from "../components/FolioGhost.tsx";
 import { LoadingQuotes } from "../components/LoadingQuotes.tsx";
 import { PageHeader } from "../components/PageHeader.tsx";
-import { AssetPager } from "../components/AssetPager.tsx";
+import { SpreadPager } from "../components/SpreadPager.tsx";
 import { HoldingSpotlight } from "../components/HoldingSpotlight.tsx";
 import { TagSelect } from "../components/TagSelect.tsx";
 import { TrophyGallery } from "../components/TrophyGallery.tsx";
@@ -266,7 +266,9 @@ export default function Principal({ hideHeader = false }: { hideHeader?: boolean
         </>
       )}
       {selected && !loadFailed ? (
-        <AssetPager
+        <SpreadPager
+          one="asset"
+          many="assets"
           id={`${selected.kind}-${selected.id}`}
           name={selected.name}
           position={at + 1}
@@ -292,7 +294,7 @@ export default function Principal({ hideHeader = false }: { hideHeader?: boolean
               setSelected(assetTrophy(next));
             }}
           />
-        </AssetPager>
+        </SpreadPager>
       ) : null}
     </div>
   );

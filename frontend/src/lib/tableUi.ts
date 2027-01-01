@@ -53,17 +53,8 @@ export const TROPHY_GALLERY: CardGalleryClassNames = {
   caption: "trophy-name",
 };
 
-export const PEOPLE_GALLERY: CardGalleryClassNames = {
-  root: "people-gallery",
-  track: "people-gallery-track",
-  card: "trophy-card people-card",
-  media: "people-monogram-frame",
-  image: "people-portrait",
-  placeholder: "people-monogram-frame",
-  monogram: "people-monogram",
-  body: "trophy-body",
-  caption: "trophy-name",
-};
+/** The same page-turning row, its pictures cut for a head and shoulders. */
+export const PORTRAIT_RATIO = "4 / 5";
 
 export const GHOST_FOLIO: GhostedPreviewClassNames = {
   preview: "folio-ghost trophy-carousel has-photos",

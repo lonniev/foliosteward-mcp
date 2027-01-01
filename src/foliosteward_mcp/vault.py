@@ -420,12 +420,12 @@ async def require_display_photo(
     owner: str,
     *,
     office_id: str,
-    property_id: str,
+    subject_ref: str,
     document_id: str,
     caller: str,
     roles: list[str] | tuple[str, ...],
 ) -> dict[str, Any]:
-    """A vault image in this office that the caller may read, tied to this property."""
+    """A vault image in this office that the caller may read, tied to this record or to none."""
     document_id = require_id(document_id, field="display_photo_document_id")
     try:
         row = await store.get_row("documents", owner, document_id)
@@ -436,9 +436,8 @@ async def require_display_photo(
     access.require_document_read(caller, roles, owner, row)
     if not is_image_document(row):
         raise FolioError("A display photo must be an image.")
-    wanted = f"folio://office/{office_id}/property/{property_id}"
     subject = str(row.get("subject_ref") or "")
-    if subject and subject != wanted:
+    if subject and subject != subject_ref:
         raise FolioError("That display photo belongs to another record.")
     return row
 

@@ -61,6 +61,7 @@ from foliosteward_mcp.obligations import catalog as obligations
 from foliosteward_mcp.peer import Peer, PeerMcp
 from foliosteward_mcp.purser import PURSER
 from foliosteward_mcp.reach import rows_of
+from foliosteward_mcp.refs import format_ref
 from foliosteward_mcp.rules import Level
 from foliosteward_mcp.services import goodearth_endpoint
 from foliosteward_mcp.store import get_store
@@ -192,6 +193,7 @@ RECORD_VENDOR_PAYMENT_UUID = "458c2604-b913-4bfd-b60e-07c8f02b4937"
 LIST_PEOPLE_UUID = "a1c4e8b0-2d75-4f19-9c3a-6b8e0d4f1a27"
 SAVE_PERSON_UUID = "b2d5f9c1-3e86-402a-8d4b-7c9f1e502b38"
 SET_PERSON_TEAM_UUID = "c3e60ad2-4f97-413b-9e5c-8d0a2f613c49"
+SHARE_MY_LOCATION_UUID = "0c5be0c4-5f0e-4b0b-8a57-3d8f2b6f7e91"
 PROPERTY_SITE_UUID = "78bf5937-e246-4e20-e931-3af1b35e7c6a"
 LIST_MY_HOMES_UUID = "89c06a48-f357-4f31-f042-4b02c46f8d7b"
 LINK_RESIDENCE_HOME_UUID = "9ad17b59-0468-4042-a153-5c13d5709e8c"
@@ -325,6 +327,7 @@ _DOMAIN_TOOLS = [
     _identity(LIST_PEOPLE_UUID, "list_people", "read", "List people", READS, "People for a family office, with team seats"),
     _identity(SAVE_PERSON_UUID, "save_person", "write", "Save person", WRITES, "Create or update a person; npub is optional"),
     _identity(SET_PERSON_TEAM_UUID, "set_person_team", "write", "Set person team", WRITES, "Add or remove a person from a labeled team"),
+    _identity(SHARE_MY_LOCATION_UUID, "share_my_location", "write", "Share my location", WRITES, "Share where you are with your family office, or stop"),
     _identity(PROPERTY_SITE_UUID, "property_site", "read", "Property site", READS_REMOTE, "GoodEarth parcel, terrain, soil, and climate for a property"),
     _identity(LIST_MY_HOMES_UUID, "list_my_homes", "read", "List my homes", READS_REMOTE, "HomeData homes the caller owns, for a residence link picker"),
     _identity(LINK_RESIDENCE_HOME_UUID, "link_residence_home", "write", "Link residence home", WRITES, "Link a residence to one or more HomeData homes"),
@@ -873,7 +876,7 @@ async def save_property(
                 raise FolioError("Save the property before attaching a display photo.")
             roles = await access.roles_in(runtime, npub, office_id)
             await vault.require_display_photo(
-                store, owner, office_id=office_id, property_id=photo_id,
+                store, owner, office_id=office_id, subject_ref=format_ref("property", office_id, photo_id),
                 document_id=photo, caller=npub, roles=roles,
             )
     if tags is not None:
@@ -2182,13 +2185,14 @@ async def list_people(
         seen, owner = await access.reading(runtime, store, npub, office_id, "rolodex")
         limit, offset = page_cursor(limit, offset, cursor)
         page = await people.list_people(runtime, seen, owner, office_id=office_id, team=team, limit=limit, offset=offset)
+        page["rows"] = people.hide_locations(page["rows"], npub, await access.roles_in(runtime, npub, office_id))
         return _listed("people", await access.with_roles(runtime, npub, office_id, page))
     rows: list[dict[str, Any]] = []
     for office, mine in await access.member_reaches(runtime, store, npub):
         if not mine.may_see_some("rolodex"):
             continue
         page = await people.list_people(runtime, mine.view(), mine.owner, office_id=office["id"], team=team, limit=100, offset=0)
-        rows.extend(page["rows"])
+        rows.extend(people.hide_locations(page["rows"], npub, mine.groups))
     limit_n, offset_n = page_cursor(limit, offset, cursor)
     return _listed("people", {"success": True, "rows": rows[offset_n : offset_n + limit_n], "total": len(rows), "limit": limit_n, "offset": offset_n})
 
@@ -2197,17 +2201,51 @@ async def list_people(
 @runtime.paid_tool(SAVE_PERSON_UUID)
 async def save_person(
     office_id: str, name: str, category: str = "vendor", role: str = "", contact_npub: str = "",
-    nip05: str = "", notes: str = "", custom_fields: str = "", entry_id: str = "", npub: PatronNpub = "",
+    nip05: str = "", notes: str = "", custom_fields: str = "", entry_id: str = "",
+    display_photo_document_id: str | None = None, npub: PatronNpub = "",
 ) -> dict[str, Any]:
-    """Create or update a person. A blank npub grants no sign-in. Categories include owner and family."""
+    """Create or update a person. A blank npub grants no sign-in. Categories include owner and family.
+
+    display_photo_document_id names a vault image in this office that the
+    caller can read. Blank clears the photo. Omit it to leave the stored photo.
+    """
     store = await _ready(npub, "save_person", office_id)
     owner = await access.owner_for_save(runtime, store, npub, office_id, "rolodex", entry_id)
+    photo = None if display_photo_document_id is None else display_photo_document_id.strip()
+    if photo:
+        if not entry_id:
+            raise FolioError("Save the person before attaching a display photo.")
+        await vault.require_display_photo(
+            store, owner, office_id=office_id, subject_ref=format_ref("person", office_id, entry_id),
+            document_id=photo, caller=npub, roles=await access.roles_in(runtime, npub, office_id),
+        )
     saved = await people.save_person(
         store, owner, office_id=office_id, name=name, category=category, role=role,
         contact_npub=optional_npub(contact_npub, field="contact npub"), nip05=nip05, notes=notes,
-        custom_fields=custom_fields, entry_id=entry_id,
+        custom_fields=custom_fields, entry_id=entry_id, display_photo_document_id=photo,
     )
     return await access.with_roles(runtime, npub, office_id, saved)
+
+
+@tool
+@runtime.paid_tool(SHARE_MY_LOCATION_UUID)
+async def share_my_location(
+    office_id: str, lat: float | None = None, lon: float | None = None, accuracy_m: float | None = None,
+    share: bool = True, npub: PatronNpub = "",
+) -> dict[str, Any]:
+    """Share your own GPS position with your family office, or stop with share false.
+
+    It records only the npub that calls. Each call replaces the last position, and
+    share false deletes it. Principals and stewards see it on your entry in People.
+    """
+    store = await _ready(npub, "share_my_location", office_id)
+    owner = await access.office_owner(runtime, store, office_id, npub)
+    if not share:
+        # Someone who has left the office can still take their position back.
+        return await people.stop_sharing_location(store, owner, office_id, npub)
+    if not await access.roles_in(runtime, npub, office_id):
+        raise FolioError("You are not a member of that office.")
+    return await people.share_location(store, owner, office_id, npub, lat=lat, lon=lon, accuracy_m=accuracy_m)
 
 
 @tool

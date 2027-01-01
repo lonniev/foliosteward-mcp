@@ -8,14 +8,16 @@ Anything less stays separate. Listing writes nothing and deletes nothing.
 
 from __future__ import annotations
 
+import math
 from typing import Any
 
 from foliosteward_mcp import domain, teams
 from foliosteward_mcp.errors import FolioError
-from foliosteward_mcp.store import FolioStore
-from foliosteward_mcp.validate import optional_npub, page_bounds
+from foliosteward_mcp.store import FolioStore, now_iso
+from foliosteward_mcp.validate import optional_npub, page_bounds, require_npub
 
 TEAM_LABELS = teams.TEAM_LABELS
+LOCATION_ROLES = ("principal", "steward")
 _EMAIL_KEYS = {"email", "e-mail", "mail"}
 _PHONE_KEYS = {"phone", "tel", "telephone", "mobile", "cell"}
 
@@ -83,6 +85,8 @@ def _blank(office_id: str) -> dict[str, Any]:
         "teams": [],
         "rolodex_id": "",
         "staff_id": "",
+        "display_photo_document_id": "",
+        "location": None,
         "sign_in": False,
     }
 
@@ -105,6 +109,8 @@ def _absorb(person: dict[str, Any], row: dict[str, Any]) -> None:
         person["phone"] = bits["phone"]
     if not person["custom_fields"]:
         person["custom_fields"] = _fields(row)
+    if not person["display_photo_document_id"]:
+        person["display_photo_document_id"] = str(row.get("display_photo_document_id") or "")
     if row.get("category") and not person["category"]:
         person["category"] = str(row.get("category") or "")
 
@@ -180,8 +186,14 @@ async def assemble(runtime: Any, store: FolioStore, owner: str, office_id: str) 
                 if not match["role"]:
                     match["role"] = str(row["role"])
     found.sort(key=lambda row: (row["name"].lower(), row["id"]))
+    places = {
+        (str(row.get("office_id") or ""), str(row.get("npub") or "")): row.get("location")
+        for row in await _all_rows(store, "person_locations", owner, office_id)
+    }
     for person in found:
         person["sign_in"] = person_sign_in(person.get("npub"))
+        if person["npub"]:
+            person["location"] = places.get((person["office_id"], person["npub"]))
     return found
 
 
@@ -205,6 +217,40 @@ async def list_people(
     return {"success": True, "rows": page, "total": len(rows), "limit": limit, "offset": offset}
 
 
+def hide_locations(rows: list[dict[str, Any]], caller: str, roles: Any) -> list[dict[str, Any]]:
+    """Where someone is shows to the people who run the office, and to that person."""
+    if any(role in LOCATION_ROLES for role in roles or ()):
+        return rows
+    return [row if row.get("npub") == caller else {**row, "location": None} for row in rows]
+
+
+async def share_location(
+    store: FolioStore, owner: str, office_id: str, caller: str, *,
+    lat: float | None, lon: float | None, accuracy_m: float | None = None,
+) -> dict[str, Any]:
+    """Keep the caller's own position, replacing the last one. No trail of earlier places is kept."""
+    if lat is None or lon is None or not (-90 <= lat <= 90 and -180 <= lon <= 180):
+        raise FolioError("lat must be from -90 to 90, and lon from -180 to 180")
+    if accuracy_m is not None and not (math.isfinite(accuracy_m) and accuracy_m >= 0):
+        raise FolioError("accuracy_m must be zero or more")
+    location = {"lat": round(lat, 6), "lon": round(lon, 6), "located_at": now_iso()}
+    if accuracy_m is not None:
+        location["accuracy_m"] = round(accuracy_m)
+    await store.upsert("person_locations", owner, {
+        "id": _location_id(office_id, caller), "office_id": office_id, "npub": caller, "location": location,
+    })
+    return {"success": True, "sharing": True, "location": location}
+
+
+async def stop_sharing_location(store: FolioStore, owner: str, office_id: str, caller: str) -> dict[str, Any]:
+    await store.delete("person_locations", owner, _location_id(office_id, caller))
+    return {"success": True, "sharing": False, "location": None}
+
+
+def _location_id(office_id: str, npub: str) -> str:
+    return f"{office_id}:{require_npub(npub)}"
+
+
 async def save_person(store: FolioStore, owner: str, **fields: Any) -> dict[str, Any]:
     """Save the contact record. A blank npub is allowed and grants no sign-in."""
     npub = optional_npub(fields.get("contact_npub") or fields.get("npub"), field="contact npub")
@@ -220,6 +266,7 @@ async def save_person(store: FolioStore, owner: str, **fields: Any) -> dict[str,
         notes=fields.get("notes") or "",
         custom_fields=fields.get("custom_fields") or "",
         entry_id=fields.get("entry_id") or fields.get("rolodex_id") or "",
+        display_photo_document_id=fields.get("display_photo_document_id"),
     )
     return {"success": True, "entry": saved["entry"], "sign_in": person_sign_in(npub)}
 

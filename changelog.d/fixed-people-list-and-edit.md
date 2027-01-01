@@ -1,0 +1,2 @@
+- `list_people` no longer fails when someone holds a team seat and has no directory entry. It also returns the npub, email and phone again.
+- Editing a person keeps their notes, NIP-05 and other custom fields.

@@ -26,6 +26,7 @@ TABLES = {
     "zones": "foliosteward_zones",
     "assets": "foliosteward_assets",
     "rolodex": "foliosteward_rolodex",
+    "person_locations": "foliosteward_person_locations",
     "governance": "foliosteward_governance",
     "decisions": "foliosteward_decisions",
     "staff": "foliosteward_staff",
@@ -100,6 +101,12 @@ _DDL = [
         id TEXT NOT NULL, steward_npub TEXT NOT NULL, office_id TEXT NOT NULL,
         category TEXT NOT NULL, name TEXT NOT NULL, role TEXT,
         npub TEXT NOT NULL, nip05 TEXT, notes TEXT, custom_fields JSONB,
+        display_photo_document_id TEXT,
+        created_at TIMESTAMPTZ DEFAULT NOW(), updated_at TIMESTAMPTZ DEFAULT NOW(),
+        PRIMARY KEY (steward_npub, id))""",
+    """CREATE TABLE IF NOT EXISTS foliosteward_person_locations (
+        id TEXT NOT NULL, steward_npub TEXT NOT NULL, office_id TEXT NOT NULL,
+        npub TEXT NOT NULL, location JSONB NOT NULL,
         created_at TIMESTAMPTZ DEFAULT NOW(), updated_at TIMESTAMPTZ DEFAULT NOW(),
         PRIMARY KEY (steward_npub, id))""",
     """CREATE TABLE IF NOT EXISTS foliosteward_governance (
@@ -360,6 +367,7 @@ _PROPERTY_COLUMNS = [
     "ALTER TABLE foliosteward_properties ADD COLUMN IF NOT EXISTS boundary_description TEXT",
     "ALTER TABLE foliosteward_properties ADD COLUMN IF NOT EXISTS notes TEXT",
     "ALTER TABLE foliosteward_properties ADD COLUMN IF NOT EXISTS display_photo_document_id TEXT",
+    "ALTER TABLE foliosteward_rolodex ADD COLUMN IF NOT EXISTS display_photo_document_id TEXT",
     "ALTER TABLE foliosteward_properties ADD COLUMN IF NOT EXISTS tags JSONB",
     "ALTER TABLE foliosteward_assets ADD COLUMN IF NOT EXISTS tags JSONB",
     "ALTER TABLE foliosteward_assets ADD COLUMN IF NOT EXISTS identifiers JSONB",

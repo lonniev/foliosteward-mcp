@@ -7,9 +7,14 @@ import { BookAssetDialog } from "./BookAssetDialog.tsx";
 import { FolioDialog } from "./FolioDialog.tsx";
 import { FolioNotice } from "./FolioNotice.tsx";
 import { PeerConnect } from "./PeerConnect.tsx";
+import { CardRows, SpreadCard, useSpreadCard, type Card } from "./SpreadCard.tsx";
 import {
   bookingEvents,
   careAhead,
+  dayAndYear,
+  dueText,
+  sentence,
+  shortDay,
   careEvents,
   doneCare,
   eventsOn,
@@ -55,40 +60,14 @@ const HOLD_SLIP_PX = 10;
 
 type CardId = "health" | "outdoors" | "indoors" | "safety" | "devices" | "value" | "place" | "day" | "care" | "insurance";
 
-interface Card {
-  title: string;
-  note?: ReactNode;
-  rows?: [string, ReactNode][];
-  body?: ReactNode;
-}
-
 function asOfText(value: string | undefined): string {
   if (!value) return "";
   if (!/^\d{4}-\d{2}/.test(value)) return value;
   return parseIsoDate(value.length === 7 ? `${value}-01` : value).toLocaleDateString("en-US", { month: "long", year: "numeric" });
 }
 
-function shortDay(iso: string): string {
-  return parseIsoDate(iso).toLocaleDateString("en-US", { month: "long", day: "numeric" });
-}
-
-/** A day, with its year once it is more than half a year away. */
-function dayAndYear(iso: string, today: string): string {
-  const days = Math.abs(parseIsoDate(iso).getTime() - parseIsoDate(today).getTime()) / 86_400_000;
-  return days < 183 ? shortDay(iso) : `${shortDay(iso)}, ${iso.slice(0, 4)}`;
-}
-
 function doneText(item: Upkeep, today: string): string {
   return item.recorded ? dayAndYear(item.day, today) : `Done, due ${dayAndYear(item.day, today)}`;
-}
-
-function dueText(event: AssetEvent, today: string): string {
-  if (event.end < today) return `was due ${dayAndYear(event.end, today)}`;
-  return event.start <= today ? "today" : dayAndYear(event.start, today);
-}
-
-function sentence(text: string): string {
-  return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
 function newestFirst(a: LiveDocument, b: LiveDocument): number {
@@ -378,25 +357,8 @@ export function AssetSpread({
     : "";
 
   // One card at a time; focus goes to it, and back to whatever opened it.
-  const [open, setOpen] = useState<{ id: CardId; day: string } | null>(null);
+  const { open, show, hide, close } = useSpreadCard<CardId>();
   const [reserving, setReserving] = useState<string | null>(null);
-  const opener = useRef<HTMLElement | null>(null);
-  const cardTitle = useRef<HTMLHeadingElement>(null);
-  const cardBox = useRef<HTMLElement>(null);
-  function show(id: CardId, day = "") {
-    if (!open) opener.current = document.activeElement as HTMLElement | null;
-    setOpen({ id, day });
-  }
-  function close() {
-    setOpen(null);
-    opener.current?.focus({ preventScroll: true });
-  }
-  const openKey = open ? `${open.id}:${open.day}` : "";
-  useEffect(() => {
-    if (!openKey) return;
-    cardTitle.current?.focus({ preventScroll: true });
-    cardBox.current?.scrollIntoView({ block: "nearest" });
-  }, [openKey]);
 
   const listed = property ? property.estimated_value_usd ?? property.assessed_total : item.valueUsd;
   const estimated = property ? property.estimated_value_usd != null : true;
@@ -442,7 +404,7 @@ export function AssetSpread({
   function dayCard(iso: string): Card {
     const on = eventsOn(events, iso);
     const reserve = (
-      <button type="button" className="spread-action" onClick={() => { setOpen(null); setReserving(iso); }}>Reserve this day</button>
+      <button type="button" className="spread-action" onClick={() => { hide(); setReserving(iso); }}>Reserve this day</button>
     );
     if (!on.length) {
       if (known) return { title: longDay(iso), note: `Nothing is planned. ${item.name} is free.`, body: iso >= today ? reserve : null };
@@ -713,25 +675,7 @@ export function AssetSpread({
             <p className="spread-care spread-quiet">No upkeep on record yet</p>
           ) : null}
         </div>
-        {shown ? (
-          <section
-            ref={cardBox}
-            className="spread-card"
-            role="dialog"
-            aria-labelledby="spread-card-title"
-            onKeyDown={(event) => { if (event.key === "Escape" && cardBox.current?.contains(event.target as Node)) close(); }}
-          >
-            <div className="spread-card-head">
-              <h3 id="spread-card-title" ref={cardTitle} tabIndex={-1}>{shown.title}</h3>
-              <button type="button" className="spread-icon" aria-label="Close" onClick={close}>
-                <svg aria-hidden="true" width="15" height="15" viewBox="0 0 15 15"><path d="M1 1l13 13M14 1L1 14" /></svg>
-              </button>
-            </div>
-            {shown.note ? <p className="spread-card-note">{shown.note}</p> : null}
-            {shown.rows?.length ? <CardRows rows={shown.rows} /> : null}
-            {shown.body}
-          </section>
-        ) : null}
+        {shown && open ? <SpreadCard key={`${open.id}:${open.day}`} card={shown} onClose={close} /> : null}
       </section>
 
       {reserving != null ? (
@@ -751,18 +695,5 @@ export function AssetSpread({
         />
       ) : null}
     </article>
-  );
-}
-
-function CardRows({ rows }: { rows: [string, ReactNode][] }) {
-  return (
-    <dl className="spread-facts">
-      {rows.map(([label, value], index) => (
-        <div key={`${label}-${index}`}>
-          <dt>{label}</dt>
-          <dd>{value}</dd>
-        </div>
-      ))}
-    </dl>
   );
 }
