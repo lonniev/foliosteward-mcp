@@ -10,6 +10,8 @@ from foliosteward_mcp.errors import FolioError
 from foliosteward_mcp.validate import clip
 
 IDENTIFIER_KINDS = ("vin", "hin", "tail_number", "imo_number", "serial_number", "registration", "other")
+# Issued once across every maker, so two assets cannot share one. A serial number can repeat between makers.
+UNIQUE_KINDS = ("vin", "hin", "tail_number", "imo_number")
 MAX_IDENTIFIERS = 10
 MAX_VALUE = 60
 
@@ -72,6 +74,13 @@ def stored_identifiers(row: dict[str, Any]) -> list[dict[str, str]]:
         except json.JSONDecodeError:
             return []
     return [item for item in raw if isinstance(item, dict)] if isinstance(raw, list) else []
+
+
+def identifier_warnings(identifiers: list[dict[str, str]]) -> list[str]:
+    return [
+        f"VIN {item['value']} fails its check digit. Compare it with the document. Some vehicles built for other markets carry no check digit."
+        for item in identifiers if item["kind"] == "vin" and not vin_check_digit_ok(item["value"])
+    ]
 
 
 def identifiers_text(row: dict[str, Any]) -> str:

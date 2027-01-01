@@ -34,7 +34,7 @@ from foliosteward_mcp.homedata import (
     summarize_snapshot,
 )
 from foliosteward_mcp.homedata import UNAVAILABLE as HOMEDATA_UNAVAILABLE
-from foliosteward_mcp.identifiers import parse_identifiers, stored_identifiers
+from foliosteward_mcp.identifiers import UNIQUE_KINDS, identifier_warnings, parse_identifiers, stored_identifiers
 from foliosteward_mcp.purser import UNAVAILABLE as PURSER_UNAVAILABLE
 from foliosteward_mcp.purser import PurserError, PurserNotConnected, fund_href, sponsorship_from_orgs
 from foliosteward_mcp.refs import format_ref, parse_ref
@@ -1091,6 +1091,24 @@ async def save_zone(store: FolioStore, steward: str, **fields: Any) -> dict[str,
     return {"success": True, "zone": await store.upsert("zones", steward, row)}
 
 
+async def _refuse_held_identifier(
+    store: FolioStore, steward: str, office_id: str, asset_id: str, identifiers: list[dict[str, str]],
+) -> None:
+    wanted = {item["value"]: item["kind"] for item in identifiers if item["kind"] in UNIQUE_KINDS}
+    offset = 0
+    while wanted:
+        page = await store.list_rows("assets", steward, office_id=office_id, limit=MAX_PAGE, offset=offset)
+        for row in page["rows"]:
+            for item in stored_identifiers(row) if row["id"] != asset_id else []:
+                if wanted.get(str(item.get("value"))) == item.get("kind"):
+                    raise FolioError(
+                        f"{row.get('name')} ({row['id']}) already holds that {item['kind']}. Pass its asset_id to update it."
+                    )
+        offset += len(page["rows"])
+        if not page["rows"] or offset >= int(page["total"]):
+            return
+
+
 async def save_asset(store: FolioStore, steward: str, **fields: Any) -> dict[str, Any]:
     office = await _office(store, steward, str(fields.get("office_id") or ""))
     property_id = optional_id(fields.get("property_id"), field="property_id")
@@ -1129,8 +1147,10 @@ async def save_asset(store: FolioStore, steward: str, **fields: Any) -> dict[str
     }
     apply_homes(row, _homes_from_fields(fields, existing or row))
     _apply_economics(row, existing, fields)
+    given = row["identifiers"] if "identifiers" in fields else []
+    await _refuse_held_identifier(store, steward, office["id"], asset_id, given)
     saved = with_tags("assets", await store.upsert("assets", steward, row))
-    return {"success": True, "asset": saved}
+    return {"success": True, "asset": saved, "warnings": identifier_warnings(given)}
 
 
 async def save_rolodex(store: FolioStore, steward: str, **fields: Any) -> dict[str, Any]:

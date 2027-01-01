@@ -43,7 +43,6 @@ from foliosteward_mcp import (
     payments,
     people,
     reporting,
-    scan,
     sops,
     teams,
     vault,
@@ -225,7 +224,6 @@ REQUEST_BOOKING_UUID = "b8d42f01-5c3e-4029-8f66-7c1b9e3d5a92"
 UPDATE_BOOKING_UUID = "c9e53012-6d4f-413a-9077-8d2c0f4e6b03"
 CANCEL_BOOKING_UUID = "d0f64123-7e50-424b-a188-9e3d105f7c14"
 CONFIRM_BOOKING_UUID = "e1075234-8f61-435c-b299-0f4e21608d25"
-SCAN_ASSET_DOCUMENT_UUID = "69121bd4-de68-556c-845e-a2e2585cf80d"
 
 
 def _listed(kind: str, page: dict[str, Any]) -> dict[str, Any]:
@@ -353,7 +351,6 @@ _DOMAIN_TOOLS = [
     _identity(SAVE_DOCUMENT_UUID, "save_document", "write", "Save document", WRITES, "Create or update document metadata, folder, external URL, or stored file fields"),
     _identity(REQUEST_VAULT_TICKET_UUID, "request_vault_ticket", "write", "Request vault ticket", WRITES, "Mint a short-lived Operator-signed upload, download, or delete ticket"),
     _identity(DELETE_DOCUMENT_UUID, "delete_document", "write", "Delete document", DELETES, "Delete document metadata and issue a delete ticket when a stored file exists"),
-    _identity(SCAN_ASSET_DOCUMENT_UUID, "scan_asset_document", "read", "Scan asset document", READS_REMOTE, "Read a stored title or registration photo and propose the asset, its identifier, and its owner"),
 ]
 
 TOOL_REGISTRY: dict[str, ToolIdentity] = {ti.tool_id: ti for ti in _DOMAIN_TOOLS}
@@ -363,7 +360,7 @@ runtime = OperatorRuntime(
     operator_credential_template=CredentialTemplate(
         service="foliosteward-mcp-operator",
         version=2,
-        description="Operator credentials for BTCPay Lightning payments and document scanning",
+        description="Operator credentials for BTCPay Lightning payments",
         fields={
             "btcpay_host": FieldSpec(
                 required=True, sensitive=True,
@@ -376,10 +373,6 @@ runtime = OperatorRuntime(
             "btcpay_store_id": FieldSpec(
                 required=True, sensitive=True,
                 description="Your BTCPay Store ID. Find it in BTCPay under Stores > Settings > General.",
-            ),
-            "llm_api_key": FieldSpec(
-                required=False, sensitive=True,
-                description="Optional. An OpenRouter API key, so foliosteward_scan_asset_document can read a title photo.",
             ),
         },
     ),
@@ -558,7 +551,7 @@ def property_from_parcel_prompt() -> str:
     return catalog.get_playbook("property-from-parcel")["body"]
 
 
-@mcp.prompt(name="asset_from_title", title="Asset from Title", description="Scan a title photo in the Vault and add the asset with its identifier and owner.")
+@mcp.prompt(name="asset_from_title", title="Asset from Title", description="Read a title photo yourself, then add the asset with its identifier and owner.")
 def asset_from_title_prompt() -> str:
     return catalog.get_playbook("asset-from-title")["body"]
 
@@ -901,7 +894,10 @@ async def save_asset(
     identifiers is what tells this asset from every other: a list of
     {"kind", "value"}, where kind is vin, hin, tail_number, imo_number,
     serial_number, registration, or other. Omit it to keep what is stored;
-    an empty list clears it. Record an owner with save_stakeholder.
+    an empty list clears it. A VIN, hull, tail, or IMO number another asset in
+    the office holds is refused, naming that asset. warnings says when a VIN
+    fails its check digit. Record an owner with save_stakeholder. To add an
+    asset from a photo of its title, follow the asset-from-title playbook.
     """
     store = await _ready(npub, "save_asset", office_id)
     owner = await access.owner_for_office_write(runtime, store, npub, office_id)
@@ -2651,31 +2647,6 @@ async def delete_document(doc_id: str, npub: PatronNpub = "") -> dict[str, Any]:
     roles = await access.roles_in(runtime, npub, office_id)
     deleted = await vault.delete_document(store, owner, doc_id, caller=npub, roles=roles)
     return await access.with_roles(runtime, npub, office_id, deleted)
-
-
-@tool
-@runtime.paid_tool(SCAN_ASSET_DOCUMENT_UUID)
-async def scan_asset_document(office_id: str, doc_id: str, npub: PatronNpub = "") -> dict[str, Any]:
-    """Read a title, registration, or bill of sale held in the Vault and propose the asset it describes.
-
-    Save the photo first with save_document (category title) and upload it with
-    request_vault_ticket. The scan returns the asset's name, category,
-    identifiers such as a VIN, the owners, and any liens, with warnings for
-    what it could not confirm. It saves nothing: confirm with the steward, then
-    call save_asset and save_stakeholder. already_in_folio names an asset that
-    already holds the identifier. The image goes to the operator's AI provider.
-    Principal or steward only. JPEG, PNG, GIF, or WebP, up to 5 MB.
-    """
-    store = await _ready(npub, "scan_asset_document", office_id)
-    owner, found_office = await access.owner_for_record(runtime, store, "documents", npub, doc_id, write=True)
-    if found_office != office_id:
-        raise FolioError("doc_id must belong to this office")
-    roles = await access.roles_in(runtime, npub, office_id)
-    row = await store.get_row("documents", owner, doc_id)
-    access.require_document_read(npub, roles, owner, row)
-    creds = await runtime.load_credentials(["llm_api_key"])
-    found = await scan.scan_asset_document(store, owner, row, api_key=creds.get("llm_api_key", ""))
-    return await access.with_roles(runtime, npub, office_id, found)
 
 
 def main() -> None:
