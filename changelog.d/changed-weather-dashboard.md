@@ -1,0 +1,2 @@
+- A property's Weather opens as a dashboard: every reading its station sends, the days ahead, the sun and moon, and a storm warning when the barometer gives one.
+- Weather opens the linked plot's weather page in GoodEarth when GoodEarth is connected.

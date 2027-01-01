@@ -139,6 +139,9 @@ export interface WeatherReading {
   sensor_kind: string;
   quantity: number;
   unit?: string;
+  /** Which probe, when a station has several of one kind, and the name its owner gave it. */
+  channel?: number | null;
+  channel_name?: string | null;
   observed_at?: string;
 }
 
