@@ -264,7 +264,7 @@ describe("manual property creation", () => {
     expect(saveProperty).toHaveBeenCalledWith(expect.objectContaining({ property_id: "prp-9", name: "Case Street house", parcel_id: "387-120-11531" }));
     expect(await screen.findByRole("cell", { name: "Case Street house" })).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "View" }));
-    expect(screen.getByLabelText("Case Street house parcel outline")).toBeInTheDocument();
+    expect(await screen.findByLabelText("Case Street house parcel outline")).toBeInTheDocument();
   });
 });
 
