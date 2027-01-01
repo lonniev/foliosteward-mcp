@@ -27,14 +27,14 @@ from foliosteward_mcp.validate import MAX_PAGE, clip, one_of, page_cursor, requi
 #: The singular word a rule takes for each kind of record, as folio refs say it.
 _SINGULAR = {"governance": "governance", "decisions": "decision", "valuations": "valuation", "stakeholders": "stakeholder"}
 KINDS = {_SINGULAR.get(table) or TABLE_KIND[table]: table for table in RULED_KINDS}
-_KIND_NAMES = {table: kind for kind, table in KINDS.items()}
+_KIND_NAMES = {"": "", "offices": "office", **{table: kind for kind, table in KINDS.items()}}
 LEVELS = tuple(level.name.lower() for level in Level)
 GROUPS = (*(role for role in access.ALL_ROLES if role != "principal"), *teams.TEAM_LABELS)
 
 
 def _shown(rule: Rule, **more: Any) -> dict[str, Any]:
     return {
-        "who": rule.who, "level": rule.level.name.lower(), "kind": _KIND_NAMES.get(rule.kind, ""), "at": rule.at, **more,
+        "who": rule.who, "level": rule.level.name.lower(), "kind": _KIND_NAMES[rule.kind], "at": rule.at, **more,
     }
 
 

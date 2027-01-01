@@ -1,0 +1,1 @@
+- `list_access` names the office kind on the rules that let staff and advisors open the office record. They read as rules about everything.
