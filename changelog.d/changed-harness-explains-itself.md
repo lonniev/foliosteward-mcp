@@ -1,0 +1,2 @@
+- The Harness page says what it is for: bringing the AI you already use. A figure follows one request from a person, to their AI, to FolioSteward, and back. Below it are how this differs from services that keep their know-how inside, three steps to start, and a sentence to copy for each playbook.
+- The agent buttons, which changed nothing, and the three technical layers are gone from the page.

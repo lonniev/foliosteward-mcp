@@ -68,12 +68,11 @@ describe("harness playbooks", () => {
     expect(screen.getByRole("heading", { name: "Dispatch Vetted Artisan via CommissionMarket" })).toBeInTheDocument();
     expect(screen.getByText("Pick a vetted specialist.")).toBeInTheDocument();
     expect(article?.textContent).not.toMatch(/`/);
-    expect(screen.getByRole("button", { name: "Claude" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Cursor" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "ChatGPT" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Custom agent" })).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Cursor" }));
-    expect(screen.getByText("Cursor reads the same SKILL.md playbooks.")).toBeInTheDocument();
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+    await user.click(screen.getByRole("button", { name: "Copy the request" }));
+    expect(writeText).toHaveBeenCalledWith('Use FolioSteward\'s "Dispatch Vetted Artisan via CommissionMarket" playbook to help me.');
+    expect(await screen.findByText("Copied", { selector: "button" })).toBeInTheDocument();
   });
 
   it("renders a live playbook body with step lists, code chips, and a fenced block", async () => {
