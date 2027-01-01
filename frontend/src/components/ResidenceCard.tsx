@@ -111,7 +111,7 @@ export function ResidenceCard({
                 : "HomeData could not be read just now.";
     return (
       <div className="stack" style={{ marginTop: "0.7rem" }}>
-        {homeId ? <p className="muted">HomeData home {homeId} is linked.</p> : null}
+        {homeId ? <p className="muted">A HomeData home is linked.</p> : null}
         <p className="muted" role="alert">
           {text}
         </p>
@@ -124,7 +124,7 @@ export function ResidenceCard({
   if (status.error_code === "insufficient_balance") {
     return (
       <div className="stack" style={{ marginTop: "0.7rem" }}>
-        {homeId || status.home_id ? <p className="muted">HomeData home {homeId || status.home_id} is linked.</p> : null}
+        {homeId || status.home_id ? <p className="muted">A HomeData home is linked.</p> : null}
         <p className="muted" role="alert">Not enough credits for this folio call.</p>
       </div>
     );
@@ -132,7 +132,7 @@ export function ResidenceCard({
   if (status.error_code === "homedata_unavailable" || status.error === "HomeData is not available. Try later.") {
     return (
       <div className="stack" style={{ marginTop: "0.7rem" }}>
-        {homeId || status.home_id ? <p className="muted">HomeData home {homeId || status.home_id} is linked.</p> : null}
+        {homeId || status.home_id ? <p className="muted">A HomeData home is linked.</p> : null}
         <p className="muted">HomeData is not available. Try later.</p>
       </div>
     );
@@ -174,7 +174,7 @@ export function ResidenceCard({
     if (homeId) {
       return (
         <section aria-label="Residence" className="stack" style={{ marginTop: "0.7rem" }}>
-          <p className="muted">HomeData home {homeId} is linked.</p>
+          <p className="muted">A HomeData home is linked.</p>
           {picker}
         </section>
       );

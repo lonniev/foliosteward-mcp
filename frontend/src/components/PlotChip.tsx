@@ -8,8 +8,8 @@ export function PlotChip({
 }) {
   if (!plotId) return null;
   return (
-    <span className="plot-chip chip" title={plotId}>
-      {name ? `${name}` : `GoodEarth plot ${plotId}`}
+    <span className="plot-chip chip">
+      {name || "Linked GoodEarth plot"}
     </span>
   );
 }

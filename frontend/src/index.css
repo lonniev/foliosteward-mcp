@@ -2752,8 +2752,23 @@ th.num .table-sort {
   min-width: 0;
 }
 
+/* A property: the place itself, four figures worth a glance, and what is kept with it.
+   The top grows to fill a tall dialog, so the page never ends in a pool of empty space. */
 .property-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-width: 0;
+  min-height: 100%;
+}
+
+/* Sized by the dialog, not the screen: the dialog may be dragged narrower than either.
+   The chiclets have their own container, apart from any fixed panel a tap opens. */
+.property-view {
+  container: property-view / inline-size;
+  flex: 1 1 auto;
   display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
   gap: 0.75rem;
   min-width: 0;
 }
@@ -2764,30 +2779,361 @@ th.num .table-sort {
   min-width: 0;
 }
 
-.property-hero-media {
+.property-hero figure {
+  position: relative;
+  isolation: isolate;
+  margin: 0;
+  min-height: 11rem;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 0.8rem;
+  background: var(--card-2);
+}
+
+/* No photograph, no map, no outline: a faint house holds the place. */
+.property-hero .property-hero-photo.is-ghost {
+  filter: grayscale(1);
+  opacity: 0.35;
+}
+
+.property-hero .property-view-photo,
+.property-hero:not(.has-photo) figure {
+  min-height: 15rem;
+}
+
+.property-hero .property-hero-photo,
+.property-hero .location-map,
+.property-hero .parcel-outline {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  border: 0;
+  border-radius: 0;
+  object-fit: cover;
+}
+
+.property-caption {
+  position: absolute;
+  inset: auto 0 0;
+  z-index: 1;
   display: grid;
+  gap: 0.1rem;
+  padding: 3.5rem 1rem 0.85rem;
+  color: #fff;
+  background: linear-gradient(to top, rgb(20 18 14 / 0.82), rgb(20 18 14 / 0.5) 55%, transparent);
+  pointer-events: none;
+}
+
+.property-caption .property-hero-name {
+  color: inherit;
+  font-size: clamp(1.45rem, 3.4cqi, 2.1rem);
+  line-height: 1.15;
+  margin: 0;
+}
+
+.property-unmapped {
+  position: absolute;
+  top: 0.75rem;
+  left: 0.85rem;
+  color: var(--muted);
+}
+
+.property-parcel {
+  position: absolute;
+  top: 0.6rem;
+  left: 0.6rem;
+  z-index: 1;
+  padding: 0.3rem 0.65rem;
+  font-size: 0.8rem;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+}
+
+.property-parcel + .property-map-action {
+  top: 3rem;
+  left: 0.6rem;
+  right: auto;
+}
+
+.record-pairs {
+  display: grid;
+  gap: 0.45rem;
+  margin: 0;
+}
+
+.record-pairs > div {
+  display: grid;
+  grid-template-columns: 9rem minmax(0, 1fr);
+  gap: 0.75rem;
+  align-items: baseline;
+}
+
+.record-pairs a {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.record-pairs dt {
+  color: var(--muted);
+}
+
+.record-pairs dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.property-map-action {
+  position: absolute;
+  top: 0.6rem;
+  right: 0.6rem;
+  z-index: 1;
+}
+
+.property-map-action .chip {
+  background: var(--card);
+}
+
+/* Leaflet's credit line sits in the corner the caption covers when there is no photo. */
+.property-hero:not(.has-photo) .leaflet-bottom {
+  inset: 0 auto auto 0;
+}
+
+.glance-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.6rem;
+}
+
+.glance-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
   gap: 0.5rem;
+  min-width: 0;
+  min-height: 5.6rem;
+  padding: 0.75rem 0.85rem;
+  text-align: left;
+  color: inherit;
+  background: var(--card-2);
+  border: 1px solid var(--line);
+  border-radius: 0.8rem;
+  cursor: pointer;
+}
+
+.glance-tile:hover,
+.chiclet:hover {
+  border-color: var(--bronze);
+}
+
+.glance-art {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 3rem;
+  height: 3rem;
+  color: var(--sage);
+}
+
+.glance-art .weather-glyph {
+  font-size: 2.3rem;
+}
+
+.glance-art .parcel-outline {
+  width: 3.4rem;
+  height: 3rem;
+  max-width: none;
+  background: none;
+  border: 0;
+  border-radius: 0;
+}
+
+.glance-art .parcel-outline path {
+  stroke-width: 7;
+}
+
+[data-theme="dark"] :is(.glance-art, .chiclet-icon) {
+  color: var(--bronze);
+}
+
+.glance-words {
+  display: grid;
+  gap: 0.1rem;
+  width: 100%;
   min-width: 0;
 }
 
-.property-hero-map,
-.property-hero .location-map,
-.property-hero .parcel-outline {
-  width: 100%;
-  height: 7.5rem;
+.glance-figure {
+  font-size: 1.15rem;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.glance-note {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 0.7rem;
+  font-size: 0.8rem;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.glance-split {
+  flex: 1 0 100%;
+  height: 0.35rem;
+  margin: 0.2rem 0;
   overflow: hidden;
-  isolation: isolate;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--bronze) 45%, var(--card));
+}
+
+.glance-split > span {
+  display: block;
+  height: 100%;
+  background: var(--sage);
+}
+
+.glance-ring {
   position: relative;
-  z-index: 0;
+  display: grid;
+  place-items: center;
+  width: 3rem;
+  height: 3rem;
 }
 
-.property-hero-principal .property-hero-map,
-.property-hero-principal .location-map,
-.property-hero-principal .parcel-outline {
-  height: 8.5rem;
+.glance-ring > svg:first-child {
+  position: absolute;
+  inset: 0;
+  transform: rotate(-90deg);
+  fill: none;
+  stroke: var(--line);
+  stroke-width: 3;
 }
 
-.property-hero-photo,
+.glance-ring .is-share {
+  stroke: var(--ok);
+}
+
+/* Six to a row, or three, or two: never a short last row. */
+.chiclet-shelf {
+  container: chiclet-shelf / inline-size;
+  min-width: 0;
+}
+
+.chiclet-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.6rem;
+}
+
+.chiclet {
+  position: relative;
+  min-width: 0;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 0.8rem;
+}
+
+.chiclet-open {
+  display: grid;
+  justify-items: center;
+  gap: 0.4rem;
+  width: 100%;
+  padding: 0.85rem 0.5rem 0.75rem;
+  font-weight: 600;
+  color: inherit;
+  border-radius: inherit;
+  cursor: pointer;
+}
+
+.chiclet-icon {
+  display: grid;
+  place-items: center;
+  width: 3rem;
+  height: 3rem;
+  border-radius: 0.95rem;
+  color: var(--sage);
+  background: color-mix(in srgb, var(--sage) 14%, var(--card));
+}
+
+.chiclet:nth-child(even) .chiclet-icon {
+  background: color-mix(in srgb, var(--bronze) 20%, var(--card));
+}
+
+.chiclet-tip {
+  position: absolute !important;
+  top: 0.45rem;
+  right: 0.45rem;
+}
+
+.property-note {
+  margin: 0;
+}
+
+.property-detail .folio-dialog-body .parcel-outline {
+  max-width: none;
+  height: 11rem;
+}
+
+.property-plot {
+  justify-self: start;
+}
+
+@container property-view (min-width: 34rem) {
+  .property-hero.has-photo {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  }
+
+  .property-hero figure {
+    min-height: clamp(15rem, 34cqi, 24rem);
+  }
+
+  .glance-row {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@container property-view (min-width: 52rem) {
+  .glance-tile {
+    flex-direction: row;
+    align-items: center;
+    gap: 0.8rem;
+  }
+}
+
+@container chiclet-shelf (min-width: 24rem) {
+  .chiclet-row {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@container chiclet-shelf (min-width: 35rem) {
+  .chiclet-row {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 0.5rem;
+  }
+}
+
+@container chiclet-shelf (min-width: 35rem) and (max-width: 43.99rem) {
+  .chiclet-open {
+    padding-inline: 0.15rem;
+    font-size: 0.8rem;
+  }
+
+  .chiclet-icon {
+    width: 2.5rem;
+    height: 2.5rem;
+  }
+
+  .chiclet-tip {
+    top: 0.3rem;
+    right: 0.3rem;
+  }
+}
+
 .property-photo-preview,
 .holding-thumb {
   width: 100%;
@@ -2795,10 +3141,6 @@ th.num .table-sort {
   object-fit: cover;
   border-radius: 0.6rem;
   border: 1px solid var(--line);
-}
-
-.property-hero-photo {
-  max-height: 22rem;
 }
 
 .weather-strip {
@@ -2914,78 +3256,6 @@ th.num .table-sort {
   align-items: center;
   gap: 0.45rem;
   min-width: 0;
-}
-
-.property-hero-name {
-  font-size: 1.45rem;
-  margin: 0.1rem 0;
-}
-
-.property-hero-principal .property-hero-name {
-  font-size: 1.85rem;
-}
-
-.property-hero-address {
-  margin: 0 0 0.45rem;
-}
-
-.property-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.4rem;
-  list-style: none;
-  margin: 0 0 0.45rem;
-  padding: 0;
-}
-
-.property-chips li {
-  display: grid;
-  gap: 0.1rem;
-  min-width: 5.5rem;
-  padding: 0.35rem 0.5rem;
-  border: 1px solid var(--line);
-  border-radius: 0.55rem;
-  background: var(--card-2);
-}
-
-.property-chips .num,
-.property-chips span:last-child {
-  text-align: right;
-}
-
-.bento-grid {
-  display: grid;
-  gap: 0.55rem;
-  grid-template-columns: 1fr;
-  min-width: 0;
-}
-
-.bento-tile {
-  display: grid;
-  gap: 0.25rem;
-  text-align: left;
-  padding: 0.65rem 0.7rem;
-  border: 1px solid var(--line);
-  border-radius: 0.7rem;
-  background: var(--card);
-  color: inherit;
-  min-width: 0;
-  cursor: pointer;
-}
-
-.bento-summary {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.bento-steward .bento-tile {
-  padding: 0.5rem 0.6rem;
-}
-
-.property-empty-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.35rem;
 }
 
 .property-source {
@@ -3122,35 +3392,9 @@ th.num .table-sort {
   gap: 0.9rem;
 }
 
-.property-coords {
-  white-space: nowrap;
-  overflow-x: auto;
-}
-
 .property-photo-edit {
   display: grid;
   gap: 0.5rem;
-}
-
-@media (min-width: 48rem) {
-  .property-hero {
-    grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
-    align-items: start;
-  }
-
-  .bento-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .bento-wide {
-    grid-column: 1 / -1;
-  }
-}
-
-@media (min-width: 64rem) {
-  .bento-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
 }
 
 @media (max-width: 47.99rem) {
@@ -3163,7 +3407,8 @@ th.num .table-sort {
   }
 }
 
-.folio-dialog:has(.property-detail) {
+/* Full screen means the whole screen: only the floating dialog keeps a margin. */
+.folio-dialog:has(.property-detail):not(.folio-dialog-full, .folio-dialog-phone) {
   max-width: calc(100vw - 1.5rem);
   max-height: calc(100dvh - 1.5rem);
 }

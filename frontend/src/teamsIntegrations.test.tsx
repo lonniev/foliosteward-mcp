@@ -126,7 +126,7 @@ describe("teams and integrations", () => {
     await userEvent.click(await screen.findByRole("button", { name: "View" }));
     expect(await screen.findByText("well drained")).toBeTruthy();
     expect(screen.getAllByText("SPAN-1").length).toBeGreaterThan(0);
-    await userEvent.click(screen.getByRole("button", { name: /Commissions|Load commissions|Add commission/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Commissions" }));
     expect(await screen.findByRole("link", { name: "Commission work" })).toBeTruthy();
   });
 

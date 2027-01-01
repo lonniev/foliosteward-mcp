@@ -96,7 +96,7 @@ describe("asset spread on the Principal lens", () => {
     expect(propertySite).not.toHaveBeenCalled();
 
     await user.click(screen.getByRole("button", { name: "Open the full record" }));
-    expect(await screen.findByText("Valuation")).toBeInTheDocument();
+    expect(await screen.findByRole("group", { name: "At a glance" })).toBeInTheDocument();
     expect(propertyWeather).toHaveBeenCalledTimes(1);
     expect(residenceStatus).toHaveBeenCalledTimes(1);
   });
