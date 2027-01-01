@@ -45,6 +45,7 @@ TABLES = {
     "service_records": "foliosteward_service_records",
     "policies": "foliosteward_policies",
     "call_log": "foliosteward_call_log",
+    "access_rules": "foliosteward_access_rules",
     "parcel_candidates": "foliosteward_parcel_candidates",
 }
 
@@ -241,6 +242,11 @@ _DDL = [
         premium_usd DOUBLE PRECISION, deductible_usd DOUBLE PRECISION, limit_usd DOUBLE PRECISION,
         other_limits JSONB, covers JSONB, exclusions TEXT, vendor_id TEXT, vendor_name TEXT,
         document_id TEXT, notes TEXT,
+        created_at TIMESTAMPTZ DEFAULT NOW(), updated_at TIMESTAMPTZ DEFAULT NOW(),
+        PRIMARY KEY (steward_npub, id))""",
+    """CREATE TABLE IF NOT EXISTS foliosteward_access_rules (
+        id TEXT NOT NULL, steward_npub TEXT NOT NULL, office_id TEXT NOT NULL,
+        who TEXT NOT NULL, level TEXT NOT NULL, kind TEXT, at_ref TEXT, note TEXT, set_by TEXT,
         created_at TIMESTAMPTZ DEFAULT NOW(), updated_at TIMESTAMPTZ DEFAULT NOW(),
         PRIMARY KEY (steward_npub, id))""",
     """CREATE TABLE IF NOT EXISTS foliosteward_call_log (

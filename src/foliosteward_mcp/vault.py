@@ -25,6 +25,7 @@ from foliosteward_mcp.domain import _all_kind_rows
 from foliosteward_mcp.errors import FolioError, NotFound
 from foliosteward_mcp.guardrails import looks_secret
 from foliosteward_mcp.refs import format_ref, parse_ref
+from foliosteward_mcp.rules import Level
 from foliosteward_mcp.store import FolioStore, new_id
 from foliosteward_mcp.validate import (
     DOCUMENT_CATEGORIES,
@@ -772,7 +773,7 @@ async def list_documents(
     page["folders"] = sorted(folders)
     # An advisor may read a document without being able to open the assets it concerns.
     sees_assets = not caller_npub or access.is_office_principal(caller_npub, office_owner, caller_roles) or any(
-        role in access.read_roles("assets") for role in caller_roles
+        role in access.roles_at(Level.VIEW, "assets") for role in caller_roles
     )
     if page["rows"] and sees_assets:
         cites = await _cited_by(store, steward, "" if office_id == "all" else office_id, page["rows"])

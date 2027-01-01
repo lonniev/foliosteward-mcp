@@ -16,6 +16,7 @@ os.environ.setdefault("TOLLBOOTH_NOSTR_OPERATOR_NSEC", PrivateKey().nsec)
 
 from foliosteward_mcp import access, server, vault
 from foliosteward_mcp.errors import FolioError, NotFound
+from foliosteward_mcp.rules import Level
 from foliosteward_mcp.store import _PROPERTY_COLUMNS, MemoryStore
 from tests.memory_groups import MemoryGroupStore
 
@@ -100,7 +101,7 @@ async def _office(store: MemoryStore, npub: str) -> str:
 
 async def list_as(store: MemoryStore, npub: str, office_id: str, **kwargs):
     owner = await access.office_owner(server.runtime, store, office_id, npub)
-    await access.require_office_role(server.runtime, npub, office_id, *access.read_roles("documents"))
+    await access.require_office_role(server.runtime, npub, office_id, *access.roles_at(Level.VIEW, "documents"))
     roles = await access.roles_in(server.runtime, npub, office_id)
     return await vault.list_documents(
         store, owner, office_id=office_id, caller=npub, roles=roles, owner=owner, **kwargs,
@@ -116,7 +117,7 @@ async def save_as(store: MemoryStore, npub: str, **fields):
     if not any(role in access.WRITE_ROLES for role in roles):
         if not signature_event or not doc_id:
             raise FolioError("Only a principal or steward can save a document. A member who can read it may attach a signature.")
-        await access.require_office_role(server.runtime, npub, office_id, *access.read_roles("documents"))
+        await access.require_office_role(server.runtime, npub, office_id, *access.roles_at(Level.VIEW, "documents"))
         return await vault.save_document(
             store, owner, office_id=office_id, doc_id=doc_id, signature_event=signature_event,
             caller=npub, roles=roles, signature_only=True,

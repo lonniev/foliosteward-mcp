@@ -143,7 +143,7 @@ async def _all_office_bookings(store: FolioStore, steward: str, office_id: str) 
             return found
 
 
-def _subject_from_asset(office_id: str, asset_id: str, subject_ref: str) -> str:
+def subject_of(office_id: str, asset_id: str, subject_ref: str) -> str:
     if subject_ref:
         return subject_ref
     if asset_id:
@@ -309,7 +309,7 @@ async def list_bookings(
     cursor: str = "",
 ) -> dict[str, Any]:
     office = await _office(store, steward, office_id)
-    wanted_ref = _subject_from_asset(office["id"], asset_id, subject_ref)
+    wanted_ref = subject_of(office["id"], asset_id, subject_ref)
     if wanted_ref:
         parsed = parse_ref(wanted_ref)
         if parsed["office_id"] != office["id"]:
@@ -398,7 +398,7 @@ async def request_booking(
     override: bool = False,
 ) -> dict[str, Any]:
     office = await _office(store, steward, office_id)
-    wanted_ref = _subject_from_asset(office["id"], asset_id, subject_ref)
+    wanted_ref = subject_of(office["id"], asset_id, subject_ref)
     if not wanted_ref:
         raise FolioError("asset_id or subject_ref is required")
     parsed = await require_subject(store, steward, office["id"], wanted_ref)

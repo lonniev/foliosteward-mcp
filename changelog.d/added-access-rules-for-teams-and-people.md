@@ -1,0 +1,3 @@
+- The principal and stewards can set how far a team, a role, or one person reaches, across the office or for one kind of record, place, or record (`set_access`), and see every rule, who it covers, and why someone reaches a record (`list_access`). A rule about a person beats the rules of their teams.
+- Crew, family, craftsmen, and advisors seats can now open the office. A team reaches nothing until the office sets a rule for it.
+- Someone who may use an SOP can complete it under their own npub, and a team that sees Tasks lets each of its people move their own along.
