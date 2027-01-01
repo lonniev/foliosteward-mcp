@@ -204,6 +204,7 @@ describe("property edit sheet", () => {
         category: "photo",
       }));
     });
+    await waitFor(() => expect(onSaved).toHaveBeenCalled());
     expect(requestVaultTicket).toHaveBeenCalledWith(expect.objectContaining({
       office_id: "of1",
       doc_id: "doc-1",
@@ -211,7 +212,6 @@ describe("property edit sheet", () => {
     }));
     expect(fetch).toHaveBeenCalled();
     expect(saveProperty).toHaveBeenCalledWith(expect.objectContaining({ display_photo_document_id: "doc-1" }));
-    expect(onSaved).toHaveBeenCalled();
   });
 
   it("shows a save error instead of doing nothing", async () => {
