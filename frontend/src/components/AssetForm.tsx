@@ -1,7 +1,8 @@
 import { useState } from "react";
-import { saveAsset, type LiveAsset } from "../lib/mcp.ts";
+import { saveAsset, type AssetIdentifier, type LiveAsset } from "../lib/mcp.ts";
 import { categoryFromTags, serializeTags, tagsFromRecord } from "../lib/tags.ts";
 import { CardActions } from "./CardActions.tsx";
+import { IdentifierInput } from "./IdentifierInput.tsx";
 import { TagInput } from "./TagInput.tsx";
 import { useOffice } from "../office.tsx";
 
@@ -21,6 +22,9 @@ export function AssetForm({
   const [name, setName] = useState(initial?.name ?? "");
   const [tags, setTags] = useState(() => (initial ? tagsFromRecord(initial, "asset") : []));
   const [imageRef, setImageRef] = useState(initial?.image_ref ?? "");
+  // Unset until edited. A light row carries no identifiers, so it offers no editor that could overwrite them.
+  const knowsIdentifiers = !initial || initial.identifiers !== undefined;
+  const [identifiers, setIdentifiers] = useState<AssetIdentifier[] | null>(null);
   const [value, setValue] = useState(initial?.estimated_value_usd == null ? "" : String(initial.estimated_value_usd));
   const [problem, setProblem] = useState("");
   const [note, setNote] = useState("");
@@ -56,7 +60,9 @@ export function AssetForm({
         image_ref: imageRef.trim(),
         asset_id: initial?.id ?? "",
         estimated_value_usd: estimated,
+        ...(identifiers ? { identifiers: identifiers.filter((row) => row.value.trim()) } : {}),
       });
+      setIdentifiers(null);
       setNote(`Saved ${saved.asset.name}.`);
       onSaved(saved.asset);
     } catch (err) {
@@ -82,6 +88,7 @@ export function AssetForm({
           Value
           <input className="field num" inputMode="decimal" value={value} onChange={(e) => setValue(e.target.value)} />
         </label>
+        {knowsIdentifiers ? <IdentifierInput value={identifiers ?? initial?.identifiers ?? []} onChange={setIdentifiers} /> : null}
       </div>
       <CardActions>
         {onCancel ? (

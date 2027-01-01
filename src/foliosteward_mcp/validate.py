@@ -76,6 +76,7 @@ BUDGET_CATEGORIES = (
 EXPENSE_STATUSES = ("planned", "pending", "paid")
 DOCUMENT_CATEGORIES = (
     "deed",
+    "title",
     "survey",
     "insurance",
     "coi",

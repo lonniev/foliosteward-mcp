@@ -12,6 +12,7 @@ export const PIN_REMINDER = "Do not store alarm codes or gate PINs in plain file
 
 export const DOCUMENT_CATEGORIES = [
   "deed",
+  "title",
   "survey",
   "insurance",
   "coi",

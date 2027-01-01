@@ -43,6 +43,8 @@ The Vault keeps document metadata in Neon and file bytes in Cloudflare R2. Horiz
 
 Covered records carry a `ref`. Offices use `folio://office/<office_id>`. Estates, properties, zones, assets, staff, vendors, work orders, and dispatches use `folio://office/<office_id>/<kind>/<id>`. `foliosteward_get_by_ref` resolves a ref with the same permission checks as that record's get path. Vendor payments are recorded with `foliosteward_record_vendor_payment`; the same `payment_hash` is stored once.
 
+An asset carries `identifiers` such as a VIN, hull number, tail number, or serial number. `foliosteward_scan_asset_document` reads a title, registration, or bill of sale photo held in the Vault and proposes the asset, its identifiers, its owners, and its liens. It saves nothing until the steward confirms with `foliosteward_save_asset` and `foliosteward_save_stakeholder`. The scan needs the operator's optional `llm_api_key`, and the image goes to that AI provider. The `asset-from-title` playbook covers the whole path.
+
 ## Reporting
 
 Report tools assemble folio records into a data package. A steward can ask an agent: `Generate for me the Expenses data for 12/26 for <address>`. Each report tool accepts `period` as mm/yy and `address` as the property street address. These pages assemble folio records. They are not tax or legal advice. Obligations live in one catalog: `foliosteward_list_obligations` and `foliosteward_get_obligation`. A steward can record a newly researched obligation with `foliosteward_record_obligation`. The federal baseline is curated seed data. California, Texas, Florida, Virginia, and Vermont ship as dated seed rows, and unconfirmed items stay unverified. A jurisdiction with no obligations returns `no obligations recorded for <jurisdiction> yet` and points to the `jurisdiction-obligations` playbook. Narrative packets are playbooks: counsel briefing, family-council packet, and year-end CPA inputs.
@@ -68,7 +70,7 @@ The principal or steward links each family office to its services on the Steward
 Horizon needs only `TOLLBOOTH_NOSTR_OPERATOR_NSEC`. Neon is provisioned by the Authority, the same path Agentic Pay and Good Earth use.
 
 1. Register with an Authority (Neon is provided automatically).
-2. Deliver BTCPay secrets via Secure Courier.
+2. Deliver BTCPay secrets via Secure Courier. Add `llm_api_key` (OpenRouter) to turn on document scanning.
 3. Create the Horizon server from this repo (`fastmcp.json`).
 4. Set prices in Pricing Studio.
 5. Publish `com.tollbooth-dpyc/foliosteward-mcp` on a `v*` tag.

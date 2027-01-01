@@ -42,7 +42,13 @@ export interface PendingInvite {
   invited_by?: string;
 }
 
+export interface AssetIdentifier {
+  kind: string;
+  value: string;
+}
+
 export interface LiveAsset {
+  identifiers?: AssetIdentifier[] | null;
   id: string;
   office_id: string;
   category: string;
@@ -323,6 +329,7 @@ export async function saveAsset(args: {
   property_id?: string;
   image_ref?: string;
   asset_id?: string;
+  identifiers?: AssetIdentifier[];
   estimated_value_usd?: number;
   valuation_source?: string;
   valuation_as_of?: string;

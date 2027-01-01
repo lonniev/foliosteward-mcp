@@ -34,6 +34,7 @@ from foliosteward_mcp.homedata import (
     summarize_snapshot,
 )
 from foliosteward_mcp.homedata import UNAVAILABLE as HOMEDATA_UNAVAILABLE
+from foliosteward_mcp.identifiers import parse_identifiers, stored_identifiers
 from foliosteward_mcp.purser import UNAVAILABLE as PURSER_UNAVAILABLE
 from foliosteward_mcp.purser import PurserError, PurserNotConnected, fund_href, sponsorship_from_orgs
 from foliosteward_mcp.refs import format_ref, parse_ref
@@ -1124,6 +1125,7 @@ async def save_asset(store: FolioStore, steward: str, **fields: Any) -> dict[str
         "homedata_home_id": clip(fields.get("homedata_home_id") or existing.get("homedata_home_id") or "", field="homedata_home_id", limit=80),
         "homedata_homes": existing.get("homedata_homes") or [],
         "tags": tags,
+        "identifiers": parse_identifiers(fields["identifiers"]) if "identifiers" in fields else stored_identifiers(existing),
     }
     apply_homes(row, _homes_from_fields(fields, existing or row))
     _apply_economics(row, existing, fields)
