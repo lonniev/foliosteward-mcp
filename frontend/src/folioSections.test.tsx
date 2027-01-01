@@ -165,7 +165,7 @@ describe("Folio section routes", () => {
     expect(screen.queryByText("No Tasks on this folio yet.")).not.toBeInTheDocument();
   });
 
-  it("slides the section list away on the Principal lens, remembers it, and leaves the Steward lens alone", async () => {
+  it("slides the section list away in both lenses and remembers it", async () => {
     signInForTest();
     const user = userEvent.setup();
     window.history.pushState({}, "", "/folio/schedule?lens=principal");
@@ -180,7 +180,32 @@ describe("Folio section routes", () => {
     render(<App />);
     expect(await screen.findByRole("button", { name: "Show the section list" })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Steward" }));
+    expect(document.querySelector(".folio-layout")).toHaveClass("is-tucked");
+    await user.click(screen.getByRole("button", { name: "Show the section list" }));
     expect(document.querySelector(".folio-layout")).not.toHaveClass("is-tucked");
-    expect(screen.queryByRole("button", { name: /the section list/ })).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["property", "North pasture barn", ["steward"], "North pasture barn"],
+    ["asset, for someone who may change it,", "Land Rover", ["steward"], "Edit asset"],
+    ["asset, for a reader,", "Land Rover", ["advisor"], "Land Rover"],
+  ])("opens the details of a %s from anywhere on its row", async (_kind, name, roles, dialog) => {
+    vi.mocked(listOffices).mockResolvedValue({
+      ...empty,
+      total: 1,
+      rows: [{ id: "of1", name: "Hill House", short: "Hill", principal: "Pat", place: "Vermont", your_roles: roles }],
+    } as never);
+    signInForTest();
+    const user = userEvent.setup();
+    render(<App />);
+    const row = (await screen.findByRole("cell", { name })).closest("tr") as HTMLElement;
+    await user.click(within(row).getAllByRole("cell")[2]);
+    const box = await screen.findByRole("dialog", { name: dialog });
+    await user.click(within(box).getAllByRole("button", { name: /close/i })[0]);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+    within(row).getByRole("button", { name }).focus();
+    await user.keyboard("{Enter}");
+    expect(await screen.findByRole("dialog", { name: dialog })).toBeInTheDocument();
   });
 });

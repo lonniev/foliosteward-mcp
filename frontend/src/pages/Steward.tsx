@@ -10,6 +10,7 @@ import {
 import { EmptyState, FolioNotice } from "../components/FolioNotice.tsx";
 import { FolioGhost } from "../components/FolioGhost.tsx";
 import { FolioModal } from "../components/FolioModal.tsx";
+import { AssetRecord } from "../components/HoldingSpotlight.tsx";
 import { HoldingAddForm } from "../components/HoldingAddForm.tsx";
 import { LoadingQuotes } from "../components/LoadingQuotes.tsx";
 import { PageHeader } from "../components/PageHeader.tsx";
@@ -150,6 +151,7 @@ export default function Steward({ hideHeader = false, section = "properties" }: 
   const [viewingProperty, setViewingProperty] = useState<SavedParcelProperty | null>(null);
   const [openingRecord, setOpeningRecord] = useState(false);
   const [editingAsset, setEditingAsset] = useState<LiveAsset | null>(null);
+  const [readingAsset, setReadingAsset] = useState<LiveAsset | null>(null);
   const [savedNote, setSavedNote] = useState("");
   const [prefill, setPrefill] = useState<ParcelCandidate | null>(null);
   const [holdingQuery, setHoldingQuery] = useState("");
@@ -316,15 +318,27 @@ export default function Steward({ hideHeader = false, section = "properties" }: 
     }
   }
 
+  /** An asset opens as its form for someone who may change it, and as its record for a reader. */
+  function showAsset(row: LiveAsset) {
+    if (canManageMembers(officeRole(row.office_id))) setEditingAsset(row);
+    else setReadingAsset(row);
+  }
+
   async function openAsset(row: LiveAsset) {
     setOpeningRecord(true);
     try {
-      setEditingAsset(await getAsset(row.id));
+      showAsset(await getAsset(row.id));
     } catch {
-      setEditingAsset(row);
+      showAsset(row);
     } finally {
       setOpeningRecord(false);
     }
+  }
+
+  function openRow(row: HoldingRow) {
+    if (openingRecord) return;
+    if (row.property) void openProperty(row.property, "view");
+    if (row.asset) void openAsset(row.asset);
   }
 
   async function openHolding({ kind, id }: HoldingAddress) {
@@ -334,10 +348,7 @@ export default function Steward({ hideHeader = false, section = "properties" }: 
         setViewingProperty(savedPropertyFromLive(await getProperty(id)));
         return;
       }
-      const row = await getAsset(id);
-      // An asset has no page to read in this lens, only its form, so a reader is shown its row instead.
-      if (canManageMembers(officeRole(row.office_id))) setEditingAsset(row);
-      else setHoldingQuery(row.name);
+      showAsset(await getAsset(id));
     } catch {
       setSavedNote("That asset could not be opened.");
     } finally {
@@ -453,7 +464,11 @@ export default function Steward({ hideHeader = false, section = "properties" }: 
                 </thead>
                 <tbody>
                   {holdings.map((row) => (
-                    <tr key={`${row.kind}-${row.id}`}>
+                    <tr
+                      key={`${row.kind}-${row.id}`}
+                      className="holding-row"
+                      onClick={(event) => { if (!(event.target as Element).closest("a, button")) openRow(row); }}
+                    >
                       {crossOffice ? (
                         <td>
                           <OfficeBadge officeId={row.officeId} />
@@ -463,7 +478,7 @@ export default function Steward({ hideHeader = false, section = "properties" }: 
                         <span className="holding-name">
                           {row.property ? <PropertyPhoto row={row.property} alt="" className="holding-thumb" /> : null}
                           {row.asset ? <img src={assetTrophy(row.asset).photo} alt="" className="holding-thumb" /> : null}
-                          {row.name}
+                          <button type="button" className="holding-open" onClick={() => openRow(row)}>{row.name}</button>
                         </span>
                       </td>
                       <td><TagList tags={row.tags} /></td>
@@ -593,6 +608,12 @@ export default function Steward({ hideHeader = false, section = "properties" }: 
         >
           Its zones, SOPs, budgets, expenses, bookings, valuations, service records and files go with it. Its assets stay. This can’t be undone.
         </DeleteDialog>
+      ) : null}
+
+      {readingAsset ? (
+        <FolioModal title={readingAsset.name} onClose={() => setReadingAsset(null)}>
+          <AssetRecord asset={readingAsset} />
+        </FolioModal>
       ) : null}
 
       {editingAsset ? (

@@ -2101,11 +2101,11 @@ textarea.field {
   min-width: 7rem;
 }
 
-.vault-row {
+:is(.vault-row, .holding-row) {
   cursor: pointer;
 }
 
-.vault-row:is(:hover, .is-open) > td {
+:is(.vault-row, .holding-row):is(:hover, .is-open) > td {
   background-color: var(--card-2);
 }
 
@@ -2117,16 +2117,20 @@ textarea.field {
   background-color: color-mix(in srgb, var(--sage) 16%, var(--card));
 }
 
-.vault-name {
+/* The name in a row that opens: a button for the keyboard, plain words to the eye. */
+:is(.vault-name, .holding-open) {
   justify-self: start;
   padding: 0;
   border: 0;
   background: none;
   color: inherit;
   font: inherit;
-  font-weight: 600;
   text-align: left;
   cursor: pointer;
+}
+
+.vault-name {
+  font-weight: 600;
 }
 
 .vault-cites {
@@ -4700,23 +4704,23 @@ main:has(> :is(.folio-page, .people-page, .vault-page)[data-lens="principal"]) {
   }
 }
 
-/* The Principal lens can slide its section list off to the left. On a phone the
+/* The section list can slide off to the left. On a phone the
    list is a single row across the top, so it stays. */
 .folio-side-tab {
   display: none;
 }
 
 @media (min-width: 48rem) {
-  .folio-page[data-lens="principal"] .folio-layout {
+  .folio-layout {
     transition: grid-template-columns 0.3s ease, column-gap 0.3s ease;
   }
 
-  .folio-page[data-lens="principal"] .folio-side-nav {
+  .folio-side-nav {
     display: flex;
     flex-direction: column;
   }
 
-  .folio-page[data-lens="principal"] .folio-side-list {
+  .folio-side-list {
     width: 12.25rem;
     transition: transform 0.3s ease, visibility 0.3s;
   }
@@ -4745,7 +4749,7 @@ main:has(> :is(.folio-page, .people-page, .vault-page)[data-lens="principal"]) {
     outline-offset: -2px;
   }
 
-  .folio-page[data-lens="principal"] .folio-layout.is-tucked {
+  .folio-layout.is-tucked {
     grid-template-columns: 1.25rem minmax(0, 1fr);
     column-gap: 1rem;
   }
@@ -4767,7 +4771,7 @@ main:has(> :is(.folio-page, .people-page, .vault-page)[data-lens="principal"]) {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .folio-page[data-lens="principal"] :is(.folio-layout, .folio-side-list) {
+  :is(.folio-layout, .folio-side-list) {
     transition: none;
   }
 }
