@@ -23,7 +23,6 @@ export function AttachmentsPanel({
   name,
   year,
   canWrite,
-  preloaded,
 }: {
   officeId: string;
   subjectRef: string;
@@ -31,7 +30,6 @@ export function AttachmentsPanel({
   name: string;
   year?: number;
   canWrite: boolean;
-  preloaded?: Awaited<ReturnType<typeof listDocuments>> | null;
 }) {
   const [adding, setAdding] = useState(false);
   const [fault, setFault] = useState("");
@@ -45,12 +43,9 @@ export function AttachmentsPanel({
     notes: "",
     file: null as File | null,
   });
-  const fetched = useFolioLoad(Boolean(officeId && subjectRef) && preloaded === undefined, `attachments:${officeId}:${subjectRef}`, () =>
+  const load = useFolioLoad(Boolean(officeId && subjectRef), `attachments:${officeId}:${subjectRef}`, () =>
     listDocuments(officeId, { subject_ref: subjectRef }),
   );
-  const load = preloaded !== undefined
-    ? { data: preloaded, failed: false, fault: null, message: "", loading: false, retry: fetched.retry }
-    : fetched;
   const rows = load.data?.rows ?? [];
   const vaultReady = load.data?.vault_ready !== false;
 
@@ -141,6 +136,7 @@ export function AttachmentsPanel({
         </div>
       ) : null}
       {fault ? <p className="muted" role="alert">{fault}</p> : null}
+      {load.loading ? <p className="muted" aria-busy="true">Opening the files…</p> : null}
       {load.failed ? <FolioNotice fault={load.fault} message={load.message} onRetry={load.retry} /> : null}
       {!load.failed && rows.length === 0 && load.data ? (
         <EmptyState scene="oak" title="No files on this record yet." />

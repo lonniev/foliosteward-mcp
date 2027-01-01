@@ -55,7 +55,7 @@ export function PropertySite({
     const copy = siteCopy(load.fault, load.message);
     return (
       <div className="stack" style={{ marginTop: "0.7rem" }}>
-        {plotId ? <p className="muted">GoodEarth plot {plotId} is linked.</p> : null}
+        {plotId ? <p className="muted">A GoodEarth plot is linked.</p> : null}
         <p className="muted" role="alert">
           {copy.text}
         </p>
@@ -69,7 +69,7 @@ export function PropertySite({
   if ((site.site_code || site.error_code) === "goodearth_connect") {
     return (
       <div className="stack" style={{ marginTop: "0.7rem" }}>
-        {linkedPlot ? <p className="muted">GoodEarth plot {linkedPlot} is linked.</p> : null}
+        {linkedPlot ? <p className="muted">A GoodEarth plot is linked.</p> : null}
         <PeerConnect peer="goodearth" officeId={officeId} onConnected={load.retry} />
       </div>
     );
@@ -85,9 +85,8 @@ export function PropertySite({
   return (
     <section aria-label="Site" className="stack" style={{ marginTop: "0.7rem" }}>
       <div className="kicker">Site</div>
-      {linkedPlot ? <p className="muted">GoodEarth plot {linkedPlot}</p> : null}
-      <dl className="record-dl">
-        {facts.map((fact) => (
+      <dl className="record-pairs">
+        {facts.filter((fact) => fact.value !== "—").map((fact) => (
           <div key={fact.label}>
             <dt>{fact.label}</dt>
             <dd className={"num" in fact && fact.num ? "num" : "mono" in fact && fact.mono ? "mono" : undefined}>{fact.value}</dd>

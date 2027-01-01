@@ -1,0 +1,3 @@
+- A property opens on its photograph, with its name and then its location on it, beside the whole parcel seen from above. Value, weather, home and land follow as four figures at a glance, each opening its detail.
+- People, files, SOPs, commissions, budgets and records sit in an even row of icon chiclets, each with an (i) that says what is inside. They replace the "Load people" style of button.
+- GoodEarth plots and HomeData homes are no longer shown by their raw ids.

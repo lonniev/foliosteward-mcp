@@ -322,7 +322,7 @@ export function PublicRecordsFlow({
             </p>
             {saved.geometry ? null : <p className="muted">User-drawn pin</p>}
             {saved.goodearth_plot_id ? (
-              <p className="muted">GoodEarth plot {saved.goodearth_plot_id}</p>
+              <p className="muted">Linked to a GoodEarth plot</p>
             ) : saved.geometry ? (
               <div className="nav-row">
                 <button type="button" className="chip chip-accent" onClick={() => void makePlot()} disabled={busy}>

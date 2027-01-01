@@ -6,10 +6,12 @@ import {
   SiteNav,
   matchesPath,
   useAppShell,
+  useT,
   type SiteNavClassNames,
 } from "@tollbooth-dpyc/web/react";
 import { OfficeSelector, useOffice } from "../office.tsx";
 import { LensToggle } from "../lens.tsx";
+import { FOLIO_NS } from "../i18n/register.ts";
 import { isFolioPath } from "../lib/folioSections.ts";
 
 const navIcon = (Icon: LucideIcon) => <Icon size={16} strokeWidth={1.5} />;
@@ -18,8 +20,8 @@ const HARNESS = { href: "/harness", label: "Harness", icon: navIcon(ScrollText) 
 
 /** What someone who has not signed in can open. */
 const GUEST_PAGES = [
-  { href: "/", label: "Welcome", icon: navIcon(DoorOpen), end: true },
-  HARNESS,
+  { href: "/", words: "welcome.title", icon: navIcon(DoorOpen), end: true },
+  { ...HARNESS, words: "link.harness" },
 ];
 
 const PAGES = [
@@ -110,18 +112,19 @@ export default function Header() {
   const { session } = useAppShell();
   const { pathname } = useLocation();
   const phone = usePhoneNav();
+  const t = useT(FOLIO_NS);
 
   if (!session.signedIn) {
     return (
       <header className="site-header">
         <SiteNav
           brand={<Brand to="/" />}
-          items={[...GUEST_PAGES]}
+          items={GUEST_PAGES.map(({ words, ...page }) => ({ ...page, label: t(words) }))}
           isActive={(href, item) => (href === "/" ? isFolioPath(pathname) : matchesPath(pathname, href, item.end))}
           renderLink={({ href, ...props }) => <Link to={href} {...props} />}
           account={{
-            label: "Profile",
-            links: [{ href: "/signin", label: "Sign in" }],
+            label: t("link.profile"),
+            links: [{ href: "/signin", label: t("welcome.signIn") }],
             settings: SETTINGS,
           }}
           collapse="(max-width: 767px)"

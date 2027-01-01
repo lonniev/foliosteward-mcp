@@ -321,7 +321,7 @@ describe("paid folio calls after the fetch cleanup", () => {
     await user.click(await screen.findByRole("button", { name: "View" }));
     expect(await screen.findByText(/Well drained/)).toBeInTheDocument();
     await user.click(document.querySelector('[data-tile="site"]') as HTMLElement);
-    const siteDialog = await screen.findByRole("dialog", { name: "Site" });
+    const siteDialog = await screen.findByRole("dialog", { name: "Land" });
     expect(vi.mocked(propertySite).mock.calls.length).toBe(1);
     await user.click(within(siteDialog).getByRole("button", { name: "Close" }));
     await user.click(document.querySelector('[data-tile="weather"]') as HTMLElement);

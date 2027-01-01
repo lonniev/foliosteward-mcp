@@ -91,12 +91,12 @@ describe("asset spread on the Principal lens", () => {
     expect(plot).toHaveAttribute("href", "https://goodearth.tollbooth-dpyc.com/#/plots?block=plot-1");
     expect(screen.getByRole("button", { name: /\$4,850,000.*Estimated value, March 2027/ })).toBeInTheDocument();
     expect(await screen.findByText("Eleanor and James")).toBeInTheDocument();
-    expect(screen.queryByText("Valuation")).not.toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "At a glance" })).not.toBeInTheDocument();
     expect(listDocuments).not.toHaveBeenCalled();
     expect(propertySite).not.toHaveBeenCalled();
 
     await user.click(screen.getByRole("button", { name: "Open the full record" }));
-    expect(await screen.findByText("Valuation")).toBeInTheDocument();
+    expect(await screen.findByRole("group", { name: "At a glance" })).toBeInTheDocument();
     expect(propertyWeather).toHaveBeenCalledTimes(1);
     expect(residenceStatus).toHaveBeenCalledTimes(1);
   });

@@ -1,6 +1,8 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { MemoryRouter } from "react-router-dom";
+import { ALMANAC } from "./data/weather.fixture.ts";
 import { PropertyCard } from "./components/PropertyCard.tsx";
 import type { SavedParcelProperty } from "./data/parcels.ts";
 
@@ -35,6 +37,7 @@ vi.mock("@tollbooth-dpyc/web/react", async (importOriginal) => {
 });
 
 import {
+  FolioError,
   budgetSummary,
   listBookings,
   listCommissions,
@@ -144,7 +147,7 @@ beforeEach(() => {
 });
 
 describe("property detail layout", () => {
-  it("shows currency, one Home tile, weather pressure, site data, and empty chips", async () => {
+  it("shows four figures at a glance, and the boundary behind Land", async () => {
     render(<PropertyCard row={residence()} canLocate onChange={() => undefined} />);
     expect(await screen.findByRole("heading", { name: "Primary Residence" })).toBeInTheDocument();
     expect(screen.getAllByText("$774,100").length).toBeGreaterThan(0);
@@ -158,11 +161,58 @@ describe("property detail layout", () => {
     expect(screen.queryByText("HomeData silent")).not.toBeInTheDocument();
     expect(screen.queryByText(/No snapshots yet/)).not.toBeInTheDocument();
     expect(screen.queryByText("No files on this record yet.")).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Load files" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Load SOPs" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Load commissions" })).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: /Boundary/ }));
+    expect(within(screen.getByRole("group", { name: "At a glance" })).getAllByRole("button")).toHaveLength(4);
+    await userEvent.click(screen.getByRole("button", { name: /^Land/ }));
     expect(await screen.findByText("S 71°34' W")).toBeInTheDocument();
     expect(screen.getByText("412.8 ft")).toBeInTheDocument();
+  });
+
+  it("names the place first, then says where it is in one line", async () => {
+    render(<PropertyCard row={residence()} canLocate onChange={() => undefined} />);
+    const name = await screen.findByRole("heading", { name: "Primary Residence" });
+    expect(name.nextElementSibling).toHaveTextContent("205 Ridgeline Road, Panton, VT · Addison County");
+    expect(name.previousElementSibling).toBeNull();
+    expect(screen.queryByText("#Property")).not.toBeInTheDocument();
+  });
+
+  it("keeps each collection behind a named chiclet with its own (i), and never says Load", async () => {
+    render(<PropertyCard row={residence()} canLocate onChange={() => undefined} />);
+    const shelf = await screen.findByRole("group", { name: "Kept with Primary Residence" });
+    for (const name of ["People", "Files", "SOPs", "Commissions", "Budgets", "Records"]) {
+      expect(within(shelf).getByRole("button", { name })).toBeInTheDocument();
+      expect(within(shelf).getByRole("button", { name: `About ${name}` })).toBeInTheDocument();
+    }
+    expect(screen.queryByRole("button", { name: /^Load/ })).not.toBeInTheDocument();
+    await userEvent.click(within(shelf).getByRole("button", { name: "About SOPs" }));
+    expect(await screen.findByText(/Standard Operating Procedures/)).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("shows today's forecast when no station reports, and opens the full dashboard", async () => {
+    vi.mocked(propertyWeather).mockResolvedValue({ success: true, readings: [] });
+    vi.mocked(propertySite).mockResolvedValue({
+      success: true, property_id: "prp-calm", ref: "", parcel: null, terrain: null, soil: null, climate: ALMANAC,
+      plot_id: "map-mtgjwprp", linked: true, errors: {},
+    });
+    render(<PropertyCard row={residence({ id: "prp-calm" })} canLocate onChange={() => undefined} />);
+    const tile = await screen.findByRole("button", { name: /^Weather.*High .*low /s });
+    await userEvent.click(tile);
+    const dialog = await screen.findByRole("dialog", { name: "Weather" });
+    expect(within(dialog).getByRole("region", { name: "Forecast" })).toBeInTheDocument();
+    expect(within(dialog).getByRole("link", { name: /Open in GoodEarth/ })).toBeInTheDocument();
+  });
+
+  it("asks only for this property's SOPs", async () => {
+    render(<MemoryRouter><PropertyCard row={residence()} canLocate onChange={() => undefined} /></MemoryRouter>);
+    await userEvent.click(await screen.findByRole("button", { name: "SOPs" }));
+    expect(await screen.findByRole("dialog", { name: "SOPs" })).toBeInTheDocument();
+    expect(listSops).toHaveBeenCalledWith("of1", expect.objectContaining({ subject_ref: expect.stringContaining("prp-primary") }));
+  });
+
+  it("says why a collection could not be read, rather than showing nothing", async () => {
+    vi.mocked(listDocuments).mockRejectedValue(new FolioError("insufficient_balance", "Insufficient balance."));
+    render(<MemoryRouter><PropertyCard row={residence({ id: "prp-broke" })} canLocate onChange={() => undefined} /></MemoryRouter>);
+    await userEvent.click(await screen.findByRole("button", { name: "Files" }));
+    expect(await within(await screen.findByRole("dialog", { name: "Files" })).findByRole("alert")).toHaveTextContent(/credits/);
   });
 });

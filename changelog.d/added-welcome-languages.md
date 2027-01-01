@@ -1,0 +1,1 @@
+- Welcome and the sign-in page's greeting read in English, French, Spanish, Japanese, Chinese and Hindi. Choose a language on Welcome, or on the Profile page once signed in. The choice is remembered on that device. Until someone chooses, the app starts in the language of their country.
