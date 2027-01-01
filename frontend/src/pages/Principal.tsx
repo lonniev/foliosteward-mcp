@@ -181,7 +181,7 @@ export default function Principal({ hideHeader = false }: { hideHeader?: boolean
   }
 
   useOpenHolding(Boolean(folio.data), ({ kind, id }) => {
-    const item = trophies.flatMap((one) => [one, ...(one.attached ?? [])]).find((one) => one.kind === kind && one.id === id);
+    const item = trophies.find((one) => one.kind === kind && one.id === id);
     if (item) openItem(item);
   });
 
