@@ -1,5 +1,8 @@
-import { render, screen } from "@testing-library/react";
-import { beforeEach, describe, expect, it } from "vitest";
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { generateSecretKey, getPublicKey, nip19 } from "nostr-tools";
+import { getLanguage, setLanguage, setSessionNsec, setStoredNpub } from "@tollbooth-dpyc/web";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import App from "./App.tsx";
 
 beforeEach(() => {
@@ -45,5 +48,45 @@ describe("Welcome photographs", () => {
     expect(document.body.textContent).not.toMatch(/NpubGate/);
     expect(document.body.textContent).not.toMatch(/Bibury Stone Manor|Ashcombe|Sample folio/);
     expect(document.body.textContent).not.toMatch(/\$[\d,]+|\d+\s+(houses|yachts|planes|autos)/i);
+  });
+});
+
+describe("Welcome languages", () => {
+  afterEach(() => setLanguage("en"));
+
+  it.each([
+    ["Français", "fr", "Bienvenue", "Se connecter"],
+    ["Español", "es", "Bienvenida", "Iniciar sesión"],
+    ["日本語", "ja", "ようこそ", "サインイン"],
+    ["中文", "zh", "欢迎", "登录"],
+    ["हिन्दी", "hi", "स्वागत है", "साइन इन करें"],
+  ])("reads in %s once it is chosen, and remembers it", async (name, code, title, signIn) => {
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(screen.getByRole("button", { name }));
+    expect(await screen.findByRole("heading", { level: 1, name: title })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: signIn })).toBeInTheDocument();
+    expect(within(screen.getByRole("navigation")).getByRole("link", { name: title })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name })).toHaveAttribute("aria-pressed", "true");
+    for (const words of ["Steward workbench", "Sovereign estate", "Houses", "Open the folio"]) {
+      expect(document.querySelector("main")!.textContent).not.toContain(words);
+    }
+    expect(screen.queryByRole("img", { name: "Yacht at anchor" })).not.toBeInTheDocument();
+    await waitFor(() => expect(document.documentElement.lang).toBe(code));
+    expect(localStorage.getItem("tollbooth:language")).toContain(code);
+  });
+
+  it("is changed on the Profile page, and the account menu stays small", async () => {
+    const secret = generateSecretKey();
+    setSessionNsec(nip19.nsecEncode(secret));
+    setStoredNpub(nip19.npubEncode(getPublicKey(secret)));
+    const user = userEvent.setup();
+    window.history.pushState({}, "", "/profile");
+    render(<App />);
+    const chooser = await screen.findByRole("group", { name: "Language" });
+    await user.click(screen.getByRole("button", { name: "Profile" }));
+    expect(screen.getAllByRole("group", { name: "Language" })).toEqual([chooser]);
+    await user.click(within(chooser).getByRole("button", { name: "Français" }));
+    await waitFor(() => expect(getLanguage()).toBe("fr"));
   });
 });

@@ -1,7 +1,8 @@
-import { AccountPage, useAppShell } from "@tollbooth-dpyc/web/react";
+import { AccountPage, LanguageChooser, useAppShell, useT } from "@tollbooth-dpyc/web/react";
 
 export default function Profile() {
   const { session, status } = useAppShell();
+  const t = useT();
   return (
     <div className="page">
       <AccountPage
@@ -44,6 +45,14 @@ export default function Profile() {
             value: "mono",
             link: "linkish",
           },
+        }}
+        panels={{
+          you: (
+            <section className="card account-card">
+              <h2 className="display">{t("language.label")}</h2>
+              <LanguageChooser />
+            </section>
+          ),
         }}
         onSignOut={session.signOut}
         signOutLabel="Sign out"

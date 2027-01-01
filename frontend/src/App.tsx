@@ -1,5 +1,5 @@
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
-import { AppShell, useAppShell } from "@tollbooth-dpyc/web/react";
+import { AppShell, useAppShell, useT } from "@tollbooth-dpyc/web/react";
 import type { ReactNode } from "react";
 import { OfficeProvider } from "./office.tsx";
 import { LensProvider } from "./lens.tsx";
@@ -15,7 +15,7 @@ import Tollbooth from "./pages/Tollbooth.tsx";
 import Welcome from "./pages/Welcome.tsx";
 import SignIn from "./pages/SignIn.tsx";
 import Profile from "./pages/Profile.tsx";
-import "./i18n/register.ts";
+import { FOLIO_NS } from "./i18n/register.ts";
 
 function Guard({ children }: { children: ReactNode }) {
   const { session } = useAppShell();
@@ -134,12 +134,13 @@ function Site() {
 }
 
 export default function App() {
+  const t = useT(FOLIO_NS);
   return (
     <AppShell
       theme="system"
       signedOut={() => <Site />}
       gateOptions={{
-        welcome: "Sign in with your npub to open the live folio and Tollbooth credits.",
+        welcome: t("signin.welcome"),
       }}
     >
       {() => <Site />}

@@ -5613,3 +5613,13 @@ main:has(> :is(.folio-page, .people-page, .vault-page)[data-lens="principal"]) {
   align-items: center;
   gap: 0.6rem;
 }
+
+.welcome-page > .tb-lang {
+  justify-content: center;
+}
+
+@media (min-width: 40rem) {
+  .welcome-page > .tb-lang {
+    justify-content: flex-end;
+  }
+}
