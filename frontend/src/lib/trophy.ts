@@ -45,15 +45,15 @@ export interface TrophyItem {
   attached?: TrophyItem[];
 }
 
-/** Folds each implement into the asset it is used with. One whose asset is not in the list stands alone. */
-export function foldAttached(items: TrophyItem[]): TrophyItem[] {
+/** Lists every asset, each implement just after the asset it is used with. That asset also names its implements. */
+export function withAttached(items: TrophyItem[]): TrophyItem[] {
   const ids = new Set(items.map((item) => item.id));
   const parentOf = (item: TrophyItem) => item.asset?.parent_asset_id || "";
   return items
     .filter((item) => !ids.has(parentOf(item)))
-    .map((item) => {
+    .flatMap((item) => {
       const attached = items.filter((other) => parentOf(other) === item.id);
-      return attached.length ? { ...item, attached } : item;
+      return attached.length ? [{ ...item, attached }, ...attached] : [item];
     });
 }
 

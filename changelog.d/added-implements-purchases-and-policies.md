@@ -4,7 +4,7 @@
   shows when its insurance ends, and the insurance schedule reads them.
 - `save_asset` takes `parent_asset_id`, which attaches an implement to its
   machine, and `purchased_on`, `purchase_price_usd`, and `seller_vendor_id`.
-  The Principal page folds attached assets into their machine.
+  A machine's Principal page names the implements kept with it.
 - `equipment-from-sales-agreement` and `policy-from-declarations` playbooks
   teach the calling agent to read the two documents and record them. Both are
   also served as prompts. `renewal-audit` now names the tools it uses.

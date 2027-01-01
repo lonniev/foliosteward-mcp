@@ -12,7 +12,7 @@ import type { SavedParcelProperty } from "../data/parcels.ts";
 import { getProperty, listAssets, listProperties, saveFamilyOffice, savedPropertyFromLive, type LiveAsset } from "../lib/mcp.ts";
 import { TABLE_FILTER } from "../lib/tableUi.ts";
 import { mergeTagCounts, serializeTags, tagsFromRecord, tagsInUse, type TagMatch } from "../lib/tags.ts";
-import { assetTrophy, foldAttached, propertyTrophy, type TrophyItem } from "../lib/trophy.ts";
+import { assetTrophy, withAttached, propertyTrophy, type TrophyItem } from "../lib/trophy.ts";
 import { forgetFolioSession, forgetFolioSessions } from "../lib/folioSession.ts";
 import { clearHoldings, holdingsKey, readHoldings, rememberHoldings } from "../lib/folioHoldings.ts";
 import { rememberSectionCount } from "../lib/folioCounts.ts";
@@ -119,13 +119,13 @@ export default function Principal({ hideHeader = false }: { hideHeader?: boolean
   );
   const tagCatalog = folio.data?.tags ?? [];
   const trophies = useMemo(
-    () => foldAttached([
+    () => withAttached([
       ...visibleProperties.map((row) => propertyTrophy(row, row.image_ref)),
       ...cards.map(assetTrophy),
     ]).filter((item) => {
       const q = query.trim().toLowerCase();
       if (!q) return true;
-      return [item, ...(item.attached ?? [])].some((one) => `${one.name} ${one.tags.join(" ")}`.toLowerCase().includes(q));
+      return `${item.name} ${item.tags.join(" ")}`.toLowerCase().includes(q);
     }),
     [visibleProperties, cards, query],
   );
@@ -146,7 +146,7 @@ export default function Principal({ hideHeader = false }: { hideHeader?: boolean
     if (selected && !listed.some((item) => item.id === selected.id && item.kind === selected.kind)) setSelected(null);
   }, [trophies, selected]);
 
-  // The open asset's place in the carousel. An implement stands just after the asset it is kept with.
+  // The open asset's place in the carousel. An implement that a search leaves out stands just after the asset it is kept with.
   const sameItem = (a: TrophyItem, b: TrophyItem) => a.id === b.id && a.kind === b.kind;
   const own = selected ? trophies.findIndex((item) => sameItem(item, selected)) : -1;
   const at = own >= 0 || !selected ? own : trophies.findIndex((item) => item.attached?.some((one) => sameItem(one, selected)));

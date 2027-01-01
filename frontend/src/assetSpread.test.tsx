@@ -141,7 +141,7 @@ describe("asset spread on the Principal lens", () => {
     expect(await screen.findByRole("button", { name: /Well pump repair.*Last cared for April 2, 2021/ })).toBeInTheDocument();
   });
 
-  it("folds an implement into its machine, with its insurance and purchase", async () => {
+  it("names a machine's implements on its page, with its insurance and purchase", async () => {
     vi.mocked(listProperties).mockResolvedValue(page());
     vi.mocked(listAssets).mockResolvedValue(page([
       { id: "a1", office_id: "of1", name: "Field tractor", category: "", tags: ["tractor"], purchased_on: "2018-08-29", purchase_price_usd: 18000, seller_name: "Village Tractors" },
@@ -277,6 +277,20 @@ describe("asset spread on the Principal lens", () => {
     swipe([120, 0]);
     expect(screen.getByRole("heading", { name: "Lake Lodge" })).toBeInTheDocument();
     expect(getProperty).toHaveBeenCalledTimes(1);
+  });
+
+  it("gives every implement its own card, just after the asset it is kept with", async () => {
+    vi.mocked(listAssets).mockResolvedValue(page([
+      { id: "a2", office_id: "of1", name: "Mower deck", category: "auto", tags: ["Implement"], parent_asset_id: "a1" },
+      { id: "a3", office_id: "of1", name: "Launch", category: "yacht", tags: [] },
+      { id: "a1", office_id: "of1", name: "Tractor", category: "auto", tags: ["Tractor"] },
+    ]));
+    const user = await openManor();
+    await user.click(screen.getByRole("button", { name: "All assets" }));
+    const cards = () => [...document.querySelectorAll(".trophy-carousel > *")].map((card) => card.getAttribute("aria-label"));
+    await waitFor(() => expect(cards()).toEqual(["Primary Residence", "Launch", "Tractor", "Mower deck"]));
+    await user.type(screen.getByRole("searchbox", { name: "Search assets" }), "implement{Enter}");
+    await waitFor(() => expect(cards()).toEqual(["Mower deck"]));
   });
 
   it("steps out from an implement to the asset it is kept with, and on to the one after", async () => {
