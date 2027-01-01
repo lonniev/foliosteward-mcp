@@ -84,6 +84,13 @@ def parse_team_id(value: str, *, home_npub: str = "") -> tuple[str, str]:
     return office_id, label
 
 
+def office_of(group: dict[str, Any]) -> str:
+    """The office a group is, or the office whose team it is."""
+    group_id = str(group["group_id"])
+    head, _, label = group_id.rpartition(":")
+    return str(group.get("parent_id") or "") or (head if head and label in TEAM_LABELS else group_id)
+
+
 def team_ref_for(runtime: Any, office_id: str, label: str) -> str:
     return format_team_ref(team_id(office_id, label), runtime.operator_npub())
 
@@ -226,6 +233,14 @@ async def seat_member(
     if seated is None:
         raise FolioError("The team membership could not be saved.")
     return _member_view(runtime, office_id, label, seated)
+
+
+async def unseat(runtime: Any, office_id: str, label: str, member_npub: str) -> bool:
+    """Take a seat back. The owner's seat stays."""
+    team = await get_team(runtime, office_id, label)
+    if not team or not member_npub or member_npub == team["owner_npub"]:
+        return False
+    return await (await _store(runtime)).remove_member(team_id(office_id, label), member_npub)
 
 
 async def resolve_staff_membership(runtime: Any, office_id: str, row: dict[str, Any]) -> dict[str, Any]:

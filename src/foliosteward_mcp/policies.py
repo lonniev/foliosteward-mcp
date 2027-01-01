@@ -46,6 +46,11 @@ def _amount(value: Any, *, field: str) -> float | None:
     return None if value in (None, "") else _record_number(value, field=field)
 
 
+def covered(raw: Any) -> list[dict[str, Any]] | None:
+    """What the caller says a policy covers, or None when they leave it as it is."""
+    return _lines(raw, field="covers", allowed={"subject_ref", "label", "limit_usd"}) if raw else None
+
+
 async def _covered(store: FolioStore, steward: str, office_id: str, raw: Any) -> list[dict[str, Any]]:
     found = []
     for item in _lines(raw, field="covers", allowed={"subject_ref", "label", "limit_usd"}):

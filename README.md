@@ -33,6 +33,12 @@ Any MCP client that takes a remote server URL can connect.
 3. `foliosteward_check_balance`; top up with `foliosteward_purchase_credits`.
 4. `foliosteward_list_family_offices` — every later query takes `office_id`, or `all` for the cross-families view. Collection tools take `limit` and `offset`.
 
+## Access
+
+One rule says who reaches what, and how far. Who is a role (`steward`, `staff`, `advisor`), a team (`crew`, `family`, `craftsmen`, `advisors`), or one person's npub. What is the whole office, one kind of record, one place, or one record. How far is `none`, `view`, `use` (book it, complete it, move one's own Task along), or `manage`. The principal always reaches everything. A rule about a person beats the rules of their teams. Otherwise their most generous team or role decides, and for each of them the narrowest rule wins. With no rule, there is no access, so a team seat opens nothing until the office sets a rule for that team.
+
+`foliosteward_list_access` shows the rules, the people, and the teams that reach nothing yet with the rules suggested for them, or explains how far one person reaches one record. `foliosteward_set_access` sets or clears a rule. For example, `who=crew level=view kind=sop`, then `who=<npub> level=none kind=sop`, lets all crew but one person read the SOPs. Bookings follow the asset or property, and check the person the booking is for as well as the one who asks. Each Vault file still names who may open it.
+
 ## Domain
 
 A steward npub may manage several family offices. Each office holds estates, properties, zones, and assets (house, yacht, plane, auto, golf, falconry) with an image reference. People is the directory (formerly the rolodex). A contact may carry an optional `npub` and `nip05` with categories accountant, lawyer, bank, family_poa, decision_maker, clergy, vendor, owner, and family. Placeholder people with a blank npub can be saved; a signed team seat still needs an npub. Governance records who holds POA and who decides. Decisions travel over Secure Courier with the same approval gift-wrap tag Pricing Studio Watch already understands; the signed response event id is stored. Staff, vendors, and Tasks serve the Steward workbench. A Task is work for someone to do (`assignee_ref`: staff, person, or vendor), on an asset or a place (`subject_ref`), by a date (`due`), following an SOP (`sop_id`). Its status is `open`, `assigned`, `in_progress`, `waiting`, or `done`. Tasks replaced the separate dispatches and work orders; refs to those still open the Task.

@@ -14,45 +14,18 @@ from tollbooth.tools.teams import create_owned_team
 
 from foliosteward_mcp import domain, payments, sops, teams
 from foliosteward_mcp.errors import FolioError, NotFound
+from foliosteward_mcp.reach import ALL_ROLES, Reach, groups_of, reach_for, reach_of, roles_at
 from foliosteward_mcp.refs import parse_ref, stamp, stamp_payload
-from foliosteward_mcp.rules import Level, Rule, level_for
+from foliosteward_mcp.rules import Level
 from foliosteward_mcp.store import FolioStore
 from foliosteward_mcp.validate import MAX_PAGE, page_bounds, page_cursor, require_id, require_npub
 
 FOLIO_TEAM_POLICY = teams.FOLIO_TEAM_POLICY
 
-ALL_ROLES = FOLIO_TEAM_POLICY.roles
-
-# Every office starts with these rules. Staff keep the operations folio.
-# Advisors keep the directory and consents.
-_STAFF_VIEWS = (
-    "offices", "estates", "properties", "zones", "assets", "staff", "tasks", "vendors",
-    "valuations", "stakeholders", "sops", "sop_runs", "service_records", "policies",
-    "budgets", "expenses", "documents",
-)
-# An advisor reaches the Vault for the files that name them; can_read_document decides each one.
-_ADVISOR_VIEWS = ("offices", "rolodex", "governance", "decisions", "documents")
-DEFAULT_RULES: tuple[Rule, ...] = (
-    *(Rule(role, Level.MANAGE) for role in FOLIO_TEAM_POLICY.roles_with("manage")),
-    *(Rule("staff", Level.VIEW, kind) for kind in _STAFF_VIEWS),
-    *(Rule("advisor", Level.VIEW, kind) for kind in _ADVISOR_VIEWS),
-    *(Rule(role, Level.USE, "bookings") for role in ("staff", "advisor")),
-)
-
-
-def roles_at(level: Level, kind: str = "") -> tuple[str, ...]:
-    """The roles that reach ``level`` on a kind of record, or on the whole office when kind is blank."""
-    return tuple(role for role in ALL_ROLES if level_for(DEFAULT_RULES, [role], kind) >= level)
-
-
 WRITE_ROLES = roles_at(Level.MANAGE)
 
 DOCUMENT_VISIBILITIES = ("office", "selected")
 DOCUMENT_OFFICE_READERS = ("principal", "steward", "staff")
-
-
-def read_roles(kind: str) -> tuple[str, ...]:
-    return roles_at(Level.VIEW, kind)
 
 
 def document_visibility(row: dict[str, Any]) -> str:
@@ -188,7 +161,21 @@ async def require_office_role(runtime: Any, npub: str, office_id: str, *roles: s
 
 
 async def roles_in(runtime: Any, npub: str, office_id: str) -> list[str]:
-    return await runtime.your_roles_in(npub, office_id)
+    """The office role this npub holds, then its team seats."""
+    return list(await groups_of(runtime, npub, office_id))
+
+
+async def reach(runtime: Any, folio: FolioStore, npub: str, office_id: str) -> Reach:
+    """How far the caller reaches in one office."""
+    return await reach_for(runtime, folio, npub, office_id, await office_owner(runtime, folio, office_id, npub))
+
+
+async def reading(runtime: Any, folio: FolioStore, npub: str, office_id: str, kind: str) -> tuple[Any, str]:
+    """The store as this caller sees it, and the office's owner. Refused when nothing of this kind could show."""
+    mine = await reach(runtime, folio, npub, office_id)
+    if not mine.may_see_some(kind):
+        raise mine.refuse(Level.VIEW, kind)
+    return mine.view(), mine.owner
 
 
 async def with_roles(
@@ -213,23 +200,34 @@ async def _with_history(folio: FolioStore, owner: str, kind: str, row: dict[str,
     return stamped
 
 
-async def member_offices(runtime: Any, folio: FolioStore, npub: str) -> list[dict[str, Any]]:
+async def member_reaches(runtime: Any, folio: FolioStore, npub: str) -> list[tuple[dict[str, Any], Reach]]:
+    """Each office this npub can enter, by a role or by a team seat, with its reach there."""
     await bootstrap_owned_offices(runtime, folio, npub)
     store = await _groups(runtime)
-    found: list[dict[str, Any]] = []
+    found: list[tuple[dict[str, Any], Reach]] = []
+    seen: set[str] = set()
     offset = 0
     while True:
         page = await store.list_for_member(npub, limit=MAX_PAGE, offset=offset)
         for group in page["groups"]:
+            office_id = teams.office_of(group)
+            if office_id in seen:
+                continue
             try:
-                office = await folio.get_row("offices", group["owner_npub"], group["group_id"])
+                office = await folio.get_row("offices", group["owner_npub"], office_id)
             except NotFound:
                 continue
-            found.append(attach_your_roles(office, group.get("role")))
+            seen.add(office_id)
+            mine = await reach_of(runtime, folio, npub, office_id, group["owner_npub"])
+            if mine.standing:
+                found.append(({**office, "your_roles": list(mine.groups)}, mine))
         offset += len(page["groups"])
         if offset >= int(page["total"]) or not page["groups"]:
-            break
-    return found
+            return found
+
+
+async def member_offices(runtime: Any, folio: FolioStore, npub: str) -> list[dict[str, Any]]:
+    return [office for office, _ in await member_reaches(runtime, folio, npub)]
 
 
 async def list_offices(
@@ -237,7 +235,7 @@ async def list_offices(
 ) -> dict[str, Any]:
     rows = await member_offices(runtime, folio, npub)
     if office_id and office_id != "all":
-        await require_office_role(runtime, npub, office_id, *read_roles("offices"))
+        await (await reach(runtime, folio, npub, office_id)).require(Level.VIEW, "offices")
         rows = [row for row in rows if row.get("id") == office_id]
     size, skip = page_bounds(limit, offset)
     page = rows[skip : skip + size]
@@ -264,9 +262,9 @@ async def save_office(runtime: Any, folio: FolioStore, npub: str, **fields: Any)
 
 
 async def get_office(runtime: Any, folio: FolioStore, npub: str, office_id: str) -> dict[str, Any]:
-    owner = await office_owner(runtime, folio, office_id, npub)
-    await require_office_role(runtime, npub, office_id, *read_roles("offices"))
-    row = await folio.get_row("offices", owner, office_id)
+    mine = await reach(runtime, folio, npub, office_id)
+    await mine.require(Level.VIEW, "offices")
+    row = await folio.get_row("offices", mine.owner, office_id)
     roles = await roles_in(runtime, npub, office_id)
     stamped = stamp("offices", attach_your_roles(row, roles[0] if roles else None))
     return {"success": True, "row": stamped, "your_roles": roles}
@@ -299,11 +297,9 @@ async def list_collection(
     cursor: str = "",
     filters: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    allowed = read_roles(kind)
     limit, offset = page_cursor(limit, offset, cursor)
     if office_id and office_id != "all":
-        owner = await office_owner(runtime, folio, office_id, npub)
-        await require_office_role(runtime, npub, office_id, *allowed)
+        folio, owner = await reading(runtime, folio, npub, office_id, kind)
         page = await domain.list_collection(
             folio, kind, owner, office_id=office_id, limit=limit, offset=offset, filters=filters,
         )
@@ -320,21 +316,17 @@ async def list_collection(
             page["rows"] = [domain.with_tags(kind, row) for row in page["rows"]]
         return page
 
-    offices = await member_offices(runtime, folio, npub)
+    offices = [(office, mine) for office, mine in await member_reaches(runtime, folio, npub) if mine.may_see_some(kind)]
     gathered: list[dict[str, Any]] = []
-    for office in offices:
-        roles = list(office.get("your_roles") or [])
-        if not roles or roles[0] not in allowed:
-            continue
-        owner = await office_owner(runtime, folio, office["id"], npub)
-        rows = await _office_rows(folio, kind, owner, office["id"], filters)
-        for row in rows:
-            item = await _with_history(folio, owner, kind, row)
+    for office, mine in offices:
+        seen = mine.view()
+        for row in await _office_rows(seen, kind, mine.owner, office["id"], filters):
+            item = await _with_history(seen, mine.owner, kind, row)
             if kind == "staff":
                 item = await teams.resolve_staff_membership(runtime, office["id"], item)
             if kind in {"properties", "assets"}:
                 item = domain.with_tags(kind, item)
-            gathered.append({**item, "your_roles": roles})
+            gathered.append({**item, "your_roles": office["your_roles"]})
     size, skip = page_cursor(limit, offset, cursor)
     page = {
         "success": True,
@@ -347,12 +339,8 @@ async def list_collection(
     if kind in {"properties", "assets"}:
         catalog_rows: list[dict[str, Any]] = []
         base = {key: value for key, value in (filters or {}).items() if key not in {"tags", "match", "category"}}
-        for office in offices:
-            roles = list(office.get("your_roles") or [])
-            if not roles or roles[0] not in allowed:
-                continue
-            owner = await office_owner(runtime, folio, office["id"], npub)
-            rows = await _office_rows(folio, kind, owner, office["id"], base or None)
+        for office, mine in offices:
+            rows = await _office_rows(mine.view(), kind, mine.owner, office["id"], base or None)
             catalog_rows.extend(domain.with_tags(kind, row) for row in rows)
         page["tags_in_use"] = domain.tags_in_use(catalog_rows)
         page["match"] = str((filters or {}).get("match") or "all")
@@ -377,17 +365,39 @@ async def property_states(runtime: Any, folio: FolioStore, npub: str, office_id:
 
 
 async def owner_for_office_write(runtime: Any, folio: FolioStore, npub: str, office_id: str) -> str:
+    """For what stays with the principal and stewards: the office itself, its members, and its rules."""
     owner = await office_owner(runtime, folio, office_id, npub)
     await require_office_role(runtime, npub, office_id, *WRITE_ROLES)
     return owner
 
 
+async def owner_for_save(
+    runtime: Any, folio: FolioStore, npub: str, office_id: str, kind: str, row_id: str = "", **placed: Any,
+) -> str:
+    """The gate for saving one record. ``placed`` is where the caller puts it: a subject_ref, property_id, or estate_id.
+
+    An update must be allowed where the record is now and where it would go.
+    """
+    mine = await reach(runtime, folio, npub, office_id)
+    held: dict[str, Any] = {}
+    if row_id:
+        try:
+            held = await folio.get_row(kind, mine.owner, require_id(row_id))
+        except NotFound:
+            held = {}
+    if held and str(held.get("office_id") or "") != office_id:
+        raise NotFound(f"No {kind} row in this office answers to {row_id}")
+    moved = {**held, **{key: value for key, value in placed.items() if value is not None}}
+    await mine.require(Level.MANAGE, kind, *([held] if held else []), moved)
+    return mine.owner
+
+
 async def get_record(runtime: Any, folio: FolioStore, kind: str, npub: str, row_id: str) -> dict[str, Any]:
     row = await folio.find_row(kind, require_id(row_id))
     office_id = str(row.get("office_id") or row.get("id") or "")
-    await require_office_role(runtime, npub, office_id, *read_roles(kind))
-    owner = await office_owner(runtime, folio, office_id, npub)
-    roles = await roles_in(runtime, npub, office_id)
+    mine = await reach(runtime, folio, npub, office_id)
+    await mine.require(Level.VIEW, kind, row)
+    owner, roles, folio = mine.owner, list(mine.groups), mine.view()
     if kind == "documents":
         require_document_read(npub, roles, owner, row)
         from foliosteward_mcp.vault import decorate_document
@@ -424,11 +434,14 @@ async def get_by_ref(runtime: Any, folio: FolioStore, npub: str, ref: str) -> di
     return found
 
 
-async def owner_for_record(runtime: Any, folio: FolioStore, kind: str, npub: str, row_id: str, *, write: bool) -> tuple[str, str]:
+async def owner_for_record(
+    runtime: Any, folio: FolioStore, kind: str, npub: str, row_id: str, *, write: bool, level: Level | None = None,
+) -> tuple[str, str]:
     row = await folio.find_row(kind, require_id(row_id))
     office_id = str(row.get("office_id") or "")
-    owner = await office_owner(runtime, folio, office_id, npub)
-    await require_office_role(runtime, npub, office_id, *(WRITE_ROLES if write else read_roles(kind)))
+    mine = await reach(runtime, folio, npub, office_id)
+    await mine.require(level or (Level.MANAGE if write else Level.VIEW), kind, row)
+    owner = mine.owner
     if kind == "documents":
         roles = await roles_in(runtime, npub, office_id)
         if write:
@@ -438,16 +451,20 @@ async def owner_for_record(runtime: Any, folio: FolioStore, kind: str, npub: str
     return owner, office_id
 
 
-async def can_manage_bookings(runtime: Any, npub: str, office_id: str) -> bool:
-    roles = await roles_in(runtime, npub, office_id)
-    return any(role in roles_at(Level.MANAGE, "bookings") for role in roles)
-
-
-async def owner_for_booking_member(runtime: Any, folio: FolioStore, npub: str, office_id: str) -> str:
-    """Office members may request and see bookings. Advisors are members too."""
-    owner = await office_owner(runtime, folio, office_id, npub)
-    await require_office_role(runtime, npub, office_id, *read_roles("bookings"))
-    return owner
+async def refuse_holder(
+    runtime: Any, folio: FolioStore, asker: Reach, subject_ref: str, npub: str, person_id: str = "",
+) -> None:
+    """Refuse a booking for someone a rule keeps from using its subject. A guest with no rule here is fine."""
+    people = {npub} if npub else set()
+    if person_id:
+        try:
+            people.add(str((await folio.get_row("rolodex", asker.owner, require_id(person_id))).get("npub") or ""))
+        except NotFound:
+            pass  # bookings names the missing person
+    for person in people - {"", asker.npub}:
+        level, rule = await (await reach_of(runtime, folio, person, asker.office_id, asker.owner)).why("bookings", {"subject_ref": subject_ref})
+        if rule is not None and level < Level.USE:
+            raise FolioError("The person this booking is for may not use that. A principal or steward can override when they ask for it or confirm it.")
 
 
 async def list_pending_invites(runtime: Any, npub: str, *, limit: int = 20, offset: int = 0) -> dict[str, Any]:

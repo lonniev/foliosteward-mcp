@@ -59,7 +59,7 @@ async def test_a_document_update_keeps_what_it_omits(store, steward, monkeypatch
     office = await _office(store, npub)
     made = (await domain.save_asset(store, npub, office_id=office, name="Coach", category="auto"))["asset"]
     ref = format_ref("asset", office, made["id"])
-    for name, value in {"office_owner": npub, "owner_for_office_write": npub, "roles_in": ["principal"]}.items():
+    for name, value in {"office_owner": npub, "owner_for_office_write": npub, "owner_for_save": npub, "roles_in": ["principal"]}.items():
         monkeypatch.setattr(server.access, name, AsyncMock(return_value=value))
     save = server.save_document.__wrapped__
     doc = (await save(office_id=office, filename="t.jpg", category="title", subject_ref=ref, notes="Filed", expires_at="2030-01-01", npub=npub))["document"]

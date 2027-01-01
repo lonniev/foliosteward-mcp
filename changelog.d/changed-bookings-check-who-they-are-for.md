@@ -1,0 +1,2 @@
+- A booking is refused when the person it is for may not use the asset, unless a manager overrides it. Advisors no longer book assets.
+- Deleting a staff record, or changing its npub, takes back the crew seat that came with it.

@@ -44,6 +44,7 @@ from foliosteward_mcp import (
     people,
     policies,
     reporting,
+    rulebook,
     servicing,
     sops,
     teams,
@@ -59,6 +60,8 @@ from foliosteward_mcp.homedata import HOMEDATA
 from foliosteward_mcp.obligations import catalog as obligations
 from foliosteward_mcp.peer import Peer, PeerMcp
 from foliosteward_mcp.purser import PURSER
+from foliosteward_mcp.reach import rows_of
+from foliosteward_mcp.rules import Level
 from foliosteward_mcp.services import goodearth_endpoint
 from foliosteward_mcp.store import get_store
 from foliosteward_mcp.taskbooth import TASKBOOTH
@@ -79,8 +82,11 @@ mcp = FastMCP(
         "## Scope\n"
         "A family office is a Tollbooth group. The office_id is the group_id. "
         "The creator is principal. Principal and steward may invite steward, staff, "
-        "or advisor, and may write the folio. Staff read operations. Advisors read "
-        "the directory and decisions. Every collection tool takes office_id; pass "
+        "or advisor, and may write the folio. Staff read operations and may book. Advisors read "
+        "the directory and decisions. A team seat (crew, family, craftsmen, advisors) reaches "
+        "nothing until the office sets a rule for that team. foliosteward_list_access shows who "
+        "reaches what, and foliosteward_set_access sets how far a team, a role, or one person "
+        "reaches, everywhere or for one kind, place, or record. Every collection tool takes office_id; pass "
         "office_id=all for the cross-families view. Collection tools honor limit and offset. "
         "Office and record responses include your_roles and a folio ref. "
         "Resolve a ref with foliosteward_get_by_ref. "
@@ -231,6 +237,8 @@ DELETE_SERVICE_RECORD_UUID = "cbb638db-16e6-5b54-a1d9-48b0a4d380fa"
 LIST_POLICIES_UUID = "0730a3b6-cc90-5fef-a0d3-9f6d1cf9b7f0"
 SAVE_POLICY_UUID = "ed551820-5b9a-527f-b6dc-aa2552108c44"
 DELETE_POLICY_UUID = "4e655218-c88c-502c-816a-db7567c5e71c"
+LIST_ACCESS_UUID = "e861dc64-f94c-4e6f-a8dc-a4174e536b5d"
+SET_ACCESS_UUID = "76d11163-d4ba-4a12-8324-a126a15655ae"
 
 
 def _listed(kind: str, page: dict[str, Any]) -> dict[str, Any]:
@@ -346,6 +354,8 @@ _DOMAIN_TOOLS = [
     _identity(LIST_POLICIES_UUID, "list_policies", "read", "List insurance policies", READS, "Insurance policies in force, soonest to expire first"),
     _identity(SAVE_POLICY_UUID, "save_policy", "write", "Save insurance policy", WRITES, "Record one term of an insurance policy and what it covers"),
     _identity(DELETE_POLICY_UUID, "delete_policy", "write", "Delete insurance policy", DELETES, "Delete one term of an insurance policy"),
+    _identity(LIST_ACCESS_UUID, "list_access", "read", "List access", READS, "Who may reach what in an office, and the rule that says so"),
+    _identity(SET_ACCESS_UUID, "set_access", "write", "Set access", WRITES, "Set or clear how far a team, a role, or one person reaches"),
     _identity(LIST_SOPS_UUID, "list_sops", "read", "List SOPs", READS, "Paginated household manuals and preventive maintenance SOPs"),
     _identity(SAVE_SOP_UUID, "save_sop", "write", "Save SOP", WRITES, "Create or update a household SOP"),
     _identity(DELETE_SOP_UUID, "delete_sop", "write", "Delete SOP", DELETES, "Archive or delete a household SOP"),
@@ -530,8 +540,7 @@ async def _caller_goodearth(store: Any, npub: str, office_id: str) -> Any:
     """The GoodEarth of an office the caller belongs to; the public GoodEarth without one."""
     if not office_id or office_id == "all":
         return _goodearth()
-    owner = await access.office_owner(runtime, store, office_id, npub)
-    await access.require_office_role(runtime, npub, office_id, *access.read_roles("properties"))
+    _, owner = await access.reading(runtime, store, npub, office_id, "properties")
     return await _office_goodearth(store, owner, office_id)
 
 
@@ -683,9 +692,7 @@ def retain_ai_consultant_prompt() -> str:
 
 async def _report_scope(npub: str, office_id: str, tool_name: str) -> tuple[Any, str]:
     store = await _ready(npub, tool_name, office_id)
-    owner = await access.office_owner(runtime, store, office_id, npub)
-    await access.require_office_role(runtime, npub, office_id, *access.read_roles("properties"))
-    return store, owner
+    return await access.reading(runtime, store, npub, office_id, "properties")
 
 
 async def _report_inputs(
@@ -772,7 +779,7 @@ async def list_estates(office_id: str = "all", limit: int = 20, offset: int = 0,
 async def save_estate(office_id: str, name: str, estate_id: str = "", npub: PatronNpub = "") -> dict[str, Any]:
     """Create or update an estate."""
     store = await _ready(npub, "save_estate", office_id)
-    owner = await access.owner_for_office_write(runtime, store, npub, office_id)
+    owner = await access.owner_for_save(runtime, store, npub, office_id, "estates", estate_id)
     saved = await domain.save_estate(store, owner, office_id=office_id, name=name, estate_id=estate_id)
     return await access.with_roles(runtime, npub, office_id, saved)
 
@@ -843,7 +850,7 @@ async def save_property(
     label. A home may be linked to more than one property.
     """
     store = await _ready(npub, "save_property", office_id)
-    owner = await access.owner_for_office_write(runtime, store, npub, office_id)
+    owner = await access.owner_for_save(runtime, store, npub, office_id, "properties", property_id, estate_id=estate_id or None)
     extra = {
         key: value for key, value in {
             "address": address, "town": town, "county": county, "state": state,
@@ -919,7 +926,7 @@ async def list_zones(office_id: str = "all", property_id: str = "", limit: int =
 async def save_zone(office_id: str, property_id: str, name: str, zone_id: str = "", npub: PatronNpub = "") -> dict[str, Any]:
     """Create or update a zone."""
     store = await _ready(npub, "save_zone", office_id)
-    owner = await access.owner_for_office_write(runtime, store, npub, office_id)
+    owner = await access.owner_for_save(runtime, store, npub, office_id, "zones", zone_id, property_id=property_id)
     return await access.with_roles(runtime, npub, office_id, await domain.save_zone(store, owner, office_id=office_id, property_id=property_id, name=name, zone_id=zone_id))
 
 
@@ -985,7 +992,7 @@ async def save_asset(
     equipment-from-sales-agreement playbook.
     """
     store = await _ready(npub, "save_asset", office_id)
-    owner = await access.owner_for_office_write(runtime, store, npub, office_id)
+    owner = await access.owner_for_save(runtime, store, npub, office_id, "assets", asset_id, property_id=property_id or None)
     extra = {
         key: value for key, value in {
             "estimated_value_usd": estimated_value_usd, "valuation_source": valuation_source,
@@ -1026,10 +1033,9 @@ async def list_valuations(
     """Light valuation descriptors. Open the subject with get_property, get_asset, or get_by_ref."""
     store = await _ready(npub, "list_valuations", office_id)
     if office_id and office_id != "all":
-        owner = await access.office_owner(runtime, store, office_id, npub)
-        await access.require_office_role(runtime, npub, office_id, *access.read_roles("valuations"))
+        seen, owner = await access.reading(runtime, store, npub, office_id, "valuations")
         page = await domain.list_valuations(
-            store, owner, office_id=office_id, subject_ref=subject_ref, limit=limit, offset=offset,
+            seen, owner, office_id=office_id, subject_ref=subject_ref, limit=limit, offset=offset,
         )
         return _listed("valuations", await access.with_roles(runtime, npub, office_id, page, row_kind="valuations"))
     return _listed("valuations", await access.list_collection(
@@ -1057,7 +1063,7 @@ async def record_valuation(
     other equipment, follow equipment-valuation.
     """
     store = await _ready(npub, "record_valuation", office_id)
-    owner = await access.owner_for_office_write(runtime, store, npub, office_id)
+    owner = await access.owner_for_save(runtime, store, npub, office_id, "valuations", valuation_id, subject_ref=subject_ref)
     saved = await domain.record_valuation(
         store, owner, office_id=office_id, subject_ref=subject_ref, value_usd=value_usd,
         kind=kind, source=source, as_of=as_of, notes=notes, valuation_id=valuation_id,
@@ -1074,10 +1080,9 @@ async def list_stakeholders(
     """Light stakeholder descriptors. subject_ref is a property or asset folio URI."""
     store = await _ready(npub, "list_stakeholders", office_id)
     if office_id and office_id != "all":
-        owner = await access.office_owner(runtime, store, office_id, npub)
-        await access.require_office_role(runtime, npub, office_id, *access.read_roles("stakeholders"))
+        seen, owner = await access.reading(runtime, store, npub, office_id, "stakeholders")
         page = await domain.list_stakeholders(
-            store, owner, office_id=office_id, subject_ref=subject_ref, limit=limit, offset=offset,
+            seen, owner, office_id=office_id, subject_ref=subject_ref, limit=limit, offset=offset,
         )
         return _listed("stakeholders", await access.with_roles(runtime, npub, office_id, page, row_kind="stakeholders"))
     return _listed("stakeholders", await access.list_collection(
@@ -1095,7 +1100,7 @@ async def save_stakeholder(
 ) -> dict[str, Any]:
     """Create or update a stakeholder. ownership_pct is 0 to 100 when given."""
     store = await _ready(npub, "save_stakeholder", office_id)
-    owner = await access.owner_for_office_write(runtime, store, npub, office_id)
+    owner = await access.owner_for_save(runtime, store, npub, office_id, "stakeholders", stakeholder_id, subject_ref=subject_ref)
     saved = await domain.save_stakeholder(
         store, owner, office_id=office_id, subject_ref=subject_ref, name=name, role=role,
         person_id=person_id, stakeholder_npub=stakeholder_npub, ownership_pct=ownership_pct,
@@ -1114,27 +1119,23 @@ async def list_bookings(
     """Light booking descriptors. Filter by asset, subject, status, and date range."""
     store = await _ready(npub, "list_bookings", office_id)
     if office_id and office_id != "all":
-        owner = await access.owner_for_booking_member(runtime, store, npub, office_id)
+        seen, owner = await access.reading(runtime, store, npub, office_id, "bookings")
         page = await bookings.list_bookings(
-            store, owner, office_id=office_id, subject_ref=subject_ref, asset_id=asset_id,
+            seen, owner, office_id=office_id, subject_ref=subject_ref, asset_id=asset_id,
             starts_on=starts_on, ends_on=ends_on, status=status, timezone=timezone,
             limit=limit, offset=offset, cursor=cursor,
         )
         return _listed("bookings", await access.with_roles(runtime, npub, office_id, page, row_kind="bookings"))
     gathered: list[dict[str, Any]] = []
-    for office in await access.member_offices(runtime, store, npub):
-        roles = list(office.get("your_roles") or [])
-        if not roles or roles[0] not in access.read_roles("bookings"):
-            continue
-        owner = await access.office_owner(runtime, store, office["id"], npub)
-        skip_office = 0
+    for office, mine in await access.member_reaches(runtime, store, npub):
+        seen, skip_office = mine.view(), 0
         while True:
             page = await bookings.list_bookings(
-                store, owner, office_id=office["id"], subject_ref=subject_ref, asset_id=asset_id,
+                seen, mine.owner, office_id=office["id"], subject_ref=subject_ref, asset_id=asset_id,
                 starts_on=starts_on, ends_on=ends_on, status=status, timezone=timezone,
                 limit=MAX_PAGE, offset=skip_office,
             )
-            gathered.extend({**row, "your_roles": roles} for row in page["rows"])
+            gathered.extend({**row, "your_roles": office["your_roles"]} for row in page["rows"])
             skip_office += len(page["rows"])
             if skip_office >= int(page["total"]) or not page["rows"]:
                 break
@@ -1152,8 +1153,9 @@ async def get_booking(booking_id: str, npub: PatronNpub = "") -> dict[str, Any]:
     store = await _ready(npub, "get_booking")
     row = await store.find_row("bookings", booking_id)
     office_id = str(row.get("office_id") or "")
-    owner = await access.owner_for_booking_member(runtime, store, npub, office_id)
-    found = await bookings.get_booking(store, owner, booking_id)
+    mine = await access.reach(runtime, store, npub, office_id)
+    await mine.require(Level.VIEW, "bookings", row)
+    found = await bookings.get_booking(store, mine.owner, booking_id)
     return await access.with_roles(runtime, npub, office_id, found, row_kind="bookings")
 
 
@@ -1165,12 +1167,16 @@ async def request_booking(
     booked_for_npub: str = "", timezone: str = "", purpose: str = "", notes: str = "",
     kind: str = "", confirm: bool = False, override: bool = False, npub: PatronNpub = "",
 ) -> dict[str, Any]:
-    """Request use of an asset. A confirmed overlap or maintenance window is refused and named."""
+    """Request use of an asset you may use, for yourself or someone else who may. A confirmed overlap or maintenance window is refused and named."""
     store = await _ready(npub, "request_booking", office_id)
-    owner = await access.owner_for_booking_member(runtime, store, npub, office_id)
-    can_confirm = await access.can_manage_bookings(runtime, npub, office_id)
+    mine = await access.reach(runtime, store, npub, office_id)
+    wanted = bookings.subject_of(office_id, asset_id, subject_ref)
+    await mine.require(Level.USE, "bookings", {"subject_ref": wanted})
+    can_confirm = await mine.level("bookings", {"subject_ref": wanted}) >= Level.MANAGE
+    if not (override and can_confirm):
+        await access.refuse_holder(runtime, store, mine, wanted, booked_for_npub, holder_person_id)
     saved = await bookings.request_booking(
-        store, owner, office_id=office_id, created_by=npub, subject_ref=subject_ref,
+        store, mine.owner, office_id=office_id, created_by=npub, subject_ref=subject_ref,
         asset_id=asset_id, starts_on=starts_on, ends_on=ends_on, holder_name=holder_name,
         holder_person_id=holder_person_id, booked_for_npub=booked_for_npub, timezone=timezone,
         purpose=purpose, notes=notes, kind=kind, confirm=confirm, can_confirm=can_confirm,
@@ -1186,14 +1192,16 @@ async def update_booking(
     holder_person_id: str = "", booked_for_npub: str = "", timezone: str = "",
     purpose: str = "", notes: str = "", kind: str = "", npub: PatronNpub = "",
 ) -> dict[str, Any]:
-    """Update a booking. Members may change their own requested booking. Principal and steward may override."""
+    """Update a booking. Someone who may use the asset may change their own request. Someone who manages it may change any."""
     store = await _ready(npub, "update_booking")
     row = await store.find_row("bookings", booking_id)
     office_id = str(row.get("office_id") or "")
-    owner = await access.owner_for_booking_member(runtime, store, npub, office_id)
-    can_manage = await access.can_manage_bookings(runtime, npub, office_id)
+    mine = await access.reach(runtime, store, npub, office_id)
+    await mine.require(Level.USE, "bookings", row)
+    await access.refuse_holder(runtime, store, mine, str(row.get("subject_ref") or ""), booked_for_npub, holder_person_id)
     saved = await bookings.update_booking(
-        store, owner, booking_id=booking_id, caller=npub, can_manage=can_manage,
+        store, mine.owner, booking_id=booking_id, caller=npub,
+        can_manage=await mine.level("bookings", row) >= Level.MANAGE,
         starts_on=starts_on, ends_on=ends_on, holder_name=holder_name,
         holder_person_id=holder_person_id, booked_for_npub=booked_for_npub,
         timezone=timezone, purpose=purpose if purpose else None, notes=notes if notes else None,
@@ -1205,14 +1213,16 @@ async def update_booking(
 @tool
 @runtime.paid_tool(CANCEL_BOOKING_UUID)
 async def cancel_booking(booking_id: str, npub: PatronNpub = "") -> dict[str, Any]:
-    """Cancel a booking. Members cancel their own. Principal and steward may cancel any."""
+    """Cancel a booking. Anyone may cancel their own. Someone who manages the asset may cancel any."""
     store = await _ready(npub, "cancel_booking")
     row = await store.find_row("bookings", booking_id)
     office_id = str(row.get("office_id") or "")
-    owner = await access.owner_for_booking_member(runtime, store, npub, office_id)
-    can_manage = await access.can_manage_bookings(runtime, npub, office_id)
+    mine = await access.reach(runtime, store, npub, office_id)
+    if not mine.groups:
+        raise mine.refuse(Level.VIEW, "bookings")
     saved = await bookings.cancel_booking(
-        store, owner, booking_id=booking_id, caller=npub, can_manage=can_manage,
+        store, mine.owner, booking_id=booking_id, caller=npub,
+        can_manage=await mine.level("bookings", row) >= Level.MANAGE,
     )
     return await access.with_roles(runtime, npub, office_id, saved)
 
@@ -1220,14 +1230,18 @@ async def cancel_booking(booking_id: str, npub: PatronNpub = "") -> dict[str, An
 @tool
 @runtime.paid_tool(CONFIRM_BOOKING_UUID)
 async def confirm_booking(booking_id: str, override: bool = False, npub: PatronNpub = "") -> dict[str, Any]:
-    """Confirm a requested booking. Principal or steward only. Overlaps and maintenance windows are refused unless override."""
+    """Confirm a requested booking, for someone who manages the asset. An overlap is refused. A maintenance window, or a person who may not use the asset, is refused unless override."""
     store = await _ready(npub, "confirm_booking")
     row = await store.find_row("bookings", booking_id)
     office_id = str(row.get("office_id") or "")
-    owner = await access.owner_for_booking_member(runtime, store, npub, office_id)
-    if not await access.can_manage_bookings(runtime, npub, office_id):
-        raise FolioError("Only a principal or steward can confirm a booking.")
-    saved = await bookings.confirm_booking(store, owner, booking_id=booking_id, override=override)
+    mine = await access.reach(runtime, store, npub, office_id)
+    await mine.require(Level.MANAGE, "bookings", row)
+    if not override:
+        await access.refuse_holder(
+            runtime, store, mine, str(row.get("subject_ref") or ""),
+            str(row.get("booked_for_npub") or ""), str(row.get("holder_person_id") or ""),
+        )
+    saved = await bookings.confirm_booking(store, mine.owner, booking_id=booking_id, override=override)
     return await access.with_roles(runtime, npub, office_id, saved)
 
 
@@ -1253,7 +1267,7 @@ async def save_rolodex(
     store = await _ready(npub, "save_rolodex", office_id)
     if not str(contact_npub or "").strip():
         raise FolioError("contact npub must be a Nostr npub")
-    owner = await access.owner_for_office_write(runtime, store, npub, office_id)
+    owner = await access.owner_for_save(runtime, store, npub, office_id, "rolodex", entry_id)
     saved = await domain.save_rolodex(
         store, owner, office_id=office_id, category=category, name=name, contact_npub=contact_npub,
         role=role, nip05=nip05, notes=notes, custom_fields=custom_fields, entry_id=entry_id,
@@ -1288,7 +1302,7 @@ async def save_governance(
 ) -> dict[str, Any]:
     """Record who holds POA and who has decision-making responsibility."""
     store = await _ready(npub, "save_governance", office_id)
-    owner = await access.owner_for_office_write(runtime, store, npub, office_id)
+    owner = await access.owner_for_save(runtime, store, npub, office_id, "governance", seat_id)
     saved = await domain.save_governance(
         store, owner, office_id=office_id, name=name, seat=seat, member_npub=member_npub,
         poa=poa, poa_status=poa_status, authority=authority, decision_maker=decision_maker, seat_id=seat_id,
@@ -1316,7 +1330,7 @@ async def save_decision(
 ) -> dict[str, Any]:
     """Create or update a decision request."""
     store = await _ready(npub, "save_decision", office_id)
-    owner = await access.owner_for_office_write(runtime, store, npub, office_id)
+    owner = await access.owner_for_save(runtime, store, npub, office_id, "decisions", decision_id)
     saved = await domain.save_decision(
         store, owner, office_id=office_id, title=title, question=question, decider_npub=decider_npub,
         matter=matter, options=options, requested_by=requested_by or npub, decider_id=decider_id,
@@ -1370,6 +1384,12 @@ async def list_staff(office_id: str = "all", limit: int = 20, offset: int = 0, c
     return _listed("staff", await access.list_collection(runtime, store, "staff", npub, office_id=office_id, limit=limit, offset=offset, cursor=cursor))
 
 
+async def _leave_crew(store: Any, owner: str, office_id: str, member_npub: str) -> None:
+    """Take back the crew seat of someone no staff record names any more."""
+    if all(row.get("npub") != member_npub for row in await rows_of(store, "staff", owner, office_id)):
+        await teams.unseat(runtime, office_id, "crew", member_npub)
+
+
 @tool
 @runtime.paid_tool(SAVE_STAFF_UUID)
 async def save_staff(
@@ -1380,12 +1400,14 @@ async def save_staff(
     store = await _ready(npub, "save_staff", office_id)
     owner = await access.owner_for_office_write(runtime, store, npub, office_id)
     crew_id = teams.team_id(office_id, "crew")
+    was = next((row["npub"] for row in await rows_of(store, "staff", owner, office_id) if row["id"] == staff_id), "")
     await teams.seat_member(runtime, office_id, owner, "crew", staff_npub, role="staff")
     saved = await domain.save_staff(
         store, owner, office_id=office_id, name=name, staff_npub=staff_npub, role=role,
         status=status, notes=notes, custom_fields=custom_fields, staff_id=staff_id,
         team_id=crew_id, member_npub=staff_npub,
     )
+    await _leave_crew(store, owner, office_id, was)
     saved["staff"] = await teams.resolve_staff_membership(runtime, office_id, saved["staff"])
     return await access.with_roles(runtime, npub, office_id, saved)
 
@@ -1393,10 +1415,14 @@ async def save_staff(
 @tool
 @runtime.paid_tool(DELETE_STAFF_UUID)
 async def delete_staff(staff_id: str, npub: PatronNpub = "") -> dict[str, Any]:
-    """Delete a staff member."""
+    """Delete a staff member, and take back the crew seat that came with the record."""
     store = await _ready(npub, "delete_staff")
-    owner, _office_id = await access.owner_for_record(runtime, store, "staff", npub, staff_id, write=True)
+    owner = await access.owner_for_office_write(
+        runtime, store, npub, str((await store.find_row("staff", staff_id)).get("office_id") or ""),
+    )
+    row = await store.get_row("staff", owner, staff_id)
     deleted = await store.delete("staff", owner, staff_id)
+    await _leave_crew(store, owner, str(row["office_id"]), str(row.get("npub") or ""))
     return {"success": deleted, "staff_id": staff_id}
 
 
@@ -1429,9 +1455,18 @@ async def save_task(
     Task, or when you change who does it, and it is assigned with an assignee and open without. Done sets ``completed_on`` to
     today unless you give the day. priority is high, medium, or low. ``sop_id`` cites the SOP to
     follow. With task_id, a field you omit keeps what is stored, and "" clears it.
+    The person a Task is assigned to may move it along: pass only task_id with status or completed_on.
     """
     store = await _ready(npub, "save_task", office_id)
-    owner = await access.owner_for_office_write(runtime, store, npub, office_id)
+    moves_only = bool(task_id) and not title and all(
+        value is None for value in (subject_ref, subject, assignee_ref, assignee, priority, due, sop_id)
+    )
+    if moves_only:
+        owner, held_in = await access.owner_for_record(runtime, store, "tasks", npub, task_id, write=True, level=Level.USE)
+        if held_in != office_id:
+            raise FolioError("task_id must belong to this office")
+    else:
+        owner = await access.owner_for_save(runtime, store, npub, office_id, "tasks", task_id, subject_ref=subject_ref)
     saved = await domain.save_task(
         store, owner, office_id=office_id, title=title, subject_ref=subject_ref, subject=subject,
         assignee_ref=assignee_ref, assignee=assignee, priority=priority, status=status, due=due,
@@ -1457,7 +1492,7 @@ async def save_vendor(
 ) -> dict[str, Any]:
     """Create or update a vendor. w9_status and entity_type are first-class fields."""
     store = await _ready(npub, "save_vendor", office_id)
-    owner = await access.owner_for_office_write(runtime, store, npub, office_id)
+    owner = await access.owner_for_save(runtime, store, npub, office_id, "vendors", vendor_id)
     saved = await domain.save_vendor(
         store, owner, office_id=office_id, name=name, craft=craft, vendor_npub=vendor_npub,
         notes=notes, custom_fields=custom_fields, vendor_id=vendor_id,
@@ -1482,7 +1517,7 @@ async def record_vendor_payment(
     decides treatment.
     """
     store = await _ready(npub, "record_vendor_payment", office_id)
-    owner = await access.owner_for_office_write(runtime, store, npub, office_id)
+    owner = await access.owner_for_save(runtime, store, npub, office_id, "vendors", vendor_id)
     saved = await payments.record_vendor_payment(
         store, owner, office_id=office_id, vendor_id=vendor_id, receipt=receipt,
     )
@@ -1605,7 +1640,7 @@ async def lookup_parcel(
     office_id, the office's linked GoodEarth answers.
     """
     store = await _ready(npub, "lookup_parcel", office_id)
-    owner = await access.owner_for_office_write(runtime, store, npub, office_id) if office_id else npub
+    owner = await access.owner_for_save(runtime, store, npub, office_id, "properties") if office_id else npub
     try:
         goodearth = await _office_goodearth(store, owner, office_id)
     except FolioError as exc:
@@ -1635,7 +1670,7 @@ async def save_property_from_parcel(
     boundary_description, and notes stay unchanged when omitted on update.
     """
     store = await _ready(npub, "save_property_from_parcel", office_id)
-    owner = await access.owner_for_office_write(runtime, store, npub, office_id)
+    owner = await access.owner_for_save(runtime, store, npub, office_id, "properties", property_id, estate_id=estate_id or None)
     extra = {
         key: value for key, value in {
             "estimated_value_usd": estimated_value_usd, "valuation_source": valuation_source,
@@ -1727,7 +1762,7 @@ async def link_goodearth_plot(
     the property. Missing station metadata never stops the link.
     """
     store = await _ready(npub, "link_goodearth_plot", office_id)
-    owner = await access.owner_for_office_write(runtime, store, npub, office_id)
+    owner = await access.owner_for_save(runtime, store, npub, office_id, "properties", property_id)
     try:
         goodearth = await _office_goodearth(store, owner, office_id)
         saved = await domain.link_goodearth_plot(
@@ -1761,7 +1796,7 @@ async def save_user_drawn_boundary(
 ) -> dict[str, Any]:
     """Save a pin or a drawn boundary. The property is labeled user-drawn."""
     store = await _ready(npub, "save_user_drawn_boundary", office_id)
-    owner = await access.owner_for_office_write(runtime, store, npub, office_id)
+    owner = await access.owner_for_save(runtime, store, npub, office_id, "properties", property_id, estate_id=estate_id or None)
     saved = await domain.save_user_drawn_boundary(
         store, owner, office_id=office_id, name=name, geometry=geometry,
         estate_id=estate_id, property_id=property_id, address=address,
@@ -2144,16 +2179,15 @@ async def list_people(
     """Light people descriptors. Open one with get_by_ref. team filters crew, family, craftsmen, or advisors."""
     store = await _ready(npub, "list_people", office_id)
     if office_id and office_id != "all":
-        owner = await access.office_owner(runtime, store, office_id, npub)
-        await access.require_office_role(runtime, npub, office_id, *access.read_roles("rolodex"))
+        seen, owner = await access.reading(runtime, store, npub, office_id, "rolodex")
         limit, offset = page_cursor(limit, offset, cursor)
-        page = await people.list_people(runtime, store, owner, office_id=office_id, team=team, limit=limit, offset=offset)
+        page = await people.list_people(runtime, seen, owner, office_id=office_id, team=team, limit=limit, offset=offset)
         return _listed("people", await access.with_roles(runtime, npub, office_id, page))
-    offices = await access.list_offices(runtime, store, npub, office_id="all", limit=100, offset=0)
     rows: list[dict[str, Any]] = []
-    for office in offices.get("rows") or []:
-        owner = await access.office_owner(runtime, store, office["id"], npub)
-        page = await people.list_people(runtime, store, owner, office_id=office["id"], team=team, limit=100, offset=0)
+    for office, mine in await access.member_reaches(runtime, store, npub):
+        if not mine.may_see_some("rolodex"):
+            continue
+        page = await people.list_people(runtime, mine.view(), mine.owner, office_id=office["id"], team=team, limit=100, offset=0)
         rows.extend(page["rows"])
     limit_n, offset_n = page_cursor(limit, offset, cursor)
     return _listed("people", {"success": True, "rows": rows[offset_n : offset_n + limit_n], "total": len(rows), "limit": limit_n, "offset": offset_n})
@@ -2167,7 +2201,7 @@ async def save_person(
 ) -> dict[str, Any]:
     """Create or update a person. A blank npub grants no sign-in. Categories include owner and family."""
     store = await _ready(npub, "save_person", office_id)
-    owner = await access.owner_for_office_write(runtime, store, npub, office_id)
+    owner = await access.owner_for_save(runtime, store, npub, office_id, "rolodex", entry_id)
     saved = await people.save_person(
         store, owner, office_id=office_id, name=name, category=category, role=role,
         contact_npub=optional_npub(contact_npub, field="contact npub"), nip05=nip05, notes=notes,
@@ -2186,6 +2220,56 @@ async def set_person_team(
     owner = await access.owner_for_office_write(runtime, store, npub, office_id)
     saved = await people.set_team(
         runtime, office_id, owner, optional_npub(member_npub, field="member npub"), team, present=present,
+    )
+    return await access.with_roles(runtime, npub, office_id, saved)
+
+
+@tool
+@runtime.paid_tool(LIST_ACCESS_UUID)
+async def list_access(
+    office_id: str, person: str = "", ref: str = "", limit: int = 20, offset: int = 0, cursor: str = "", npub: PatronNpub = "",
+) -> dict[str, Any]:
+    """Who may reach what in an office. For the principal and stewards.
+
+    With only office_id: the rules, each with its source
+    (office when someone set it here, starting when every office has it) and note;
+    the people who hold a role or a team seat; and not_yet_open, the teams that reach
+    nothing yet, with who is on each and the rules suggested for it.
+    With person (an npub): how far that person reaches each kind of record, and the
+    rule behind it. Add ref for one place or record.
+    """
+    store = await _ready(npub, "list_access", office_id)
+    found = await rulebook.list_access(
+        runtime, store, npub, office_id=office_id, person=person, ref=ref, limit=limit, offset=offset, cursor=cursor,
+    )
+    return await access.with_roles(runtime, npub, office_id, found)
+
+
+@tool
+@runtime.paid_tool(SET_ACCESS_UUID)
+async def set_access(
+    office_id: str, who: str, level: str, kind: str = "", at: str = "", note: str = "", npub: PatronNpub = "",
+) -> dict[str, Any]:
+    """Set how far a team, a role, or one person reaches. For the principal and stewards.
+
+    who is crew, family, craftsmen, advisors, steward, staff, advisor, or one person's
+    npub. level is none, view, use (book it, complete it, move one's own Task along), or
+    manage (create, change, delete); each includes the ones before it. default takes the rule away again,
+    and suggested gives crew or family the rules list_access suggests.
+    kind narrows it to one kind of record: estate, property, zone, asset, staff, vendor,
+    task, sop, budget, expense, person, document, service_record, policy, governance,
+    decision, valuation, or stakeholder. at narrows it to one place or record by its ref,
+    and covers what is kept there. Bookings follow the asset or property they are for.
+
+    A rule about a person beats the rules of their teams, and the narrowest rule about
+    them wins. So crew view sop, then one npub none sop, lets all crew but that person
+    read SOPs. Only the principal sets rules about a steward. note is for the principal
+    and stewards alone. The answer says who is on the team, or for one person,
+    bookings_to_review: coming bookings they may no longer use.
+    """
+    store = await _ready(npub, "set_access", office_id)
+    saved = await rulebook.set_access(
+        runtime, store, npub, office_id=office_id, who=who, level=level, kind=kind, at=at, note=note,
     )
     return await access.with_roles(runtime, npub, office_id, saved)
 
@@ -2272,8 +2356,9 @@ async def list_commissions(
 ) -> dict[str, Any]:
     """TaskBooth commissions for a property or asset ref. Craftsmen join the time-boxed team."""
     store = await _ready(npub, "list_commissions", office_id)
-    owner = await access.office_owner(runtime, store, office_id, npub)
-    await access.require_office_role(runtime, npub, office_id, *access.read_roles("properties"))
+    mine = await access.reach(runtime, store, npub, office_id)
+    await mine.require(Level.VIEW, "assets" if kind == "asset" else "properties", {"id": record_id})
+    seen, owner = mine.view(), mine.owner
 
     async def _seat(oid: str, steward: str, craftsman: str) -> dict[str, Any]:
         return await teams.seat_member(runtime, oid, steward, "craftsmen", craftsman)
@@ -2295,7 +2380,7 @@ async def list_commissions(
 
     limit, offset = page_cursor(limit, offset, cursor)
     listed = await domain.list_commissions(
-        store, _taskbooth(), owner, npub, office_id=office_id, kind=kind, record_id=record_id,
+        seen, _taskbooth(), owner, npub, office_id=office_id, kind=kind, record_id=record_id,
         seat=_seat, check=_check, limit=limit, offset=offset,
     )
     if listed.get("success") is False:
@@ -2349,22 +2434,17 @@ async def _owned_page(
 ) -> dict[str, Any]:
     store = await get_store(runtime)
     if office_id and office_id != "all":
-        owner = await access.office_owner(runtime, store, office_id, npub)
-        await access.require_office_role(runtime, npub, office_id, *access.read_roles(kind))
-        page = await loader(store, owner, office_id)
+        seen, owner = await access.reading(runtime, store, npub, office_id, kind)
+        page = await loader(seen, owner, office_id)
         return _listed(kind, await access.with_roles(runtime, npub, office_id, page, row_kind=kind))
-    offices = await access.member_offices(runtime, store, npub)
     gathered: list[dict[str, Any]] = []
-    allowed = access.read_roles(kind)
-    for office in offices:
-        roles = list(office.get("your_roles") or [])
-        if not roles or roles[0] not in allowed:
+    for office, mine in await access.member_reaches(runtime, store, npub):
+        if not mine.may_see_some(kind):
             continue
-        owner = await access.office_owner(runtime, store, office["id"], npub)
-        chunk_offset = 0
+        seen, chunk_offset = mine.view(), 0
         while True:
-            chunk = await loader(store, owner, office["id"], limit=100, offset=chunk_offset, cursor="")
-            gathered.extend({**row, "your_roles": roles} for row in chunk["rows"])
+            chunk = await loader(seen, mine.owner, office["id"], limit=100, offset=chunk_offset, cursor="")
+            gathered.extend({**row, "your_roles": office["your_roles"]} for row in chunk["rows"])
             chunk_offset += len(chunk["rows"])
             if chunk_offset >= int(chunk["total"]) or not chunk["rows"]:
                 break
@@ -2422,7 +2502,7 @@ async def save_service_record(
     stored. To read an invoice, follow the service-from-invoice playbook.
     """
     store = await _ready(npub, "save_service_record", office_id)
-    owner = await access.owner_for_office_write(runtime, store, npub, office_id)
+    owner = await access.owner_for_save(runtime, store, npub, office_id, "service_records", service_id, subject_ref=subject_ref or None)
     saved = await servicing.save_service_record(
         store, owner, office_id=office_id, subject_ref=subject_ref, title=title, serviced_on=serviced_on,
         vendor_id=vendor_id, reference=reference, billing=billing, total_usd=total_usd,
@@ -2485,7 +2565,7 @@ async def save_policy(
     To read a declarations page, follow the policy-from-declarations playbook.
     """
     store = await _ready(npub, "save_policy", office_id)
-    owner = await access.owner_for_office_write(runtime, store, npub, office_id)
+    owner = await access.owner_for_save(runtime, store, npub, office_id, "policies", policy_id, covers=policies.covered(covers))
     saved = await policies.save_policy(
         store, owner, office_id=office_id, policy_number=policy_number, carrier=carrier,
         effective_on=effective_on, expires_on=expires_on, covers=covers, coverage=coverage,
@@ -2567,7 +2647,7 @@ async def save_sop(
     ``steps`` is the older form, a plain list, and is stored as numbered markdown.
     """
     store = await _ready(npub, "save_sop", office_id)
-    owner = await access.owner_for_office_write(runtime, store, npub, office_id)
+    owner = await access.owner_for_save(runtime, store, npub, office_id, "sops", sop_id, subject_ref=subject_ref or None)
     saved = await sops.save_sop(
         store, owner, office_id=office_id, subject_ref=subject_ref, title=title, body=body, category=category,
         cadence=cadence, next_due=next_due, steps=steps, zone=zone, assignee=assignee, notes=notes,
@@ -2600,6 +2680,9 @@ async def complete_sop(
 ) -> dict[str, Any]:
     """Log a completed SOP run, update last_completed_at, and advance next_due.
 
+    Anyone who may use the SOP can complete it, under their own npub. Setting next_due,
+    filing a Task, and undoing a run need manage.
+
     To take a run back, pass ``undo_run_id`` with the ``sop_id`` and nothing else. It
     removes the run and the Task the run filed, and puts back the earlier due date
     and last completion. Only the last run can be undone: it is the one with ``can_undo``
@@ -2607,7 +2690,15 @@ async def complete_sop(
     changed after the run, or the run is too old to know it, and the date stays as it is.
     """
     store = await _ready(npub, "complete_sop")
-    owner, office_id = await access.owner_for_record(runtime, store, "sops", npub, sop_id, write=True)
+    row = await store.find_row("sops", sop_id)
+    office_id = str(row.get("office_id") or "")
+    mine = await access.reach(runtime, store, npub, office_id)
+    await mine.require(Level.MANAGE if undo_run_id or next_due else Level.USE, "sops", row)
+    if create_task:
+        await mine.require(Level.MANAGE, "tasks", {"subject_ref": row.get("subject_ref")})
+    owner = mine.owner
+    if await mine.level("sops", row) < Level.MANAGE:
+        completed_by = npub
     if undo_run_id:
         undone = await sops.undo_run(store, owner, sop_id=sop_id, run_id=undo_run_id)
         return await access.with_roles(runtime, npub, office_id, undone)
@@ -2657,7 +2748,7 @@ async def save_budget(
 ) -> dict[str, Any]:
     """Create or update an annual or sub-budget."""
     store = await _ready(npub, "save_budget", office_id)
-    owner = await access.owner_for_office_write(runtime, store, npub, office_id)
+    owner = await access.owner_for_save(runtime, store, npub, office_id, "budgets", budget_id, subject_ref=subject_ref)
     saved = await budgets.save_budget(
         store, owner, office_id=office_id, fiscal_year=fiscal_year, category=category,
         budgeted_usd=budgeted_usd, subject_ref=subject_ref, name=name, notes=notes, budget_id=budget_id,
@@ -2728,7 +2819,7 @@ async def save_expense(
     status is planned, pending, or paid. receipt_ref is the Vault document's ref.
     """
     store = await _ready(npub, "save_expense", office_id)
-    owner = await access.owner_for_office_write(runtime, store, npub, office_id)
+    owner = await access.owner_for_save(runtime, store, npub, office_id, "expenses", expense_id, subject_ref=subject_ref)
     saved = await budgets.save_expense(
         store, owner, office_id=office_id, description=description, amount_usd=amount_usd,
         category=category, fiscal_year=fiscal_year or None, budget_id=budget_id, subject_ref=subject_ref,
@@ -2758,10 +2849,9 @@ async def budget_summary(
 ) -> dict[str, Any]:
     """Budgeted, YTD paid, pending, planned, remaining, and variance by category and total."""
     store = await _ready(npub, "budget_summary", office_id)
-    owner = await access.office_owner(runtime, store, office_id, npub)
-    await access.require_office_role(runtime, npub, office_id, *access.read_roles("budgets"))
+    seen, owner = await access.reading(runtime, store, npub, office_id, "budgets")
     summary = await budgets.budget_summary(
-        store, owner, office_id=office_id, subject_ref=subject_ref, fiscal_year=fiscal_year,
+        seen, owner, office_id=office_id, subject_ref=subject_ref, fiscal_year=fiscal_year,
     )
     return await access.with_roles(runtime, npub, office_id, summary)
 
@@ -2829,13 +2919,13 @@ async def save_document(
     if not any(role in access.WRITE_ROLES for role in roles):
         if not signature_event or not doc_id:
             raise FolioError("Only a principal or steward can save a document. A member who can read it may attach a signature.")
-        await access.require_office_role(runtime, npub, office_id, *access.read_roles("documents"))
+        await access.owner_for_record(runtime, store, "documents", npub, doc_id, write=False)
         saved = await vault.save_document(
             store, owner, office_id=office_id, doc_id=doc_id, signature_event=signature_event,
             caller=npub, roles=roles, signature_only=True,
         )
         return await access.with_roles(runtime, npub, office_id, saved)
-    owner = await access.owner_for_office_write(runtime, store, npub, office_id)
+    await access.owner_for_save(runtime, store, npub, office_id, "documents", doc_id, subject_ref=subject_ref)
     if doc_id:
         try:
             existing = await store.get_row("documents", owner, doc_id)
@@ -2871,8 +2961,6 @@ async def request_vault_ticket(
     owner, found_office = await access.owner_for_record(runtime, store, "documents", npub, doc_id, write=write)
     if found_office != office_id:
         raise FolioError("doc_id must belong to this office")
-    if not write:
-        await access.require_office_role(runtime, npub, office_id, *access.read_roles("documents"))
     roles = await access.roles_in(runtime, npub, office_id)
     ticket = await vault.request_vault_ticket(
         store, owner, office_id=office_id, doc_id=doc_id, method=method, r2_key=r2_key,
