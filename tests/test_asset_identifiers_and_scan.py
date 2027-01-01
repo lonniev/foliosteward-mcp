@@ -128,6 +128,21 @@ async def test_scan_refuses_before_it_spends(store, steward):
     ask.assert_not_called()
 
 
+async def test_a_document_update_keeps_what_it_omits(store, steward, monkeypatch):
+    _, npub = steward
+    office = await _office(store, npub)
+    made = (await domain.save_asset(store, npub, office_id=office, name="Coach", category="auto"))["asset"]
+    ref = format_ref("asset", office, made["id"])
+    for name, value in {"office_owner": npub, "owner_for_office_write": npub, "roles_in": ["principal"]}.items():
+        monkeypatch.setattr(server.access, name, AsyncMock(return_value=value))
+    save = server.save_document.__wrapped__
+    doc = (await save(office_id=office, filename="t.jpg", category="title", subject_ref=ref, notes="Filed", expires_at="2030-01-01", npub=npub))["document"]
+    kept = (await save(office_id=office, doc_id=doc["id"], title="Property Title", npub=npub))["document"]
+    assert (kept["category"], kept["subject_ref"], kept["notes"], kept["expires_at"]) == ("title", ref, "Filed", "2030-01-01")
+    cleared = (await save(office_id=office, doc_id=doc["id"], subject_ref="", notes="", npub=npub))["document"]
+    assert (cleared["category"], cleared["subject_ref"], cleared["notes"]) == ("title", "", "")
+
+
 async def test_scan_tool_and_playbook_are_live():
     live = {tool.name for tool in await server.mcp.list_tools()}
     assert "foliosteward_scan_asset_document" in live

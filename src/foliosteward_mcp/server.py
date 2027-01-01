@@ -2567,23 +2567,23 @@ async def save_document(
     office_id: str,
     filename: str = "",
     title: str = "",
-    category: str = "other",
+    category: str = "",
     folder_path: str = "",
-    subject_ref: str = "",
+    subject_ref: str | None = None,
     mime_type: str = "",
     size_bytes: int | None = None,
     sha256: str = "",
     r2_key: str = "",
     file_url: str = "",
-    expires_at: str = "",
-    notes: str = "",
+    expires_at: str | None = None,
+    notes: str | None = None,
     doc_id: str = "",
     visibility: str = "",
     allowed_npubs: list[str] | str | None = None,
     signature_event: dict[str, Any] | str | None = None,
     npub: PatronNpub = "",
 ) -> dict[str, Any]:
-    """Create or update vault metadata. Move or rename with folder_path. Store an external file_url or uploaded r2_key. Attach a verified signature_event, including a co-signature from a member who can read the document."""
+    """Create or update vault metadata. Move or rename with folder_path. Store an external file_url or uploaded r2_key. Attach a verified signature_event, including a co-signature from a member who can read the document. On an update, a field you omit keeps what is stored; an empty subject_ref, notes, or expires_at clears it."""
     store = await _ready(npub, "save_document", office_id)
     owner = await access.office_owner(runtime, store, office_id, npub)
     roles = await access.roles_in(runtime, npub, office_id)
