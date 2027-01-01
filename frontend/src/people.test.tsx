@@ -27,10 +27,12 @@ vi.mock("./lib/mcp.ts", async (importOriginal) => {
     listSops: vi.fn(),
     listAssets: vi.fn(),
     listProperties: vi.fn(),
+    officeCalendar: vi.fn(),
   };
 });
 
-import { getByRef, listAssets, listBookings, listDocuments, listProperties, listSops, listTasks, shareMyLocation, listOfficeMembers, listOffices, listPendingOfficeInvites, listPeople, savePerson } from "./lib/mcp.ts";
+import { calendarOfLists } from "./test/calendarOfLists.ts";
+import { officeCalendar, getByRef, listAssets, listBookings, listDocuments, listProperties, listSops, listTasks, shareMyLocation, listOfficeMembers, listOffices, listPendingOfficeInvites, listPeople, savePerson } from "./lib/mcp.ts";
 
 const SAMPLE = /Bibury Stone Manor|SY Halcyon|Ada Counsel|Bea Crew|Sample folio|\$[0-9]/i;
 
@@ -53,6 +55,7 @@ beforeEach(() => {
   localStorage.clear();
   vi.clearAllMocks();
   for (const read of [listBookings, listTasks, listSops, listAssets, listProperties]) vi.mocked(read).mockResolvedValue(some());
+  vi.mocked(officeCalendar).mockImplementation(calendarOfLists({ listBookings, listTasks, listSops, listAssets, listProperties }));
   vi.mocked(getByRef).mockResolvedValue({ success: true, row: { notes: "Calls before noon", nip05: "", custom_fields: [{ key: "birthday", value: "May" }] } } as never);
   window.history.pushState({}, "", "/people");
   vi.mocked(listOffices).mockResolvedValue({
@@ -279,7 +282,7 @@ describe("person spread", () => {
     expect(await screen.findByRole("heading", { name: "Bea Crew" })).toBeInTheDocument();
     expect(day()).toHaveAccessibleName(`${longDay(today)}, today, Air the linen, task`);
     expect(screen.queryByText("Lake Lodge")).not.toBeInTheDocument();
-    expect(listBookings).toHaveBeenCalledTimes(1);
+    expect(officeCalendar).toHaveBeenCalledTimes(1);
 
     await user.click(screen.getByRole("button", { name: /All people/ }));
     expect(await screen.findByRole("region", { name: "People" })).toBeInTheDocument();

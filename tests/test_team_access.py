@@ -227,3 +227,55 @@ async def test_office_changes_tells_a_member_which_kind_of_record_changed(home):
 async def test_office_changes_is_for_members_only(home):
     with pytest.raises((FolioError, NotFound)):
         await _call("office_changes", office_id=home["office"], npub=_npub())
+
+
+async def _calendar(home, npub: str = "", **more):
+    return await _call("office_calendar", office_id=home["office"], npub=npub or home["owner"], **more)
+
+
+async def test_office_calendar_gives_a_month_in_one_answer(home):
+    await _call("request_booking", npub=home["owner"], **_trip(home, "porsche"))
+    await _call("request_booking", npub=home["owner"], **_trip(home, "volvo", starts_on="2097-07-01", ends_on="2097-07-02"))
+    await _call("save_task", office_id=home["office"], title="Wax", subject_ref=home["porsche"], due="2097-05-20", npub=home["owner"])
+    await _call("save_task", office_id=home["office"], title="Overdue", subject_ref=home["volvo"], due="2097-01-05", npub=home["owner"])
+    await _call("save_task", office_id=home["office"], title="Later", subject_ref=home["volvo"], due="2097-08-01", npub=home["owner"])
+    await _call("save_task", office_id=home["office"], title="No day", npub=home["owner"])
+    await _call("save_task", office_id=home["office"], title="Finished", subject_ref=home["porsche"], due="2097-05-03", status="done", npub=home["owner"])
+
+    month = await _calendar(home, starts_on="2097-05-01", ends_on="2097-05-31")
+
+    assert [row["subject_ref"] for row in month["bookings"]] == [home["porsche"]]
+    assert month["places"] == {home["porsche"]: "porsche"}
+    assert {row["title"] for row in month["tasks"]} == {"Wax", "Overdue"}
+    assert month["service_records"] == []
+
+    ahead = await _calendar(home, starts_on="2097-05-01")
+    assert len(ahead["bookings"]) == 2
+    assert {row["title"] for row in ahead["tasks"]} == {"Wax", "Overdue", "Later"}
+
+
+async def test_office_calendar_for_one_asset_adds_its_finished_care(home):
+    await _call("save_task", office_id=home["office"], title="Finished", subject_ref=home["porsche"], due="2097-05-03", status="done", npub=home["owner"])
+    await _call("save_task", office_id=home["office"], title="Other car", subject_ref=home["volvo"], due="2097-05-04", npub=home["owner"])
+    await _call("save_service_record", office_id=home["office"], subject_ref=home["porsche"], title="Oil", serviced_on="2097-04-01", npub=home["owner"])
+
+    one = await _calendar(home, starts_on="2097-05-01", subject_ref=home["porsche"])
+
+    assert [row["title"] for row in one["tasks"]] == ["Finished"]
+    assert [row["title"] for row in one["service_records"]] == ["Oil"]
+    assert [row["title"] for row in (await _calendar(home, starts_on="2097-05-01", subject_ref=home["garden"]))["sops"]] == ["garden SOP"]
+
+
+async def test_office_calendar_leaves_out_what_the_caller_may_not_see(home):
+    al = await _seat(home, "crew")
+    await _set(home, "crew", "view", kind="sop")
+    await _call("save_task", office_id=home["office"], title="Wax", due="2097-05-20", npub=home["owner"])
+    await _call("complete_sop", sop_id=home["garden_sop"], npub=home["owner"])
+
+    seen = await _calendar(home, al)
+
+    assert [row["title"] for row in seen["sops"]] == ["garden SOP"]
+    assert seen["tasks"] == []
+    assert [row["title"] for row in (await _calendar(home))["tasks"]] == ["Wax"]
+    with pytest.raises((FolioError, NotFound)):
+        await _calendar(home, _npub())

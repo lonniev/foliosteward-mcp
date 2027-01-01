@@ -7,7 +7,7 @@ vi.mock("@tollbooth-dpyc/web", async (importOriginal) => ({
 
 import { callTool } from "@tollbooth-dpyc/web";
 import {
-  listAssets, listPeople, listTasks, propertyWeather, requestVaultTicket, saveTask, shareMyLocation, WHOLE_LIST,
+  listAssets, listPeople, listTasks, officeCalendar, propertyWeather, requestVaultTicket, saveTask, shareMyLocation, WHOLE_LIST,
 } from "./mcp.ts";
 
 const send = vi.mocked(callTool);
@@ -151,6 +151,26 @@ describe("the shared cache of folio answers", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("reads a calendar in one call, and keeps it", async () => {
+    send.mockImplementation(async () => ({ success: true, bookings: [], tasks: [], sops: [], service_records: [], places: {} }));
+    const span = { starts_on: "2027-01-01", timezone: "America/New_York" };
+    await officeCalendar("of1", span);
+    await officeCalendar("of1", span);
+    expect(send.mock.calls.map(([tool]) => tool).filter((tool) => tool !== "office_changes")).toEqual(["office_calendar"]);
+  });
+
+  it("builds the calendar from the lists while the one read has no price", async () => {
+    send.mockImplementation(async (tool: string) => (
+      tool === "office_calendar" ? { success: false, error_code: "tool_not_priced", error: "not yet in the pricing model" }
+        : tool === "list_properties" ? { success: true, total: 1, limit: 100, offset: 0, rows: [{ id: "p1", name: "Lake Lodge" }] }
+          : { success: true, total: 0, limit: 100, offset: 0, rows: [] }
+    ));
+    const found = await officeCalendar("of1", { starts_on: "2027-01-01" });
+    expect(found.places).toEqual({ "folio://office/of1/property/p1": "Lake Lodge" });
+    expect(found.bookings).toEqual([]);
+    expect(sent("list_bookings")).toBe(1);
   });
 
   it("never keeps a refusal or a failure", async () => {

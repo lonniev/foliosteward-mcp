@@ -5,6 +5,7 @@ import { setSessionNsec, setStoredNpub } from "@tollbooth-dpyc/web";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App.tsx";
 import { longDay, todayIso } from "./lib/assetCalendar.ts";
+import { calendarOfLists } from "./test/calendarOfLists.ts";
 
 vi.mock("./lib/mcp.ts", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./lib/mcp.ts")>();
@@ -13,14 +14,14 @@ vi.mock("./lib/mcp.ts", async (importOriginal) => {
     listOffices: vi.fn(), listAssets: vi.fn(), listProperties: vi.fn(), getProperty: vi.fn(),
     propertyWeather: vi.fn(), propertySite: vi.fn(), residenceStatus: vi.fn(), listBookings: vi.fn(),
     listTasks: vi.fn(), listSops: vi.fn(), listServiceRecords: vi.fn(), listPolicies: vi.fn(), listDocuments: vi.fn(), saveProperty: vi.fn(),
-    listPeople: vi.fn(),
+    listPeople: vi.fn(), officeCalendar: vi.fn(),
   };
 });
 vi.mock("./components/LocationMap.tsx", () => ({ LocationMap: () => <div>Property map</div> }));
 
 import {
   FolioError, getProperty, listAssets, listBookings, listDocuments, listOffices, listPeople, listPolicies, listProperties, listServiceRecords, listSops,
-  listTasks, propertySite, propertyWeather, residenceStatus, saveProperty,
+  listTasks, officeCalendar, propertySite, propertyWeather, residenceStatus, saveProperty,
 } from "./lib/mcp.ts";
 
 const page = (rows: unknown[] = []) => ({ success: true, total: rows.length, limit: 100, offset: 0, rows }) as never;
@@ -62,6 +63,7 @@ beforeEach(() => {
   vi.mocked(listServiceRecords).mockResolvedValue(page());
   vi.mocked(listPolicies).mockResolvedValue(page());
   vi.mocked(listDocuments).mockResolvedValue(page());
+  vi.mocked(officeCalendar).mockImplementation(calendarOfLists({ listBookings, listTasks, listSops, listServiceRecords }));
 });
 
 async function openManor() {
@@ -163,7 +165,7 @@ describe("asset spread on the Principal lens", () => {
     vi.mocked(listTasks).mockRejectedValue(new FolioError("refused", "No"));
     vi.mocked(listBookings).mockResolvedValue(page());
     const user = await openManor();
-    expect(await screen.findByText(/Maintenance could not be read/)).toBeInTheDocument();
+    expect(await screen.findByText(/The calendar could not be read/)).toBeInTheDocument();
     await user.click(day());
     expect(screen.getByRole("dialog")).toHaveTextContent("may not be free");
     expect(screen.queryByRole("button", { name: "Reserve this day" })).not.toBeInTheDocument();
@@ -173,13 +175,13 @@ describe("asset spread on the Principal lens", () => {
     const user = await openManor();
     expect(await screen.findByText("Eleanor and James")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^Show / })).not.toBeInTheDocument();
-    expect(listBookings).toHaveBeenCalledTimes(1);
+    expect(officeCalendar).toHaveBeenCalledTimes(1);
 
     // Coming back finds the calendar already read.
     await user.click(screen.getByRole("button", { name: /All assets/ }));
     await user.click(await screen.findByRole("button", { name: "Primary Residence" }));
     expect(await screen.findByText("Eleanor and James")).toBeInTheDocument();
-    expect(listBookings).toHaveBeenCalledTimes(1);
+    expect(officeCalendar).toHaveBeenCalledTimes(1);
   });
 
   it("writes a guest's name from public records as a person would, with the kind of stay", async () => {
@@ -285,7 +287,7 @@ describe("asset spread on the Principal lens", () => {
   it("gives an advisor nothing to rename", async () => {
     office("advisor");
     await openManor();
-    await waitFor(() => expect(listBookings).toHaveBeenCalled());
+    await waitFor(() => expect(officeCalendar).toHaveBeenCalled());
     expect(screen.queryByRole("button", { name: "Rename this asset" })).not.toBeInTheDocument();
   });
 

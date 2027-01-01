@@ -180,7 +180,7 @@ function refuse<T extends { success?: boolean; error?: string; error_code?: stri
 }
 
 /** Tools that only read. Their answers are cached by tool and arguments. */
-const READS = /^(list_|get_|report_|property_)|^(budget_summary|check_office_services|fielddata_stations|residence_status|member_purser|lookup_parcel|locate_address)$/;
+const READS = /^(list_|get_|report_|property_)|^(budget_summary|check_office_services|fielddata_stations|residence_status|member_purser|lookup_parcel|locate_address|office_calendar)$/;
 /** Writes that change no answer a page holds. */
 const QUIET_WRITES = new Set(["request_vault_ticket"]);
 /** Writes that change one list only. */
@@ -190,7 +190,7 @@ const NARROW_WRITES: Record<string, string> = { share_my_location: "list_people"
  * Reads whose answer comes only from the office's own records. The free `office_changes`
  * stamp says whether such an answer is still current, so it is paid for again only after a change.
  */
-const STAMPED = /^(list_(assets|properties|zones|estates|rolodex|governance|decisions|tasks|vendors|valuations|stakeholders|bookings|sops|budgets|expenses|documents|service_records|policies|access)|budget_summary|get_office_services|get_family_office|get_by_ref)$/;
+const STAMPED = /^(list_(assets|properties|zones|estates|rolodex|governance|decisions|tasks|vendors|valuations|stakeholders|bookings|sops|budgets|expenses|documents|service_records|policies|access)|budget_summary|get_office_services|get_family_office|get_by_ref|office_calendar)$/;
 
 /** A refusal is handed back to the caller and never kept. */
 class Refusal {
@@ -1524,6 +1524,57 @@ export async function listServiceRecords(
   filters: { subject_ref?: string; limit?: number; offset?: number } = {},
 ): Promise<Page<LiveServiceRecord>> {
   return page<LiveServiceRecord>("list_service_records", { office_id: officeId, limit: 50, offset: 0, ...filters });
+}
+
+/** What a calendar shows for a span of days. `places` names the asset or property of each booking by its ref. */
+export interface OfficeCalendar {
+  bookings: LiveBooking[];
+  tasks: LiveTask[];
+  sops: LiveSop[];
+  service_records: LiveServiceRecord[];
+  places: Record<string, string>;
+}
+
+export interface CalendarSpan {
+  starts_on?: string;
+  ends_on?: string;
+  subject_ref?: string;
+  timezone?: string;
+}
+
+/** The same answer from the separate lists, for a service that has not priced the one read yet. */
+async function calendarFromLists(officeId: string, span: CalendarSpan): Promise<OfficeCalendar> {
+  const subject = span.subject_ref ? { subject_ref: span.subject_ref } : {};
+  const [bookings, tasks, sops, service_records, assets, properties] = await Promise.all([
+    everyPage((offset) => listBookings(officeId, { ...span, limit: 100, offset })),
+    everyPage((offset) => listTasks(officeId, { ...subject, limit: 100, offset })),
+    everyPage((offset) => listSops(officeId, { ...subject, limit: 100, offset })),
+    span.subject_ref
+      ? everyPage((offset) => listServiceRecords(officeId, { ...subject, limit: 100, offset })).catch(() => [])
+      : [],
+    span.subject_ref ? [] : everyPage((offset) => listAssets(officeId, { limit: 100, offset })).catch(() => []),
+    span.subject_ref ? [] : everyPage((offset) => listProperties(officeId, { limit: 100, offset })).catch(() => []),
+  ]);
+  const places = Object.fromEntries([
+    ...assets.map((row) => [folioSubjectRef(officeId, "asset", row.id), row.name]),
+    ...properties.map((row) => [folioSubjectRef(officeId, "property", row.id), row.name]),
+  ]);
+  return { bookings, tasks, sops, service_records, places };
+}
+
+/** One read for a calendar: the bookings that touch the span, the dated work, and for one subject its finished care. */
+export async function officeCalendar(officeId: string, span: CalendarSpan = {}): Promise<OfficeCalendar> {
+  try {
+    return refuse(
+      await callTool<OfficeCalendar & { success?: boolean }>("office_calendar", { office_id: officeId, ...span }),
+      "office_calendar",
+    );
+  } catch (err) {
+    const unready = (err instanceof FolioError && err.code === "tool_not_priced")
+      || (err instanceof Error && /unknown tool/i.test(err.message));
+    if (!unready) throw err;
+    return calendarFromLists(officeId, span);
+  }
 }
 
 export interface LivePolicy {

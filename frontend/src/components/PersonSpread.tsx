@@ -9,9 +9,9 @@ import { CardRows, SpreadCard, useSpreadCard, type Card } from "./SpreadCard.tsx
 import { careAhead, dueText, eventsOn, longDay, monthDays, monthOf, nextEvent, sentence, shortDay, todayIso, type AssetEvent } from "../lib/assetCalendar.ts";
 import { agoText } from "../lib/homeHealth.ts";
 import {
-  everyPage, folioFailureMessage, listAssets, listBookings, listProperties, listSops, listTasks, shareMyLocation, type LivePerson,
+  folioFailureMessage, officeCalendar, shareMyLocation, type LivePerson,
 } from "../lib/mcp.ts";
-import { personStays, personWork, placeNames } from "../lib/personCalendar.ts";
+import { personStays, personWork } from "../lib/personCalendar.ts";
 import { localTimeZone } from "../lib/schedule.ts";
 import { townAt } from "../lib/townName.ts";
 import { useFolioLoad } from "../lib/useFolioLoad.ts";
@@ -51,35 +51,20 @@ export function PersonSpread({
   const past = month < monthOf(today);
   const timezone = localTimeZone();
   const aheadLoad = useFolioLoad(mayRead, `stays:${officeId}:${monthOf(today)}`, () =>
-    everyPage((offset) => listBookings(officeId, { starts_on: `${monthOf(today)}-01`, timezone, limit: 100, offset })), "The calendar could not be read.");
+    officeCalendar(officeId, { starts_on: `${monthOf(today)}-01`, timezone }), "The calendar could not be read.");
   const pastLoad = useFolioLoad(mayRead && past, `stays-in:${officeId}:${month}`, async () => {
     const { first, last } = monthDays(month);
-    return { month, rows: await everyPage((offset) => listBookings(officeId, { starts_on: first, ends_on: last, timezone, limit: 100, offset })) };
+    const found = await officeCalendar(officeId, { starts_on: first, ends_on: last, timezone });
+    return { month, rows: found.bookings, places: found.places };
   }, "The calendar could not be read.");
-  const workLoad = useFolioLoad(mayRead, `work:${officeId}`, async () => {
-    const [tasks, sops] = await Promise.all([
-      everyPage((offset) => listTasks(officeId, { limit: 100, offset })),
-      everyPage((offset) => listSops(officeId, { limit: 100, offset })),
-    ]);
-    return { tasks, sops };
-  }, "Tasks could not be read.");
-  // Only for the names of places. Without them a stay is called by its kind.
-  const placesLoad = useFolioLoad(mayRead, `place-names:${officeId}`, async () => {
-    const [assets, properties] = await Promise.all([
-      everyPage((offset) => listAssets(officeId, { limit: 100, offset })),
-      everyPage((offset) => listProperties(officeId, { limit: 100, offset })),
-    ]);
-    return placeNames(officeId, assets, properties);
-  });
 
-  const places = placesLoad.data ?? {};
-  const work = personWork(workLoad.data?.tasks ?? [], workLoad.data?.sops ?? [], person);
-  const stays = personStays(aheadLoad.data ?? [], person, places);
-  const pastRows = pastLoad.data?.month === month ? pastLoad.data.rows : null;
-  const events = [...(past ? personStays(pastRows ?? [], person, places) : stays), ...work];
-  const staysLoad = past ? pastLoad : aheadLoad;
-  const known = (past ? pastRows != null : aheadLoad.data != null) && workLoad.data != null;
-  const failed = staysLoad.failed ? staysLoad : workLoad.failed ? workLoad : null;
+  // Without a place's name a stay is called by its kind.
+  const work = personWork(aheadLoad.data?.tasks ?? [], aheadLoad.data?.sops ?? [], person);
+  const stays = personStays(aheadLoad.data?.bookings ?? [], person, aheadLoad.data?.places ?? {});
+  const pastFound = pastLoad.data?.month === month ? pastLoad.data : null;
+  const events = [...(past ? personStays(pastFound?.rows ?? [], person, pastFound?.places ?? {}) : stays), ...work];
+  const known = aheadLoad.data != null && (!past || pastFound != null);
+  const failed = aheadLoad.failed ? aheadLoad : past && pastLoad.failed ? pastLoad : null;
   const next = nextEvent(stays, today);
   const nextWork = careAhead(work, today)[0];
 

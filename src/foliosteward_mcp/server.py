@@ -246,6 +246,7 @@ DELETE_POLICY_UUID = "4e655218-c88c-502c-816a-db7567c5e71c"
 LIST_ACCESS_UUID = "e861dc64-f94c-4e6f-a8dc-a4174e536b5d"
 SET_ACCESS_UUID = "76d11163-d4ba-4a12-8324-a126a15655ae"
 OFFICE_CHANGES_UUID = "81c72a45-991e-44f5-97a8-34f8eb8c35e9"
+OFFICE_CALENDAR_UUID = "92844916-659a-4db1-99af-949fc1c6525b"
 
 
 def _listed(kind: str, page: dict[str, Any]) -> dict[str, Any]:
@@ -363,6 +364,7 @@ _DOMAIN_TOOLS = [
     _identity(LIST_POLICIES_UUID, "list_policies", "read", "List insurance policies", READS, "Insurance policies in force, soonest to expire first"),
     _identity(SAVE_POLICY_UUID, "save_policy", "write", "Save insurance policy", WRITES, "Record one term of an insurance policy and what it covers"),
     _identity(DELETE_POLICY_UUID, "delete_policy", "write", "Delete insurance policy", DELETES, "Delete one term of an insurance policy"),
+    _identity(OFFICE_CALENDAR_UUID, "office_calendar", "read", "Office calendar", READS, "Bookings, dated Tasks, and due SOPs for a span of days, in one answer"),
     _identity(OFFICE_CHANGES_UUID, "office_changes", "free", "Office changes", READS, "A stamp per kind of record, to tell whether an office changed since it was last read"),
     _identity(LIST_ACCESS_UUID, "list_access", "read", "List access", READS, "Who may reach what in an office, and the rule that says so"),
     _identity(SET_ACCESS_UUID, "set_access", "write", "Set access", WRITES, "Set or clear how far a team, a role, or one person reaches"),
@@ -2364,6 +2366,89 @@ async def office_changes(office_id: str, npub: PatronNpub = "") -> dict[str, Any
     """
     store = await get_store(runtime)
     return await access.office_changes(runtime, store, npub, office_id)
+
+
+@tool
+@runtime.paid_tool(OFFICE_CALENDAR_UUID)
+async def office_calendar(
+    office_id: str, starts_on: str = "", ends_on: str = "", subject_ref: str = "", timezone: str = "",
+    npub: PatronNpub = "",
+) -> dict[str, Any]:
+    """What a calendar shows for a span of days, in one answer: bookings, dated Tasks, and due SOPs.
+
+    starts_on and ends_on bound the span, as in list_bookings; leave ends_on out for everything
+    from starts_on onward. subject_ref narrows the answer to one asset or property, and then adds
+    its finished Tasks and its service_records, for when it was last cared for.
+
+    bookings are the ones that touch the span. tasks are the unfinished ones with a due date up
+    to the end of the span, so overdue work stays in view. sops are the ones with a next_due up to
+    the end of the span, or for one subject every SOP it has. places names the asset or property of
+    each booking by its ref. A kind the caller may not see comes back empty. Rows are the same
+    light descriptors the list tools give.
+    """
+    store = await _ready(npub, "office_calendar", office_id)
+    mine = await access.reach(runtime, store, npub, office_id)
+    if not mine.standing:
+        raise mine.refuse(Level.VIEW, "bookings")
+    seen, owner = mine.view(), mine.owner
+    last = (ends_on or "").strip()[:10]
+
+    async def whole(kind: str, read) -> list[dict[str, Any]]:
+        rows: list[dict[str, Any]] = []
+        while mine.may_see_some(kind):
+            page = await read(len(rows))
+            rows.extend(page["rows"])
+            if not page["rows"] or len(rows) >= int(page["total"]):
+                break
+        return rows
+
+    async def owned(kind: str, read) -> list[dict[str, Any]]:
+        rows = await whole(kind, lambda skip: read(seen, owner, skip))
+        return _listed(kind, await access.with_roles(runtime, npub, office_id, {"rows": rows}, row_kind=kind))["rows"]
+
+    async def collected(kind: str, filters: dict[str, Any] | None = None) -> list[dict[str, Any]]:
+        rows = await whole(kind, lambda skip: access.list_collection(
+            runtime, store, kind, npub, office_id=office_id, limit=MAX_PAGE, offset=skip, filters=filters,
+        ))
+        return _listed(kind, {"rows": rows})["rows"]
+
+    def due_by(day: str) -> bool:
+        return bool(day) and (not last or day[:10] <= last)
+
+    booked = await owned("bookings", lambda folio, who, skip: bookings.list_bookings(
+        folio, who, office_id=office_id, subject_ref=subject_ref, starts_on=starts_on, ends_on=ends_on,
+        timezone=timezone, limit=MAX_PAGE, offset=skip,
+    ))
+    tasks = await collected("tasks", {"subject_ref": subject_ref} if subject_ref else None)
+    routines = await owned("sops", lambda folio, who, skip: sops.list_sops(
+        folio, who, office_id=office_id, subject_ref=subject_ref, limit=MAX_PAGE, offset=skip,
+    ))
+    serviced = await owned("service_records", lambda folio, who, skip: servicing.list_service_records(
+        folio, who, office_id=office_id, subject_ref=subject_ref, limit=MAX_PAGE, offset=skip,
+    )) if subject_ref else []
+
+    wanted = {str(row.get("subject_ref") or "") for row in booked}
+    places = {
+        ref: str(row.get("name") or "")
+        for kind, table in (("asset", "assets"), ("property", "properties"))
+        for row in (await collected(table) if wanted else [])
+        if (ref := format_ref(kind, office_id, row["id"])) in wanted
+    }
+    return {
+        "success": True,
+        "office_id": office_id,
+        "starts_on": starts_on,
+        "ends_on": ends_on,
+        "subject_ref": subject_ref,
+        "bookings": booked,
+        "tasks": [
+            row for row in tasks
+            if (bool(subject_ref) if row.get("status") == "done" else due_by(str(row.get("due") or "")))
+        ],
+        "sops": [row for row in routines if subject_ref or due_by(str(row.get("next_due") or ""))],
+        "service_records": serviced,
+        "places": places,
+    }
 
 
 @tool

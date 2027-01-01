@@ -33,12 +33,9 @@ import {
   everyPage,
   folioRecordRef,
   folioSubjectRef,
-  listBookings,
   listDocuments,
   listPolicies,
-  listServiceRecords,
-  listSops,
-  listTasks,
+  officeCalendar,
   propertyWeather,
   residenceStatus,
   type LiveDocument,
@@ -303,44 +300,31 @@ export function AssetSpread({
   const mayRead = live;
   const past = month < monthOf(today);
   const timezone = localTimeZone();
+  // One read gives the stays from this month on, the work still to do, and the care already done.
   const aheadLoad = useFolioLoad(mayRead, `${subjectRef}:ahead:${monthOf(today)}`, () =>
-    everyPage((offset) => listBookings(item.officeId, {
-      subject_ref: subjectRef, starts_on: `${monthOf(today)}-01`, timezone, limit: 100, offset,
-    })), "The calendar could not be read.");
+    officeCalendar(item.officeId, { subject_ref: subjectRef, starts_on: `${monthOf(today)}-01`, timezone }), "The calendar could not be read.");
   const pastLoad = useFolioLoad(mayRead && past, `${subjectRef}:month:${month}`, async () => {
     const { first, last } = monthDays(month);
-    const rows = await everyPage((offset) => listBookings(item.officeId, {
-      subject_ref: subjectRef, starts_on: first, ends_on: last, timezone, limit: 100, offset,
-    }));
+    const rows = (await officeCalendar(item.officeId, { subject_ref: subjectRef, starts_on: first, ends_on: last, timezone })).bookings;
     return { month, rows };
   }, "The calendar could not be read.");
-  const careLoad = useFolioLoad(mayRead, `${subjectRef}:care`, async () => {
-    const [tasks, sops] = await Promise.all([
-      everyPage((offset) => listTasks(item.officeId, { subject_ref: subjectRef, limit: 100, offset })),
-      everyPage((offset) => listSops(item.officeId, { subject_ref: subjectRef, limit: 100, offset })),
-    ]);
-    return { tasks, sops };
-  }, "Maintenance could not be read.");
-  // Read on its own, so a service history with no price yet does not hide the rest of the calendar.
-  const serviceLoad = useFolioLoad(mayRead, `${subjectRef}:services`, () =>
-    everyPage((offset) => listServiceRecords(item.officeId, { subject_ref: subjectRef, limit: 100, offset })), "The service history could not be read.");
 
-  // Insurance is its own read for the same reason. The policies come soonest to end first.
+  // Insurance is its own read, so a failure there does not hide the calendar. The policies come soonest to end first.
   const policyLoad = useFolioLoad(mayRead, `${subjectRef}:policies`, () =>
     everyPage((offset) => listPolicies(item.officeId, { subject_ref: subjectRef, limit: 100, offset })), "The insurance could not be read.");
   const policies = policyLoad.data ?? [];
 
   const subject = { ref: subjectRef };
   const care = [
-    ...careEvents(careLoad.data?.tasks ?? [], careLoad.data?.sops ?? [], subject),
+    ...careEvents(aheadLoad.data?.tasks ?? [], aheadLoad.data?.sops ?? [], subject),
     ...renewalEvents(item.asset),
   ];
-  const ahead = [...bookingEvents(aheadLoad.data ?? []), ...care];
+  const ahead = [...bookingEvents(aheadLoad.data?.bookings ?? []), ...care];
   const pastRows = pastLoad.data?.month === month ? pastLoad.data.rows : null;
   const events = past ? [...bookingEvents(pastRows ?? []), ...care] : ahead;
-  const bookingsLoad = past ? pastLoad : aheadLoad;
-  const known = (past ? pastRows != null : aheadLoad.data != null) && careLoad.data != null;
-  const done = doneCare(careLoad.data?.tasks ?? [], careLoad.data?.sops ?? [], subject, serviceLoad.data ?? []);
+  const bookingsLoad = past && !aheadLoad.failed ? pastLoad : aheadLoad;
+  const known = aheadLoad.data != null && (!past || pastRows != null);
+  const done = doneCare(aheadLoad.data?.tasks ?? [], aheadLoad.data?.sops ?? [], subject, aheadLoad.data?.service_records ?? []);
   const lastCare = done[0];
   const coming = careAhead(ahead, today);
   const nextCare = coming[0];
@@ -405,7 +389,7 @@ export function AssetSpread({
       if (known) return { title: longDay(iso), note: `Nothing is planned. ${item.name} is free.`, body: iso >= today ? reserve : null };
       return {
         title: longDay(iso),
-        note: bookingsLoad.failed || careLoad.failed
+        note: bookingsLoad.failed
           ? "The calendar could not be read, so this day may not be free."
           : "Reading the calendar…",
         body: null,
@@ -636,18 +620,11 @@ export function AssetSpread({
             </button>
           ) : (
             <p>
-              <em>{known ? nextCare ? "No stays ahead" : "Nothing planned ahead" : mayRead && !bookingsLoad.failed && !careLoad.failed ? "Reading the calendar…" : "The calendar"}</em>
+              <em>{known ? nextCare ? "No stays ahead" : "Nothing planned ahead" : mayRead && !bookingsLoad.failed ? "Reading the calendar…" : "The calendar"}</em>
             </p>
           )}
-          {bookingsLoad.failed || careLoad.failed ? (
-            <FolioNotice
-              fault={bookingsLoad.failed ? bookingsLoad.fault : careLoad.fault}
-              message={bookingsLoad.failed ? bookingsLoad.message : careLoad.message}
-              onRetry={() => {
-                if (bookingsLoad.failed) bookingsLoad.retry();
-                if (careLoad.failed) careLoad.retry();
-              }}
-            />
+          {bookingsLoad.failed ? (
+            <FolioNotice fault={bookingsLoad.fault} message={bookingsLoad.message} onRetry={bookingsLoad.retry} />
           ) : null}
           {lastCare || nextCare ? (
             <button type="button" className="spread-care spread-touch" onClick={() => show("care")}>
@@ -661,9 +638,7 @@ export function AssetSpread({
                 </span>
               ) : null}
             </button>
-          ) : serviceLoad.failed ? (
-            <p className="spread-care spread-quiet">{serviceLoad.message}</p>
-          ) : careLoad.data && aheadLoad.data && serviceLoad.data ? (
+          ) : aheadLoad.data ? (
             <p className="spread-care spread-quiet">No upkeep on record yet</p>
           ) : null}
         </div>
