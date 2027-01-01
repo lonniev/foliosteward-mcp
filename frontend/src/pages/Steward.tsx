@@ -45,9 +45,9 @@ import { SopsPanel } from "../components/SopsPanel.tsx";
 import { BudgetsPanel } from "../components/BudgetsPanel.tsx";
 import { AttachmentsPanel } from "../components/AttachmentsPanel.tsx";
 import { folioRecordRef } from "../lib/mcp.ts";
-import { usd } from "../lib/trophy.ts";
+import { assetTrophy, usd } from "../lib/trophy.ts";
 import { mergeTagCounts, serializeTags, tagsFromRecord, tagsInUse, type TagMatch } from "../lib/tags.ts";
-import { TagFilter } from "../components/TagFilter.tsx";
+import { TagPicker } from "../components/TagPicker.tsx";
 import { TagList } from "../components/TagList.tsx";
 import { useLens } from "../lens.tsx";
 import type { FolioSectionId } from "../lib/folioSections.ts";
@@ -205,8 +205,9 @@ export default function Steward({ hideHeader = false, section = "properties" }: 
         : needHoldings
         ? listProperties(officeId, { ...holdingPage, ...tagFilter })
         : Promise.resolve(emptyPage),
+      // The held tag counts already cover both kinds, so only the property page carries them.
       reuse
-        ? Promise.resolve({ success: true, total: reuse.assetTotal, limit: PAGE_SIZE, offset: 0, rows: reuse.assets.slice(0, PAGE_SIZE), tags_in_use: reuse.tagsInUse })
+        ? Promise.resolve({ success: true, total: reuse.assetTotal, limit: PAGE_SIZE, offset: 0, rows: reuse.assets.slice(0, PAGE_SIZE), tags_in_use: [] })
         : needHoldings
         ? listAssets(officeId, { ...holdingPage, ...tagFilter })
         : Promise.resolve(emptyPage),
@@ -518,7 +519,7 @@ export default function Steward({ hideHeader = false, section = "properties" }: 
                 }}
                 classNames={TABLE_FILTER}
               />
-              <TagFilter
+              <TagPicker
                 tags={tagCatalog}
                 selected={holdingTags}
                 match={holdingMatch}
@@ -579,6 +580,7 @@ export default function Steward({ hideHeader = false, section = "properties" }: 
                       <td>
                         <span className="holding-name">
                           {row.property ? <PropertyPhoto row={row.property} alt="" className="holding-thumb" /> : null}
+                          {row.asset ? <img src={assetTrophy(row.asset).photo} alt="" className="holding-thumb" /> : null}
                           {row.name}
                         </span>
                       </td>

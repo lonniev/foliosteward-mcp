@@ -1,0 +1,1 @@
+- The Steward asset list shows an asset's display image beside its name, as it already did for a property. The row of tag chips is now one field: type part of a tag, pick a match, and remove it from the field when done. Tag counts no longer double when the list is reopened.

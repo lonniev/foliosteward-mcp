@@ -273,7 +273,6 @@ describe("steward holdings table", () => {
     render(<App />);
     expect(await screen.findByRole("cell", { name: "North pasture barn" })).toBeInTheDocument();
     expect(screen.getByRole("searchbox", { name: "Search assets" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "All" })).toBeInTheDocument();
     expect(screen.getByText("Page 1 of 2 · 22 total")).toBeInTheDocument();
 
     await user.type(screen.getByRole("searchbox", { name: "Search assets" }), "barn");
@@ -283,10 +282,10 @@ describe("steward holdings table", () => {
     await user.click(screen.getByRole("button", { name: "Clear" }));
 
     const holdings = screen.getByRole("region", { name: "Assets" });
-    await user.click(within(holdings).getByRole("button", { name: "#Yacht, 1" }));
+    await user.type(within(holdings).getByRole("combobox", { name: "Filter by tag" }), "yacht{Enter}");
     expect(listAssets).toHaveBeenCalledWith("of1", expect.objectContaining({ tags: "Yacht", match: "all", limit: 20, offset: 0 }));
 
-    await user.click(within(holdings).getByRole("button", { name: "All" }));
+    await user.click(within(holdings).getByRole("button", { name: "Remove #Yacht" }));
     await user.click(within(holdings).getByRole("button", { name: "Next →" }));
     expect(listProperties).toHaveBeenCalledWith("of1", expect.objectContaining({ limit: 20, offset: 20 }));
     expect(await screen.findByRole("cell", { name: "South meadow" })).toBeInTheDocument();

@@ -139,13 +139,15 @@ describe("properties loading", () => {
 });
 
 describe("properties toolbar and add", () => {
-  it("keeps search, tag chips with count badges, and one Add on the Steward table", async () => {
+  it("keeps search, a tag field with count badges, and one Add on the Steward table", async () => {
     signInForTest();
+    const user = userEvent.setup();
     render(<App />);
     expect(await screen.findByRole("cell", { name: "Primary Residence" })).toBeInTheDocument();
     const holdings = screen.getByRole("region", { name: "Assets" });
     expect(within(holdings).getByRole("searchbox", { name: "Search assets" })).toBeInTheDocument();
-    const chip = within(holdings).getByRole("button", { name: "#Property, 1" });
+    await user.click(within(holdings).getByRole("combobox", { name: "Filter by tag" }));
+    const chip = within(holdings).getByRole("option");
     expect(chip).toHaveTextContent("#Property");
     expect(chip.querySelector(".chip-count")).toHaveTextContent("1");
     expect(within(holdings).getByRole("button", { name: "Add asset" })).toBeInTheDocument();
