@@ -676,7 +676,7 @@ async def delete_property(store: FolioStore, steward: str, property_id: str) -> 
                 await store.delete("sop_runs", steward, run["id"])
             await store.delete("sops", steward, row["id"])
         await store.delete("zones", steward, zone["id"])
-    for kind in ("valuations", "stakeholders", "bookings", "sops", "budgets", "expenses", "documents"):
+    for kind in ("valuations", "stakeholders", "bookings", "sops", "budgets", "expenses", "documents", "service_records"):
         for row in await _all_kind_rows(store, kind, steward, office_id=office_id, filters={"subject_ref": subject_ref}):
             if kind == "sops":
                 for run in await _all_kind_rows(store, "sop_runs", steward, office_id=office_id, filters={"sop_id": row["id"]}):
@@ -1971,6 +1971,15 @@ def _stakeholder_summary(row: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _service_summary(row: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "id": row.get("id"),
+        "title": row.get("title") or "",
+        "serviced_on": row.get("serviced_on") or "",
+        "vendor_name": row.get("vendor_name") or "",
+    }
+
+
 def _booking_summary(row: dict[str, Any]) -> dict[str, Any]:
     return {
         "id": row.get("id"),
@@ -2009,6 +2018,14 @@ async def attach_subject_picture(
     out["economics"] = economics_summary(row, valuations_count=len(valuations))
     out["stakeholders"] = [_stakeholder_summary(item) for item in stakeholders]
     out["upcoming_bookings"] = upcoming
+    services = await _all_subject_rows(store, "service_records", steward, office_id, subject_ref)
+    services.sort(key=lambda item: str(item.get("serviced_on") or ""), reverse=True)
+    out["last_service"] = _service_summary(services[0]) if services else None
+    read = next((item for item in services if item.get("usage_reading") is not None), None)
+    out["latest_usage"] = {
+        "reading": read["usage_reading"], "unit": read.get("usage_unit") or "",
+        "read_on": read.get("serviced_on") or "", "service_id": read.get("id"),
+    } if read else None
     return out
 
 

@@ -13,14 +13,14 @@ vi.mock("./lib/mcp.ts", async (importOriginal) => {
     ...actual,
     listOffices: vi.fn(), listAssets: vi.fn(), listProperties: vi.fn(), getProperty: vi.fn(),
     propertyWeather: vi.fn(), propertySite: vi.fn(), residenceStatus: vi.fn(), listBookings: vi.fn(),
-    listWorkOrders: vi.fn(), listSops: vi.fn(), listDocuments: vi.fn(), saveProperty: vi.fn(),
+    listWorkOrders: vi.fn(), listSops: vi.fn(), listServiceRecords: vi.fn(), listDocuments: vi.fn(), saveProperty: vi.fn(),
     listPeople: vi.fn(),
   };
 });
 vi.mock("./components/LocationMap.tsx", () => ({ LocationMap: () => <div>Property map</div> }));
 
 import {
-  FolioError, getProperty, listAssets, listBookings, listDocuments, listOffices, listPeople, listProperties, listSops,
+  FolioError, getProperty, listAssets, listBookings, listDocuments, listOffices, listPeople, listProperties, listServiceRecords, listSops,
   listWorkOrders, propertySite, propertyWeather, residenceStatus, saveProperty,
 } from "./lib/mcp.ts";
 
@@ -36,7 +36,7 @@ const day = () => screen.getByRole("button", { name: new RegExp(`^${longDay(toda
 function prices(sats: number) {
   setPriceModelForTest({
     status: "ok",
-    tools: ["list_bookings", "list_work_orders", "list_sops"].map((name) => ({
+    tools: ["list_bookings", "list_work_orders", "list_sops", "list_service_records"].map((name) => ({
       tool_id: name, tool_name: `foliosteward_${name}`, price_sats: sats, category: "read", intent: "", priced: true,
     })),
   });
@@ -70,6 +70,7 @@ beforeEach(() => {
   }]));
   vi.mocked(listWorkOrders).mockResolvedValue(page());
   vi.mocked(listSops).mockResolvedValue(page());
+  vi.mocked(listServiceRecords).mockResolvedValue(page());
   vi.mocked(listDocuments).mockResolvedValue(page());
 });
 
@@ -125,6 +126,14 @@ describe("asset spread on the Principal lens", () => {
     expect(screen.queryByText("Reserved")).not.toBeInTheDocument();
     await user.click(care);
     expect(screen.getByRole("dialog", { name: "Upkeep" })).toHaveTextContent(/Done.*Chimney sweep.*Ahead.*Boiler service/);
+  });
+
+  it("counts a service record as the latest care", async () => {
+    vi.mocked(listServiceRecords).mockResolvedValue(page([{
+      id: "v", office_id: "of1", subject_ref: "folio://office/of1/property/prp-1", title: "Well pump repair", serviced_on: "2021-04-02",
+    }]));
+    await openManor();
+    expect(await screen.findByRole("button", { name: /Well pump repair.*Last cared for April 2, 2021/ })).toBeInTheDocument();
   });
 
   it("says so plainly when no upkeep is on record", async () => {

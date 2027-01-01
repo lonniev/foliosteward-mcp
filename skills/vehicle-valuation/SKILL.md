@@ -11,7 +11,7 @@ You do the looking up, with your own web search or browser. FolioSteward keeps t
 
 1. Call `foliosteward_list_assets` with the `office_id`, then `foliosteward_get_asset` with the vehicle's `asset_id`. Take the VIN from `identifiers`. If there is none, follow the `asset-from-title` playbook first.
 2. Get the trim. A VIN fixes the year, model, engine, and usually the trim. Decode it with the free NHTSA decoder at `https://vpic.nhtsa.dot.gov/api/vins/decodevinvalues/<VIN>?format=json`, and confirm the trim with the steward when the decoder leaves it blank. A wrong trim can move the value by thousands of dollars.
-3. Ask the steward for today's odometer reading. The reading on a title is from the day it was titled. Do not estimate one.
+3. Ask the steward for today's odometer reading. If they do not have it, use `latest_usage` from `foliosteward_get_asset`, the reading from the newest service record, and say what day it was read. The reading on a title is from the day it was titled. Do not estimate one.
 4. Ask for the condition: excellent, very good, good, fair, or poor. Use the steward's word. Guides name these grades differently: Edmunds uses outstanding, clean, average, and rough.
 5. Ask for the ZIP code only if the guide needs one.
 
