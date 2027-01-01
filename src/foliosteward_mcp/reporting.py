@@ -14,8 +14,10 @@ from typing import Any
 
 from foliosteward_mcp.domain import net_monthly_cash_flow
 from foliosteward_mcp.errors import FolioError
+from foliosteward_mcp.identifiers import identifiers_text
 from foliosteward_mcp.obligations.catalog import ADVISOR_PRINCIPLE, calendar_for
 from foliosteward_mcp.payments import all_payments, payments_for_vendor
+from foliosteward_mcp.refs import format_ref
 from foliosteward_mcp.store import FolioStore
 from foliosteward_mcp.validate import MAX_PAGE, clip, page_bounds, require_id
 
@@ -361,6 +363,10 @@ async def asset_inventory(
 ) -> dict[str, Any]:
     properties = await _all_rows(store, "properties", steward, office_id)
     assets = await _all_rows(store, "assets", steward, office_id)
+    owners: dict[str, list[str]] = {}
+    for holder in await _all_rows(store, "stakeholders", steward, office_id):
+        if holder.get("role") in {"owner", "co_owner"} and holder.get("status") == "active":
+            owners.setdefault(str(holder.get("subject_ref") or ""), []).append(str(holder.get("name") or ""))
     rows = []
     for prop in properties:
         if property_id and prop["id"] != property_id:
@@ -373,6 +379,7 @@ async def asset_inventory(
             "state": prop.get("state") or "",
             "county": prop.get("county") or "",
             "parcel_id": prop.get("parcel_id") or "",
+            "identifiers": "",
             "deed": " ".join(part for part in (prop.get("deed_book") or "", prop.get("deed_page") or "") if part),
             "assessed_total": prop.get("assessed_total"),
             "estimated_value_usd": prop.get("estimated_value_usd"),
@@ -388,10 +395,12 @@ async def asset_inventory(
             "kind": "asset",
             "id": asset["id"],
             "name": asset.get("name") or "",
-            "owner": fields.get("owner") or fields.get("owner_name") or "",
+            "owner": "; ".join(owners.get(format_ref("asset", asset["office_id"], asset["id"]), []))
+            or fields.get("owner") or fields.get("owner_name") or "",
             "state": "",
             "county": "",
             "parcel_id": "",
+            "identifiers": identifiers_text(asset),
             "deed": "",
             "assessed_total": None,
             "category": asset.get("category") or "",
@@ -411,7 +420,7 @@ async def asset_inventory(
     elif any(row["kind"] == "property" and not row["owner"] for row in rows):
         missing.append(_missing("assets.no_owner", "One or more properties have no owner of record.", "/?lens=steward", "Folio"))
     columns = [
-        "kind", "id", "name", "owner", "state", "county", "parcel_id", "deed", "assessed_total",
+        "kind", "id", "name", "owner", "state", "county", "parcel_id", "identifiers", "deed", "assessed_total",
         "estimated_value_usd", "valuation_source", "valuation_as_of", "net_monthly_cash_flow_usd",
     ]
     return _finish(

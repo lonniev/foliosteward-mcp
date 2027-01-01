@@ -551,6 +551,11 @@ def property_from_parcel_prompt() -> str:
     return catalog.get_playbook("property-from-parcel")["body"]
 
 
+@mcp.prompt(name="asset_from_title", title="Asset from Title", description="Read a title photo yourself, then add the asset with its identifier and owner.")
+def asset_from_title_prompt() -> str:
+    return catalog.get_playbook("asset-from-title")["body"]
+
+
 @mcp.prompt(name="renewal_audit", title="90-Day Renewal Audit", description="Surface every cover that expires inside ninety days.")
 def renewal_audit_prompt() -> str:
     return catalog.get_playbook("renewal-audit")["body"]
@@ -876,7 +881,8 @@ async def save_asset(
     office_id: str, name: str, category: str = "", tags: str | None = None, property_id: str = "",
     image_ref: str = "", asset_id: str = "", estimated_value_usd: float | None = None,
     valuation_source: str = "", valuation_as_of: str = "", monthly_income_usd: float | None = None,
-    monthly_carrying_cost_usd: float | None = None, npub: PatronNpub = "",
+    monthly_carrying_cost_usd: float | None = None, identifiers: list[dict[str, str]] | str | None = None,
+    npub: PatronNpub = "",
 ) -> dict[str, Any]:
     """Create or update an asset. image_ref is a still photo reference.
 
@@ -884,6 +890,14 @@ async def save_asset(
     category (house, yacht, plane, auto, golf, falconry, fine_art, boat,
     real_estate) still works and maps onto a tag. Optional economics stay
     unchanged when omitted on update.
+
+    identifiers is what tells this asset from every other: a list of
+    {"kind", "value"}, where kind is vin, hin, tail_number, imo_number,
+    serial_number, registration, or other. Omit it to keep what is stored;
+    an empty list clears it. A VIN, hull, tail, or IMO number another asset in
+    the office holds is refused, naming that asset. warnings says when a VIN
+    fails its check digit. Record an owner with save_stakeholder. To add an
+    asset from a photo of its title, follow the asset-from-title playbook.
     """
     store = await _ready(npub, "save_asset", office_id)
     owner = await access.owner_for_office_write(runtime, store, npub, office_id)
@@ -896,6 +910,8 @@ async def save_asset(
     }
     if tags is not None:
         extra["tags"] = tags
+    if identifiers is not None:
+        extra["identifiers"] = identifiers
     saved = await domain.save_asset(
         store, owner, office_id=office_id, category=category, name=name,
         property_id=property_id, image_ref=image_ref, asset_id=asset_id, **extra,
@@ -2547,23 +2563,23 @@ async def save_document(
     office_id: str,
     filename: str = "",
     title: str = "",
-    category: str = "other",
+    category: str = "",
     folder_path: str = "",
-    subject_ref: str = "",
+    subject_ref: str | None = None,
     mime_type: str = "",
     size_bytes: int | None = None,
     sha256: str = "",
     r2_key: str = "",
     file_url: str = "",
-    expires_at: str = "",
-    notes: str = "",
+    expires_at: str | None = None,
+    notes: str | None = None,
     doc_id: str = "",
     visibility: str = "",
     allowed_npubs: list[str] | str | None = None,
     signature_event: dict[str, Any] | str | None = None,
     npub: PatronNpub = "",
 ) -> dict[str, Any]:
-    """Create or update vault metadata. Move or rename with folder_path. Store an external file_url or uploaded r2_key. Attach a verified signature_event, including a co-signature from a member who can read the document."""
+    """Create or update vault metadata. Move or rename with folder_path. Store an external file_url or uploaded r2_key. Attach a verified signature_event, including a co-signature from a member who can read the document. On an update, a field you omit keeps what is stored; an empty subject_ref, notes, or expires_at clears it."""
     store = await _ready(npub, "save_document", office_id)
     owner = await access.office_owner(runtime, store, office_id, npub)
     roles = await access.roles_in(runtime, npub, office_id)

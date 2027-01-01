@@ -22,6 +22,7 @@ import type { ParcelCandidate, SavedParcelProperty } from "../data/parcels.ts";
 import {
   deleteProperty,
   folioSubjectRef,
+  getAsset,
   getProperty,
   listAssets,
   listDispatches,
@@ -450,6 +451,17 @@ export default function Steward({ hideHeader = false, section = "properties" }: 
     }
   }
 
+  async function openAsset(row: LiveAsset) {
+    setOpeningRecord(true);
+    try {
+      setEditingAsset(await getAsset(row.id));
+    } catch {
+      setEditingAsset(row);
+    } finally {
+      setOpeningRecord(false);
+    }
+  }
+
   const fetching = folio.loading || folio.fetching;
   const loadingHeading = openingRecord
     ? "Reading the record…"
@@ -592,7 +604,7 @@ export default function Steward({ hideHeader = false, section = "properties" }: 
                               className="chip"
                               onClick={() => {
                                 if (row.property) void openProperty(row.property, "edit");
-                                if (row.asset) setEditingAsset(row.asset);
+                                if (row.asset) void openAsset(row.asset);
                               }}
                             >
                               Edit
