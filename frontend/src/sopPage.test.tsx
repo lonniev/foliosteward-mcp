@@ -241,12 +241,32 @@ describe("An SOP on its own page", () => {
     vi.mocked(undoSopRun).mockRejectedValueOnce(new Error("no"));
     window.history.pushState({}, "", "/folio/sops?sop=off-1/sop-1&lens=steward");
     render(<App />);
-    const past = await screen.findByRole("region", { name: "Past runs" });
+    const past = await screen.findByRole("region", { name: "Past completions" });
     expect(within(past).getByText("New shear pin")).toBeInTheDocument();
     await user.click(within(past).getByRole("button", { name: "Undo" }));
-    await user.click(screen.getByRole("button", { name: "Undo run" }));
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Undo" }));
     expect(undoSopRun).toHaveBeenCalledWith("sop-1", "run-2");
     expect(within(await screen.findByRole("dialog")).getByRole("alert")).toBeInTheDocument();
+  });
+
+  it("assigns a Task filled in from the SOP, and marks nothing done", async () => {
+    signInForTest();
+    const user = userEvent.setup();
+    vi.mocked(listTasks).mockResolvedValue({ ...empty, total: 1, rows: [
+      { id: "tsk-1", office_id: "off-1", title: "Change over", status: "assigned", assignee: "Pat", due: "2027-04-19", sop_id: "sop-1" },
+    ] });
+    vi.mocked(saveTask).mockResolvedValue({ success: true, task: {} as LiveTask });
+    window.history.pushState({}, "", "/folio/sops?sop=off-1/sop-1&lens=steward");
+    render(<App />);
+    await user.click(await screen.findByRole("button", { name: "Assign Task" }));
+    const form = within(await screen.findByRole("dialog", { name: "Assign Task" }));
+    expect(await form.findByText(/Already assigned: Pat, due Monday, April 19, 2027/)).toBeInTheDocument();
+    await user.click(form.getByRole("button", { name: "Save" }));
+    expect(saveTask).toHaveBeenCalledWith({
+      office_id: "off-1", title: "Spring changeover", subject_ref: "folio://office/off-1/property/prp-1", due: "2027-04-19", sop_id: "sop-1",
+    });
+    expect(await screen.findByText("Task assigned.")).toBeInTheDocument();
+    expect(completeSop).not.toHaveBeenCalled();
   });
 
   it("edits the page and links a record where the writer was", async () => {

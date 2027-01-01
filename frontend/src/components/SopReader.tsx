@@ -5,7 +5,8 @@ import { ChevronLeft } from "lucide-react";
 import { CardActions } from "./CardActions.tsx";
 import { FolioNotice } from "./FolioNotice.tsx";
 import { SopBody } from "./SopBody.tsx";
-import { CompleteRunDialog, UndoRunDialog } from "./SopRunDialogs.tsx";
+import { AssignTaskDialog } from "./AssignTaskDialog.tsx";
+import { MarkDoneDialog, UndoDoneDialog } from "./SopRunDialogs.tsx";
 import { SopEditor, type SubjectOption } from "./SopEditor.tsx";
 import { folioPageHref, longDate, readFolioAddress, sopHref } from "../lib/folioLinks.ts";
 import { folioSectionHref } from "../lib/folioSections.ts";
@@ -81,7 +82,7 @@ export function SopReader({ officeId, sopId, editing, subjects }: { officeId: st
   const canWrite = canManageMembers(officeRole(officeId));
   const [printing, setPrinting] = useState(0);
   const [note, setNote] = useState("");
-  const [completing, setCompleting] = useState(false);
+  const [asking, setAsking] = useState<"" | "done" | "assign">("");
   const [undoing, setUndoing] = useState<LiveSopRun | null>(null);
   const load = useFolioLoad(true, `sop:${officeId}:${sopId}`, async () => {
     const { row } = await getByRef(folioRecordRef(officeId, "sop", sopId));
@@ -91,7 +92,7 @@ export function SopReader({ officeId, sopId, editing, subjects }: { officeId: st
     return { sop, subject };
   }, "The SOP could not be opened.");
 
-  useEffect(() => { setNote(""); setPrinting(0); setCompleting(false); setUndoing(null); }, [sopId]);
+  useEffect(() => { setNote(""); setPrinting(0); setAsking(""); setUndoing(null); }, [sopId]);
 
   const back = <Link className="chip" to={folioSectionHref("sops")}><ChevronLeft size={15} aria-hidden="true" />All SOPs</Link>;
   if (load.failed) return <section className="stack" aria-label="SOP"><div>{back}</div><FolioNotice fault={load.fault} message={load.message} onRetry={load.retry} /></section>;
@@ -129,7 +130,8 @@ export function SopReader({ officeId, sopId, editing, subjects }: { officeId: st
         <CardActions>
           {written ? <ActionButton action="download" disabled={printing > 0} onClick={() => setPrinting(Date.now())}>Export as PDF</ActionButton> : null}
           {canWrite ? <ActionButton action="edit" label="Edit" onClick={edit} /> : null}
-          {canWrite && written ? <button type="button" className="chip chip-accent" onClick={() => setCompleting(true)}>Complete run</button> : null}
+          {canWrite && written ? <ActionButton action="assign" onClick={() => setAsking("assign")}>Assign Task</ActionButton> : null}
+          {canWrite && written ? <ActionButton action="done" accent onClick={() => setAsking("done")}>Mark Done</ActionButton> : null}
         </CardActions>
       </div>
       {note ? <p role="status" className="muted">{note}</p> : null}
@@ -146,8 +148,8 @@ export function SopReader({ officeId, sopId, editing, subjects }: { officeId: st
         {sop.notes ? <p className="muted">{sop.notes}</p> : null}
       </article>
       {runs.length ? (
-        <section className="card sop-runs" aria-label="Past runs">
-          <h3 className="display">Past runs</h3>
+        <section className="card sop-runs" aria-label="Past completions">
+          <h3 className="display">Past completions</h3>
           <ul>
             {runs.map((run) => (
               <li key={run.id}>
@@ -162,8 +164,9 @@ export function SopReader({ officeId, sopId, editing, subjects }: { officeId: st
           </ul>
         </section>
       ) : null}
-      {completing ? <CompleteRunDialog sop={sop} onSaved={saved} onClose={() => setCompleting(false)} /> : null}
-      {undoing ? <UndoRunDialog sop={sop} run={undoing} onSaved={saved} onClose={() => setUndoing(null)} /> : null}
+      {asking === "assign" ? <AssignTaskDialog sop={sop} subject={subject} onSaved={setNote} onClose={() => setAsking("")} /> : null}
+      {asking === "done" ? <MarkDoneDialog sop={sop} onSaved={saved} onClose={() => setAsking("")} /> : null}
+      {undoing ? <UndoDoneDialog sop={sop} run={undoing} onSaved={saved} onClose={() => setUndoing(null)} /> : null}
       {printing ? <PrintSheet key={printing} sop={sop} subject={subject} office={office} onDone={() => setPrinting(0)} /> : null}
     </section>
   );

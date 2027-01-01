@@ -129,7 +129,7 @@ export function RecordPicker({
       <div className="field tag-picker-field">
         {held ? (
           <button type="button" className="tag-chip tag-picker-held" aria-label={`Remove ${held}`} onClick={() => onPick(null)}>
-            {held}
+            <span>{held}</span>
             <X size={12} aria-hidden="true" />
           </button>
         ) : null}
