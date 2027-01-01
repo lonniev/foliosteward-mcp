@@ -156,7 +156,6 @@ export interface LivePlaybook {
   id: string;
   title: string;
   summary: string;
-  steps?: string[];
   body?: string;
 }
 

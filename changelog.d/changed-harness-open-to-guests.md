@@ -1,0 +1,1 @@
+- Guests can open the Harness page from the menu before they sign in, and read every playbook there. The four sample playbooks they used to see are gone.
