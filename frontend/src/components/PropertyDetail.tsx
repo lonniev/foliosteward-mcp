@@ -23,6 +23,8 @@ import { usd, usdExact } from "../lib/money.ts";
 import { siteSummary } from "../lib/siteFacts.ts";
 import { TABLE_SHELL_COMPACT } from "../lib/tableUi.ts";
 import { useFolioLoad } from "../lib/useFolioLoad.ts";
+import { markFolioChanged } from "../lib/folioQuery.ts";
+import { almanacOf } from "../lib/weatherBoard.ts";
 import { weatherFacts } from "../lib/weatherFacts.ts";
 import { PlotChip } from "./PlotChip.tsx";
 import { useLens, type FolioLens } from "../lens.tsx";
@@ -107,7 +109,7 @@ export function PropertyDetail({
     }
   }
 
-  const weatherLoad = useFolioLoad(live, `weather:${row.id}`, () => propertyWeather(row.id));
+  const weatherLoad = useFolioLoad(live, `weather:${row.id}`, () => propertyWeather(row.id), "The weather could not be read.");
   const siteLoad = useFolioLoad(live, `site:${row.id}`, () => propertySite(row.id));
   const homeLoad = useFolioLoad(live, `home:${row.id}`, () => residenceStatus({ property_id: row.id }));
   const detailLoading = weatherLoad.loading || siteLoad.loading || homeLoad.loading;
@@ -118,6 +120,7 @@ export function PropertyDetail({
   const budgetLoad = useFolioLoad(live && open === "budgets", `budget:${row.id}`, () => budgetSummary(row.officeId, { subject_ref: subjectRef }));
 
   const weather = weatherFacts(weatherLoad.data?.readings, units);
+  const forecast = almanacOf(siteLoad.data?.climate) != null;
   const site = siteLoad.data ? siteSummary(siteLoad.data) : [];
   const boundary = row.boundary_description ? parseBoundary(row.boundary_description) : null;
   const home = homeLoad.data;
@@ -231,7 +234,7 @@ export function PropertyDetail({
       {
         id: "weather",
         title: "Weather",
-        empty: !weatherLoad.failed && weather.length === 0 && Boolean(weatherLoad.data),
+        empty: !weatherLoad.failed && !weatherLoad.data?.readings?.length && !forecast && Boolean(weatherLoad.data),
         addLabel: "Add station",
         summary: weatherLoad.failed ? (
           weatherLoad.fault === "unfunded" ? (
@@ -240,11 +243,23 @@ export function PropertyDetail({
             <FolioNotice fault={weatherLoad.fault} onRetry={weatherLoad.retry} />
           )
         ) : weather.length ? (
-          <span className="muted">Onsite</span>
+          <span className="muted">{forecast ? "Onsite, and the days ahead" : "Onsite"}</span>
+        ) : forecast ? (
+          <span className="muted">The days ahead</span>
         ) : (
           <span className="muted">No readings yet</span>
         ),
-        detail: <PropertyWeather propertyId={row.id} propertyName={row.name} preloaded={weatherLoad.data} />,
+        detail: (
+          <PropertyWeather
+            propertyId={row.id}
+            propertyName={row.name}
+            officeId={row.officeId}
+            plotId={row.goodearth_plot_id}
+            canWrite={canWrite}
+            preloaded={weatherLoad}
+            site={{ ...siteLoad, retry: () => void markFolioChanged("property_site").then(siteLoad.retry) }}
+          />
+        ),
       },
       {
         id: "home",
@@ -391,7 +406,7 @@ export function PropertyDetail({
     }
     return defs;
   }, [
-    boundary, budgetLoad, canWrite, commissionsLoad, devices, filesLoad, home, homeLoad, listed, offline,
+    boundary, budgetLoad, canWrite, commissionsLoad, devices, filesLoad, forecast, home, homeLoad, listed, offline,
     peopleLoad, reachable, row, site, siteLoad, snapshotAt, subjectRef, units, valuesLoad, weather,
     weatherLoad,
   ]);
@@ -435,7 +450,12 @@ export function PropertyDetail({
         </div>
       ) : null}
       {opened ? (
-        <FolioDialog title={opened.title} onClose={() => setOpen("")} storageKey="foliosteward:dialog-rect:property-tile">
+        <FolioDialog
+          title={opened.title}
+          onClose={() => setOpen("")}
+          wide={opened.id === "weather"}
+          storageKey={`foliosteward:dialog-rect:property-${opened.id === "weather" ? "weather" : "tile"}`}
+        >
           {opened.detail}
         </FolioDialog>
       ) : null}

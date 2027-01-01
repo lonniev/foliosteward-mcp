@@ -5386,3 +5386,230 @@ main:has(> :is(.folio-page, .people-page, .vault-page)[data-lens="principal"]) {
   .journey-steps .is-right .journey-arrow { right: 16.667%; left: 50%; }
   .journey-steps .is-wide .journey-arrow { right: 16.667%; }
 }
+
+/* The weather dashboard. It lays itself out by the room its dialog gives it, not by the screen. */
+.wx {
+  container-type: inline-size;
+  display: grid;
+  gap: 1.1rem;
+}
+
+.wx-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem 1rem;
+}
+
+.wx-place {
+  margin: 0;
+  font-size: 1.25rem;
+}
+
+.wx-source,
+.wx-detail,
+.wx-gap p {
+  margin: 0;
+}
+
+.wx-now {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1.1rem;
+}
+
+.wx-now > svg {
+  color: var(--bronze);
+}
+
+.wx-temp {
+  font-size: 3.4rem;
+  line-height: 1;
+}
+
+.wx-sky {
+  font-weight: 600;
+}
+
+.wx-storm {
+  display: flex;
+  gap: 0.6rem;
+  margin: 0;
+  padding: 0.65rem 0.8rem;
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--warn);
+  border-radius: 0.5rem;
+  background: var(--card-2);
+}
+
+.wx-storm svg {
+  flex: none;
+  color: var(--warn);
+}
+
+.wx-heading {
+  margin: 0 0 0.5rem;
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+.wx-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(8.75rem, 1fr));
+  gap: 0.6rem;
+  margin: 0;
+}
+
+.wx-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding: 0.7rem 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: 0.6rem;
+  background: var(--card-2);
+}
+
+.wx-tile dt {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.wx-tile dt svg {
+  flex: none;
+}
+
+.wx-tile dd {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin: 0;
+}
+
+.wx-value {
+  font-size: 1.2rem;
+}
+
+.wx-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 0.8rem;
+}
+
+.wx-level {
+  display: block;
+  height: 4px;
+  margin-top: auto;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--line);
+}
+
+.wx-level > span {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--tb-accent);
+}
+
+.wx-days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 0.6rem 0.15rem;
+}
+
+@container (min-width: 38rem) {
+  .wx-days {
+    grid-template-columns: repeat(14, minmax(0, 1fr));
+  }
+}
+
+.wx-day {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.3rem;
+  min-width: 0;
+  padding: 0.45rem 0;
+  border: 1px solid transparent;
+  border-radius: 0.5rem;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+
+.wx-day:hover {
+  background: var(--card-2);
+}
+
+.wx-day[aria-pressed="true"] {
+  border-color: var(--line);
+  background: var(--card-2);
+}
+
+.wx-day-name {
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+.wx-range {
+  position: relative;
+  width: 100%;
+  height: 4.5rem;
+  margin: 1.15rem 0;
+}
+
+.wx-range-bar {
+  position: absolute;
+  left: calc(50% - 4px);
+  width: 8px;
+  min-height: 4px;
+  border-radius: 4px;
+  background: var(--tb-accent);
+}
+
+.wx-high,
+.wx-low {
+  position: absolute;
+  left: 50%;
+  font-size: 0.75rem;
+  line-height: 1.1rem;
+  transform: translateX(-50%);
+}
+
+.wx-high {
+  bottom: 100%;
+}
+
+.wx-low {
+  top: 100%;
+  color: var(--muted);
+}
+
+.wx-chance {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  min-height: 1rem;
+  color: var(--muted);
+  font-size: 0.7rem;
+}
+
+.wx-detail {
+  margin-top: 0.5rem;
+}
+
+.wx-gap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+}
