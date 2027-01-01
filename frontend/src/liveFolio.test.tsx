@@ -198,11 +198,6 @@ describe("signed-in folio truth", () => {
     expectDecorativeScene("/images/golf.jpg");
     expect(document.body.textContent).not.toMatch(SAMPLE);
 
-    await user.click(screen.getByRole("link", { name: /Renewals/ }));
-    expect(await screen.findByText("No insurance policies on this folio yet.")).toBeInTheDocument();
-    expectDecorativeScene("/images/yachts.jpg");
-    expect(document.body.textContent).not.toMatch(SAMPLE);
-
     await user.click(screen.getByRole("link", { name: "People" }));
     expect(await screen.findByText("No people on this folio yet.")).toBeInTheDocument();
     expectDecorativeScene("/images/falconry.jpg");
@@ -339,7 +334,6 @@ describe("signed-in folio truth", () => {
 
     await user.click(screen.getByRole("button", { name: "Steward" }));
     expect((await screen.findAllByText(/Can't reach the folio right now/)).length).toBeGreaterThan(0);
-    expect(screen.queryByText("No insurance policies on this folio yet.")).not.toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(SAMPLE);
   });
 

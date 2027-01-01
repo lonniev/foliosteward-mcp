@@ -4,7 +4,6 @@ export const FOLIO_SECTIONS = [
   { id: "tasks", path: "/folio/tasks", label: "Tasks" },
   { id: "sops", path: "/folio/sops", label: "SOPs" },
   { id: "budgets", path: "/folio/budgets", label: "Budgets" },
-  { id: "renewals", path: "/folio/renewals", label: "Renewals" },
   { id: "commissions", path: "/folio/commissions", label: "Commissions" },
   { id: "purser", path: "/folio/purser", label: "Purser" },
 ] as const;
@@ -21,6 +20,7 @@ export function isFolioSectionId(value: string | undefined): value is FolioSecti
 
 /** Sections that are now part of another one, so old links still land. */
 export function movedSection(value: string | undefined): FolioSectionId | undefined {
+  if (value === "renewals") return "sops";
   return value === "work-orders" || value === "assignments" ? "tasks" : undefined;
 }
 
