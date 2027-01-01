@@ -1,0 +1,1 @@
+- Each page in the top navbar wears a fine line icon beside its name.
