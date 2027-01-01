@@ -43,6 +43,7 @@ export const ja: Record<FolioKey, string> = {
   "review.none": "見つからず",
   "review.gap": "欠落",
   "review.unverified": "未確認",
+  "jurisdiction.mine": "あなたの所在地",
   "jurisdiction.all": "すべて",
   "jurisdiction.us": "連邦",
   "jurisdiction.ca": "カリフォルニア",

@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { generateSecretKey, getPublicKey, nip19 } from "nostr-tools";
 import { setSessionNsec, setStoredNpub } from "@tollbooth-dpyc/web";
@@ -136,6 +136,19 @@ describe("reporting pages", () => {
     expect(screen.getByText("2026-12-29").className).toMatch(/date/);
     expect(document.body.textContent).not.toMatch(/NpubGate|Sample folio|Bibury/);
     expect(screen.queryByText(/CPA and counsel/)).not.toBeInTheDocument();
+  });
+
+  it("opens Sources on the chosen office's places and links each source", async () => {
+    signInForTest();
+    window.history.pushState({}, "", "/sources");
+    render(<App />);
+    expect(await screen.findByRole("link", { name: "New hire reporting for employers" })).toHaveAttribute(
+      "href", "https://servicesforemployers.floridarevenue.com/Pages/how_to_report.aspx",
+    );
+    expect(screen.getByLabelText("Jurisdiction")).toHaveDisplayValue("Your places");
+    expect(listObligations).toHaveBeenLastCalledWith("", 50, 0, "all");
+    await userEvent.selectOptions(screen.getByLabelText("Jurisdiction"), "Vermont");
+    await waitFor(() => expect(listObligations).toHaveBeenLastCalledWith("VT", 50, 0, ""));
   });
 
   it("shows the Sources table structure when the catalog view is empty", async () => {

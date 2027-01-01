@@ -2053,18 +2053,24 @@ async def report_deadline_calendar(
 @tool
 @runtime.paid_tool(LIST_OBLIGATIONS_UUID)
 async def list_obligations(
-    jurisdiction: str = "", obligation_type: str = "", limit: int = 20, offset: int = 0, cursor: str = "", npub: PatronNpub = "",
+    jurisdiction: str = "", obligation_type: str = "", office_id: str = "",
+    limit: int = 20, offset: int = 0, cursor: str = "", npub: PatronNpub = "",
 ) -> dict[str, Any]:
     """Paginated obligations. Seed rows and obligations recorded by this caller.
 
     Sources lists each obligation with place, as-of date, review flag, and source.
+    Pass office_id, or all for every office you belong to, to get the federal rows plus
+    the rows for the states where that office's properties are. jurisdiction overrides it.
     """
     store = await get_store(runtime)
     if npub:
         await store.log_call(npub, "list_obligations")
     limit, offset = page_cursor(limit, offset, cursor)
+    states = None
+    if office_id and not jurisdiction:
+        states = await access.property_states(runtime, store, npub, office_id)
     return _listed("obligations", await obligations.list_obligations(
-        store, npub, jurisdiction=jurisdiction, obligation_type=obligation_type, limit=limit, offset=offset,
+        store, npub, jurisdiction=jurisdiction, obligation_type=obligation_type, states=states, limit=limit, offset=offset,
     ))
 
 

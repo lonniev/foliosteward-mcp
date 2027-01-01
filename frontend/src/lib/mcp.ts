@@ -1036,9 +1036,10 @@ export async function listObligations(
   jurisdiction = "",
   limit = 50,
   offset = 0,
+  officeId = "",
 ): Promise<Page<ObligationRow> & { coverage?: string; research_skill?: string; principle?: string }> {
   return refuse(
-    await callTool("list_obligations", { jurisdiction, limit, offset }),
+    await callTool("list_obligations", { jurisdiction, office_id: officeId, limit, offset }),
     "list_obligations",
   );
 }

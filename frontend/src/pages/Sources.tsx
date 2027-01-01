@@ -7,11 +7,15 @@ import { FolioGhost } from "../components/FolioGhost.tsx";
 import { PageHeader } from "../components/PageHeader.tsx";
 import { FOLIO_NS } from "../i18n/register.ts";
 import { listObligations, type ObligationRow } from "../lib/mcp.ts";
+import { useOffice } from "../office.tsx";
 import { PAGE_CONTROLS, TABLE_SHELL_COMPACT, pageFromOffset } from "../lib/tableUi.ts";
 import { useFolioLoad } from "../lib/useFolioLoad.ts";
 
+const YOUR_PLACES = "mine";
+
 const JURISDICTIONS = [
-  { id: "", labelKey: "jurisdiction.all" },
+  { id: YOUR_PLACES, labelKey: "jurisdiction.mine" },
+  { id: "all", labelKey: "jurisdiction.all" },
   { id: "US", labelKey: "jurisdiction.us" },
   { id: "CA", labelKey: "jurisdiction.ca" },
   { id: "TX", labelKey: "jurisdiction.tx" },
@@ -31,10 +35,12 @@ function reviewKey(row: ObligationRow): string {
 export default function Sources() {
   const t = useT(FOLIO_NS);
   const { session } = useAppShell();
-  const [jurisdiction, setJurisdiction] = useState("");
+  const { scope } = useOffice();
+  const [jurisdiction, setJurisdiction] = useState<string>(YOUR_PLACES);
   const [offset, setOffset] = useState(0);
-  const sources = useFolioLoad(session.signedIn, `${jurisdiction}:${offset}`, async () => {
-    return listObligations(jurisdiction, 50, offset);
+  const mine = jurisdiction === YOUR_PLACES;
+  const sources = useFolioLoad(session.signedIn, `sources:${mine ? scope : ""}:${jurisdiction}:${offset}`, async () => {
+    return listObligations(mine ? "" : jurisdiction, 50, offset, mine ? scope : "");
   });
   const rows = sources.data?.rows ?? [];
   const total = sources.data?.total ?? 0;
@@ -59,7 +65,7 @@ export default function Sources() {
             }}
           >
             {JURISDICTIONS.map((item) => (
-              <option key={item.id || "all"} value={item.id}>
+              <option key={item.id} value={item.id}>
                 {t(item.labelKey)}
               </option>
             ))}

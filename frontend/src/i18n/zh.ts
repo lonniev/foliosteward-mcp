@@ -43,6 +43,7 @@ export const zh: Record<FolioKey, string> = {
   "review.none": "未找到",
   "review.gap": "缺口",
   "review.unverified": "未核实",
+  "jurisdiction.mine": "您的所在地",
   "jurisdiction.all": "全部",
   "jurisdiction.us": "联邦",
   "jurisdiction.ca": "加利福尼亚",
