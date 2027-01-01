@@ -43,7 +43,7 @@ export function PropertySite({
   const { session } = useAppShell();
   const fetched = useFolioLoad(
     session.signedIn && preloaded === undefined,
-    propertyId,
+    `site-panel:${propertyId}`,
     () => propertySite(propertyId),
     "GoodEarth site could not be read.",
   );

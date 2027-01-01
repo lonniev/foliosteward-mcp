@@ -1,3 +1,4 @@
+import { officePicker } from "./test/officePicker.ts";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { generateSecretKey, getPublicKey, nip19 } from "nostr-tools";
@@ -152,7 +153,7 @@ describe("SOPs and budgets on the Folio", () => {
     signInForTest();
     const user = userEvent.setup();
     render(<App />);
-    await user.selectOptions(await screen.findByLabelText("Principal / Family Office"), "off-1");
+    await user.selectOptions(await officePicker(), "off-1");
     expect(await screen.findByRole("heading", { name: "SOPs" })).toBeInTheDocument();
     expect(screen.queryByLabelText("Add SOP")).not.toBeInTheDocument();
     expect(await screen.findByText("No SOPs on this folio yet.")).toBeInTheDocument();
@@ -182,7 +183,7 @@ describe("SOPs and budgets on the Folio", () => {
     });
     const user = userEvent.setup();
     render(<App />);
-    await user.selectOptions(await screen.findByLabelText("Principal / Family Office"), "off-1");
+    await user.selectOptions(await officePicker(), "off-1");
     expect((await screen.findAllByText("Boiler service")).length).toBeGreaterThan(0);
     expect(screen.getAllByText("2026-03-01").length).toBeGreaterThan(0);
     expect(screen.getByRole("link", { name: "Boiler service" })).toHaveAttribute("href", "/folio/sops?sop=off-1%2Fsop-1");
@@ -234,7 +235,7 @@ describe("SOPs and budgets on the Folio", () => {
     const user = userEvent.setup();
     window.history.pushState({}, "", "/folio/budgets?lens=steward");
     render(<App />);
-    await user.selectOptions(await screen.findByLabelText("Principal / Family Office"), "off-1");
+    await user.selectOptions(await officePicker(), "off-1");
     expect(await screen.findByRole("heading", { name: "Budgets" })).toBeInTheDocument();
     expect(screen.queryByLabelText("Add budget")).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Add expense")).not.toBeInTheDocument();
@@ -259,7 +260,7 @@ describe("SOPs and budgets on the Folio", () => {
     window.history.pushState({}, "", "/folio/budgets?lens=steward");
     const user = userEvent.setup();
     render(<App />);
-    await user.selectOptions(await screen.findByLabelText("Principal / Family Office"), "off-1");
+    await user.selectOptions(await officePicker(), "off-1");
     expect(await screen.findByText(/Not enough credits for this folio call/)).toBeInTheDocument();
     expect(screen.queryByText("No budgets on this folio yet.")).not.toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/\{"success"/);

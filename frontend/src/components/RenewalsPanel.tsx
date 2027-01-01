@@ -1,11 +1,9 @@
-import { useState } from "react";
 import { TableShell } from "@tollbooth-dpyc/web/react";
 import { listPolicies, type LivePolicy } from "../lib/mcp.ts";
 import { todayIso } from "../lib/assetCalendar.ts";
 import { usd } from "../lib/money.ts";
 import { TABLE_SHELL_COMPACT } from "../lib/tableUi.ts";
 import { useFolioLoad } from "../lib/useFolioLoad.ts";
-import { usePriceSignals } from "../lib/usePriceSignals.ts";
 import { EmptyState, FolioNotice } from "./FolioNotice.tsx";
 
 /** A term that has run out matters only until a later one covers the same things. */
@@ -26,17 +24,10 @@ async function everyPolicy(officeId: string): Promise<LivePolicy[]> {
 
 /** Insurance policies, soonest to end first. */
 export function RenewalsPanel({ officeId }: { officeId: string }) {
-  const prices = usePriceSignals();
-  const [asked, setAsked] = useState(false);
-  const mayRead = prices.ready && (prices.mayAutoCall("list_policies") || asked);
-  const load = useFolioLoad(mayRead, `renewals:${officeId}`, () => everyPolicy(officeId), "The policies could not be read.");
+  const load = useFolioLoad(true, `renewals:${officeId}`, () => everyPolicy(officeId), "The policies could not be read.");
   const today = todayIso();
   if (load.failed) return <FolioNotice fault={load.fault} message={load.message} onRetry={load.retry} />;
-  if (!load.data) {
-    return mayRead || !prices.ready
-      ? <p className="muted">Reading the policies…</p>
-      : <button type="button" className="chip" onClick={() => setAsked(true)}>Show the policies</button>;
-  }
+  if (!load.data) return <p className="muted">Reading the policies…</p>;
   const rows = openTerms(load.data, today);
   if (!rows.length) return <EmptyState scene="yacht" title="No insurance policies on this folio yet." />;
   return (

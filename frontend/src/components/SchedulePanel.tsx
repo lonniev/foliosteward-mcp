@@ -3,7 +3,7 @@ import { PageControls, TableShell } from "@tollbooth-dpyc/web/react";
 import { BookAssetDialog, bookableFromAsset, type BookableAsset } from "./BookAssetDialog.tsx";
 import { FolioCalendar, type FolioCalendarEvent } from "./FolioCalendar.tsx";
 import { EmptyState, FolioNotice } from "./FolioNotice.tsx";
-import { FolioGhost, LoadAction } from "./FolioGhost.tsx";
+import { FolioGhost } from "./FolioGhost.tsx";
 import { TagFilter } from "./TagFilter.tsx";
 import {
   cancelBooking,
@@ -31,7 +31,6 @@ import { PAGE_CONTROLS, TABLE_SHELL_COMPACT, pageFromOffset } from "../lib/table
 import { tagsFromRecord, tagsInUse, tagsMatch, type TagMatch } from "../lib/tags.ts";
 import { rememberSectionCount } from "../lib/folioCounts.ts";
 import { useFolioLoad } from "../lib/useFolioLoad.ts";
-import { usePriceSignals } from "../lib/usePriceSignals.ts";
 import { useLens } from "../lens.tsx";
 import { canManageMembers, useOffice } from "../office.tsx";
 
@@ -79,9 +78,7 @@ async function loadAllDocuments(officeId: string): Promise<LiveDocument[]> {
 export function SchedulePanel() {
   const { scope, officeRole } = useOffice();
   const { lens } = useLens();
-  const prices = usePriceSignals();
   const principal = lens !== "steward";
-  const [asked, setAsked] = useState(false);
   const [view, setView] = useState<ScheduleView>("month");
   const [anchor, setAnchor] = useState(() => new Date());
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
@@ -92,13 +89,9 @@ export function SchedulePanel() {
   const [overrideId, setOverrideId] = useState("");
   const officeId = scope === "all" ? "all" : scope;
   const range = visibleRange(anchor, view);
-  const tools = principal
-    ? ["list_bookings", "list_assets", "list_properties"]
-    : ["list_bookings", "list_assets", "list_properties", "list_tasks", "list_sops", "list_documents"];
-  const auto = tools.every((tool) => prices.mayAutoCall(tool));
   const canConfirm = principal && (canManageMembers(officeRole(scope === "all" ? "" : scope)) || scope === "all");
 
-  const ready = prices.ready && (auto || asked);
+  const ready = true;
   const bookingsLoad = useFolioLoad(
     ready,
     `schedule-bookings:${officeId}:${range.start}:${range.end}`,
@@ -306,9 +299,6 @@ export function SchedulePanel() {
 
   if (load.failed) {
     return <FolioGhost lens={lens} banner={<FolioNotice fault={load.fault} onRetry={load.retry} />} />;
-  }
-  if (!auto && !asked && !load.data) {
-    return <FolioGhost lens={lens} banner={<LoadAction label="Load schedule" onClick={() => setAsked(true)} />} />;
   }
 
   const empty = principal

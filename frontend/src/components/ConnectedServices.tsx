@@ -12,7 +12,6 @@ import { seenAt } from "../lib/places.ts";
 import { canManageMembers, useOffice } from "../office.tsx";
 import { LoadingQuotes } from "./LoadingQuotes.tsx";
 import { PeerConnect } from "./PeerConnect.tsx";
-import { FolioGhost, LoadAction } from "./FolioGhost.tsx";
 import { ActionButton } from "./ActionButton.tsx";
 
 const SERVICES = [
@@ -97,11 +96,8 @@ export function ConnectedServices() {
       .catch((err: unknown) => setProblem(err instanceof Error ? err.message : "The connected services could not be checked."));
   }
 
-  const [servicesAsked, setServicesAsked] = useState(false);
-
   function loadServices() {
     if (!officeId || !manage) return;
-    setServicesAsked(true);
     setNote("");
     setProblem("");
     setCheck(null);
@@ -120,11 +116,11 @@ export function ConnectedServices() {
   useEffect(() => {
     setNote("");
     setProblem("");
-    setCheck(null);
-    setServicesAsked(false);
     setSaved(null);
     setDraft(linksOf(null));
     setSaveState("idle");
+    loadServices();
+    // The links are read whenever the office changes.
   }, [officeId, manage]);
 
   async function save() {
@@ -169,8 +165,6 @@ export function ConnectedServices() {
         <p className="muted">Choose one family office to see its connected services.</p>
       ) : !manage ? (
         <p className="muted">The principal or steward links this office's services.</p>
-      ) : !servicesAsked ? (
-        <FolioGhost lens="steward" banner={<LoadAction label="Load services" onClick={loadServices} />} />
       ) : loading ? (
         <LoadingQuotes heading="Reading the office services…" />
       ) : (
@@ -220,10 +214,7 @@ export function ConnectedServices() {
             })}
           </div>
           <div className="nav-row" style={{ marginTop: "0.7rem" }}>
-            <button type="button" className="chip" onClick={loadServices} disabled={loading}>
-              Load services
-            </button>
-            <button type="button" className="chip" onClick={recheck} disabled={loading || !servicesAsked}>
+            <button type="button" className="chip" onClick={recheck} disabled={loading}>
               Check services
             </button>
             <span className="muted">{officeName(officeId)}</span>

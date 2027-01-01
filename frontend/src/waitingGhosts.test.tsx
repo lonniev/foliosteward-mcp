@@ -4,7 +4,6 @@ import { setSessionNsec, setStoredNpub } from "@tollbooth-dpyc/web";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App.tsx";
 import { FolioError } from "./lib/mcp.ts";
-import { setPriceModelForTest } from "./lib/usePriceSignals.ts";
 
 vi.mock("./lib/mcp.ts", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./lib/mcp.ts")>();
@@ -53,23 +52,6 @@ import {
 const empty = { success: true, total: 0, limit: 20, offset: 0, rows: [] };
 const SAMPLE = /North pasture barn|Ada Keeper|\$[0-9]|[0-9]+ acres/i;
 
-const PRICED = [
-  "list_family_offices",
-  "list_properties",
-  "list_assets",
-  "list_tasks",
-  "list_staff",
-  "list_sops",
-  "list_budgets",
-  "list_expenses",
-  "budget_summary",
-  "list_people",
-  "list_decisions",
-  "list_rolodex",
-  "list_documents",
-  "get_office_services",
-];
-
 function signInForTest() {
   const secret = generateSecretKey();
   setSessionNsec(nip19.nsecEncode(secret));
@@ -80,24 +62,9 @@ function unfunded() {
   return new FolioError("insufficient_balance", "Insufficient balance: 0 sats available, 5 required.");
 }
 
-function pricedModel() {
-  setPriceModelForTest({
-    status: "ok",
-    tools: PRICED.map((name) => ({
-      tool_id: name,
-      tool_name: `foliosteward_${name}`,
-      price_sats: 5,
-      category: "read",
-      intent: "",
-      priced: true,
-    })),
-  });
-}
-
 beforeEach(() => {
   localStorage.clear();
   localStorage.setItem("foliosteward:office", "of1");
-  pricedModel();
   vi.mocked(listOffices).mockResolvedValue({
     ...empty,
     total: 1,
@@ -180,18 +147,6 @@ describe("waiting views keep a ghost of the real layout", () => {
     "shows a ghost and Buy credits when $path is out of credits",
     async ({ path, photos, people }) => {
       signInForTest();
-      pricedModel();
-      setPriceModelForTest({
-        status: "ok",
-        tools: PRICED.map((name) => ({
-          tool_id: name,
-          tool_name: `foliosteward_${name}`,
-          price_sats: 1,
-          category: "read",
-          intent: "",
-          priced: true,
-        })),
-      });
       const refused = unfunded();
       vi.mocked(listOffices).mockRejectedValue(refused);
       vi.mocked(listProperties).mockRejectedValue(refused);

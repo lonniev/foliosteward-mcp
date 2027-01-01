@@ -9,16 +9,13 @@ import { HoldingSpotlight } from "../components/HoldingSpotlight.tsx";
 import { TagSelect } from "../components/TagSelect.tsx";
 import { TrophyGallery } from "../components/TrophyGallery.tsx";
 import type { SavedParcelProperty } from "../data/parcels.ts";
-import { getProperty, listAssets, listProperties, saveFamilyOffice, savedPropertyFromLive, type LiveAsset } from "../lib/mcp.ts";
+import { getProperty, WHOLE_LIST, listAssets, listProperties, saveFamilyOffice, savedPropertyFromLive, type LiveAsset } from "../lib/mcp.ts";
 import { TABLE_FILTER } from "../lib/tableUi.ts";
 import { mergeTagCounts, serializeTags, tagsFromRecord, tagsInUse, type TagMatch } from "../lib/tags.ts";
 import { assetTrophy, propertyTrophy, type TrophyItem } from "../lib/trophy.ts";
-import { forgetFolioSession, forgetFolioSessions } from "../lib/folioSession.ts";
-import { clearHoldings, holdingsKey, readHoldings, rememberHoldings } from "../lib/folioHoldings.ts";
 import { rememberSectionCount } from "../lib/folioCounts.ts";
 import { useFolioLoad } from "../lib/useFolioLoad.ts";
 import { useOpenHolding } from "../lib/openHolding.ts";
-import { usePriceSignals } from "../lib/usePriceSignals.ts";
 import { useLens } from "../lens.tsx";
 import { useOffice } from "../office.tsx";
 import { ActionButton } from "../components/ActionButton.tsx";
@@ -81,19 +78,13 @@ export default function Principal({ hideHeader = false }: { hideHeader?: boolean
   const [query, setQuery] = useState("");
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
   const [match, setMatch] = useState<TagMatch>("all");
-  const prices = usePriceSignals();
   const folioKey = `${scope}:${selectedTags.join(",")}:${match}`;
-  const folio = useFolioLoad(session.signedIn && prices.ready, folioKey, async () => {
+  const folio = useFolioLoad(session.signedIn, `holdings:${folioKey}`, async () => {
     const officeId = scope === "all" ? "all" : scope;
     const tagFilter = selectedTags.length ? { tags: serializeTags(selectedTags), match } : {};
-    const key = holdingsKey(officeId, selectedTags.join(","), match);
-    const held = readHoldings(key);
-    if (held && held.limit >= 50) {
-      return { assets: held.assets, properties: held.properties, tags: held.tagsInUse };
-    }
     const [page, propertyPage] = await Promise.all([
-      listAssets(officeId, { limit: 50, offset: 0, ...tagFilter }),
-      listProperties(officeId, { limit: 50, offset: 0, ...tagFilter }),
+      listAssets(officeId, { ...WHOLE_LIST, ...tagFilter }),
+      listProperties(officeId, { ...WHOLE_LIST, ...tagFilter }),
     ]);
     const nextProperties = propertyPage.rows.map(savedPropertyFromLive);
     const catalog = mergeTagCounts(propertyPage.tags_in_use, page.tags_in_use);
@@ -101,15 +92,6 @@ export default function Principal({ hideHeader = false }: { hideHeader?: boolean
       ...nextProperties.map((row) => ({ tags: tagsFromRecord(row, "property") })),
       ...page.rows.map((row) => ({ tags: tagsFromRecord(row, "asset") })),
     ]);
-    rememberHoldings({
-      key,
-      properties: nextProperties,
-      assets: page.rows,
-      propertyTotal: propertyPage.total,
-      assetTotal: page.total,
-      tagsInUse: tagsInUseNow,
-      limit: 50,
-    });
     if (!selectedTags.length) rememberSectionCount("properties", propertyPage.total + page.total);
     return { assets: page.rows, properties: nextProperties, tags: tagsInUseNow };
   });
@@ -135,12 +117,9 @@ export default function Principal({ hideHeader = false }: { hideHeader?: boolean
   const fetching = folio.loading || folio.fetching;
   const filteredEmpty = Boolean(folio.data) && trophies.length === 0 && (selectedTags.length > 0 || query.trim());
 
-  // Keep this page's copy current, and make every other list read the saved record again.
+  // Keep this page's copy current. The save itself has every other list read the record again.
   function remember(id: string, row: SavedParcelProperty | LiveAsset) {
     setEdits((current) => ({ ...current, [id]: row }));
-    clearHoldings();
-    forgetFolioSession(folioKey);
-    forgetFolioSessions("properties:");
   }
 
   useEffect(() => {

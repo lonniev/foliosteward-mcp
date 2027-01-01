@@ -17,11 +17,9 @@ import { MembersPanel } from "../components/MembersPanel.tsx";
 import {
   folioFailureMessage, folioRecordRef, listPeople, saveDocument, savePerson, setPersonTeam, type LivePerson,
 } from "../lib/mcp.ts";
-import { forgetFolioSessions } from "../lib/folioSession.ts";
 import { useFolioLoad } from "../lib/useFolioLoad.ts";
 import { OfficeBadge, canManageMembers, roleLabel, useOffice } from "../office.tsx";
 import { FolioGhost } from "../components/FolioGhost.tsx";
-import { usePriceSignals } from "../lib/usePriceSignals.ts";
 import { FolioModal } from "../components/FolioModal.tsx";
 import { useLens } from "../lens.tsx";
 import { AttachmentsPanel } from "../components/AttachmentsPanel.tsx";
@@ -258,9 +256,8 @@ export default function People() {
   const [lastOpen, setLastOpen] = useState("");
   const [saving, setSaving] = useState(false);
   const principal = lens === "principal";
-  const prices = usePriceSignals();
   const folio = useFolioLoad(
-    session.signedIn && prices.ready,
+    session.signedIn,
     principal ? `people:${scope}:${team}:every` : `people:${scope}:${team}:${offset}`,
     async () => {
       const office = scope === "all" ? "all" : scope;
@@ -375,7 +372,6 @@ export default function People() {
       if (team && draft.npub.trim() && !draft.teams.includes(team)) {
         await setPersonTeam(office, draft.npub.trim(), team, true);
       }
-      forgetFolioSessions("person-record:");
       setDraft(null);
       folio.retry();
     } catch (err) {
@@ -468,7 +464,7 @@ export default function People() {
 
       {folio.failed ? (
         <FolioGhost lens={lens} kind="people" banner={<FolioNotice fault={folio.fault} message={folio.message} onRetry={folio.retry} />} />
-      ) : session.signedIn && prices.ready && !folio.data && !folio.failed ? (
+      ) : session.signedIn && !folio.data && !folio.failed ? (
         <FolioGhost lens={lens} kind="people" />
       ) : (
         <>

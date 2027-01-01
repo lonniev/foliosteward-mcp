@@ -62,7 +62,7 @@ export function ResidenceCard({
   const units = useUnits();
   const key = propertyId || assetId || "";
   const [offset, setOffset] = useState(0);
-  const fetched = useFolioLoad(session.signedIn && Boolean(key) && preloaded === undefined, `${key}:${homeId || ""}`, async () => {
+  const fetched = useFolioLoad(session.signedIn && Boolean(key) && preloaded === undefined, `residence:${key}:${homeId || ""}`, async () => {
     try {
       return await residenceStatus({ property_id: propertyId, asset_id: assetId });
     } catch (err) {

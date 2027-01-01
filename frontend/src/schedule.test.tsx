@@ -26,12 +26,6 @@ vi.mock("./lib/mcp.ts", async (importOriginal) => {
   };
 });
 
-vi.mock("./lib/usePriceSignals.ts", () => ({
-  usePriceSignals: () => ({ ready: true, mayAutoCall: () => true }),
-  setPriceModelForTest: () => undefined,
-  clearPriceSignals: () => undefined,
-}));
-
 import {
   cancelBooking,
   confirmBooking,

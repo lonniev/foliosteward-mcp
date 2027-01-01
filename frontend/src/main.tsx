@@ -5,9 +5,12 @@ import {
   captureGlobalErrors,
   configureDebugLog,
   configureTollbooth,
+  getStoredNpub,
 } from "@tollbooth-dpyc/web";
+import { PersistQueryClientProvider } from "@tanstack/react-query-persist-client";
 import { ErrorBoundary } from "@tollbooth-dpyc/web/react";
 import App from "./App.tsx";
+import { folioPersistOptions, queryClient } from "./lib/folioQuery.ts";
 import "./i18n/register.ts";
 import "./index.css";
 
@@ -35,7 +38,9 @@ const crash = {
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <ErrorBoundary classNames={crash}>
-      <App />
+      <PersistQueryClientProvider client={queryClient} persistOptions={folioPersistOptions(getStoredNpub())}>
+        <App />
+      </PersistQueryClientProvider>
     </ErrorBoundary>
   </StrictMode>,
 );

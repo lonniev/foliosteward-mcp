@@ -11,7 +11,6 @@ import { truncateNpub } from "../lib/documentSign.ts";
 import { everyPage, listDecisions, listPeople, type LiveDecision } from "../lib/mcp.ts";
 import { TABLE_FILTER, TABLE_SHELL } from "../lib/tableUi.ts";
 import { useFolioLoad } from "../lib/useFolioLoad.ts";
-import { usePriceSignals } from "../lib/usePriceSignals.ts";
 import { OfficeBadge, canManageMembers, useOffice } from "../office.tsx";
 
 const STATUSES = ["Draft", "Waiting", "Approved", "Declined", "Deferred", "Answered", "Withdrawn"];
@@ -20,8 +19,7 @@ export default function Decisions() {
   const { scope, crossOffice, offices, officeRole } = useOffice();
   const { lens } = useLens();
   const { session } = useAppShell();
-  const prices = usePriceSignals();
-  const ready = session.signedIn && prices.ready;
+  const ready = session.signedIn;
   const folio = useFolioLoad(ready, `decisions:${scope}`, () => everyPage((offset) => listDecisions(scope, { limit: 100, offset })));
   const people = useFolioLoad(ready, `decision-people:${scope}`, () => everyPage((offset) => listPeople(scope, "", { limit: 100, offset })));
   const [status, setStatus] = useState("");

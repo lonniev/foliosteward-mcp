@@ -32,12 +32,10 @@ import {
   type TaskStatus,
 } from "../lib/mcp.ts";
 import { CommissionMarketCard, PurserCard, type CommissionTarget } from "../components/CompositionCards.tsx";
-import { clearHoldings, holdingsKey, readHoldings, rememberHoldings } from "../lib/folioHoldings.ts";
 import { rememberSectionCount } from "../lib/folioCounts.ts";
 import { useFolioLoad } from "../lib/useFolioLoad.ts";
 import { readSopAddress } from "../lib/folioLinks.ts";
 import { useOpenHolding, type HoldingAddress } from "../lib/openHolding.ts";
-import { usePriceSignals } from "../lib/usePriceSignals.ts";
 import { AssetForm } from "../components/AssetForm.tsx";
 import { CardActions } from "../components/CardActions.tsx";
 import { OfficeBadge, canManageMembers, useOffice } from "../office.tsx";
@@ -47,7 +45,7 @@ import { SopsPanel } from "../components/SopsPanel.tsx";
 import { BudgetsPanel } from "../components/BudgetsPanel.tsx";
 import { TasksPanel } from "../components/TasksPanel.tsx";
 import { AttachmentsPanel } from "../components/AttachmentsPanel.tsx";
-import { folioRecordRef } from "../lib/mcp.ts";
+import { folioRecordRef, WHOLE_LIST, type Page } from "../lib/mcp.ts";
 import { assetTrophy, usd } from "../lib/trophy.ts";
 import { mergeTagCounts, serializeTags, tagsFromRecord, tagsInUse, type TagMatch } from "../lib/tags.ts";
 import { TagPicker } from "../components/TagPicker.tsx";
@@ -79,7 +77,7 @@ type HoldingRow = {
   asset?: LiveAsset;
 };
 
-const SUBJECT_PAGE = { limit: 50, offset: 0 };
+const SUBJECT_PAGE = WHOLE_LIST;
 
 type AttentionItem = { id: string; name: string; reason: string };
 
@@ -177,44 +175,25 @@ export default function Steward({ hideHeader = false, section = "properties" }: 
     );
 
   const emptyPage = { success: true, total: 0, limit: PAGE_SIZE, offset: 0, rows: [] as never[], tags_in_use: [] as { tag: string; count: number }[] };
-  const prices = usePriceSignals();
-  const folio = useFolioLoad(session.signedIn && prices.ready, `${section}:${scope}:${holdingOffset}:${holdingTags.join(",")}:${holdingMatch}:${taskOffset}:${taskStatus}`, async () => {
+  const folio = useFolioLoad(session.signedIn, `steward:${section}:${scope}:${holdingOffset}:${holdingTags.join(",")}:${holdingMatch}:${taskOffset}:${taskStatus}`, async () => {
     const officeId = scope === "all" ? "all" : scope;
     const needHoldings = section === "properties" || section === "sops" || section === "commissions";
-    const holdingPage = section === "properties" ? { limit: PAGE_SIZE, offset: holdingOffset } : SUBJECT_PAGE;
+    // The first page is cut from the whole list, which the Principal lens and the schedule read too.
+    const firstPage = section === "properties" && holdingOffset === 0;
+    const holdingPage = section === "properties" && !firstPage ? { limit: PAGE_SIZE, offset: holdingOffset } : SUBJECT_PAGE;
+    const cut = <T,>(page: Page<T>): Page<T> => (firstPage ? { ...page, limit: PAGE_SIZE, rows: page.rows.slice(0, PAGE_SIZE) } : page);
     const tagFilter = section === "properties" && holdingTags.length
       ? { tags: serializeTags(holdingTags), match: holdingMatch }
       : {};
-    const holdKey = holdingsKey(officeId, holdingTags.join(","), holdingMatch);
-    const held = needHoldings && section === "properties" && holdingOffset === 0 ? readHoldings(holdKey) : null;
-    const reuse = held && held.limit >= PAGE_SIZE ? held : null;
     const [taskPage, staffPage, propertyPage, assetPage] = await Promise.all([
       section === "tasks" || section === "commissions" || section === "properties"
         ? listTasks(officeId, section === "tasks" ? { limit: PAGE_SIZE, offset: taskOffset, ...(taskStatus ? { status: taskStatus } : {}) } : SUBJECT_PAGE)
         : Promise.resolve(emptyPage),
       section === "purser" ? listLiveStaff(officeId) : Promise.resolve(emptyPage),
-      reuse
-        ? Promise.resolve({ success: true, total: reuse.propertyTotal, limit: PAGE_SIZE, offset: 0, rows: reuse.properties.slice(0, PAGE_SIZE).map((row) => ({ ...row, office_id: row.officeId })), tags_in_use: reuse.tagsInUse })
-        : needHoldings
-        ? listProperties(officeId, { ...holdingPage, ...tagFilter })
-        : Promise.resolve(emptyPage),
-      // The held tag counts already cover both kinds, so only the property page carries them.
-      reuse
-        ? Promise.resolve({ success: true, total: reuse.assetTotal, limit: PAGE_SIZE, offset: 0, rows: reuse.assets.slice(0, PAGE_SIZE), tags_in_use: [] })
-        : needHoldings
-        ? listAssets(officeId, { ...holdingPage, ...tagFilter })
-        : Promise.resolve(emptyPage),
+      needHoldings ? listProperties(officeId, { ...holdingPage, ...tagFilter }).then(cut) : Promise.resolve(emptyPage),
+      needHoldings ? listAssets(officeId, { ...holdingPage, ...tagFilter }).then(cut) : Promise.resolve(emptyPage),
     ]);
     if (section === "properties" && holdingOffset === 0) {
-      rememberHoldings({
-        key: holdKey,
-        properties: propertyPage.rows.map(savedPropertyFromLive),
-        assets: assetPage.rows,
-        propertyTotal: propertyPage.total,
-        assetTotal: assetPage.total,
-        tagsInUse: mergeTagCounts(propertyPage.tags_in_use, assetPage.tags_in_use),
-        limit: reuse ? reuse.limit : PAGE_SIZE,
-      });
       if (!holdingTags.length) rememberSectionCount("properties", propertyPage.total + assetPage.total);
     }
     if (section === "tasks" && !taskStatus) rememberSectionCount("tasks", taskPage.total);
@@ -335,7 +314,6 @@ export default function Steward({ hideHeader = false, section = "properties" }: 
 
   async function removeProperty(row: SavedParcelProperty) {
     await deleteProperty(row.id);
-    clearHoldings();
     setSavedProperties((current) => current.filter((item) => item.id !== row.id));
     setEditingProperty(null);
   }

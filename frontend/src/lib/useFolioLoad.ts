@@ -1,87 +1,42 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { onFolioRefresh } from "./folioRefresh.ts";
-import {
-  folioSessionInflight,
-  forgetFolioSession,
-  readFolioSession,
-  rememberFolioInflight,
-  writeFolioSession,
-} from "./folioSession.ts";
-import { classifyFolioFault, folioFailureMessage, type FolioFault } from "./mcp.ts";
+import { useCallback } from "react";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { queryClient, viewKey } from "./folioQuery.ts";
+import { classifyFolioFault, folioFailureMessage } from "./mcp.ts";
 
+/**
+ * What one part of a page needs, read through the shared cache.
+ * The reads inside `load` are cached by tool and arguments, so running it again is free while they are fresh.
+ */
 export function useFolioLoad<T>(enabled: boolean, key: string, load: () => Promise<T>, failedAction = "This page could not be loaded.") {
-  const loadRef = useRef(load);
-  loadRef.current = load;
-  const held = readFolioSession<T>(key);
-  const [data, setData] = useState<T | null>(held?.data ?? null);
-  const [fault, setFault] = useState<FolioFault | null>((held?.fault as FolioFault | null) ?? null);
-  const [message, setMessage] = useState(held?.message ?? "");
-  const [tick, setTick] = useState(0);
-  const [fetching, setFetching] = useState(false);
-  const faultRef = useRef<FolioFault | null>(null);
-  faultRef.current = fault;
-  const retry = useCallback(() => {
-    forgetFolioSession(key);
-    setTick((n) => n + 1);
-  }, [key]);
-
-  useEffect(() => onFolioRefresh(() => {
-    if (faultRef.current === "unfunded") {
-      forgetFolioSession(key);
-      setTick((n) => n + 1);
-    }
-  }), [key]);
-
-  useEffect(() => {
-    const cached = readFolioSession<T>(key);
-    if (cached && tick === 0) {
-      setData(cached.data);
-      setFault((cached.fault as FolioFault | null) ?? null);
-      setMessage(cached.message);
-      setFetching(false);
-      return;
-    }
-    if (!enabled) {
-      setFetching(false);
-      return;
-    }
-    let cancelled = false;
-    setFault(null);
-    setMessage("");
-    setFetching(true);
-    const pending = folioSessionInflight<T>(key) ?? rememberFolioInflight(key, loadRef.current());
-    pending
-      .then((value) => {
-        writeFolioSession(key, { data: value, fault: null, message: "" });
-        if (cancelled) return;
-        setData(value);
-        setFault(null);
-        setMessage("");
-      })
-      .catch((err: unknown) => {
-        const nextFault = classifyFolioFault(err);
-        const nextMessage = folioFailureMessage(err, failedAction);
-        writeFolioSession(key, { data: null, fault: nextFault, message: nextMessage });
-        if (cancelled) return;
-        setData(null);
-        setFault(nextFault);
-        setMessage(nextMessage);
-      })
-      .finally(() => {
-        if (!cancelled) setFetching(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [enabled, key, tick, failedAction]);
+  const query = useQuery<T>({
+    queryKey: viewKey(key),
+    queryFn: () => load(),
+    enabled,
+    // A page turned or a filter changed keeps what is on screen until the next answer arrives.
+    placeholderData: keepPreviousData,
+    // A failure stays on the page until Retry, or until credits land.
+    retryOnMount: false,
+  }, queryClient);
+  const { refetch } = query;
+  const retry = useCallback(() => { void refetch(); }, [refetch]);
+  const fault = query.isError ? classifyFolioFault(query.error) : null;
+  const data = query.isError ? null : query.data ?? null;
 
   return {
     data,
     fault,
-    message,
+    message: query.isError ? folioFailureMessage(query.error, failedAction) : "",
     failed: fault != null,
-    fetching: enabled && fetching,
+    fetching: enabled && query.isFetching,
     loading: enabled && data == null && fault == null,
     retry,
   };
+}
+
+/** After credits land: every part that failed for want of them is read again. */
+export function retryUnfunded(): Promise<void> {
+  return queryClient.resetQueries({
+    queryKey: ["view"],
+    predicate: (query) => query.state.status === "error" && classifyFolioFault(query.state.error) === "unfunded",
+  });
 }

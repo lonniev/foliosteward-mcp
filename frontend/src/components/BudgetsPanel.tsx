@@ -64,7 +64,7 @@ export function BudgetsPanel({
     budget_id: "",
   });
 
-  const load = useFolioLoad(Boolean(officeId) && officeId !== "all", `${officeId}:${year}`, async () => {
+  const load = useFolioLoad(Boolean(officeId) && officeId !== "all", `budgets:${officeId}:${year}`, async () => {
     const [summary, budgets, expenses] = await Promise.all([
       budgetSummary(officeId, { fiscal_year: year }),
       listBudgets(officeId, { fiscal_year: year }),

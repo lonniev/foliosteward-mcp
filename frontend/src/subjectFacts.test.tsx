@@ -36,10 +36,6 @@ vi.mock("@tollbooth-dpyc/web/react", async (importOriginal) => {
   return { ...actual, useAppShell: () => ({ session: { signedIn: true } }) };
 });
 
-vi.mock("./lib/usePriceSignals.ts", () => ({
-  usePriceSignals: () => ({ ready: true, mayAutoCall: () => true }),
-}));
-
 import {
   budgetSummary,
   listBookings,

@@ -4,7 +4,6 @@ import { generateSecretKey, getPublicKey, nip19 } from "nostr-tools";
 import { setSessionNsec, setStoredNpub } from "@tollbooth-dpyc/web";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App.tsx";
-import { setPriceModelForTest } from "./lib/usePriceSignals.ts";
 import { longDay, todayIso } from "./lib/assetCalendar.ts";
 
 vi.mock("./lib/mcp.ts", async (importOriginal) => {
@@ -33,15 +32,6 @@ const manor = {
 const today = todayIso();
 const day = () => screen.getByRole("button", { name: new RegExp(`^${longDay(today)}, today`) });
 
-function prices(sats: number) {
-  setPriceModelForTest({
-    status: "ok",
-    tools: ["list_bookings", "list_tasks", "list_sops", "list_service_records", "list_policies"].map((name) => ({
-      tool_id: name, tool_name: `foliosteward_${name}`, price_sats: sats, category: "read", intent: "", priced: true,
-    })),
-  });
-}
-
 function office(role: string) {
   vi.mocked(listOffices).mockResolvedValue(page([{ id: "of1", name: "Estate", short: "Estate", principal: "P", place: "VT", your_roles: [role] }]));
 }
@@ -49,7 +39,6 @@ function office(role: string) {
 beforeEach(() => {
   localStorage.clear();
   vi.clearAllMocks();
-  prices(0);
   office("principal");
   vi.mocked(listAssets).mockResolvedValue(page());
   vi.mocked(listPeople).mockResolvedValue(page());
@@ -180,20 +169,16 @@ describe("asset spread on the Principal lens", () => {
     expect(screen.queryByRole("button", { name: "Reserve this day" })).not.toBeInTheDocument();
   });
 
-  it("waits to be asked when reading the calendar costs credits", async () => {
-    prices(5);
+  it("reads the calendar on its own, and once", async () => {
     const user = await openManor();
-    await screen.findByRole("button", { name: /All is well/ });
-    expect(listBookings).not.toHaveBeenCalled();
-    await user.click(screen.getByRole("button", { name: "Show reservations and maintenance" }));
     expect(await screen.findByText("Eleanor and James")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Show / })).not.toBeInTheDocument();
     expect(listBookings).toHaveBeenCalledTimes(1);
 
-    // Coming back finds the calendar already read, so it is not offered again.
+    // Coming back finds the calendar already read.
     await user.click(screen.getByRole("button", { name: /All assets/ }));
     await user.click(await screen.findByRole("button", { name: "Primary Residence" }));
     expect(await screen.findByText("Eleanor and James")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Show reservations and maintenance" })).not.toBeInTheDocument();
     expect(listBookings).toHaveBeenCalledTimes(1);
   });
 

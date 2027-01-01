@@ -4,7 +4,8 @@
  */
 
 import type { SavedParcelProperty } from "../data/parcels.ts";
-import { callTool, isNetworkError, isTransportFailure, ProofRequiredError, redact } from "@tollbooth-dpyc/web";
+import { callTool as send, isNetworkError, isTransportFailure, ProofRequiredError, redact } from "@tollbooth-dpyc/web";
+import { markFolioChanged, queryClient, toolKey } from "./folioQuery.ts";
 
 export interface Page<T> {
   success: boolean;
@@ -176,6 +177,46 @@ function refuse<T extends { success?: boolean; error?: string; error_code?: stri
     throw new FolioError(String(answer.error_code ?? ""), redact(answer.error ?? `${tool} refused`));
   }
   return answer;
+}
+
+/** Tools that only read. Their answers are cached by tool and arguments. */
+const READS = /^(list_|get_|report_|property_)|^(budget_summary|check_office_services|fielddata_stations|residence_status|member_purser|lookup_parcel|locate_address)$/;
+/** Writes that change no answer a page holds. */
+const QUIET_WRITES = new Set(["request_vault_ticket"]);
+/** Writes that change one list only. */
+const NARROW_WRITES: Record<string, string> = { share_my_location: "list_people" };
+
+/** A refusal is handed back to the caller and never kept. */
+class Refusal {
+  answer: unknown;
+
+  constructor(answer: unknown) {
+    this.answer = answer;
+  }
+}
+
+const refused = (answer: unknown) => (answer as { success?: boolean } | null)?.success === false;
+
+/** Every folio call. A read is shared and kept while fresh; a save marks what is held as out of date. */
+async function callTool<T = unknown>(tool: string, args: Record<string, unknown> = {}): Promise<T> {
+  if (!READS.test(tool)) {
+    const answer = await send<T>(tool, args);
+    if (!QUIET_WRITES.has(tool) && !refused(answer)) void markFolioChanged(NARROW_WRITES[tool]);
+    return answer;
+  }
+  try {
+    return await queryClient.fetchQuery({
+      queryKey: toolKey(tool, args),
+      queryFn: async () => {
+        const answer = await send<T>(tool, args);
+        if (refused(answer)) throw new Refusal(answer);
+        return answer;
+      },
+    });
+  } catch (err) {
+    if (err instanceof Refusal) return err.answer as T;
+    throw err;
+  }
 }
 
 export const FOLIO_UNREACHABLE = "Can't reach the folio right now.";
@@ -1292,6 +1333,9 @@ export async function listZones(
 ): Promise<Page<LiveZone>> {
   return page<LiveZone>("list_zones", { office_id: officeId, ...opts });
 }
+
+/** The arguments every page uses to read a whole list, so they all share one answer. */
+export const WHOLE_LIST = { limit: 100, offset: 0 } as const;
 
 /** Every row of a paged list. */
 export async function everyPage<T>(read: (offset: number) => Promise<Page<T>>): Promise<T[]> {

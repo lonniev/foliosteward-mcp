@@ -51,7 +51,6 @@ import { localTimeZone, parseIsoDate } from "../lib/schedule.ts";
 import { tagKey } from "../lib/tags.ts";
 import type { TrophyItem } from "../lib/trophy.ts";
 import { useFolioLoad } from "../lib/useFolioLoad.ts";
-import { usePriceSignals } from "../lib/usePriceSignals.ts";
 import { downloadVaultFile, isPreviewable } from "../lib/vault.ts";
 import { weatherFacts } from "../lib/weatherFacts.ts";
 
@@ -249,7 +248,6 @@ export function AssetSpread({
 }) {
   const { session } = useAppShell();
   const units = useUnits();
-  const prices = usePriceSignals();
   const live = session.signedIn;
   const property = item.property;
   const subjectRef = folioSubjectRef(item.officeId, item.kind, item.id);
@@ -302,9 +300,7 @@ export function AssetSpread({
   // The calendar. One read covers this month and everything ahead; an earlier month is read when it is turned to.
   const today = todayIso();
   const [month, setMonth] = useState(monthOf(today));
-  const [asked, setAsked] = useState(false);
-  const auto = ["list_bookings", "list_tasks", "list_sops"].every((tool) => prices.mayAutoCall(tool));
-  const mayRead = live && prices.ready && (auto || asked);
+  const mayRead = live;
   const past = month < monthOf(today);
   const timezone = localTimeZone();
   const aheadLoad = useFolioLoad(mayRead, `${subjectRef}:ahead:${monthOf(today)}`, () =>
@@ -326,12 +322,11 @@ export function AssetSpread({
     return { tasks, sops };
   }, "Maintenance could not be read.");
   // Read on its own, so a service history with no price yet does not hide the rest of the calendar.
-  const mayReadServices = mayRead && prices.mayAutoCall("list_service_records");
-  const serviceLoad = useFolioLoad(mayReadServices, `${subjectRef}:services`, () =>
+  const serviceLoad = useFolioLoad(mayRead, `${subjectRef}:services`, () =>
     everyPage((offset) => listServiceRecords(item.officeId, { subject_ref: subjectRef, limit: 100, offset })), "The service history could not be read.");
 
   // Insurance is its own read for the same reason. The policies come soonest to end first.
-  const policyLoad = useFolioLoad(mayRead && prices.mayAutoCall("list_policies"), `${subjectRef}:policies`, () =>
+  const policyLoad = useFolioLoad(mayRead, `${subjectRef}:policies`, () =>
     everyPage((offset) => listPolicies(item.officeId, { subject_ref: subjectRef, limit: 100, offset })), "The insurance could not be read.");
   const policies = policyLoad.data ?? [];
 
@@ -412,8 +407,8 @@ export function AssetSpread({
         title: longDay(iso),
         note: bookingsLoad.failed || careLoad.failed
           ? "The calendar could not be read, so this day may not be free."
-          : mayRead ? "Reading the calendar…" : "The calendar has not been read yet.",
-        body: !mayRead ? <button type="button" className="spread-action" onClick={() => setAsked(true)}>Show the calendar</button> : null,
+          : "Reading the calendar…",
+        body: null,
       };
     }
     const [first, ...others] = on;
@@ -644,9 +639,6 @@ export function AssetSpread({
               <em>{known ? nextCare ? "No stays ahead" : "Nothing planned ahead" : mayRead && !bookingsLoad.failed && !careLoad.failed ? "Reading the calendar…" : "The calendar"}</em>
             </p>
           )}
-          {live && prices.ready && !mayRead && !known ? (
-            <button type="button" className="spread-text-button is-linked" onClick={() => setAsked(true)}>Show reservations and maintenance</button>
-          ) : null}
           {bookingsLoad.failed || careLoad.failed ? (
             <FolioNotice
               fault={bookingsLoad.failed ? bookingsLoad.fault : careLoad.fault}
@@ -671,7 +663,7 @@ export function AssetSpread({
             </button>
           ) : serviceLoad.failed ? (
             <p className="spread-care spread-quiet">{serviceLoad.message}</p>
-          ) : careLoad.data && aheadLoad.data && (!mayReadServices || serviceLoad.data) ? (
+          ) : careLoad.data && aheadLoad.data && serviceLoad.data ? (
             <p className="spread-care spread-quiet">No upkeep on record yet</p>
           ) : null}
         </div>
@@ -688,8 +680,7 @@ export function AssetSpread({
           onClose={() => setReserving(null)}
           onSaved={() => {
             setReserving(null);
-            // A calendar kept from earlier in the visit is read again, so the new reservation shows.
-            setAsked(true);
+            // The calendar is read again, so the new reservation shows.
             aheadLoad.retry();
           }}
         />

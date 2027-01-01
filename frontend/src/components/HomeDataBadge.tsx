@@ -8,7 +8,7 @@ const STATE_LABEL = { live: "HomeData live", quiet: "HomeData quiet", silent: "H
 /** The office's HomeData home on this property, lit while its agent is publishing. */
 export function HomeDataBadge({ propertyId }: { propertyId: string }) {
   const { session } = useAppShell();
-  const load = useFolioLoad(session.signedIn, propertyId, () => propertyHomeStatus(propertyId));
+  const load = useFolioLoad(session.signedIn, `home-badge:${propertyId}`, () => propertyHomeStatus(propertyId));
   const home = load.data;
   if (!home?.linked || !home.presence) return null;
   const { presence, summary } = home;

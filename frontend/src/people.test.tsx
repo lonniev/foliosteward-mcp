@@ -5,7 +5,6 @@ import { getStoredNpub, setSessionNsec, setStoredNpub } from "@tollbooth-dpyc/we
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App.tsx";
 import { FolioError } from "./lib/mcp.ts";
-import { setPriceModelForTest } from "./lib/usePriceSignals.ts";
 import { longDay, todayIso } from "./lib/assetCalendar.ts";
 import { PEOPLE_PORTRAITS } from "./lib/peoplePortraits.ts";
 
@@ -52,12 +51,6 @@ const some = (rows: unknown[] = []) => ({ success: true, total: rows.length, lim
 beforeEach(() => {
   localStorage.clear();
   vi.clearAllMocks();
-  setPriceModelForTest({
-    status: "ok",
-    tools: ["list_people", "list_bookings", "list_tasks", "list_sops", "list_assets", "list_properties"].map((name) => ({
-      tool_id: name, tool_name: `foliosteward_${name}`, price_sats: 0, category: "read", intent: "", priced: true,
-    })),
-  });
   for (const read of [listBookings, listTasks, listSops, listAssets, listProperties]) vi.mocked(read).mockResolvedValue(some());
   vi.mocked(getByRef).mockResolvedValue({ success: true, row: { notes: "Calls before noon", nip05: "", custom_fields: [{ key: "birthday", value: "May" }] } } as never);
   window.history.pushState({}, "", "/people");
@@ -121,8 +114,8 @@ describe("People", () => {
       new FolioError("tool_not_priced", "Tool 'foliosteward_list_people' is not yet in the pricing model."),
     );
     render(<App />);
-    expect(await screen.findByRole("alert")).toHaveTextContent("People could not be loaded.");
-    expect(screen.getByRole("alert")).toHaveTextContent("no price yet");
+    const alert = (await screen.findByText(/People could not be loaded\./)).closest('[role="alert"]');
+    expect(alert).toHaveTextContent("no price yet");
     expect(screen.queryByText("Can't reach the folio right now.")).not.toBeInTheDocument();
     expect(document.querySelector(".folio-notice img.estate-scene")).toBeNull();
   });

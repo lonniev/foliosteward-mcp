@@ -47,7 +47,7 @@ export function SopsPanel({
   const [done, setDone] = useState<{ sop: LiveSop; said: string; run?: LiveSopRun } | null>(null);
   const [undoing, setUndoing] = useState(false);
   const [offset, setOffset] = useState(0);
-  const load = useFolioLoad(Boolean(officeId) && officeId !== "all", `${officeId}:${offset}`, async () => {
+  const load = useFolioLoad(Boolean(officeId) && officeId !== "all", `sops:${officeId}:${offset}`, async () => {
     const page = await listSops(officeId, { limit: PAGE_SIZE, offset });
     return page;
   });

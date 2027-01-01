@@ -1,3 +1,4 @@
+import { officePicker } from "./test/officePicker.ts";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { generateSecretKey, getPublicKey, nip19 } from "nostr-tools";
@@ -233,7 +234,7 @@ describe("vault page", () => {
     signInForTest();
     const user = userEvent.setup();
     render(<App />);
-    await user.selectOptions(await screen.findByLabelText("Principal / Family Office"), "off-1");
+    await user.selectOptions(await officePicker(), "off-1");
     expect(await screen.findByRole("heading", { level: 1, name: "Vault" })).toBeInTheDocument();
     expect(await screen.findByRole("navigation", { name: "Folders" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "All files" })).toBeInTheDocument();
@@ -255,7 +256,7 @@ describe("vault page", () => {
     signInForTest();
     const user = userEvent.setup();
     render(<App />);
-    await user.selectOptions(await screen.findByLabelText("Principal / Family Office"), "off-1");
+    await user.selectOptions(await officePicker(), "off-1");
     expect(await screen.findByText("Vendor COI")).toBeInTheDocument();
 
     await user.type(screen.getByRole("searchbox", { name: "Name" }), "Deed");
@@ -320,7 +321,7 @@ describe("vault page", () => {
     signInForTest();
     const user = userEvent.setup();
     render(<App />);
-    await user.selectOptions(await screen.findByLabelText("Principal / Family Office"), "off-1");
+    await user.selectOptions(await officePicker(), "off-1");
     expect(await screen.findByRole("heading", { name: "Vault" })).toBeInTheDocument();
     expect(screen.queryByLabelText("Add file")).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Add file" }));
@@ -334,7 +335,7 @@ describe("vault page", () => {
     signInForTest();
     const user = userEvent.setup();
     render(<App />);
-    await user.selectOptions(await screen.findByLabelText("Principal / Family Office"), "off-1");
+    await user.selectOptions(await officePicker(), "off-1");
     await user.click((await screen.findAllByRole("button", { name: "Delete" }))[0]);
     expect(screen.getByRole("dialog", { name: "Delete this file?" })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Cancel" }));
@@ -347,7 +348,7 @@ describe("vault page", () => {
     vi.mocked(listDocuments).mockRejectedValue(new FolioError("insufficient_balance", "Insufficient balance"));
     const user = userEvent.setup();
     render(<App />);
-    await user.selectOptions(await screen.findByLabelText("Principal / Family Office"), "off-1");
+    await user.selectOptions(await officePicker(), "off-1");
     expect(await screen.findByText(/does not have enough credits/)).toBeInTheDocument();
     expect(screen.queryByText("No files in this folder yet.")).not.toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/\{"success"/);
@@ -370,7 +371,7 @@ describe("assets that cite a file", () => {
     vi.mocked(getAsset).mockResolvedValue(tractor);
     const user = userEvent.setup();
     render(<App />);
-    await user.selectOptions(await screen.findByLabelText("Principal / Family Office"), "off-1");
+    await user.selectOptions(await officePicker(), "off-1");
     await screen.findByText("Vendor COI");
     return user;
   }
@@ -405,7 +406,7 @@ describe("vault access and signatures", () => {
     signInForTest();
     const user = userEvent.setup();
     render(<App />);
-    await user.selectOptions(await screen.findByLabelText("Principal / Family Office"), "off-1");
+    await user.selectOptions(await officePicker(), "off-1");
     await user.click(await screen.findByRole("button", { name: "Add file" }));
     expect(screen.getByRole("button", { name: "Whole office" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Selected people" })).toBeInTheDocument();
@@ -425,7 +426,7 @@ describe("vault access and signatures", () => {
     signInForTest();
     const user = userEvent.setup();
     render(<App />);
-    await user.selectOptions(await screen.findByLabelText("Principal / Family Office"), "off-1");
+    await user.selectOptions(await officePicker(), "off-1");
     expect(await screen.findByText("Restricted · 2 people")).toBeInTheDocument();
     expect(screen.getByText("Signed · 1 verified")).toBeInTheDocument();
     expect(screen.getByText("Unsigned")).toBeInTheDocument();
@@ -459,7 +460,7 @@ describe("vault access and signatures", () => {
       },
     });
     render(<App />);
-    await user.selectOptions(await screen.findByLabelText("Principal / Family Office"), "off-1");
+    await user.selectOptions(await officePicker(), "off-1");
     await user.click((await screen.findAllByRole("button", { name: "Details" }))[1]);
     await user.click(await screen.findByRole("button", { name: "Sign document" }));
     expect(saveDocument).toHaveBeenCalledWith(expect.objectContaining({
