@@ -14,9 +14,12 @@ import {
   type OfficeMember,
   type PendingInvite,
 } from "../lib/mcp.ts";
+import { everyPerson } from "../lib/personRecord.ts";
 import { useFolioLoad } from "../lib/useFolioLoad.ts";
 import { canManageMembers, roleLabel, useOffice } from "../office.tsx";
 import { ActionButton } from "./ActionButton.tsx";
+import { PersonKeys } from "./PersonKeys.tsx";
+import { usePriceSignals } from "../lib/usePriceSignals.ts";
 import { RemoveMemberDialog } from "./RemoveMemberDialog.tsx";
 
 const INVITE_ROLES = ["steward", "staff", "advisor"] as const;
@@ -39,6 +42,10 @@ export function MembersPanel() {
   const members = useFolioLoad(session.signedIn && Boolean(officeId) && manage, `${officeId}:${offset}`, async () => {
     return listOfficeMembers(officeId, "active", offset);
   });
+  // Who each npub is, from the same list the People page keeps.
+  const prices = usePriceSignals();
+  const people = useFolioLoad(session.signedIn && Boolean(officeId) && manage && prices.mayAutoCall("list_people"), `people:${officeId}::every`, () => everyPerson(officeId));
+  const known = new Map(people.data?.rows.map((person) => [person.npub, person]));
   const invites = useFolioLoad(session.signedIn, "pending-invites", async () => {
     return listPendingOfficeInvites(0);
   });
@@ -156,9 +163,8 @@ export function MembersPanel() {
                   <ActionButton action="delete" label="Remove" onClick={() => { setNote(""); setRemoving(member); }} />
                 ) : null}
               </div>
-              <div className="mono" style={{ fontSize: "0.75rem", overflowWrap: "anywhere" }}>
-                {member.member_npub}
-              </div>
+              {known.get(member.member_npub)?.name ? <strong>{known.get(member.member_npub)?.name}</strong> : null}
+              <PersonKeys nip05={known.get(member.member_npub)?.nip05} npub={member.member_npub} />
             </article>
           ))}
           {members.data && members.data.total > members.data.limit ? (

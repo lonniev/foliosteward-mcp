@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { clampPage, filterRows, type SortDir } from "@tollbooth-dpyc/web";
+import { shortNpub, clampPage, filterRows, type SortDir } from "@tollbooth-dpyc/web";
 import {
   PageControls,
   SortHeader,
@@ -15,11 +15,11 @@ import { LoadingQuotes } from "../components/LoadingQuotes.tsx";
 import { PageHeader } from "../components/PageHeader.tsx";
 import { MembersPanel } from "../components/MembersPanel.tsx";
 import {
-  everyPage, folioFailureMessage, folioRecordRef, listPeople, saveDocument, savePerson, setPersonTeam, type LivePerson,
+  folioFailureMessage, folioRecordRef, listPeople, saveDocument, savePerson, setPersonTeam, type LivePerson,
 } from "../lib/mcp.ts";
 import { forgetFolioSessions } from "../lib/folioSession.ts";
 import { useFolioLoad } from "../lib/useFolioLoad.ts";
-import { OfficeBadge, canManageMembers, useOffice } from "../office.tsx";
+import { OfficeBadge, canManageMembers, roleLabel, useOffice } from "../office.tsx";
 import { FolioGhost } from "../components/FolioGhost.tsx";
 import { usePriceSignals } from "../lib/usePriceSignals.ts";
 import { FolioModal } from "../components/FolioModal.tsx";
@@ -27,12 +27,13 @@ import { useLens } from "../lens.tsx";
 import { AttachmentsPanel } from "../components/AttachmentsPanel.tsx";
 import { CardActions } from "../components/CardActions.tsx";
 import { FacePlaceholder } from "../components/PersonFace.tsx";
+import { PersonKeys } from "../components/PersonKeys.tsx";
 import { PagedCarousel } from "../components/PagedCarousel.tsx";
 import { PersonSpotlight } from "../components/PersonSpread.tsx";
 import { SpreadPager } from "../components/SpreadPager.tsx";
 import { imageMime, isImageFile } from "../lib/imageFile.ts";
 import { usePersonPictures } from "../lib/personFaces.ts";
-import { getPersonRecord } from "../lib/personRecord.ts";
+import { everyPerson, getPersonRecord } from "../lib/personRecord.ts";
 import { forgetDisplayPhoto } from "../lib/propertyPhoto.ts";
 import { uploadVaultFile } from "../lib/vault.ts";
 import { PAGE_CONTROLS, PORTRAIT_RATIO, SORT_HEADER, TABLE_FILTER, TABLE_SHELL, pageFromOffset, sortRows } from "../lib/tableUi.ts";
@@ -71,6 +72,8 @@ const EMPTY = {
   nip05: "",
   /** Fields this form does not show, kept as they are. */
   otherFields: [] as { key: string; value: string }[],
+  /** Seats already held, so saving from a team's tab asks for no second one. */
+  teams: [] as string[],
   photoId: "",
   photo: null as File | null,
 };
@@ -82,7 +85,7 @@ const NOBODY: LivePerson[] = [];
 type PersonDraft = typeof EMPTY;
 
 function personLabel(person: LivePerson): string {
-  return person.name || person.npub || "Person";
+  return person.name || shortNpub(person.npub) || "Person";
 }
 
 function categoryLabel(category: string): string {
@@ -117,6 +120,10 @@ function PersonForm({
       <label>
         npub
         <input className="field mono" value={draft.npub} onChange={(e) => onChange({ ...draft, npub: e.target.value })} />
+      </label>
+      <label>
+        NIP-05
+        <input className="field" value={draft.nip05} placeholder="name@domain" onChange={(e) => onChange({ ...draft, nip05: e.target.value })} />
       </label>
       <label>
         Email
@@ -154,6 +161,7 @@ async function draftFromPerson(person: LivePerson): Promise<PersonDraft> {
   return {
     nip05: record.nip05,
     otherFields: record.custom_fields.filter((field) => !/^(e-?mail|phone|tel|telephone|mobile|cell)$/i.test(field.key.trim())),
+    teams: person.teams,
     photoId: person.display_photo_document_id || "",
     photo: null,
     id: person.rolodex_id || "",
@@ -164,7 +172,7 @@ async function draftFromPerson(person: LivePerson): Promise<PersonDraft> {
     email: person.email,
     phone: person.phone,
     notes: record.notes,
-    category: person.category || "vendor",
+    category: person.category || (person.teams.includes("family") ? "family" : "vendor"),
   };
 }
 
@@ -204,7 +212,7 @@ function PersonDetails({
       {selected.phone ? <div className="muted">{selected.phone}</div> : null}
       {notes ? <p className="muted">{notes}</p> : null}
       {selected.npub ? (
-        <div className="mono" style={{ fontSize: "0.75rem", overflowWrap: "anywhere" }}>{selected.npub}</div>
+        <PersonKeys nip05={selected.nip05} npub={selected.npub} />
       ) : (
         <div className="muted">No sign-in</div>
       )}
@@ -258,8 +266,7 @@ export default function People() {
       const office = scope === "all" ? "all" : scope;
       if (!principal) return listPeople(office, team, { limit: PAGE_SIZE, offset });
       // The pages turn through everyone, so this lens reads them all.
-      const everyone = await everyPage((from) => listPeople(office, team, { limit: 100, offset: from }));
-      return { rows: everyone, total: everyone.length };
+      return everyPerson(office, team);
     },
     "People could not be loaded.",
   );
@@ -305,12 +312,17 @@ export default function People() {
     alt: personLabel(person),
     badge: (
       <div className="meta-row">
-        <div className="kicker">{person.role || categoryLabel(person.category) || "Person"}</div>
+        <div className="kicker">{roleLabel(person.role) || categoryLabel(person.category) || "Person"}</div>
         <OfficeBadge officeId={person.office_id} />
       </div>
     ),
     caption: personLabel(person),
-    meta: <div className="muted">{person.teams.map((label) => TEAMS.find((item) => item.id === label)?.label ?? label).join(", ")}</div>,
+    meta: (
+      <>
+        <div className="muted">{person.teams.map((label) => TEAMS.find((item) => item.id === label)?.label ?? label).join(", ")}</div>
+        <PersonKeys nip05={person.nip05} npub={person.npub} short />
+      </>
+    ),
   }));
 
   async function save() {
@@ -338,7 +350,7 @@ export default function People() {
         notes: draft.notes.trim(),
         category: draft.category || "vendor",
         custom_fields: JSON.stringify(fields),
-        nip05: draft.nip05,
+        nip05: draft.nip05.trim(),
       };
       let id = draft.id;
       if (draft.photo) {
@@ -360,7 +372,7 @@ export default function People() {
       } else {
         await savePerson({ ...entry, entry_id: id, ...(id ? { display_photo_document_id: draft.photoId } : {}) });
       }
-      if (team && draft.npub.trim()) {
+      if (team && draft.npub.trim() && !draft.teams.includes(team)) {
         await setPersonTeam(office, draft.npub.trim(), team, true);
       }
       forgetFolioSessions("person-record:");
@@ -493,7 +505,7 @@ export default function People() {
             <PersonSpotlight
               person={selected}
               name={personLabel(selected)}
-              role={selected.role || categoryLabel(selected.category) || "Person"}
+              role={roleLabel(selected.role) || categoryLabel(selected.category) || "Person"}
               picture={pictures[selected.id] || ""}
               onLocation={folio.retry}
               record={(close) => (

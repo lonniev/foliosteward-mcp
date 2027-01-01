@@ -12,7 +12,7 @@ import math
 from typing import Any
 
 from foliosteward_mcp import domain, teams
-from foliosteward_mcp.errors import FolioError
+from foliosteward_mcp.errors import FolioError, NotFound
 from foliosteward_mcp.store import FolioStore, now_iso
 from foliosteward_mcp.validate import optional_npub, page_bounds, require_npub
 
@@ -143,6 +143,31 @@ async def _all_rows(store: FolioStore, kind: str, owner: str, office_id: str) ->
             return rows
 
 
+async def _principals(runtime: Any, store: FolioStore, owner: str, office_id: str) -> list[dict[str, Any]]:
+    """The office's principals. They head the family, whether or not they also hold a Family seat."""
+    groups = await runtime.group_store()
+    group = await groups.get(office_id)
+    if group is None:
+        return []
+    head = str(group.get("owner_npub") or "")
+    npubs = [head] if head else []
+    offset = 0
+    while True:
+        page = await groups.list_members(office_id, limit=100, offset=offset, status="active")
+        members = page.get("members") or []
+        npubs += [str(row["member_npub"]) for row in members if row.get("role") == "principal" and row["member_npub"] not in npubs]
+        offset += len(members)
+        if offset >= int(page.get("total") or 0) or not members:
+            break
+    try:
+        named = str((await store.get_row("offices", owner, office_id)).get("principal") or "")
+    except NotFound:
+        named = ""
+    # An office saved without a principal's name holds the word itself.
+    named = "" if named.strip().lower() == "principal" else named
+    return [{"office_id": office_id, "npub": npub, "role": "principal", "name": named if npub == head else ""} for npub in npubs]
+
+
 async def assemble(runtime: Any, store: FolioStore, owner: str, office_id: str) -> list[dict[str, Any]]:
     """Read contacts, staff, and team seats into one list. Does not write."""
     found: list[dict[str, Any]] = []
@@ -165,6 +190,14 @@ async def assemble(runtime: Any, store: FolioStore, owner: str, office_id: str) 
     if office_id and office_id != "all":
         offices = [office_id]
     for oid in offices:
+        for row in await _principals(runtime, store, owner, oid):
+            match = _find(found, row)
+            if match is None:
+                match = _blank(oid)
+                match["id"] = f"{oid}:family:{row['npub']}"
+                found.append(match)
+            _absorb(match, row)
+            _add_team(match, "family")
         for label in TEAM_LABELS:
             page = await teams.list_members(runtime, oid, label, limit=100, offset=0)
             for member in page.get("members") or []:

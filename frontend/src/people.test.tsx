@@ -338,4 +338,17 @@ describe("person spread", () => {
       entry_id: "rol-1", notes: "Calls before noon", custom_fields: JSON.stringify([{ key: "birthday", value: "May" }]),
     }));
   });
+
+  it("names the principal on their page and in Family Members, with alias and npub", async () => {
+    signInForTest();
+    const npub = nip19.npubEncode(getPublicKey(generateSecretKey()));
+    vi.mocked(listPeople).mockResolvedValue(some([person("r1", "Eleanor Ash", { npub, nip05: "ellie@ash.example", role: "principal", teams: ["family"] })]));
+    vi.mocked(listOfficeMembers).mockResolvedValue({ success: true, members: [{ member_npub: npub, role: "principal", status: "active" }], total: 1, limit: 20, offset: 0 });
+    window.history.pushState({}, "", "/people?team=family");
+    await open("Eleanor Ash");
+    const about = within(screen.getByRole("region", { name: "About this person" }));
+    for (const text of ["Principal", "ellie@ash.example", npub]) expect(about.getByText(text)).toBeInTheDocument();
+    const panel = within(screen.getByRole("heading", { name: /Family Members/ }).closest("section")!);
+    for (const text of ["Eleanor Ash", "ellie@ash.example", npub]) expect(await panel.findByText(text)).toBeInTheDocument();
+  });
 });

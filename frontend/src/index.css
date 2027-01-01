@@ -3968,6 +3968,23 @@ main:has(> :is(.folio-page, .people-page)[data-lens="principal"]) {
   object-position: center top;
 }
 
+.person-keys {
+  display: grid;
+  gap: 0.15rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.person-keys .mono {
+  font-size: 0.75rem;
+}
+
+.spread-panel .person-keys {
+  padding: 0.8rem 0;
+  border-top: 1px solid rgb(243 241 234 / 0.22);
+  color: var(--plate-quiet);
+}
+
 .person-stand-in,
 .people-board .tb-gallery-placeholder {
   display: grid;
@@ -3992,6 +4009,10 @@ main:has(> :is(.folio-page, .people-page)[data-lens="principal"]) {
   fill: #f3f1ea;
   stroke: none;
   opacity: 0.42;
+}
+
+.people-board .trophy-body {
+  align-content: start;
 }
 
 .people-board .carousel-steps {

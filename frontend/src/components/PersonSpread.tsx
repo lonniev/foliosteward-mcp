@@ -3,6 +3,7 @@ import { useAppShell } from "@tollbooth-dpyc/web/react";
 import { AssetCalendar } from "./AssetCalendar.tsx";
 import { FolioNotice } from "./FolioNotice.tsx";
 import { LocationMap } from "./LocationMap.tsx";
+import { PersonKeys } from "./PersonKeys.tsx";
 import { PersonFace } from "./PersonFace.tsx";
 import { CardRows, SpreadCard, useSpreadCard, type Card } from "./SpreadCard.tsx";
 import { careAhead, dueText, eventsOn, longDay, monthDays, monthOf, nextEvent, sentence, shortDay, todayIso, type AssetEvent } from "../lib/assetCalendar.ts";
@@ -199,10 +200,12 @@ export function PersonSpread({
           </div>
           {person.phone ? <Contact label="Phone" href={`tel:${person.phone}`} value={person.phone} /> : null}
           {person.email ? <Contact label="Email" href={`mailto:${person.email}`} value={person.email} /> : null}
-          <div className="spread-reading">
-            <span className="spread-quiet">Sign-in</span>
-            <span className="spread-line">{person.npub ? "Nostr key" : "None"}</span>
-          </div>
+          {person.npub || person.nip05 ? <PersonKeys nip05={person.nip05} npub={person.npub} /> : (
+            <div className="spread-reading">
+              <span className="spread-quiet">Sign-in</span>
+              <span className="spread-line">None</span>
+            </div>
+          )}
         </div>
 
         <button type="button" className="spread-text-button is-linked" aria-expanded={recordOpen} onClick={onRecord}>
