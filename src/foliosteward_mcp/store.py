@@ -32,6 +32,7 @@ TABLES = {
     "decisions": "foliosteward_decisions",
     "staff": "foliosteward_staff",
     "tasks": "foliosteward_tasks",
+    "commissions": "foliosteward_commissions",
     "vendors": "foliosteward_vendors",
     "vendor_payments": "foliosteward_vendor_payments",
     "office_services": "foliosteward_office_services",
@@ -146,6 +147,12 @@ _DDL = [
         id TEXT NOT NULL, steward_npub TEXT NOT NULL, office_id TEXT NOT NULL,
         title TEXT NOT NULL, subject_ref TEXT, subject TEXT, assignee_ref TEXT, assignee TEXT,
         priority TEXT, status TEXT NOT NULL, due TEXT, completed_on TEXT, sop_id TEXT,
+        created_at TIMESTAMPTZ DEFAULT NOW(), updated_at TIMESTAMPTZ DEFAULT NOW(),
+        PRIMARY KEY (steward_npub, id))""",
+    """CREATE TABLE IF NOT EXISTS foliosteward_commissions (
+        id TEXT NOT NULL, steward_npub TEXT NOT NULL, office_id TEXT NOT NULL,
+        task_id TEXT NOT NULL, title TEXT NOT NULL, created_on TEXT, due TEXT,
+        subject_ref TEXT, subject TEXT, people JSONB,
         created_at TIMESTAMPTZ DEFAULT NOW(), updated_at TIMESTAMPTZ DEFAULT NOW(),
         PRIMARY KEY (steward_npub, id))""",
     """CREATE TABLE IF NOT EXISTS foliosteward_dispatches (
@@ -287,6 +294,7 @@ _INDEXES = [
     "CREATE INDEX IF NOT EXISTS fs_staff_office_idx ON foliosteward_staff (steward_npub, office_id)",
     "CREATE INDEX IF NOT EXISTS fs_tasks_office_idx ON foliosteward_tasks (steward_npub, office_id, status)",
     "CREATE INDEX IF NOT EXISTS fs_tasks_subject_idx ON foliosteward_tasks (steward_npub, office_id, subject_ref)",
+    "CREATE INDEX IF NOT EXISTS fs_commissions_office_idx ON foliosteward_commissions (steward_npub, office_id)",
     "CREATE INDEX IF NOT EXISTS fs_call_log_npub_idx ON foliosteward_call_log (steward_npub, created_at)",
     "CREATE INDEX IF NOT EXISTS fs_vendor_payments_office_idx ON foliosteward_vendor_payments (steward_npub, office_id, vendor_id)",
     "CREATE UNIQUE INDEX IF NOT EXISTS fs_vendor_payments_hash_idx ON foliosteward_vendor_payments (steward_npub, office_id, payment_hash)",
@@ -513,7 +521,7 @@ def public_row(row: dict[str, Any]) -> dict[str, Any]:
         "payload", "custom_fields", "options", "state", "geometry", "provenance",
         "field_sources", "steward_fields", "location", "refs", "steps",
         "allowed_npubs", "signatures", "tags", "homedata_homes", "identifiers", "items",
-        "covers", "other_limits",
+        "covers", "other_limits", "people",
     ):
         if key in out:
             out[key] = _json(out[key])

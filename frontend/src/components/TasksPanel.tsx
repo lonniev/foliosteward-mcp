@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { ExternalLink } from "lucide-react";
 import { Link } from "react-router-dom";
 import { clampPage, filterRows, type SortDir } from "@tollbooth-dpyc/web";
 import { InfoTip, PageControls, SortHeader, TableFilter, TableShell } from "@tollbooth-dpyc/web/react";
@@ -7,6 +8,7 @@ import { CardActions } from "./CardActions.tsx";
 import { FolioModal } from "./FolioModal.tsx";
 import { EmptyState } from "./FolioNotice.tsx";
 import { RecordPicker, type RecordKind } from "./RecordPicker.tsx";
+import { commissionForAssetHref } from "../lib/deepLinks.ts";
 import { folioPageHref, readFolioAddress, sopHref } from "../lib/folioLinks.ts";
 import { everyPage, folioFailureMessage, folioRecordRef, listSops, saveTask, type LiveTask, type TaskStatus } from "../lib/mcp.ts";
 import { PAGE_CONTROLS, SORT_HEADER, TABLE_FILTER, TABLE_SHELL, pageFromOffset, sortRows } from "../lib/tableUi.ts";
@@ -280,6 +282,17 @@ export function TasksPanel({ tasks, total, offset, onOffset, status, onStatus, o
               </div>
               {fault ? <p role="alert" className="muted">{fault}</p> : null}
               <div className="card-actions" style={{ marginTop: "0.7rem" }}>
+                {draft.id && draft.status !== "done" ? (
+                  <a
+                    className="chip"
+                    href={commissionForAssetHref({ officeId: draft.office_id, kind: "task", id: draft.id, title: draft.title })}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    Commission this work
+                    <ExternalLink size={14} aria-hidden="true" />
+                  </a>
+                ) : null}
                 <ActionButton action="save" accent disabled={saving || !draft.title.trim()} onClick={() => void save()}>
                   {saving ? "Saving…" : "Save"}
                 </ActionButton>

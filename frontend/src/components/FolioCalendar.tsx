@@ -1,149 +1,99 @@
-import { useCallback } from "react";
-import { MonthCalendar } from "@tollbooth-dpyc/web/react";
+import type { ReactNode } from "react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
+import { longDay } from "../lib/assetCalendar.ts";
 import {
   addDays,
-  bookingDay,
   coversDay,
   isoDate,
-  localTimeZone,
+  monthLabel,
   parseIsoDate,
   visibleRange,
   weekLabel,
   type ScheduleView,
 } from "../lib/schedule.ts";
+import type { ScheduleEntry } from "../lib/scheduleEntries.ts";
 
-export interface FolioCalendarEvent {
-  id: string;
-  title: string;
-  starts_on: string;
-  ends_on: string;
-  color?: string;
-  detail?: string;
-  flagged?: boolean;
-}
+/** A month's day shows this many entries, then "+n". A week has the height for all of them. */
+const SHOWN_PER_DAY = 3;
+const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
-export function FolioCalendar({
-  events,
-  view,
-  anchor,
-  empty,
-  onView,
-  onAnchor,
-}: {
-  events: FolioCalendarEvent[];
+/** The month or week in view, the steps to the next, and the way back to today. */
+export function CalendarStepper({ view, day, today, onDay }: {
   view: ScheduleView;
-  anchor: Date;
-  empty: string;
-  onView: (view: ScheduleView) => void;
-  onAnchor: (next: Date) => void;
+  day: string;
+  today: string;
+  onDay: (day: string) => void;
 }) {
-  const range = visibleRange(anchor, view);
-  const onMonth = useCallback(
-    (shown: { year: number; month: number }) => {
-      onAnchor(new Date(shown.year, shown.month, 1));
-    },
-    [onAnchor],
-  );
+  const at = parseIsoDate(day);
 
-  function shift(delta: number) {
-    const next = new Date(anchor);
-    if (view === "week") next.setDate(next.getDate() + delta * 7);
-    else next.setMonth(next.getMonth() + delta);
-    onAnchor(next);
+  function step(by: number) {
+    const next = view === "week" ? addDays(at, by * 7) : new Date(at.getFullYear(), at.getMonth() + by, 1);
+    const range = visibleRange(next, view);
+    const first = view === "week" ? range.start : isoDate(next);
+    const holdsToday = view === "week" ? coversDay(range.start, range.end, today) : today.slice(0, 7) === first.slice(0, 7);
+    onDay(holdsToday ? today : first);
   }
 
-  const dayEvents = events.flatMap((row) => {
-    const days: Array<FolioCalendarEvent & { at: number }> = [];
-    let cursor = parseIsoDate(row.starts_on);
-    const end = parseIsoDate(row.ends_on || row.starts_on);
-    while (cursor <= end) {
-      days.push({ ...row, at: Math.floor(cursor.getTime() / 1000) + 12 * 3600 });
-      cursor = addDays(cursor, 1);
-    }
-    return days;
-  });
-
   return (
-    <div className="stack">
-      <div className="schedule-toolbar">
-        <div className="nav-row wrap-row" role="group" aria-label="Calendar view">
-          <button type="button" className={view === "month" ? "chip chip-on" : "chip"} aria-pressed={view === "month"} onClick={() => onView("month")}>
-            Month
+    <div className="schedule-stepper" role="group" aria-label="Dates shown">
+      <button type="button" className="chip chip-icon" aria-label={`Previous ${view}`} title={`Previous ${view}`} onClick={() => step(-1)}>
+        <ChevronLeft size={16} aria-hidden="true" />
+      </button>
+      <h2 className="display schedule-range" aria-live="polite">{view === "week" ? weekLabel(at) : monthLabel(at)}</h2>
+      <button type="button" className="chip chip-icon" aria-label={`Next ${view}`} title={`Next ${view}`} onClick={() => step(1)}>
+        <ChevronRight size={16} aria-hidden="true" />
+      </button>
+      <button type="button" className="chip" disabled={day === today} onClick={() => onDay(today)}>Today</button>
+    </div>
+  );
+}
+
+/** A month or a week of days. Pressing a day picks it. */
+export function FolioCalendar({ entries, view, day, today, busy, icon, onDay }: {
+  entries: ScheduleEntry[];
+  view: ScheduleView;
+  day: string;
+  today: string;
+  /** The answer for these days is still on its way. */
+  busy: boolean;
+  icon: (entry: ScheduleEntry) => ReactNode;
+  onDay: (day: string) => void;
+}) {
+  const month = day.slice(0, 7);
+  return (
+    <div className={view === "week" ? "schedule-grid is-week" : "schedule-grid"} role="group" aria-label={view === "week" ? "Week" : "Month"} aria-busy={busy}>
+      {WEEKDAYS.map((name) => <div key={name} className="schedule-dow" aria-hidden="true">{name}</div>)}
+      {visibleRange(parseIsoDate(day), view).days.map((date) => {
+        const key = isoDate(date);
+        const rows = entries.filter((row) => coversDay(row.starts_on, row.ends_on, key));
+        const shown = view === "week" || rows.length <= SHOWN_PER_DAY ? rows : rows.slice(0, SHOWN_PER_DAY - 1);
+        const classes = ["schedule-day", view === "month" && key.slice(0, 7) !== month && "is-outside", key === today && "is-today"].filter(Boolean).join(" ");
+        return (
+          <button
+            key={key}
+            type="button"
+            className={classes}
+            aria-pressed={key === day}
+            aria-current={key === today ? "date" : undefined}
+            aria-label={[longDay(key), ...rows.map((row) => `${row.title}${row.conflict ? ", conflict" : ""}`)].join("; ")}
+            onClick={() => onDay(key)}
+          >
+            <span className="schedule-day-num num">{date.getDate()}</span>
+            {shown.map((row) => (
+              <span
+                key={row.id}
+                className={row.status === "requested" ? "schedule-chip is-requested" : "schedule-chip"}
+                style={{ background: row.color }}
+                title={row.title}
+              >
+                {icon(row)}
+                <span>{row.title}</span>
+              </span>
+            ))}
+            {rows.length > shown.length ? <span className="schedule-more">+{rows.length - shown.length}<span> more</span></span> : null}
           </button>
-          <button type="button" className={view === "week" ? "chip chip-on" : "chip"} aria-pressed={view === "week"} onClick={() => onView("week")}>
-            Week
-          </button>
-        </div>
-        {view === "week" ? (
-          <div className="nav-row wrap-row">
-            <button type="button" className="chip" onClick={() => shift(-1)} aria-label="Previous">
-              Prev
-            </button>
-            <strong className="schedule-range">{weekLabel(anchor)}</strong>
-            <button type="button" className="chip" onClick={() => shift(1)} aria-label="Next">
-              Next
-            </button>
-          </div>
-        ) : null}
-      </div>
-      {events.length === 0 ? <p className="muted">{empty}</p> : null}
-      {view === "month" ? (
-        <MonthCalendar
-          events={dayEvents}
-          at={(event) => event.at}
-          now={Math.floor(Date.now() / 1000)}
-          timeZone={localTimeZone()}
-          marks={(rows) => rows.map((row) => row.title)}
-          dayLabel={(rows) => rows.map((row) => row.detail || row.title)}
-          words={{ nothing: empty }}
-          classNames={{ title: "display" }}
-          onMonth={onMonth}
-          renderDay={(rows) => (
-            <ul className="fact-list">
-              {rows.map((row) => (
-                <li key={`${row.id}-${row.at}`} className={row.flagged ? "meta-row is-conflict" : "meta-row"}>
-                  <span>
-                    {row.color ? <span className="schedule-swatch" style={{ background: row.color }} /> : null}
-                    {row.title}
-                    {row.flagged ? " · Conflict" : ""}
-                  </span>
-                  <span className="num">
-                    {bookingDay(row.starts_on)}
-                    {row.ends_on && bookingDay(row.ends_on) !== bookingDay(row.starts_on) ? ` – ${bookingDay(row.ends_on)}` : ""}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
-        />
-      ) : (
-        <div className="schedule-grid is-week" role="grid" aria-label="Week">
-          {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((day) => (
-            <div key={day} className="schedule-dow">
-              {day}
-            </div>
-          ))}
-          {range.days.map((day) => {
-            const key = isoDate(day);
-            const rows = events.filter((row) => coversDay(row.starts_on, row.ends_on || row.starts_on, key));
-            return (
-              <div key={key} className="schedule-day" role="gridcell">
-                <div className="schedule-day-num num">{day.getDate()}</div>
-                {rows.map((row) => (
-                  <div
-                    key={`${row.id}-${key}`}
-                    className={row.flagged ? "schedule-chip is-requested" : "schedule-chip"}
-                    style={{ background: row.color || "var(--sage)" }}
-                    title={row.detail || row.title}
-                  >
-                    {row.title}
-                  </div>
-                ))}
-              </div>
-            );
-          })}
-        </div>
-      )}
+        );
+      })}
     </div>
   );
 }

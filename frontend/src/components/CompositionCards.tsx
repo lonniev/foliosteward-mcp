@@ -1,73 +1,9 @@
 import { InfoTip } from "@tollbooth-dpyc/web/react";
 import { EmptyState } from "./FolioNotice.tsx";
-import { commissionForAssetHref, fundCrewMemberHref, type FolioKind } from "../lib/deepLinks.ts";
-
-export interface CommissionTarget {
-  officeId: string;
-  kind: FolioKind;
-  id: string;
-  /** What the row is called on the folio. */
-  name: string;
-  /** The commission title CommissionMarket starts with. */
-  title: string;
-}
+import { fundCrewMemberHref } from "../lib/deepLinks.ts";
 
 const listStyle = { listStyle: "none", margin: 0, padding: 0 } as const;
 const rowStyle = { display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: "0.4rem", padding: "0.35rem 0" } as const;
-
-/** The CommissionMarket card: one "Commission for this asset" link per asset, property, or Task. */
-export function CommissionMarketCard({
-  targets,
-  loaded,
-  hideHeading = false,
-}: {
-  targets: CommissionTarget[];
-  loaded: boolean;
-  hideHeading?: boolean;
-}) {
-  return (
-    <section className="card" style={{ padding: "0.9rem" }} aria-label="CommissionMarket">
-      {hideHeading ? null : (
-        <h2 className="display" style={{ fontSize: "1.15rem", margin: "0 0 0.35rem" }}>
-          CommissionMarket
-          <InfoTip
-            label="About commissioning"
-            text="Opens a new CommissionMarket commission for this asset, property, or Task. It carries the folio record as its source, and you pick the CommissionMarket Project it is filed in."
-          />
-        </h2>
-      )}
-      <p className="muted" style={{ margin: "0 0 0.7rem" }}>
-        Invite-only specialists. Lightning escrow milestones. No public directory.
-        {hideHeading ? (
-          <InfoTip
-            label="About commissioning"
-            text="Opens a new CommissionMarket commission for this asset, property, or Task. It carries the folio record as its source, and you pick the CommissionMarket Project it is filed in."
-          />
-        ) : null}
-      </p>
-      {targets.length === 0 ? (
-        loaded ? <EmptyState scene="falconer" title="Nothing on this folio to commission yet." /> : null
-      ) : (
-        <ul style={listStyle}>
-          {targets.map((target) => (
-            <li key={`${target.kind}/${target.id}`} style={rowStyle}>
-              <span>{target.name}</span>
-              <a
-                className="chip"
-                href={commissionForAssetHref(target)}
-                target="_blank"
-                rel="noreferrer"
-                aria-label={`Commission for this asset: ${target.name}`}
-              >
-                Commission for this asset
-              </a>
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
-  );
-}
 
 export interface CrewMember {
   id: string;

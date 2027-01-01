@@ -24,7 +24,7 @@ ALL_ROLES = teams.FOLIO_TEAM_POLICY.roles
 _STAFF_VIEWS = (
     "offices", "estates", "zones", "staff", "tasks", "vendors",
     "valuations", "stakeholders", "sops", "service_records", "policies",
-    "budgets", "expenses", "documents",
+    "budgets", "expenses", "documents", "commissions",
 )
 # An advisor reaches the Vault for the files that name them; can_read_document decides each one.
 _ADVISOR_VIEWS = ("offices", "rolodex", "governance", "decisions", "documents")

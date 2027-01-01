@@ -1,285 +1,200 @@
 import { useEffect, useMemo, useState } from "react";
-import { PageControls, TableShell } from "@tollbooth-dpyc/web/react";
+import { CalendarCheck, CalendarX, FileClock, ListChecks, RefreshCw, Wrench, type LucideIcon } from "lucide-react";
+import { InfoTip, PageControls, TableShell } from "@tollbooth-dpyc/web/react";
 import { BookAssetDialog, bookableFromAsset, type BookableAsset } from "./BookAssetDialog.tsx";
-import { FolioCalendar, type FolioCalendarEvent } from "./FolioCalendar.tsx";
-import { EmptyState, FolioNotice } from "./FolioNotice.tsx";
+import { CalendarStepper, FolioCalendar } from "./FolioCalendar.tsx";
+import { FilterSelect, type FilterOption } from "./FilterSelect.tsx";
+import { FolioNotice } from "./FolioNotice.tsx";
 import { FolioGhost } from "./FolioGhost.tsx";
-import { TagFilter } from "./TagFilter.tsx";
+import { PageHeader } from "./PageHeader.tsx";
+import { TagSelect } from "./TagSelect.tsx";
 import {
   cancelBooking,
   confirmBooking,
+  everyPage,
   listAssets,
   listBookings,
   listDocuments,
   listProperties,
   listSops,
   listTasks,
-  type LiveAsset,
-  type LiveBooking,
-  type LiveDocument,
+  listZones,
 } from "../lib/mcp.ts";
+import { longDay, todayIso } from "../lib/assetCalendar.ts";
+import { coversDay, localTimeZone, parseIsoDate, spanLabel, visibleRange, type ScheduleView } from "../lib/schedule.ts";
 import {
-  assetColor,
-  bookingDay,
-  coversDay,
-  localTimeZone,
-  subjectId,
-  visibleRange,
-  type ScheduleView,
-} from "../lib/schedule.ts";
+  NOBODY,
+  NO_FILTERS,
+  assetRenewalDay,
+  bookingEntries,
+  dayOf,
+  entryMatches,
+  workEntries,
+  type EntryKind,
+  type ScheduleEntry,
+  type ScheduleFilters,
+} from "../lib/scheduleEntries.ts";
 import { PAGE_CONTROLS, TABLE_SHELL_COMPACT, pageFromOffset } from "../lib/tableUi.ts";
 import { tagsFromRecord, tagsInUse, tagsMatch, type TagMatch } from "../lib/tags.ts";
 import { rememberSectionCount } from "../lib/folioCounts.ts";
 import { useFolioLoad } from "../lib/useFolioLoad.ts";
 import { useLens } from "../lens.tsx";
-import { canManageMembers, useOffice } from "../office.tsx";
+import { OfficeBadge, canManageMembers, useOffice } from "../office.tsx";
 
 const PAGE_SIZE = 20;
+const BOOKING_TIP = "A Booking reserves one property or asset for one person, over a span of days. It is requested first, then confirmed by a principal or steward.";
+const KIND: Record<EntryKind, { icon: LucideIcon; word: string }> = {
+  task: { icon: Wrench, word: "Task due" },
+  sop: { icon: ListChecks, word: "SOP due" },
+  renewal: { icon: RefreshCw, word: "Renewal" },
+  document: { icon: FileClock, word: "File expires" },
+  booking: { icon: CalendarCheck, word: "Booking" },
+};
 
-async function loadAllBookings(officeId: string, startsOn: string, endsOn: string): Promise<LiveBooking[]> {
-  const rows: LiveBooking[] = [];
-  let offset = 0;
-  while (true) {
-    const page = await listBookings(officeId, {
-      starts_on: startsOn,
-      ends_on: endsOn,
-      timezone: localTimeZone(),
-      limit: 100,
-      offset,
-    });
-    rows.push(...page.rows);
-    offset += page.rows.length;
-    if (offset >= page.total || page.rows.length === 0) return rows;
-  }
+function EntryIcon({ entry, size = 12 }: { entry: ScheduleEntry; size?: number }) {
+  const Icon = entry.conflict ? CalendarX : KIND[entry.kind].icon;
+  return <Icon size={size} strokeWidth={1.9} aria-hidden="true" />;
 }
 
-function dayOf(value: string | undefined): string {
-  const day = (value || "").slice(0, 10);
-  return /^\d{4}-\d{2}-\d{2}$/.test(day) ? day : "";
+/** One entry in the lists under the calendar: what it is, then where, who and when beside it. */
+function EntryRow({ entry, dates = false }: { entry: ScheduleEntry; dates?: boolean }) {
+  const facts = [
+    dates ? spanLabel(entry.starts_on, entry.ends_on) : "",
+    entry.place === entry.title ? "" : entry.place,
+    entry.who,
+    entry.status ?? "",
+    entry.conflict ? "Conflict" : "",
+  ].filter(Boolean);
+  return (
+    <li className={entry.conflict ? "schedule-entry is-conflict" : "schedule-entry"}>
+      <span className="schedule-entry-icon" style={{ background: entry.color }} role="img" aria-label={KIND[entry.kind].word} title={KIND[entry.kind].word}>
+        <EntryIcon entry={entry} size={14} />
+      </span>
+      <span>
+        <strong>{entry.title}</strong> <OfficeBadge officeId={entry.officeId} />
+        {facts.length ? <span className="muted schedule-entry-facts">{facts.join(" · ")}</span> : null}
+      </span>
+    </li>
+  );
 }
 
-function assetRenewalDay(asset: LiveAsset): string {
-  if (asset.renewal) return dayOf(asset.renewal);
-  const payload = asset.payload || {};
-  return dayOf(String(payload.renewal || payload.renewal_date || ""));
-}
-
-async function loadAllDocuments(officeId: string): Promise<LiveDocument[]> {
-  const rows: LiveDocument[] = [];
-  let offset = 0;
-  while (true) {
-    const page = await listDocuments(officeId, { limit: 100, offset });
-    rows.push(...page.rows);
-    offset += page.rows.length;
-    if (offset >= page.total || page.rows.length === 0) return rows;
-  }
+/** The choices for one filter, each with how many of the entries in view it names. */
+function choices(names: Map<string, string>, entries: ScheduleEntry[], of: (entry: ScheduleEntry) => string): FilterOption[] {
+  const counts = new Map<string, number>();
+  for (const entry of entries) counts.set(of(entry), (counts.get(of(entry)) ?? 0) + 1);
+  return [...names].map(([value, label]) => ({ value, label, count: counts.get(value) ?? 0 }))
+    .sort((a, b) => Number(b.value === NOBODY) - Number(a.value === NOBODY) || a.label.localeCompare(b.label));
 }
 
 export function SchedulePanel() {
-  const { scope, officeRole } = useOffice();
+  const { scope, offices, officeRole, crossOffice } = useOffice();
   const { lens } = useLens();
   const principal = lens !== "steward";
+  const today = todayIso();
   const [view, setView] = useState<ScheduleView>("month");
-  const [anchor, setAnchor] = useState(() => new Date());
+  const [day, setDay] = useState(today);
+  const [filters, setFilters] = useState<ScheduleFilters>(NO_FILTERS);
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
   const [match, setMatch] = useState<TagMatch>("all");
   const [booking, setBooking] = useState(false);
   const [pendingOffset, setPendingOffset] = useState(0);
   const [actionError, setActionError] = useState("");
   const [overrideId, setOverrideId] = useState("");
-  const officeId = scope === "all" ? "all" : scope;
-  const range = visibleRange(anchor, view);
+  const officeId = scope;
+  const range = visibleRange(parseIsoDate(day), view);
   const canConfirm = principal && (canManageMembers(officeRole(scope === "all" ? "" : scope)) || scope === "all");
 
-  const ready = true;
-  const bookingsLoad = useFolioLoad(
-    ready,
-    `schedule-bookings:${officeId}:${range.start}:${range.end}`,
-    async () => {
-      const [bookings, assets, properties] = await Promise.all([
-        loadAllBookings(officeId, range.start, range.end),
-        listAssets(officeId, { limit: 100, offset: 0 }),
-        listProperties(officeId, { limit: 100, offset: 0 }),
-      ]);
-      return {
-        bookings,
-        assets: assets.rows,
-        properties: properties.rows,
-      };
-    },
-  );
-  const maintenanceLoad = useFolioLoad(
-    ready && !principal,
-    `schedule-maintenance:${officeId}`,
-    async () => {
-      const [tasks, sops, documents] = await Promise.all([
-        listTasks(officeId, { limit: 100, offset: 0 }),
-        listSops(officeId, { limit: 100, offset: 0 }),
-        loadAllDocuments(officeId),
-      ]);
-      return { tasks: tasks.rows, sops: sops.rows, documents };
-    },
-  );
-  const load = {
-    data: bookingsLoad.data && (principal || maintenanceLoad.data)
-      ? {
-          bookings: bookingsLoad.data.bookings,
-          assets: bookingsLoad.data.assets,
-          properties: bookingsLoad.data.properties,
-          tasks: maintenanceLoad.data?.tasks ?? [],
-          sops: maintenanceLoad.data?.sops ?? [],
-          documents: maintenanceLoad.data?.documents ?? [],
-        }
-      : null,
-    failed: bookingsLoad.failed || (!principal && maintenanceLoad.failed),
-    fault: bookingsLoad.fault || maintenanceLoad.fault,
-    loading: bookingsLoad.loading || (!principal && maintenanceLoad.loading),
-    fetching: bookingsLoad.fetching || (!principal && maintenanceLoad.fetching),
-    retry: () => {
-      bookingsLoad.retry();
-      if (!principal) maintenanceLoad.retry();
-    },
-  };
+  function clearFilters() {
+    setFilters(NO_FILTERS);
+    setSelectedTags([]);
+    setPendingOffset(0);
+  }
+
+  function narrow(change: Partial<ScheduleFilters>) {
+    setFilters((now) => ({ ...now, ...change }));
+    setPendingOffset(0);
+  }
+
+  // What was picked in one office, or for one lens, names nothing in the next.
+  useEffect(clearFilters, [scope, lens]);
+
+  const catalog = useFolioLoad(true, `schedule-catalog:${officeId}`, async () => {
+    const [assets, properties] = await Promise.all([
+      everyPage((offset) => listAssets(officeId, { limit: 100, offset })),
+      everyPage((offset) => listProperties(officeId, { limit: 100, offset })),
+    ]);
+    return { assets, properties };
+  });
+  const booked = useFolioLoad(true, `schedule-bookings:${officeId}:${range.start}:${range.end}`, () =>
+    everyPage((offset) => listBookings(officeId, { starts_on: range.start, ends_on: range.end, timezone: localTimeZone(), limit: 100, offset })));
+  const upkeep = useFolioLoad(!principal, `schedule-maintenance:${officeId}`, async () => {
+    const [tasks, sops, documents] = await Promise.all([
+      everyPage((offset) => listTasks(officeId, { limit: 100, offset })),
+      everyPage((offset) => listSops(officeId, { limit: 100, offset })),
+      everyPage((offset) => listDocuments(officeId, { limit: 100, offset })),
+    ]);
+    return { tasks, sops, documents };
+  });
+  // Work on a zone belongs to the property around it. Zones are read only when some work names one.
+  const onZone = !principal && [...(upkeep.data?.tasks ?? []), ...(upkeep.data?.sops ?? [])].some((row) => row.subject_ref?.includes("/zone/"));
+  const zones = useFolioLoad(onZone, `schedule-zones:${officeId}`, () => everyPage((offset) => listZones(officeId, { limit: 100, offset })));
+
+  const parts = principal ? [catalog, booked] : [catalog, booked, upkeep];
+  const failed = parts.find((part) => part.failed);
+  const ready = parts.every((part) => part.data);
+  const busy = parts.some((part) => part.fetching);
+  const retry = () => parts.forEach((part) => part.retry());
+
+  const { work, bookings, bookable, names } = useMemo(() => {
+    const assets = catalog.data?.assets ?? [];
+    const properties = catalog.data?.properties ?? [];
+    const bookable: BookableAsset[] = [
+      ...properties.map((row) => ({ id: row.id, officeId: row.office_id, name: row.name, tags: tagsFromRecord(row, "property"), kind: "property" as const })),
+      ...assets.map(bookableFromAsset),
+    ];
+    const names = new Map(bookable.map((row) => [row.id, row.name]));
+    const places = { names, zoneHomes: new Map((zones.data ?? []).map((row) => [row.id, row.property_id])) };
+    const work = principal ? [] : workEntries({ assets, tasks: upkeep.data?.tasks ?? [], sops: upkeep.data?.sops ?? [], documents: upkeep.data?.documents ?? [] }, places);
+    return { work, bookings: bookingEntries(booked.data ?? [], work, places, principal), bookable, names };
+  }, [catalog.data, booked.data, upkeep.data, zones.data, principal]);
 
   useEffect(() => {
-    if (!load.data) return;
+    if (!ready) return;
     rememberSectionCount(
       "schedule",
       principal
-        ? load.data.bookings.filter((row) => row.status !== "canceled").length
-        : load.data.tasks.filter((row) => dayOf(row.due)).length
-          + load.data.sops.filter((row) => dayOf(row.next_due)).length
-          + load.data.assets.filter((row) => assetRenewalDay(row)).length
-          + load.data.documents.filter((row) => dayOf(row.expires_at)).length,
+        ? bookings.length
+        : (upkeep.data?.tasks ?? []).filter((row) => dayOf(row.due)).length
+          + (upkeep.data?.sops ?? []).filter((row) => dayOf(row.next_due)).length
+          + (catalog.data?.assets ?? []).filter((row) => assetRenewalDay(row)).length
+          + (upkeep.data?.documents ?? []).filter((row) => dayOf(row.expires_at)).length,
     );
-  }, [load.data, principal]);
+  }, [ready, principal, bookings, upkeep.data, catalog.data]);
 
-  const bookable: BookableAsset[] = useMemo(() => {
-    if (!load.data) return [];
-    const assets = load.data.assets.map(bookableFromAsset);
-    const properties = load.data.properties.map((row) => ({
-      id: row.id,
-      officeId: row.office_id,
-      name: row.name,
-      tags: tagsFromRecord(row, "property"),
-      kind: "property" as const,
-    }));
-    return [...properties, ...assets];
-  }, [load.data]);
-
-  const tagCatalog = tagsInUse(bookable.map((row) => ({ tags: row.tags })));
-  const visibleAssets = bookable.filter((row) => tagsMatch(row.tags, selectedTags, match));
-  const visibleIds = new Set(visibleAssets.map((row) => row.id));
-  const names = new Map(bookable.map((row) => [row.id, row.name]));
-  const bookings = (load.data?.bookings ?? []).filter((row) => {
-    if (row.status === "canceled") return false;
-    if (!selectedTags.length) return true;
-    return visibleIds.has(subjectId(row.subject_ref));
-  });
-  const pending = bookings.filter((row) => row.status === "requested");
+  const inView = [...work, ...bookings].filter((row) => row.starts_on <= range.end && row.ends_on >= range.start);
+  const tagged = new Set(bookable.filter((row) => tagsMatch(row.tags, selectedTags, match)).map((row) => row.id));
+  const shown = inView.filter((row) => entryMatches(row, filters, principal ? "holder" : "work") && (!selectedTags.length || tagged.has(row.placeId)));
+  const shownBookings = shown.filter((row) => row.kind === "booking").sort((a, b) => a.starts_on.localeCompare(b.starts_on));
+  const onDay = shown.filter((row) => coversDay(row.starts_on, row.ends_on, day));
+  const pending = shownBookings.filter((row) => row.status === "requested");
   const pendingPage = pending.slice(pendingOffset, pendingOffset + PAGE_SIZE);
+  const narrowed = selectedTags.length > 0 || Object.values(filters).some((picked) => picked.length > 0);
 
-  const maintenance: FolioCalendarEvent[] = [];
-  for (const task of load.data?.tasks ?? []) {
-    const due = dayOf(task.due);
-    if (!due || task.status === "done") continue;
-    maintenance.push({
-      id: `task-${task.id}`,
-      title: task.title,
-      starts_on: due,
-      ends_on: due,
-      detail: [task.subject || task.title, task.assignee].filter(Boolean).join(" · "),
-      color: "hsl(28 42% 42%)",
-    });
-  }
-  for (const sop of load.data?.sops ?? []) {
-    const due = dayOf(sop.next_due);
-    if (!due || sop.archived) continue;
-    maintenance.push({
-      id: `sop-${sop.id}`,
-      title: sop.title,
-      starts_on: due,
-      ends_on: due,
-      detail: sop.title,
-      color: "hsl(200 36% 38%)",
-    });
-  }
-  for (const asset of load.data?.assets ?? []) {
-    const due = assetRenewalDay(asset);
-    if (!due) continue;
-    maintenance.push({
-      id: `renewal-${asset.id}`,
-      title: `${asset.name} renewal`,
-      starts_on: due,
-      ends_on: due,
-      detail: `${asset.name} · renewal`,
-      color: "hsl(150 32% 36%)",
-    });
-  }
-  for (const doc of load.data?.documents ?? []) {
-    const due = dayOf(doc.expires_at);
-    if (!due) continue;
-    maintenance.push({
-      id: `doc-${doc.id}`,
-      title: doc.title || doc.filename,
-      starts_on: due,
-      ends_on: due,
-      detail: `${doc.title || doc.filename} · ${doc.category || "document"}`,
-      color: "hsl(150 32% 36%)",
-    });
-  }
-
-  function bookingConflicts(row: LiveBooking): boolean {
-    for (const task of load.data?.tasks ?? []) {
-      const due = dayOf(task.due);
-      if (!due || task.status === "done") continue;
-      if (!coversDay(row.starts_on, row.ends_on, due)) continue;
-      if (task.subject_ref === row.subject_ref) return true;
-    }
-    for (const sop of load.data?.sops ?? []) {
-      const due = dayOf(sop.next_due);
-      if (!due || sop.archived) continue;
-      if (sop.subject_ref !== row.subject_ref) continue;
-      if (coversDay(row.starts_on, row.ends_on, due)) return true;
-    }
-    return false;
-  }
-
-  const calendarEvents: FolioCalendarEvent[] = principal
-    ? bookings.map((row) => {
-        const id = subjectId(row.subject_ref);
-        return {
-          id: row.id,
-          title: names.get(id) || row.holder_name,
-          starts_on: row.starts_on,
-          ends_on: row.ends_on,
-          color: assetColor(id),
-          detail: `${names.get(id) || id} · ${row.holder_name} · ${row.status}`,
-        };
-      })
-    : [
-        ...maintenance,
-        ...bookings.map((row) => {
-          const id = subjectId(row.subject_ref);
-          const flagged = bookingConflicts(row);
-          return {
-            id: row.id,
-            title: names.get(id) || row.holder_name,
-            starts_on: row.starts_on,
-            ends_on: row.ends_on,
-            color: assetColor(id),
-            detail: `${names.get(id) || id} · ${row.holder_name} · ${row.status}`,
-            flagged,
-          };
-        }),
-      ];
+  // A name stays on the list while it is ticked, even in a month that has nothing for it.
+  const people = new Map(filters.who.map((name) => [name, name]));
+  const given = principal ? bookings : work.filter((row) => row.kind === "task" || row.kind === "sop");
+  for (const row of given) people.set(row.who, row.who);
+  if (people.has(NOBODY)) people.set(NOBODY, principal ? "No name" : "Nobody yet");
+  const offered = bookable.filter((row) => tagged.has(row.id)
+    && (!filters.places.length || filters.places.includes(row.id))
+    && (!filters.offices.length || filters.offices.includes(row.officeId)));
 
   async function confirm(id: string, override = false) {
     setActionError("");
     setOverrideId("");
     try {
       await confirmBooking(id, override);
-      load.retry();
+      retry();
     } catch (err) {
       const message = err instanceof Error ? err.message : "Could not confirm this booking.";
       setActionError(message);
@@ -291,42 +206,81 @@ export function SchedulePanel() {
     setActionError("");
     try {
       await cancelBooking(id);
-      load.retry();
+      retry();
     } catch (err) {
       setActionError(err instanceof Error ? err.message : "Could not cancel this booking.");
     }
   }
 
-  if (load.failed) {
-    return <FolioGhost lens={lens} banner={<FolioNotice fault={load.fault} onRetry={load.retry} />} />;
+  if (failed) {
+    return (
+      <>
+        <PageHeader title="Schedule" />
+        <FolioGhost lens={lens} banner={<FolioNotice fault={failed.fault} onRetry={retry} />} />
+      </>
+    );
   }
 
-  const empty = principal
-    ? selectedTags.length
-      ? "No bookings match these tags."
-      : "No bookings in this range."
-    : "No maintenance in this range.";
+  const nothing = shown.length
+    ? "Nothing on this day."
+    : narrowed
+      ? `Nothing this ${view} matches these filters.`
+      : principal ? `No bookings this ${view}.` : `Nothing is scheduled this ${view}.`;
 
   return (
     <section className="stack schedule-panel" aria-label="Schedule">
       <div className="schedule-toolbar">
-        {principal ? (
-          <button type="button" className="chip chip-accent" onClick={() => setBooking(true)}>
-            Book
-          </button>
-        ) : (
-          <span className="kicker">Maintenance</span>
-        )}
+        <PageHeader title="Schedule" />
+        <CalendarStepper view={view} day={day} today={today} onDay={setDay} />
+        <div className="schedule-filters" role="group" aria-label="Filters">
+          {crossOffice && offices.length > 1 ? (
+            <FilterSelect
+              noun="family office"
+              plural="offices"
+              title="Family office"
+              options={choices(new Map(offices.map((office) => [office.id, office.name])), inView, (row) => row.officeId)}
+              selected={filters.offices}
+              onSelected={(offices) => narrow({ offices })}
+            />
+          ) : null}
+          <FilterSelect
+            noun="asset"
+            plural="assets"
+            title="Asset"
+            options={choices(names, inView, (row) => row.placeId)}
+            selected={filters.places}
+            onSelected={(places) => narrow({ places })}
+          />
+          <FilterSelect
+            noun={principal ? "person" : "assigned person"}
+            plural="people"
+            title={principal ? "Person" : "Assigned to"}
+            options={choices(people, inView.filter((row) => given.includes(row)), (row) => row.who)}
+            selected={filters.who}
+            onSelected={(who) => narrow({ who })}
+          />
+          {principal ? (
+            <TagSelect
+              tags={tagsInUse(bookable)}
+              selected={selectedTags}
+              match={match}
+              onSelected={(tags) => { setSelectedTags(tags); setPendingOffset(0); }}
+              onMatch={setMatch}
+            />
+          ) : null}
+          {narrowed ? <button type="button" className="tag-select-clear" onClick={clearFilters}>Clear all</button> : null}
+        </div>
+        <div className="schedule-views" role="group" aria-label="Calendar view">
+          {(["month", "week"] as const).map((item) => (
+            <button key={item} type="button" className={view === item ? "chip chip-on" : "chip"} aria-pressed={view === item} onClick={() => setView(item)}>
+              {item === "month" ? "Month" : "Week"}
+            </button>
+          ))}
+          {principal ? (
+            <button type="button" className="chip chip-accent" onClick={() => setBooking(true)}>Book</button>
+          ) : null}
+        </div>
       </div>
-      {principal ? (
-        <TagFilter
-          tags={tagCatalog}
-          selected={selectedTags}
-          match={match}
-          onSelected={setSelectedTags}
-          onMatch={setMatch}
-        />
-      ) : null}
       {actionError ? (
         <p className="field-error" role="alert">
           {actionError}
@@ -337,31 +291,26 @@ export function SchedulePanel() {
           ) : null}
         </p>
       ) : null}
-      {load.loading || load.fetching || !load.data ? (
-        <div className="schedule-ghost schedule-ghost-grid" aria-hidden="true">
-          {Array.from({ length: 14 }, (_, index) => (
-            <span key={index} />
-          ))}
-        </div>
-      ) : calendarEvents.length === 0 ? (
-        <EmptyState scene="yacht" title={empty} action={principal ? { label: "Book", onClick: () => setBooking(true) } : undefined} />
+      {ready ? (
+        <FolioCalendar entries={shown} view={view} day={day} today={today} busy={busy} icon={(entry) => <EntryIcon entry={entry} />} onDay={setDay} />
       ) : (
-        <FolioCalendar
-          events={calendarEvents}
-          view={view}
-          anchor={anchor}
-          empty={principal ? "No bookings this day." : "No maintenance this day."}
-          onView={setView}
-          onAnchor={setAnchor}
-        />
+        <div className="schedule-ghost schedule-ghost-grid" aria-hidden="true">
+          {Array.from({ length: 14 }, (_, index) => <span key={index} />)}
+        </div>
       )}
-      {principal ? (
-        <section className="stack" aria-label="Pending">
-          <div className="kicker">Pending</div>
-          {load.data && pending.length === 0 ? (
-            <p className="muted">No pending requests.</p>
-          ) : load.data ? (
-            <>
+      {ready ? (
+        <div className="schedule-below">
+          <section className="card panel stack" aria-label="Day">
+            <h2 className="kicker">{longDay(day)}</h2>
+            {onDay.length ? (
+              <ul className="fact-list">{onDay.map((row) => <EntryRow key={row.id} entry={row} />)}</ul>
+            ) : <p className="muted">{nothing}</p>}
+          </section>
+          {principal ? (
+            <section className="card panel stack" aria-label="Pending">
+              <h2 className="kicker">Pending Bookings <InfoTip label="About Bookings" text={BOOKING_TIP} /></h2>
+              {pending.length === 0 ? <p className="muted">No pending requests.</p> : (
+                <>
               <TableShell classNames={TABLE_SHELL_COMPACT}>
                 <thead>
                   <tr>
@@ -373,17 +322,16 @@ export function SchedulePanel() {
                 </thead>
                 <tbody>
                   {pendingPage.map((row) => {
-                    const id = subjectId(row.subject_ref);
                     return (
                       <tr key={row.id}>
-                        <td>{names.get(id) || id}</td>
-                        <td>{row.holder_name}</td>
+                        <td>{row.place || "Asset"}</td>
+                        <td>{row.who}</td>
                         <td className="num">
-                          {bookingDay(row.starts_on)} – {bookingDay(row.ends_on)}
+                          {spanLabel(row.starts_on, row.ends_on)}
                         </td>
                         <td>
                           <div className="nav-row">
-                            {canConfirm || canManageMembers(officeRole(row.office_id)) ? (
+                            {canConfirm || canManageMembers(officeRole(row.officeId)) ? (
                               <button type="button" className="chip chip-accent" onClick={() => void confirm(row.id)}>
                                 Confirm
                               </button>
@@ -406,44 +354,30 @@ export function SchedulePanel() {
                 hideSinglePage
                 classNames={PAGE_CONTROLS}
               />
-            </>
-          ) : null}
-        </section>
-      ) : (
-        <section className="stack" aria-label="Occupancy">
-          <div className="kicker">Bookings</div>
-          {bookings.length === 0 ? (
-            <p className="muted">No bookings in this range.</p>
+                </>
+              )}
+            </section>
           ) : (
-            <ul className="fact-list">
-              {bookings.map((row) => {
-                const id = subjectId(row.subject_ref);
-                const flagged = bookingConflicts(row);
-                return (
-                  <li key={row.id} className="meta-row">
-                    <span>
-                      {names.get(id) || id} · {row.holder_name} · {row.status}
-                      {flagged ? " · Conflict" : ""}
-                    </span>
-                    <span className="num">
-                      {bookingDay(row.starts_on)} – {bookingDay(row.ends_on)}
-                    </span>
-                  </li>
-                );
-              })}
-            </ul>
+            <section className="card panel stack" aria-label="Bookings">
+              <h2 className="kicker">Bookings this {view} <InfoTip label="About Bookings" text={BOOKING_TIP} /></h2>
+              {shownBookings.length ? (
+                <ul className="fact-list">{shownBookings.map((row) => <EntryRow key={row.id} entry={row} dates />)}</ul>
+              ) : (
+                <p className="muted">{filters.who.length ? "Bookings are not assigned to anyone, so this filter leaves them out." : narrowed ? "No Bookings match these filters." : `No Bookings this ${view}.`}</p>
+              )}
+            </section>
           )}
-        </section>
-      )}
+        </div>
+      ) : null}
       {booking && principal ? (
         <BookAssetDialog
-          assets={visibleAssets.length ? visibleAssets : bookable}
+          assets={offered.length ? offered : bookable}
           officeId={officeId === "all" ? bookable[0]?.officeId || "" : officeId}
           canConfirm={canConfirm || bookable.some((row) => canManageMembers(officeRole(row.officeId)))}
           onClose={() => setBooking(false)}
           onSaved={() => {
             setBooking(false);
-            load.retry();
+            retry();
           }}
         />
       ) : null}

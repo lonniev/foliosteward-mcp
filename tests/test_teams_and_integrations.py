@@ -13,7 +13,7 @@ from tollbooth.tools.proof import ApprovalReply
 
 os.environ.setdefault("TOLLBOOTH_NOSTR_OPERATOR_NSEC", PrivateKey().nsec)
 
-from foliosteward_mcp import access, domain, server, teams
+from foliosteward_mcp import access, commissions, domain, server, teams
 from foliosteward_mcp.errors import FolioError
 from foliosteward_mcp.refs import format_ref
 from tests.memory_groups import MemoryGroupStore
@@ -419,8 +419,8 @@ async def test_commissions_filter_by_ref_and_seat_craftsmen(store, groups, taskb
     async def _seat(oid: str, steward: str, npub: str):
         return await teams.seat_member(server.runtime, oid, steward, "craftsmen", npub)
 
-    listed = await domain.list_commissions(
-        store, taskbooth, owner, owner, office_id=office_id, kind="property", record_id=prop["id"], seat=_seat,
+    listed = await commissions.list_commissions(
+        [(store, owner, office_id)], taskbooth, owner, subject_ref=format_ref("property", office_id, prop["id"]), seat=_seat,
     )
     assert listed["success"]
     assert listed["ref"] == ref
@@ -462,8 +462,8 @@ async def test_commissions_verify_a_taskbooth_hosted_team(store, groups, taskboo
             aud=server.runtime.operator_npub(), fetch=fetch, cache=team_cache(), home_label="TaskBooth",
         )
 
-    listed = await domain.list_commissions(
-        store, taskbooth, owner, owner, office_id=office_id, kind="property", record_id=prop["id"],
+    listed = await commissions.list_commissions(
+        [(store, owner, office_id)], taskbooth, owner, subject_ref=format_ref("property", office_id, prop["id"]),
         seat=_seat, check=_check,
     )
     assert listed["success"]
@@ -499,8 +499,8 @@ async def test_taskbooth_team_check_degrades_when_the_peer_is_down(store, groups
             aud=server.runtime.operator_npub(), fetch=fetch, cache=team_cache(), home_label="TaskBooth",
         )
 
-    listed = await domain.list_commissions(
-        store, taskbooth, owner, owner, office_id=office_id, kind="property", record_id=prop["id"],
+    listed = await commissions.list_commissions(
+        [(store, owner, office_id)], taskbooth, owner, subject_ref=format_ref("property", office_id, prop["id"]),
         check=_check,
     )
     assert listed["success"] is True
@@ -514,11 +514,11 @@ async def test_commissions_when_taskbooth_is_down(store, groups, taskbooth):
     taskbooth.unreachable = True
     office_id = await _office(store, owner)
     prop = (await domain.save_property(store, owner, office_id=office_id, name="Farmhouse"))["property"]
-    listed = await domain.list_commissions(
-        store, taskbooth, owner, owner, office_id=office_id, kind="property", record_id=prop["id"],
+    listed = await commissions.list_commissions(
+        [(store, owner, office_id)], taskbooth, owner, subject_ref=format_ref("property", office_id, prop["id"]),
     )
-    assert listed["success"] is False
-    assert listed["error"] == "TaskBooth is not available. Try later."
+    assert (listed["success"], listed["rows"]) == (True, [])
+    assert listed["market_error"] == "TaskBooth is not available. Try later."
 
 
 async def test_property_site_reads_a_linked_plot_without_office_service_override(store, groups, goodearth):

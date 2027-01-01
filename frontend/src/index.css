@@ -2101,11 +2101,11 @@ textarea.field {
   min-width: 7rem;
 }
 
-.vault-row {
+:is(.vault-row, .holding-row) {
   cursor: pointer;
 }
 
-.vault-row:is(:hover, .is-open) > td {
+:is(.vault-row, .holding-row):is(:hover, .is-open) > td {
   background-color: var(--card-2);
 }
 
@@ -2117,16 +2117,20 @@ textarea.field {
   background-color: color-mix(in srgb, var(--sage) 16%, var(--card));
 }
 
-.vault-name {
+/* The name in a row that opens: a button for the keyboard, plain words to the eye. */
+:is(.vault-name, .holding-open) {
   justify-self: start;
   padding: 0;
   border: 0;
   background: none;
   color: inherit;
   font: inherit;
-  font-weight: 600;
   text-align: left;
   cursor: pointer;
+}
+
+.vault-name {
+  font-weight: 600;
 }
 
 .vault-cites {
@@ -3447,10 +3451,6 @@ th.num .table-sort {
   margin-top: 0.15rem;
 }
 
-.tag-filter {
-  gap: 0.4rem;
-}
-
 .chip-count {
   display: inline-flex;
   align-items: center;
@@ -3485,11 +3485,6 @@ th.num .table-sort {
 .holdings-toolbar .table-filter-search {
   flex: 1 1 auto;
   max-width: 18rem;
-}
-
-.holdings-toolbar .tag-filter {
-  flex: 1 1 12rem;
-  min-width: 0;
 }
 
 .tag-picker {
@@ -3639,16 +3634,40 @@ th.num .table-sort {
   justify-content: flex-end;
 }
 
+/* One row: the title, the dates, the filters, then the view. */
 .schedule-toolbar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 0.55rem;
+  gap: 0.5rem 1rem;
+}
+
+.schedule-stepper,
+.schedule-filters,
+.schedule-views {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.schedule-filters {
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+}
+
+.schedule-filters .tag-select-trigger {
+  min-width: 7rem;
+  max-width: 12rem;
+}
+
+.schedule-filters > .tag-select-clear {
+  min-height: 0;
 }
 
 .schedule-range {
   min-width: 8.5rem;
+  margin: 0;
+  font-size: 1rem;
   text-align: center;
 }
 
@@ -3658,6 +3677,10 @@ th.num .table-sort {
   gap: 0.3rem;
 }
 
+.schedule-grid[aria-busy="true"] {
+  opacity: 0.6;
+}
+
 .schedule-dow {
   font-size: 0.72rem;
   color: var(--muted);
@@ -3665,39 +3688,133 @@ th.num .table-sort {
 }
 
 .schedule-day {
-  min-height: 5.4rem;
+  min-height: 4.6rem;
   padding: 0.3rem;
   border: 1px solid var(--line);
   border-radius: 0.55rem;
   background: var(--card);
+  color: var(--ink);
   display: flex;
   flex-direction: column;
   gap: 0.2rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.is-week .schedule-day {
+  min-height: 11rem;
 }
 
 .schedule-day.is-outside {
   opacity: 0.55;
 }
 
+.schedule-day[aria-pressed="true"] {
+  border-color: var(--sage);
+  box-shadow: inset 0 0 0 1px var(--sage);
+}
+
 .schedule-day-num {
+  align-self: flex-start;
+  min-width: 1.35rem;
+  border-radius: 999px;
   font-size: 0.75rem;
+  line-height: 1.35rem;
+  text-align: center;
   color: var(--muted);
 }
 
+.is-today .schedule-day-num {
+  background: var(--sage);
+  color: var(--on-sage);
+}
+
 .schedule-chip {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-width: 0;
   color: #fff;
   border-radius: 0.35rem;
   padding: 0.08rem 0.28rem;
   font-size: 0.68rem;
   line-height: 1.25;
+}
+
+.schedule-chip > svg {
+  flex: none;
+}
+
+.schedule-chip > span {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
+.is-week .schedule-chip > span {
+  white-space: normal;
+}
+
 .schedule-chip.is-requested {
   outline: 1px dashed #fff;
   outline-offset: -2px;
+}
+
+.schedule-more {
+  padding-left: 0.28rem;
+  font-size: 0.68rem;
+  color: var(--muted);
+}
+
+/* The picked day and the Bookings share the width under the calendar. */
+.schedule-below {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.8rem;
+}
+
+.schedule-below > section {
+  align-content: start;
+  justify-content: flex-start;
+  gap: 0.6rem;
+  padding: 0.8rem 0.9rem;
+}
+
+.schedule-below h2,
+.schedule-below p {
+  margin: 0;
+}
+
+.schedule-below h2 {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 1.5rem;
+  font-family: inherit;
+}
+
+.schedule-entry {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+}
+
+.schedule-entry-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 1.6rem;
+  height: 1.6rem;
+  border-radius: 0.4rem;
+  color: #fff;
+}
+
+.schedule-entry-facts {
+  display: block;
+}
+
+.schedule-entry.is-conflict .schedule-entry-facts {
+  color: var(--bronze);
 }
 
 .schedule-ghost {
@@ -3725,72 +3842,91 @@ th.num .table-sort {
   margin-top: 0.7rem;
 }
 
-.schedule-panel .month {
-  display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
-  gap: 0.25rem;
-}
-
-.schedule-panel .month-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-}
-
-.schedule-panel .month-day {
-  min-height: 3.4rem;
-  border: 1px solid var(--line);
-  border-radius: 0.5rem;
-  background: var(--card);
-  color: var(--ink);
-  padding: 0.25rem;
-}
-
-.schedule-panel .month-day-out {
-  opacity: 0.5;
-}
-
-.schedule-panel .month-day-on,
-.schedule-panel .month-day-today {
-  border-color: var(--sage);
-}
-
-.schedule-panel .month-marks {
-  display: flex;
-  flex-direction: column;
-  gap: 0.1rem;
-  font-size: 0.62rem;
-  overflow: hidden;
-}
-
-.meta-row.is-conflict {
-  color: var(--bronze);
-}
-
-.schedule-swatch {
-  display: inline-block;
-  width: 0.65rem;
-  height: 0.65rem;
-  border-radius: 999px;
-  margin-right: 0.35rem;
-  vertical-align: middle;
-}
-
 @media (max-width: 47.99rem) {
+  .schedule-below {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   .schedule-day {
-    min-height: 3.6rem;
+    min-height: 3.4rem;
     padding: 0.2rem;
   }
 
-  .schedule-chip {
-    font-size: 0.62rem;
-  }
-}
-
-@media (min-width: 48rem) and (max-width: 63.99rem) {
+  /* A day is too narrow for words here: each entry is its picture, and the picked day spells it out. */
   .schedule-day {
-    min-height: 4.6rem;
+    flex-flow: row wrap;
+    align-content: flex-start;
+  }
+
+  .schedule-day-num {
+    flex: 0 0 100%;
+    text-align: left;
+  }
+
+  .is-today .schedule-day-num {
+    flex: 0 0 auto;
+    margin-right: 0.5rem;
+    text-align: center;
+  }
+
+  .schedule-chip {
+    padding: 0.12rem;
+  }
+
+  .schedule-chip > span {
+    display: none;
+  }
+
+  .is-week .schedule-day {
+    min-height: 6rem;
+  }
+
+  /* Each list opens across the page, so none runs off its edge. */
+  .schedule-filters {
+    position: relative;
+    order: 1;
+    flex-basis: 100%;
+    flex-wrap: nowrap;
+  }
+
+  .schedule-filters .tag-select {
+    position: static;
+    flex: 1 1 0;
+  }
+
+  .schedule-filters .tag-select-trigger {
+    width: 100%;
+    min-width: 0;
+    gap: 0.2rem;
+    padding-inline: 0.5rem;
+    font-size: 0.85rem;
+  }
+
+  .schedule-toolbar {
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+
+  .schedule-toolbar > .meta-row {
+    flex: 1 1 auto;
+  }
+
+  .schedule-stepper {
+    order: 1;
+    flex: 1 1 100%;
+  }
+
+  .schedule-range {
+    flex: 1;
+  }
+
+  .schedule-more {
+    flex: 0 0 100%;
+    padding: 0;
+  }
+
+  .schedule-more > span {
+    display: none;
   }
 }
 
@@ -4568,23 +4704,23 @@ main:has(> :is(.folio-page, .people-page, .vault-page)[data-lens="principal"]) {
   }
 }
 
-/* The Principal lens can slide its section list off to the left. On a phone the
+/* The section list can slide off to the left. On a phone the
    list is a single row across the top, so it stays. */
 .folio-side-tab {
   display: none;
 }
 
 @media (min-width: 48rem) {
-  .folio-page[data-lens="principal"] .folio-layout {
+  .folio-layout {
     transition: grid-template-columns 0.3s ease, column-gap 0.3s ease;
   }
 
-  .folio-page[data-lens="principal"] .folio-side-nav {
+  .folio-side-nav {
     display: flex;
     flex-direction: column;
   }
 
-  .folio-page[data-lens="principal"] .folio-side-list {
+  .folio-side-list {
     width: 12.25rem;
     transition: transform 0.3s ease, visibility 0.3s;
   }
@@ -4613,7 +4749,7 @@ main:has(> :is(.folio-page, .people-page, .vault-page)[data-lens="principal"]) {
     outline-offset: -2px;
   }
 
-  .folio-page[data-lens="principal"] .folio-layout.is-tucked {
+  .folio-layout.is-tucked {
     grid-template-columns: 1.25rem minmax(0, 1fr);
     column-gap: 1rem;
   }
@@ -4635,7 +4771,7 @@ main:has(> :is(.folio-page, .people-page, .vault-page)[data-lens="principal"]) {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .folio-page[data-lens="principal"] :is(.folio-layout, .folio-side-list) {
+  :is(.folio-layout, .folio-side-list) {
     transition: none;
   }
 }
@@ -5192,10 +5328,17 @@ main:has(> :is(.folio-page, .people-page, .vault-page)[data-lens="principal"]) {
 
 .form-field {
   display: grid;
+  align-content: start;
   gap: 0.25rem;
   font-size: 0.75rem;
   font-weight: 600;
   color: var(--muted);
+}
+
+/* Stays on the line with the last word of its link. */
+.link-out {
+  display: inline;
+  vertical-align: -0.1em;
 }
 
 .form-field .tag-picker-box {

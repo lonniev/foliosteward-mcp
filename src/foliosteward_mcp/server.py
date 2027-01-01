@@ -39,6 +39,7 @@ from foliosteward_mcp import (
     bookings,
     budgets,
     catalog,
+    commissions,
     descriptors,
     domain,
     payments,
@@ -69,7 +70,7 @@ from foliosteward_mcp.store import get_store
 from foliosteward_mcp.taskbooth import TASKBOOTH
 from foliosteward_mcp.taskbooth import check_hosted_member as taskbooth_check
 from foliosteward_mcp.taskbooth import team_cache as taskbooth_cache
-from foliosteward_mcp.validate import MAX_PAGE, optional_npub, page_cursor
+from foliosteward_mcp.validate import MAX_PAGE, optional_npub, page_cursor, require_id
 
 logger = logging.getLogger(__name__)
 
@@ -106,7 +107,7 @@ mcp = FastMCP(
         "Grammar: folio://office/<office_id> or "
         "folio://office/<office_id>/<kind>/<id> with kind estate, property, "
         "zone, asset, staff, vendor, task, sop, sop_run, budget, expense, "
-        "person, document, service_record, or policy.\n\n"
+        "person, document, service_record, policy, or commission.\n\n"
         "## Guardrails\n"
         "Never return alarm codes, gate PINs, camera feeds, or resident schedules. "
         "Every call is logged against the calling npub.\n\n"
@@ -210,6 +211,8 @@ LINK_RESIDENCE_HOME_UUID = "9ad17b59-0468-4042-a153-5c13d5709e8c"
 RESIDENCE_STATUS_UUID = "abe28c6a-1579-4153-b264-6d24e681af9d"
 MEMBER_PURSER_UUID = "bcf39d7b-268a-4264-c375-7e35f792b0ae"
 LIST_COMMISSIONS_UUID = "cd04ae8c-379b-4375-d486-8f4608a3c1bf"
+SAVE_COMMISSION_UUID = "5b0e3f0c-6d5e-4c1f-9a43-2f7f0f5f9c61"
+DELETE_COMMISSION_UUID = "7c1a92d4-38b7-4e0a-8f65-d1b4c2e7a930"
 PURSER_CONNECT_UUID = "de15bf9d-48ac-4486-e597-9057b9b4d2c0"
 PURSER_CONNECT_FINISH_UUID = "ef26c0ae-59bd-4597-f6a8-a168c0c5e3d1"
 TASKBOOTH_CONNECT_UUID = "f037d1bf-6ace-46a8-a7b9-b279d1d6f4e2"
@@ -346,7 +349,9 @@ _DOMAIN_TOOLS = [
     _identity(LINK_RESIDENCE_HOME_UUID, "link_residence_home", "write", "Link residence home", WRITES, "Link a residence to one or more HomeData homes"),
     _identity(RESIDENCE_STATUS_UUID, "residence_status", "read", "Residence status", READS_REMOTE, "HomeData rooms and devices for a linked residence"),
     _identity(MEMBER_PURSER_UUID, "member_purser", "read", "Member Purser", READS_REMOTE, "A team member's Purser sponsorship; FolioSteward never moves sats"),
-    _identity(LIST_COMMISSIONS_UUID, "list_commissions", "read", "List commissions", READS_REMOTE, "TaskBooth commissions for a property or asset ref"),
+    _identity(LIST_COMMISSIONS_UUID, "list_commissions", "read", "List commissions", READS_REMOTE, "Commissions an office tracks, with their standing on CommissionMarket"),
+    _identity(SAVE_COMMISSION_UUID, "save_commission", "write", "Relate commission", WRITES_REMOTE, "Relate a CommissionMarket commission to an office, or change what it is for"),
+    _identity(DELETE_COMMISSION_UUID, "delete_commission", "write", "Stop tracking commission", DELETES, "Stop tracking a commission. CommissionMarket keeps it"),
     _identity(PURSER_CONNECT_UUID, "purser_connect", "write", "Connect Purser", WRITES_REMOTE, "Start the Purser npub proof"),
     _identity(PURSER_CONNECT_FINISH_UUID, "purser_connect_finish", "write", "Finish Purser connect", WRITES_REMOTE, "Collect the Purser npub proof reply"),
     _identity(TASKBOOTH_CONNECT_UUID, "taskbooth_connect", "write", "Connect TaskBooth", WRITES_REMOTE, "Start the TaskBooth npub proof"),
@@ -815,7 +820,7 @@ async def get_by_ref(ref: str, npub: PatronNpub = "") -> dict[str, Any]:
 
     Grammar: ``folio://office/<office_id>`` or
     ``folio://office/<office_id>/<kind>/<id>`` where kind is estate, property,
-    zone, asset, staff, vendor, task, sop, sop_run, budget, expense, person, document, service_record, or policy. Permission checks
+    zone, asset, staff, vendor, task, sop, sop_run, budget, expense, person, document, service_record, policy, or commission. Permission checks
     match the record's own get path. An SOP also carries ``recent_runs``, the last ten
     times it was completed, newest first.
     """
@@ -2485,7 +2490,7 @@ async def set_access(
     manage (create, change, delete); each includes the ones before it. default takes the rule away again,
     and suggested gives crew or family the rules list_access suggests.
     kind narrows it to one kind of record: estate, property, zone, asset, staff, vendor,
-    task, sop, budget, expense, person, document, service_record, policy, governance,
+    task, sop, budget, expense, person, document, service_record, policy, commission, governance,
     decision, valuation, or stakeholder. at narrows it to one place or record by its ref,
     and covers what is kept there. Bookings follow the asset or property they are for.
 
@@ -2580,13 +2585,41 @@ async def member_purser(member_npub: str, npub: PatronNpub = "") -> dict[str, An
 @tool
 @runtime.paid_tool(LIST_COMMISSIONS_UUID)
 async def list_commissions(
-    office_id: str, kind: str, record_id: str, limit: int = 20, offset: int = 0, cursor: str = "", npub: PatronNpub = "",
+    office_id: str = "all", kind: str = "", record_id: str = "", limit: int = 20, offset: int = 0, cursor: str = "",
+    npub: PatronNpub = "",
 ) -> dict[str, Any]:
-    """TaskBooth commissions for a property or asset ref. Craftsmen join the time-boxed team."""
+    """The commissions an office tracks: work let on CommissionMarket, with its dates, people, and standing.
+
+    Each row links to its CommissionMarket page. A commission opened with an office's ref, or the ref of
+    a record in it, is listed by itself; relate any other with save_commission. Work still going comes first.
+    Give kind (property or asset) and record_id for one record's commissions; its craftsmen join the
+    time-boxed team. Titles, dates, and standing are read from TaskBooth as you. When that fails the
+    tracked rows are still listed, and market_error says why.
+    """
     store = await _ready(npub, "list_commissions", office_id)
+    limit, offset = page_cursor(limit, offset, cursor)
+    if not kind and not record_id:
+        if office_id and office_id != "all":
+            mine = await access.reach(runtime, store, npub, office_id)
+            if not mine.may_see_some("commissions"):
+                raise mine.refuse(Level.VIEW, "commissions")
+            offices = [(mine.view(), mine.owner, office_id)]
+        else:
+            offices = [
+                (mine.view(), mine.owner, str(office["id"]))
+                for office, mine in await access.member_reaches(runtime, store, npub) if mine.may_see_some("commissions")
+            ]
+        listed = await commissions.list_commissions(offices, _taskbooth(), npub, limit=limit, offset=offset)
+        return _listed("commissions", listed)
+
+    if kind not in {"property", "asset"}:
+        raise FolioError("kind is property or asset, with its record_id")
+    table = "assets" if kind == "asset" else "properties"
     mine = await access.reach(runtime, store, npub, office_id)
-    await mine.require(Level.VIEW, "assets" if kind == "asset" else "properties", {"id": record_id})
+    await mine.require(Level.VIEW, table, {"id": record_id})
     seen, owner = mine.view(), mine.owner
+    if (await seen.get_row(table, owner, require_id(record_id, field="record_id"))).get("office_id") != office_id:
+        raise NotFound(f"No {table} row answers to {record_id}")
 
     async def _seat(oid: str, steward: str, craftsman: str) -> dict[str, Any]:
         return await teams.seat_member(runtime, oid, steward, "craftsmen", craftsman)
@@ -2606,14 +2639,46 @@ async def list_commissions(
             )
         return await taskbooth_check(runtime, team_ref, member_npub)
 
-    limit, offset = page_cursor(limit, offset, cursor)
-    listed = await domain.list_commissions(
-        seen, _taskbooth(), owner, npub, office_id=office_id, kind=kind, record_id=record_id,
+    listed = await commissions.list_commissions(
+        [(seen, owner, office_id)], _taskbooth(), npub, subject_ref=format_ref(kind, office_id, record_id),
         seat=_seat, check=_check, limit=limit, offset=offset,
     )
-    if listed.get("success") is False:
-        return listed
     return _listed("commissions", await access.with_roles(runtime, npub, office_id, listed))
+
+
+@tool
+@runtime.paid_tool(SAVE_COMMISSION_UUID)
+async def save_commission(
+    office_id: str, market_url: str = "", subject_ref: str | None = None, people: str | None = None,
+    title: str | None = None, created_on: str | None = None, due: str | None = None,
+    commission_id: str = "", npub: PatronNpub = "",
+) -> dict[str, Any]:
+    """Relate a CommissionMarket commission to this office, so the folio tracks it.
+
+    market_url is the commission's own page on CommissionMarket. That is all a new one needs: its title
+    and dates are read there as you. Give title, created_on, and due (YYYY-MM-DD) only for one you cannot
+    read there. subject_ref is the ref of the property, asset, zone, or estate it is for. people is a
+    comma-separated list of refs (staff, person, or vendor) for who is on it; the professional who
+    claimed it is shown without being named here. With commission_id, a field you omit keeps what
+    is stored, and "" clears it. It changes nothing on CommissionMarket.
+    """
+    store = await _ready(npub, "save_commission", office_id)
+    owner = await access.owner_for_save(runtime, store, npub, office_id, "commissions", commission_id, subject_ref=subject_ref)
+    saved = await commissions.save_commission(
+        store, _taskbooth(), owner, npub, office_id=office_id, market_url=market_url, subject_ref=subject_ref,
+        people=people, title=title, created_on=created_on, due=due, commission_id=commission_id,
+    )
+    return await access.with_roles(runtime, npub, office_id, saved)
+
+
+@tool
+@runtime.paid_tool(DELETE_COMMISSION_UUID)
+async def delete_commission(commission_id: str, npub: PatronNpub = "") -> dict[str, Any]:
+    """Stop tracking a commission in the folio. The commission itself stays on CommissionMarket."""
+    store = await _ready(npub, "delete_commission")
+    owner, office_id = await access.owner_for_record(runtime, store, "commissions", npub, commission_id, write=True)
+    deleted = await commissions.delete_commission(store, owner, commission_id)
+    return await access.with_roles(runtime, npub, office_id, deleted)
 
 
 @tool

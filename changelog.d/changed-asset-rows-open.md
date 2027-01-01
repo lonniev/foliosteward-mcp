@@ -1,0 +1,1 @@
+- Tapping a row of the Steward lens Assets table opens that property or asset. An asset opens as its form, or as a read-only record for someone who may not change it.

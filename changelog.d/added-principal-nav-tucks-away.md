@@ -1,1 +1,1 @@
-- The section list on the Principal lens slides away to the left and leaves a button at the edge of the window that brings it back. The choice is remembered in that browser. The Steward lens and the phone layout keep the list in place.
+- The section list beside the Folio slides away to the left, in both lenses, and leaves a button at the edge of the window that brings it back. The choice is remembered in that browser. The phone layout keeps the list in place.

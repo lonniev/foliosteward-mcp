@@ -64,7 +64,10 @@ _LIGHT: dict[str, tuple[str, ...]] = {
         "id", "office_id", "policy_number", "coverage", "carrier", "named_insured", "effective_on", "expires_on",
         "premium_usd", "covers", "vendor_id", "vendor_name", "document_id", "your_roles",
     ),
-    "commissions": ("id", "task_id", "title", "status", "ref"),
+    "commissions": (
+        "id", "office_id", "task_id", "title", "status", "created_on", "due", "people", "invited",
+        "subject_ref", "subject", "href", "named_here", "your_roles",
+    ),
     "playbooks": ("id", "title", "summary", "uri"),
     "obligations": (
         "id", "title", "jurisdiction_code", "obligation_type",
@@ -124,7 +127,7 @@ def light_row(kind: str, row: dict[str, Any]) -> dict[str, Any]:
     if "name" not in out:
         out["name"] = row.get("name") or row.get("title") or row.get("filename") or row.get("policy_number") or ""
     office_id = str(row.get("office_id") or (row.get("id") if kind == "offices" else "") or "")
-    record_id = str(row.get("id") or row.get("task_id") or "")
+    record_id = str(row.get("id") or "")
     stamped = {} if kind == "people" else stamp(kind, {**row, "office_id": office_id, "id": record_id})
     if kind == "people":
         # A team seat alone is a person with no record of their own, so there is no ref to give.
@@ -134,7 +137,7 @@ def light_row(kind: str, row: dict[str, Any]) -> dict[str, Any]:
                 break
     elif stamped.get("ref"):
         out["ref"] = stamped["ref"]
-    elif office_id and record_id and kind not in {"commissions", "playbooks", "obligations"}:
+    elif office_id and record_id and kind not in {"playbooks", "obligations"}:
         kind_name = _kind_name(kind)
         if kind_name in KIND_TABLE:
             out["ref"] = format_ref(kind_name, office_id, "" if kind == "offices" else record_id)
