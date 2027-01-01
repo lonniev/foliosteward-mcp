@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { ActionButton } from "./ActionButton.tsx";
 import { CardActions } from "./CardActions.tsx";
 import { ConfirmDialog } from "./ConfirmDialog.tsx";
+import { SpreadName } from "./SpreadName.tsx";
 import { VisibilityPicker, type AudiencePerson } from "./VaultAccess.tsx";
 import { FirstPage, useOpenFile } from "./VaultPreview.tsx";
 import { parseIsoDate } from "../lib/schedule.ts";
@@ -102,7 +103,10 @@ interface FileProps {
 }
 
 /** One file as a page to swipe through: its first page at the left, and what it is at the right. */
-export function FileSpread({ doc, canWrite, onReplace, onManage, children }: FileProps & { onManage: () => void; children?: ReactNode }) {
+export function FileSpread({ doc, canWrite, onReplace, onRename, onManage }: FileProps & {
+  onRename: (title: string) => Promise<void>;
+  onManage: () => void;
+}) {
   const { open, problem, viewer } = useOpenFile();
   const canReplace = canWrite && !isLinkOnly(doc);
   const { over, dropProps } = useFileDrop(canReplace, (files) => onReplace(doc, files));
@@ -117,7 +121,7 @@ export function FileSpread({ doc, canWrite, onReplace, onManage, children }: Fil
       </div>
       <div className="file-words">
         <p className="kicker">{doc.category}</p>
-        <h2>{doc.title}</h2>
+        <SpreadName noun="file" name={doc.title} canEdit={canWrite} onRename={onRename} />
         <hr />
         <dl>
           {doc.cited_by?.length ? (
@@ -137,11 +141,10 @@ export function FileSpread({ doc, canWrite, onReplace, onManage, children }: Fil
         <div className="file-acts">
           <ActionButton action="view" accent onClick={() => void open(doc)}>Open</ActionButton>
           {canReplace ? <ActionButton action="replace" onClick={pick}>Replace</ActionButton> : null}
-          {canWrite ? <ActionButton action="edit" onClick={onManage}>Manage</ActionButton> : null}
+          {canWrite ? <ActionButton action="manage" onClick={onManage}>Manage</ActionButton> : null}
         </div>
         {field}
         {problem ? <p role="alert">{problem}</p> : null}
-        {children}
       </div>
       {viewer}
     </article>

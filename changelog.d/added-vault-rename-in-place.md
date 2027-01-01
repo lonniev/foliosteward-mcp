@@ -1,0 +1,1 @@
+- In the Principal lens a Vault file's title can be changed in place, with the same pencil or press-and-hold as an asset's name.

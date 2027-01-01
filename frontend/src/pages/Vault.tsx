@@ -139,6 +139,19 @@ export default function Vault() {
     load.retry();
   }
 
+  async function rename(target: LiveDocument, title: string) {
+    const saved = await saveDocument({
+      office_id: target.office_id,
+      doc_id: target.id,
+      title,
+      filename: target.filename,
+      category: target.category,
+    });
+    // Files are listed by title, so this one may take another place in the list. Stay on it.
+    setOpenId(target.id);
+    remember(saved.document);
+  }
+
   if (!officeId) {
     return (
       <div className="page stack vault-page" data-lens={lens}>
@@ -237,7 +250,13 @@ export default function Vault() {
               onStep={(by) => setOpenId(rows[at + by]?.id ?? doc.id)}
               lead={toolbar}
             >
-              <FileSpread doc={doc} canWrite={canWrite} onReplace={replace} onManage={() => { setOpenId(doc.id); setLens("steward"); }} />
+              <FileSpread
+                doc={doc}
+                canWrite={canWrite}
+                onReplace={replace}
+                onRename={(title) => rename(doc, title)}
+                onManage={() => { setOpenId(doc.id); setLens("steward"); }}
+              />
             </SpreadPager>
           ) : toolbar}
           {notices}
