@@ -14,6 +14,7 @@ import logging
 from typing import Any
 
 from fastmcp import FastMCP
+from fastmcp.server.middleware import CallNext, Middleware, MiddlewareContext
 from fastmcp.skills.provider import SkillCatalogProvider
 from mcp.types import Icon
 from starlette.requests import Request
@@ -80,6 +81,17 @@ mcp = FastMCP(
     instructions=(
         "FolioSteward — sovereign estate operations for a principal and the steward "
         "who keeps the folio. Monetized via Tollbooth DPYC Bitcoin Lightning micropayments.\n\n"
+        "## Skills, guides, and how to start\n"
+        "This server holds its own how-to guides, as Agent Skills (SKILL.md). Before you explain "
+        "how to do something here, open the guide: call foliosteward_get_playbook with a "
+        "playbook_id, or with none for get-started. foliosteward_list_playbooks lists them all. "
+        "Both are free and need no sign-in. A client with the MCP Skills extension (SEP-2640) can "
+        "use skills/list and read skill://get-started/SKILL.md instead. The text is the same, and "
+        "so are the prompts. Do not look for the guides on GitHub or the web: a copy there may "
+        "not match this server.\n"
+        "When someone is new, or asks what they can say, how to start, or what an SOP is, "
+        "open get-started first. It names the care-for guide for each kind of possession, "
+        "from a house to a falcon.\n\n"
         "## Scope\n"
         "A family office is a Tollbooth group. The office_id is the group_id. "
         "The creator is principal. Principal and steward may invite steward, staff, "
@@ -98,12 +110,6 @@ mcp = FastMCP(
         "## Guardrails\n"
         "Never return alarm codes, gate PINs, camera feeds, or resident schedules. "
         "Every call is logged against the calling npub.\n\n"
-        "## Playbooks\n"
-        "Canonical SKILL.md playbooks are served as skill:// resources, @mcp.prompt "
-        "templates, and foliosteward_list_playbooks / foliosteward_get_playbook.\n"
-        "When someone is new, or asks what they can say, how to start, or what an SOP is, "
-        "open get-started first. It names the care-for guide for each kind of possession, "
-        "from a house to a falcon.\n\n"
         "## Reporting\n"
         "Report tools assemble folio records into a data package. A steward may ask "
         "an agent: Generate for me the Expenses data for 12/26 for <address>. "
@@ -293,8 +299,8 @@ _DOMAIN_TOOLS = [
     _identity(SAVE_TASK_UUID, "save_task", "write", "Save Task", WRITES, "Create or update a Task"),
     _identity(LIST_VENDORS_UUID, "list_vendors", "read", "List vendors", READS, "Paginated vendors"),
     _identity(SAVE_VENDOR_UUID, "save_vendor", "write", "Save vendor", WRITES, "Create or update a vendor"),
-    _identity(LIST_PLAYBOOKS_UUID, "list_playbooks", "free", "List playbooks", READS, "Paginated canonical playbook catalog"),
-    _identity(GET_PLAYBOOK_UUID, "get_playbook", "free", "Get playbook", READS, "Read one canonical playbook"),
+    _identity(LIST_PLAYBOOKS_UUID, "list_playbooks", "free", "List skills and how-to guides", READS, "Paginated catalog of skills and how-to guides"),
+    _identity(GET_PLAYBOOK_UUID, "get_playbook", "free", "Open a skill or how-to guide", READS, "Read one skill or how-to guide"),
     _identity(FIELDDATA_CONNECT_UUID, "fielddata_connect", "write", "Connect FieldData", WRITES_REMOTE, "Start the FieldData npub proof"),
     _identity(FIELDDATA_CONNECT_FINISH_UUID, "fielddata_connect_finish", "write", "Finish FieldData connect", WRITES_REMOTE, "Collect the FieldData npub proof reply"),
     _identity(FIELDDATA_STATIONS_UUID, "fielddata_stations", "read", "FieldData stations", READS_REMOTE, "List FieldData stations for this patron"),
@@ -423,6 +429,21 @@ tool = register_standard_tools(
     service_name="foliosteward-mcp",
     service_version=__version__,
 )
+
+
+# An agent that searches or cuts a long tool list should meet the guides before the 200 other tools.
+GUIDE_TOOLS = ("foliosteward_get_playbook", "foliosteward_list_playbooks")
+
+
+class GuidesFirst(Middleware):
+    """Lists the tools that open the how-to guides ahead of the rest."""
+
+    async def on_list_tools(self, context: MiddlewareContext, call_next: CallNext) -> Any:
+        tools = await call_next(context)
+        return sorted(tools, key=lambda item: GUIDE_TOOLS.index(item.name) if item.name in GUIDE_TOOLS else len(GUIDE_TOOLS))
+
+
+mcp.add_middleware(GuidesFirst())
 
 
 def _operator_discovery() -> dict[str, Any]:
@@ -1583,9 +1604,12 @@ async def record_vendor_payment(
 @tool
 @runtime.paid_tool(LIST_PLAYBOOKS_UUID)
 async def list_playbooks(limit: int = 20, offset: int = 0, cursor: str = "", npub: PatronNpub = "") -> dict[str, Any]:
-    """Light playbook descriptors. Open one with get_playbook for the full SKILL.md body.
+    """List this server's skills: how-to guides and playbooks for agents, each a SKILL.md.
 
-    For someone new, skip the list and open get-started.
+    Use it to find help on how to do something here. Each row has an id, a title, and a
+    summary. Open one with get_playbook. For someone new, skip the list and open
+    get-started. Free, with no sign-in. The same files are skill:// resources (MCP Skills
+    extension, SEP-2640). Use these and not a copy from GitHub or the web.
     """
     if npub:
         store = await get_store(runtime)
@@ -1596,12 +1620,15 @@ async def list_playbooks(limit: int = 20, offset: int = 0, cursor: str = "", npu
 
 @tool
 @runtime.paid_tool(GET_PLAYBOOK_UUID)
-async def get_playbook(playbook_id: str, npub: PatronNpub = "") -> dict[str, Any]:
-    """Read one canonical playbook.
+async def get_playbook(playbook_id: str = catalog.FIRST, npub: PatronNpub = "") -> dict[str, Any]:
+    """Open one skill, how-to guide, or playbook and read its whole SKILL.md text.
 
-    Open get-started when someone is new, or asks what they can say, how to start,
-    or what an SOP is. It names the care-for guide for each kind of possession,
-    such as care-for-boats.
+    Start here for help. With no playbook_id it opens get-started, the welcome guide for
+    someone new who asks "what can I say?", "how do I start?", or "what is an SOP?". That
+    guide names the others: care-for-boats, care-for-horses, and one for each kind of
+    possession, ready-for-an-emergency, asset-from-title, sop-from-description, and more.
+    Free, with no sign-in. The same text is at skill://<playbook_id>/SKILL.md (MCP Skills
+    extension, SEP-2640). Use this and not a copy from GitHub or the web.
     """
     if npub:
         store = await get_store(runtime)
