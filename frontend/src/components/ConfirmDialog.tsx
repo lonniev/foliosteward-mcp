@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { ActionButton } from "./ActionButton.tsx";
 
 /**
  * A question to answer before something is saved. The browser's own modal dialog holds the
@@ -47,7 +48,7 @@ export function ConfirmDialog({ title, confirmLabel, children, onConfirm, onClos
       <div id={words}>{children}</div>
       {fault ? <p role="alert">{fault}</p> : null}
       <div className="card-actions">
-        <button type="button" className="chip" autoFocus disabled={busy} onClick={onClose}>Cancel</button>
+        <ActionButton action="close" autoFocus disabled={busy} onClick={onClose}>Cancel</ActionButton>
         <button type="button" className="chip chip-accent" disabled={busy} onClick={() => void confirm()}>{confirmLabel}</button>
       </div>
     </dialog>

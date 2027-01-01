@@ -16,6 +16,7 @@ import { useOffice } from "../office.tsx";
 import { PeerConnect } from "./PeerConnect.tsx";
 import { TableShell } from "@tollbooth-dpyc/web/react";
 import { TABLE_SHELL_COMPACT } from "../lib/tableUi.ts";
+import { ActionButton } from "./ActionButton.tsx";
 
 type Step = "describe" | "pick" | "review" | "saved" | "map";
 
@@ -222,9 +223,9 @@ export function PublicRecordsFlow({
             <input className="field" value={name} onChange={(e) => setName(e.target.value)} />
           </label>
           <div className="nav-row" style={{ marginTop: "0.7rem" }}>
-            <button type="button" className="chip chip-accent" onClick={() => void saveDrawn()} disabled={busy || !boundaryGeometry(boundary)}>
+            <ActionButton action="save" accent onClick={() => void saveDrawn()} disabled={busy || !boundaryGeometry(boundary)}>
               Save
-            </button>
+            </ActionButton>
             <button type="button" className="chip" onClick={() => setStep("describe")}>
               Back
             </button>
@@ -301,9 +302,9 @@ export function PublicRecordsFlow({
                   Use these details
                 </button>
               ) : null}
-              <button type="button" className="chip" onClick={() => void save()} disabled={busy}>
+              <ActionButton action="save" onClick={() => void save()} disabled={busy}>
                 Save
-              </button>
+              </ActionButton>
               <button type="button" className="chip" onClick={() => setStep("pick")}>
                 Back
               </button>
@@ -327,14 +328,14 @@ export function PublicRecordsFlow({
                 <button type="button" className="chip chip-accent" onClick={() => void makePlot()} disabled={busy}>
                   Create plot
                 </button>
-                <button type="button" className="chip" onClick={() => { setStep("describe"); setPicked(null); setSaved(null); }}>
+                <ActionButton action="add" onClick={() => { setStep("describe"); setPicked(null); setSaved(null); }}>
                   Add another
-                </button>
+                </ActionButton>
               </div>
             ) : (
-              <button type="button" className="chip" onClick={() => { setStep("describe"); setSaved(null); }}>
+              <ActionButton action="add" onClick={() => { setStep("describe"); setSaved(null); }}>
                 Add another
-              </button>
+              </ActionButton>
             )}
           </div>
           <ParcelOutline geometry={saved.geometry} label="Saved parcel outline" />

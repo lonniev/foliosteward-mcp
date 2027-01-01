@@ -22,6 +22,7 @@ import { AttachmentsPanel } from "./AttachmentsPanel.tsx";
 import { folioRecordRef } from "../lib/mcp.ts";
 import { TableShell } from "@tollbooth-dpyc/web/react";
 import { TABLE_SHELL_COMPACT } from "../lib/tableUi.ts";
+import { ActionButton } from "./ActionButton.tsx";
 
 const CATEGORIES = [
   "grounds_landscaping",
@@ -128,8 +129,8 @@ export function BudgetsPanel({
         {hideHeading ? <span /> : <h2 className="display" style={{ fontSize: "1.15rem", margin: 0 }}>Budgets</h2>}
         {canWrite ? (
           <CardActions>
-            <button type="button" className="chip" onClick={() => { setAddingExpense(true); setFault(""); }}>Add expense</button>
-            <button type="button" className="chip chip-accent" onClick={() => { setAddingBudget(true); setFault(""); }}>Add budget</button>
+            <ActionButton action="add" onClick={() => { setAddingExpense(true); setFault(""); }}>Add expense</ActionButton>
+            <ActionButton action="add" accent onClick={() => { setAddingBudget(true); setFault(""); }}>Add budget</ActionButton>
           </CardActions>
         ) : null}
       </div>
@@ -157,8 +158,8 @@ export function BudgetsPanel({
             </label>
           </div>
           <div className="card-actions" style={{ marginTop: "0.7rem" }}>
-            <button type="button" className="chip chip-accent" onClick={() => void saveBudgetDraft()}>Save</button>
-            <button type="button" className="chip" onClick={() => { setAddingBudget(false); setFault(""); }}>Cancel</button>
+            <ActionButton action="save" accent onClick={() => void saveBudgetDraft()}>Save</ActionButton>
+            <ActionButton action="close" onClick={() => { setAddingBudget(false); setFault(""); }}>Cancel</ActionButton>
           </div>
         </div>
       ) : null}
@@ -206,8 +207,8 @@ export function BudgetsPanel({
             </label>
           </div>
           <div className="card-actions" style={{ marginTop: "0.7rem" }}>
-            <button type="button" className="chip chip-accent" onClick={() => void saveExpenseDraft()}>Save</button>
-            <button type="button" className="chip" onClick={() => { setAddingExpense(false); setFault(""); }}>Cancel</button>
+            <ActionButton action="save" accent onClick={() => void saveExpenseDraft()}>Save</ActionButton>
+            <ActionButton action="close" onClick={() => { setAddingExpense(false); setFault(""); }}>Cancel</ActionButton>
           </div>
         </div>
       ) : null}
@@ -239,7 +240,7 @@ export function BudgetsPanel({
                   {canWrite ? (
                     <td>
                       <CardActions>
-                        <button type="button" className="chip" onClick={() => void deleteExpense(row.id).then(() => load.retry())}>Delete</button>
+                        <ActionButton action="delete" label="Delete" onClick={() => void deleteExpense(row.id).then(() => load.retry())} />
                       </CardActions>
                     </td>
                   ) : null}
@@ -269,9 +270,9 @@ export function BudgetsPanel({
       {canWrite && budgets.length ? (
         <div className="card-actions" style={{ marginTop: "0.7rem" }}>
           {budgets.map((row) => (
-            <button key={row.id} type="button" className="chip" onClick={() => void deleteBudget(row.id).then(() => load.retry())}>
+            <ActionButton action="delete" key={row.id} onClick={() => void deleteBudget(row.id).then(() => load.retry())}>
               Delete {row.name || row.category.replaceAll("_", " ")}
-            </button>
+            </ActionButton>
           ))}
         </div>
       ) : null}

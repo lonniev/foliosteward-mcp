@@ -62,6 +62,7 @@ import {
   pageFromOffset,
   sortRows,
 } from "../lib/tableUi.ts";
+import { ActionButton } from "../components/ActionButton.tsx";
 
 const PAGE_SIZE = 20;
 type HoldingRow = {
@@ -460,9 +461,9 @@ export default function Steward({ hideHeader = false, section = "properties" }: 
               ) : null}
               {canWrite ? (
                 <CardActions>
-                  <button type="button" className="chip chip-accent" onClick={() => { setAdding(true); setSavedNote(""); }}>
+                  <ActionButton action="add" accent onClick={() => { setAdding(true); setSavedNote(""); }}>
                     Add asset
-                  </button>
+                  </ActionButton>
                 </CardActions>
               ) : null}
             </div>
@@ -509,25 +510,13 @@ export default function Steward({ hideHeader = false, section = "properties" }: 
                       <td>
                         <CardActions>
                           {row.property ? (
-                            <button
-                              type="button"
-                              className="chip"
-                              onClick={() => void openProperty(row.property!, "view")}
-                            >
-                              View
-                            </button>
+                            <ActionButton action="view" label="View" onClick={() => void openProperty(row.property!, "view")} />
                           ) : null}
                           {canManageMembers(officeRole(row.officeId)) ? (
-                            <button
-                              type="button"
-                              className="chip"
-                              onClick={() => {
+                            <ActionButton action="edit" label="Edit" onClick={() => {
                                 if (row.property) void openProperty(row.property, "edit");
                                 if (row.asset) void openAsset(row.asset);
-                              }}
-                            >
-                              Edit
-                            </button>
+                              }} />
                           ) : null}
                         </CardActions>
                       </td>

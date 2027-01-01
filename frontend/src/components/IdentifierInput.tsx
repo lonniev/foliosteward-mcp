@@ -1,4 +1,5 @@
 import type { AssetIdentifier } from "../lib/mcp.ts";
+import { ActionButton } from "./ActionButton.tsx";
 
 const KINDS: [string, string][] = [
   ["vin", "VIN"],
@@ -32,14 +33,12 @@ export function IdentifierInput({ value, onChange }: { value: AssetIdentifier[];
             spellCheck={false}
             onChange={(e) => change(index, { value: e.target.value })}
           />
-          <button type="button" className="chip" aria-label={`Remove identifier ${index + 1}`} onClick={() => onChange(value.filter((_, i) => i !== index))}>
-            Remove
-          </button>
+          <ActionButton action="delete" label="Remove" aria-label={`Remove identifier ${index + 1}`} onClick={() => onChange(value.filter((_, i) => i !== index))} />
         </div>
       ))}
-      <button type="button" className="chip" onClick={() => onChange([...value, { kind: "vin", value: "" }])}>
+      <ActionButton action="add" onClick={() => onChange([...value, { kind: "vin", value: "" }])}>
         Add identifier
-      </button>
+      </ActionButton>
     </fieldset>
   );
 }
