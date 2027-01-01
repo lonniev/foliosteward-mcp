@@ -1,7 +1,7 @@
 /** The office calendar, narrowed to the events one person is part of. */
 
 import { bookingEvents, type AssetEvent } from "./assetCalendar.ts";
-import { folioRecordRef, folioSubjectRef, type LiveBooking, type LivePerson, type LiveSop, type LiveTask } from "./mcp.ts";
+import { folioRecordRef, type LiveBooking, type LivePerson, type LiveSop, type LiveTask } from "./mcp.ts";
 import { personText } from "./personName.ts";
 
 function sameName(left: string | undefined, right: string): boolean {
@@ -48,14 +48,4 @@ export function personWork(tasks: LiveTask[], sops: LiveSop[], person: LivePerso
       .filter((row) => row.office_id === person.office_id && !row.archived && day(row.next_due) && sameName(row.assignee, person.name))
       .map((row) => work(`sop-${row.id}`, day(row.next_due), row.title, "Routine")),
   ];
-}
-
-/** Names by ref, from the office's assets and properties. */
-export function placeNames(
-  officeId: string, assets: { id: string; name: string }[], properties: { id: string; name: string }[],
-): Record<string, string> {
-  return Object.fromEntries([
-    ...assets.map((row) => [folioSubjectRef(officeId, "asset", row.id), row.name]),
-    ...properties.map((row) => [folioSubjectRef(officeId, "property", row.id), row.name]),
-  ]);
 }

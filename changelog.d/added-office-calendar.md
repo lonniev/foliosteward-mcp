@@ -1,0 +1,1 @@
+- `office_calendar` answers what a calendar shows for a span of days in one call: the bookings, the dated Tasks, the due SOPs, and for one asset or property its finished care. A person's page and an asset's page now read their month with it.
