@@ -29,6 +29,7 @@ import {
   folioSubjectRef,
   listBookings,
   listDocuments,
+  listServiceRecords,
   listSops,
   listWorkOrders,
   propertyWeather,
@@ -353,6 +354,10 @@ export function AssetSpread({
     ]);
     return { orders, sops };
   }, "Maintenance could not be read.");
+  // Read on its own, so a service history with no price yet does not hide the rest of the calendar.
+  const mayReadServices = mayRead && prices.mayAutoCall("list_service_records");
+  const serviceLoad = useFolioLoad(mayReadServices, `${subjectRef}:services`, () =>
+    everyPage((offset) => listServiceRecords(item.officeId, { subject_ref: subjectRef, limit: 100, offset })), "The service history could not be read.");
 
   const subject = { ref: subjectRef, id: item.id, name: item.name, officeId: item.officeId };
   const care = [
@@ -364,7 +369,7 @@ export function AssetSpread({
   const events = past ? [...bookingEvents(pastRows ?? []), ...care] : ahead;
   const bookingsLoad = past ? pastLoad : aheadLoad;
   const known = (past ? pastRows != null : aheadLoad.data != null) && careLoad.data != null;
-  const done = doneCare(careLoad.data?.orders ?? [], careLoad.data?.sops ?? [], subject);
+  const done = doneCare(careLoad.data?.orders ?? [], careLoad.data?.sops ?? [], subject, serviceLoad.data ?? []);
   const lastCare = done[0];
   const coming = careAhead(ahead, today);
   const nextCare = coming[0];
@@ -679,7 +684,9 @@ export function AssetSpread({
                 </span>
               ) : null}
             </button>
-          ) : careLoad.data && aheadLoad.data ? (
+          ) : serviceLoad.failed ? (
+            <p className="spread-care spread-quiet">{serviceLoad.message}</p>
+          ) : careLoad.data && aheadLoad.data && (!mayReadServices || serviceLoad.data) ? (
             <p className="spread-care spread-quiet">No upkeep on record yet</p>
           ) : null}
         </div>

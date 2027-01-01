@@ -28,7 +28,10 @@ _LIGHT: dict[str, tuple[str, ...]] = {
     "people": ("id", "office_id", "name", "role", "teams", "category"),
     "governance": ("id", "office_id", "name", "role", "your_roles"),
     "decisions": ("id", "office_id", "title", "status", "your_roles"),
-    "valuations": ("id", "office_id", "subject_ref", "kind", "value_usd", "your_roles"),
+    "valuations": (
+        "id", "office_id", "subject_ref", "kind", "value_usd", "low_usd", "high_usd", "source", "as_of",
+        "condition", "usage_reading", "usage_unit", "your_roles",
+    ),
     "stakeholders": ("id", "office_id", "subject_ref", "name", "role", "your_roles"),
     "bookings": (
         "id", "office_id", "subject_ref", "status", "starts_on", "ends_on",
@@ -40,6 +43,10 @@ _LIGHT: dict[str, tuple[str, ...]] = {
     "documents": (
         "id", "office_id", "title", "filename", "category", "subject_ref",
         "expires_at", "display_photo", "your_roles",
+    ),
+    "service_records": (
+        "id", "office_id", "subject_ref", "title", "serviced_on", "vendor_id", "vendor_name", "reference",
+        "billing", "total_usd", "usage_reading", "usage_unit", "document_id", "your_roles",
     ),
     "commissions": ("id", "task_id", "title", "status", "ref"),
     "playbooks": ("id", "title", "summary", "uri"),
@@ -55,6 +62,7 @@ _HEADLINE: dict[str, tuple[str, ...]] = {
     "expenses": ("amount_usd",),
     "valuations": ("value_usd",),
     "dispatches": ("status",),
+    "service_records": ("serviced_on",),
 }
 
 
@@ -103,7 +111,7 @@ def light_row(kind: str, row: dict[str, Any]) -> dict[str, Any]:
         out["ref"] = stamped["ref"]
     elif office_id and record_id and kind not in {"commissions", "playbooks", "obligations"}:
         kind_name = _kind_name(kind)
-        if kind_name in {"office", "estate", "property", "zone", "asset", "staff", "vendor", "work_order", "dispatch", "sop", "sop_run", "budget", "expense", "person", "document"}:
+        if kind_name in {"office", "estate", "property", "zone", "asset", "staff", "vendor", "work_order", "dispatch", "sop", "sop_run", "budget", "expense", "person", "document", "service_record"}:
             out["ref"] = format_ref(kind_name, office_id, "" if kind == "offices" else record_id)
     out["kind"] = _kind_name(kind) if kind != "people" else "person"
     for key in _HEADLINE.get(kind, ()):

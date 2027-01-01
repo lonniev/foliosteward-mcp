@@ -47,6 +47,11 @@ describe("asset calendar", () => {
       { title: "Filters", day: "2027-06-05", recorded: true },
       { title: "Chimney", day: "2027-06-03", recorded: false },
     ]);
+    const services = [
+      { id: "v", office_id: "of1", subject_ref: REF, title: "Boiler service", serviced_on: "2027-06-07" },
+      { id: "x", office_id: "of1", subject_ref: "other", title: "Hull paint", serviced_on: "2027-06-08" },
+    ];
+    expect(doneCare(orders, sops, subject, services)[0]).toEqual({ title: "Boiler service", day: "2027-06-07", recorded: true });
     const holds = bookingEvents([
       booking({ id: "past", kind: "maintenance_hold", starts_on: "2027-06-01", ends_on: "2027-06-02" }),
       booking({ id: "roof", kind: "maintenance_hold", starts_on: "2027-06-20", ends_on: "2027-06-21" }),

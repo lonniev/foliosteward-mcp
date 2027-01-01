@@ -43,6 +43,7 @@ TABLES = {
     "budgets": "foliosteward_budgets",
     "expenses": "foliosteward_expenses",
     "documents": "foliosteward_documents",
+    "service_records": "foliosteward_service_records",
     "call_log": "foliosteward_call_log",
     "parcel_candidates": "foliosteward_parcel_candidates",
 }
@@ -162,7 +163,8 @@ _DDL = [
     """CREATE TABLE IF NOT EXISTS foliosteward_valuations (
         id TEXT NOT NULL, steward_npub TEXT NOT NULL, office_id TEXT NOT NULL,
         subject_ref TEXT NOT NULL, value_usd DOUBLE PRECISION NOT NULL, kind TEXT NOT NULL,
-        source TEXT, as_of TEXT, notes TEXT,
+        source TEXT, as_of TEXT, notes TEXT, condition TEXT,
+        usage_reading DOUBLE PRECISION, usage_unit TEXT, low_usd DOUBLE PRECISION, high_usd DOUBLE PRECISION,
         created_at TIMESTAMPTZ DEFAULT NOW(), updated_at TIMESTAMPTZ DEFAULT NOW(),
         PRIMARY KEY (steward_npub, id))""",
     """CREATE TABLE IF NOT EXISTS foliosteward_stakeholders (
@@ -216,6 +218,13 @@ _DDL = [
         signatures JSONB NOT NULL DEFAULT '[]'::jsonb,
         created_at TIMESTAMPTZ DEFAULT NOW(), updated_at TIMESTAMPTZ DEFAULT NOW(),
         PRIMARY KEY (steward_npub, id))""",
+    """CREATE TABLE IF NOT EXISTS foliosteward_service_records (
+        id TEXT NOT NULL, steward_npub TEXT NOT NULL, office_id TEXT NOT NULL,
+        subject_ref TEXT NOT NULL, title TEXT NOT NULL, serviced_on TEXT NOT NULL,
+        vendor_id TEXT, vendor_name TEXT, reference TEXT, billing TEXT, total_usd DOUBLE PRECISION,
+        usage_reading DOUBLE PRECISION, usage_unit TEXT, items JSONB, document_id TEXT, notes TEXT,
+        created_at TIMESTAMPTZ DEFAULT NOW(), updated_at TIMESTAMPTZ DEFAULT NOW(),
+        PRIMARY KEY (steward_npub, id))""",
     """CREATE TABLE IF NOT EXISTS foliosteward_call_log (
         id TEXT NOT NULL, steward_npub TEXT NOT NULL, tool TEXT NOT NULL,
         office_id TEXT, created_at TIMESTAMPTZ DEFAULT NOW(),
@@ -253,6 +262,7 @@ _INDEXES = [
     "CREATE INDEX IF NOT EXISTS fs_documents_folder_idx ON foliosteward_documents (steward_npub, office_id, folder_path)",
     "CREATE INDEX IF NOT EXISTS fs_documents_category_idx ON foliosteward_documents (steward_npub, office_id, category)",
     "CREATE INDEX IF NOT EXISTS fs_documents_expires_idx ON foliosteward_documents (steward_npub, office_id, expires_at)",
+    "CREATE INDEX IF NOT EXISTS fs_service_records_subject_idx ON foliosteward_service_records (steward_npub, office_id, subject_ref)",
     "CREATE INDEX IF NOT EXISTS fs_parcel_candidates_record_idx ON foliosteward_parcel_candidates (steward_npub, record_id)",
     "CREATE INDEX IF NOT EXISTS fs_parcel_candidates_candidate_idx ON foliosteward_parcel_candidates (steward_npub, candidate_id)",
 ]
@@ -326,6 +336,11 @@ _PROPERTY_COLUMNS = [
     "ALTER TABLE foliosteward_properties ADD COLUMN IF NOT EXISTS tags JSONB",
     "ALTER TABLE foliosteward_assets ADD COLUMN IF NOT EXISTS tags JSONB",
     "ALTER TABLE foliosteward_assets ADD COLUMN IF NOT EXISTS identifiers JSONB",
+    "ALTER TABLE foliosteward_valuations ADD COLUMN IF NOT EXISTS condition TEXT",
+    "ALTER TABLE foliosteward_valuations ADD COLUMN IF NOT EXISTS usage_reading DOUBLE PRECISION",
+    "ALTER TABLE foliosteward_valuations ADD COLUMN IF NOT EXISTS usage_unit TEXT",
+    "ALTER TABLE foliosteward_valuations ADD COLUMN IF NOT EXISTS low_usd DOUBLE PRECISION",
+    "ALTER TABLE foliosteward_valuations ADD COLUMN IF NOT EXISTS high_usd DOUBLE PRECISION",
     "ALTER TABLE foliosteward_documents ADD COLUMN IF NOT EXISTS visibility TEXT NOT NULL DEFAULT 'office'",
     "ALTER TABLE foliosteward_documents ADD COLUMN IF NOT EXISTS allowed_npubs JSONB NOT NULL DEFAULT '[]'::jsonb",
     "ALTER TABLE foliosteward_documents ADD COLUMN IF NOT EXISTS signatures JSONB NOT NULL DEFAULT '[]'::jsonb",
@@ -358,7 +373,7 @@ def public_row(row: dict[str, Any]) -> dict[str, Any]:
     for key in (
         "payload", "custom_fields", "options", "state", "geometry", "provenance",
         "field_sources", "steward_fields", "location", "refs", "steps",
-        "allowed_npubs", "signatures", "tags", "homedata_homes", "identifiers",
+        "allowed_npubs", "signatures", "tags", "homedata_homes", "identifiers", "items",
     ):
         if key in out:
             out[key] = _json(out[key])

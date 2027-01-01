@@ -45,6 +45,8 @@ Covered records carry a `ref`. Offices use `folio://office/<office_id>`. Estates
 
 An asset carries `identifiers` such as a VIN, hull number, tail number, or serial number. FolioSteward runs no AI of its own. To add an asset from a photo of its title, the calling agent reads the photo and saves what it found, following the `asset-from-title` playbook.
 
+A service record holds work already done on an asset or property: the date, the vendor, the job lines, the odometer or hour reading, and the invoice in the Vault. The newest reading shows on the asset as `latest_usage`. The `service-from-invoice` playbook tells the calling agent how to read an invoice and save one.
+
 ## Reporting
 
 Report tools assemble folio records into a data package. A steward can ask an agent: `Generate for me the Expenses data for 12/26 for <address>`. Each report tool accepts `period` as mm/yy and `address` as the property street address. These pages assemble folio records. They are not tax or legal advice. Obligations live in one catalog: `foliosteward_list_obligations` and `foliosteward_get_obligation`. A steward can record a newly researched obligation with `foliosteward_record_obligation`. The federal baseline is curated seed data. California, Texas, Florida, Virginia, and Vermont ship as dated seed rows, and unconfirmed items stay unverified. A jurisdiction with no obligations returns `no obligations recorded for <jurisdiction> yet` and points to the `jurisdiction-obligations` playbook. Narrative packets are playbooks: counsel briefing, family-council packet, and year-end CPA inputs.

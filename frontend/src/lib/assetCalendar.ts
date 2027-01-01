@@ -1,6 +1,6 @@
 /** One asset's month: the days it is reserved, and the days it is being cared for. */
 
-import type { LiveAsset, LiveBooking, LiveSop, LiveWorkOrder } from "./mcp.ts";
+import type { LiveAsset, LiveBooking, LiveServiceRecord, LiveSop, LiveWorkOrder } from "./mcp.ts";
 import { personText } from "./personName.ts";
 import { bookingDay, isoDate, localTimeZone, parseIsoDate } from "./schedule.ts";
 
@@ -130,8 +130,10 @@ interface CareSubject {
 }
 
 /** Finished care for one asset, latest first. A work order keeps no finish date, so it carries its due date. */
-export function doneCare(orders: LiveWorkOrder[], sops: LiveSop[], subject: CareSubject): Upkeep[] {
-  const done: Upkeep[] = [];
+export function doneCare(orders: LiveWorkOrder[], sops: LiveSop[], subject: CareSubject, services: LiveServiceRecord[] = []): Upkeep[] {
+  const done: Upkeep[] = services
+    .filter((row) => day(row.serviced_on) && row.subject_ref === subject.ref)
+    .map((row) => ({ title: row.title, day: day(row.serviced_on), recorded: true }));
   for (const sop of sops) {
     const at = sop.last_completed_at || "";
     if (!day(at) || sop.subject_ref !== subject.ref) continue;

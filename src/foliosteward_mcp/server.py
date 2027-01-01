@@ -43,6 +43,7 @@ from foliosteward_mcp import (
     payments,
     people,
     reporting,
+    servicing,
     sops,
     teams,
     vault,
@@ -85,7 +86,7 @@ mcp = FastMCP(
         "Grammar: folio://office/<office_id> or "
         "folio://office/<office_id>/<kind>/<id> with kind estate, property, "
         "zone, asset, staff, vendor, work_order, dispatch, sop, sop_run, budget, expense, "
-        "person, or document.\n\n"
+        "person, document, or service_record.\n\n"
         "## Guardrails\n"
         "Never return alarm codes, gate PINs, camera feeds, or resident schedules. "
         "Every call is logged against the calling npub.\n\n"
@@ -224,6 +225,9 @@ REQUEST_BOOKING_UUID = "b8d42f01-5c3e-4029-8f66-7c1b9e3d5a92"
 UPDATE_BOOKING_UUID = "c9e53012-6d4f-413a-9077-8d2c0f4e6b03"
 CANCEL_BOOKING_UUID = "d0f64123-7e50-424b-a188-9e3d105f7c14"
 CONFIRM_BOOKING_UUID = "e1075234-8f61-435c-b299-0f4e21608d25"
+LIST_SERVICE_RECORDS_UUID = "4e84aa8f-66de-5fa8-92ee-0ff840b83f17"
+SAVE_SERVICE_RECORD_UUID = "e9daba70-c89f-5c86-b657-05ca10230b85"
+DELETE_SERVICE_RECORD_UUID = "cbb638db-16e6-5b54-a1d9-48b0a4d380fa"
 
 
 def _listed(kind: str, page: dict[str, Any]) -> dict[str, Any]:
@@ -336,6 +340,9 @@ _DOMAIN_TOOLS = [
     _identity(DELETE_PROPERTY_UUID, "delete_property", "write", "Delete property", DELETES, "Delete a property and the child rows keyed by it"),
     _identity(LIST_GOODEARTH_PLOTS_UUID, "list_goodearth_plots", "read", "List GoodEarth plots", READS_REMOTE, "GoodEarth plots the caller has saved, for linking an existing plot"),
     _identity(LINK_GOODEARTH_PLOT_UUID, "link_goodearth_plot", "write", "Link GoodEarth plot", WRITES_REMOTE, "Link a property to an existing GoodEarth plot"),
+    _identity(LIST_SERVICE_RECORDS_UUID, "list_service_records", "read", "List service records", READS, "Paginated service history for a property or asset"),
+    _identity(SAVE_SERVICE_RECORD_UUID, "save_service_record", "write", "Save service record", WRITES, "Record work done on a property or asset, with its vendor and meter reading"),
+    _identity(DELETE_SERVICE_RECORD_UUID, "delete_service_record", "write", "Delete service record", DELETES, "Delete a service record"),
     _identity(LIST_SOPS_UUID, "list_sops", "read", "List SOPs", READS, "Paginated household manuals and preventive maintenance SOPs"),
     _identity(SAVE_SOP_UUID, "save_sop", "write", "Save SOP", WRITES, "Create or update a household SOP"),
     _identity(DELETE_SOP_UUID, "delete_sop", "write", "Delete SOP", DELETES, "Archive or delete a household SOP"),
@@ -556,6 +563,16 @@ def asset_from_title_prompt() -> str:
     return catalog.get_playbook("asset-from-title")["body"]
 
 
+@mcp.prompt(name="vehicle_valuation", title="Vehicle Valuation", description="Look up what a vehicle is worth from its VIN, mileage, and condition, then record it.")
+def vehicle_valuation_prompt() -> str:
+    return catalog.get_playbook("vehicle-valuation")["body"]
+
+
+@mcp.prompt(name="service_from_invoice", title="Service from Invoice", description="Read a service invoice yourself, then record the work, the vendor, and the odometer reading.")
+def service_from_invoice_prompt() -> str:
+    return catalog.get_playbook("service-from-invoice")["body"]
+
+
 @mcp.prompt(name="renewal_audit", title="90-Day Renewal Audit", description="Surface every cover that expires inside ninety days.")
 def renewal_audit_prompt() -> str:
     return catalog.get_playbook("renewal-audit")["body"]
@@ -676,7 +693,7 @@ async def get_by_ref(ref: str, npub: PatronNpub = "") -> dict[str, Any]:
 
     Grammar: ``folio://office/<office_id>`` or
     ``folio://office/<office_id>/<kind>/<id>`` where kind is estate, property,
-    zone, asset, staff, vendor, work_order, dispatch, sop, sop_run, budget, expense, person, or document. Permission checks
+    zone, asset, staff, vendor, work_order, dispatch, sop, sop_run, budget, expense, person, document, or service_record. Permission checks
     match the record's own get path.
     """
     store = await _ready(npub, "get_by_ref")
@@ -922,7 +939,7 @@ async def save_asset(
 @tool
 @runtime.paid_tool(GET_ASSET_UUID)
 async def get_asset(asset_id: str, npub: PatronNpub = "") -> dict[str, Any]:
-    """Read one full asset record. List first with list_assets, then get this priced detail."""
+    """Read one full asset record, with its last service and latest odometer or hour reading. List first with list_assets, then get this priced detail."""
     store = await _ready(npub, "get_asset")
     return await access.get_record(runtime, store, "assets", npub, asset_id)
 
@@ -951,14 +968,25 @@ async def list_valuations(
 @runtime.paid_tool(RECORD_VALUATION_UUID)
 async def record_valuation(
     office_id: str, subject_ref: str, value_usd: float, kind: str, source: str = "",
-    as_of: str = "", notes: str = "", valuation_id: str = "", npub: PatronNpub = "",
+    as_of: str = "", notes: str = "", valuation_id: str = "", condition: str = "",
+    usage_reading: float | None = None, usage_unit: str = "", low_usd: float | None = None,
+    high_usd: float | None = None, npub: PatronNpub = "",
 ) -> dict[str, Any]:
-    """Record a valuation. kind is retail_comp, appraisal, assessed, purchase, or insured."""
+    """Record a valuation in the history of a property or asset.
+
+    kind is retail_comp, market_estimate (a price guide), appraisal, assessed,
+    purchase, or insured. condition is excellent, very_good, good, fair, or
+    poor. usage_reading with usage_unit (miles, km, or hours) is the odometer
+    or hour meter the value assumes. low_usd and high_usd bound the value.
+    The value shown on the asset itself is estimated_value_usd on save_asset.
+    To value a vehicle, follow the vehicle-valuation playbook.
+    """
     store = await _ready(npub, "record_valuation", office_id)
     owner = await access.owner_for_office_write(runtime, store, npub, office_id)
     saved = await domain.record_valuation(
         store, owner, office_id=office_id, subject_ref=subject_ref, value_usd=value_usd,
         kind=kind, source=source, as_of=as_of, notes=notes, valuation_id=valuation_id,
+        condition=condition, usage_reading=usage_reading, usage_unit=usage_unit, low_usd=low_usd, high_usd=high_usd,
     )
     return await access.with_roles(runtime, npub, office_id, saved)
 
@@ -2295,6 +2323,66 @@ async def _owned_page(
         "rows": page,
         "your_roles": [],
     })
+
+
+@tool
+@runtime.paid_tool(LIST_SERVICE_RECORDS_UUID)
+async def list_service_records(
+    office_id: str = "all", subject_ref: str = "", vendor_id: str = "",
+    limit: int = 20, offset: int = 0, cursor: str = "", npub: PatronNpub = "",
+) -> dict[str, Any]:
+    """Light service history, latest first. Filter by subject_ref or vendor_id. Open one with get_by_ref for its job lines."""
+    await _ready(npub, "list_service_records", office_id)
+
+    async def _load(folio, owner, oid, limit=limit, offset=offset, cursor=cursor):
+        return await servicing.list_service_records(
+            folio, owner, office_id=oid, subject_ref=subject_ref, vendor_id=vendor_id,
+            limit=limit, offset=offset, cursor=cursor,
+        )
+
+    return await _owned_page(npub, office_id, "service_records", _load, limit=limit, offset=offset, cursor=cursor)
+
+
+@tool
+@runtime.paid_tool(SAVE_SERVICE_RECORD_UUID)
+async def save_service_record(
+    office_id: str, subject_ref: str = "", title: str = "", serviced_on: str = "", vendor_id: str = "",
+    reference: str = "", billing: str = "", total_usd: float | None = None,
+    usage_reading: float | None = None, usage_unit: str = "", items: list[dict[str, Any]] | str | None = None,
+    document_id: str = "", notes: str = "", service_id: str = "", npub: PatronNpub = "",
+) -> dict[str, Any]:
+    """Record work already done on a property or asset, as its invoice states it.
+
+    subject_ref, title, and serviced_on (YYYY-MM-DD) are required on a new
+    record. vendor_id is from save_vendor. reference is the shop's invoice or
+    repair order number. billing is estimate, pre_invoice, invoiced, paid,
+    no_charge, or not_stated. Leave total_usd out when the page prints no
+    total. usage_reading with usage_unit (miles, km, or hours) is the meter
+    that day. Each of items has a title, a kind (maintenance, repair,
+    diagnosis, inspection, or other), an outcome (done, declined, or
+    not_stated), and optional details and amount_usd. document_id is the
+    invoice in the Vault. With service_id, a field you omit keeps what is
+    stored. To read an invoice, follow the service-from-invoice playbook.
+    """
+    store = await _ready(npub, "save_service_record", office_id)
+    owner = await access.owner_for_office_write(runtime, store, npub, office_id)
+    saved = await servicing.save_service_record(
+        store, owner, office_id=office_id, subject_ref=subject_ref, title=title, serviced_on=serviced_on,
+        vendor_id=vendor_id, reference=reference, billing=billing, total_usd=total_usd,
+        usage_reading=usage_reading, usage_unit=usage_unit, items=items, document_id=document_id,
+        notes=notes, service_id=service_id,
+    )
+    return await access.with_roles(runtime, npub, office_id, saved)
+
+
+@tool
+@runtime.paid_tool(DELETE_SERVICE_RECORD_UUID)
+async def delete_service_record(service_id: str, npub: PatronNpub = "") -> dict[str, Any]:
+    """Delete a service record. Its vendor and its Vault document stay."""
+    store = await _ready(npub, "delete_service_record")
+    owner, office_id = await access.owner_for_record(runtime, store, "service_records", npub, service_id, write=True)
+    deleted = await servicing.delete_service_record(store, owner, service_id)
+    return await access.with_roles(runtime, npub, office_id, deleted)
 
 
 @tool

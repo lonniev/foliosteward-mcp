@@ -1287,6 +1287,22 @@ export async function listSops(
   return page<LiveSop>("list_sops", { office_id: officeId, limit: 50, offset: 0, ...filters });
 }
 
+export interface LiveServiceRecord {
+  id: string;
+  office_id: string;
+  subject_ref: string;
+  title: string;
+  serviced_on: string;
+  vendor_name?: string;
+}
+
+export async function listServiceRecords(
+  officeId: string,
+  filters: { subject_ref?: string; limit?: number; offset?: number } = {},
+): Promise<Page<LiveServiceRecord>> {
+  return page<LiveServiceRecord>("list_service_records", { office_id: officeId, limit: 50, offset: 0, ...filters });
+}
+
 export async function saveSop(args: Record<string, unknown>): Promise<{ success: boolean; sop: LiveSop }> {
   const saved = await refuse(await callTool<{ success: boolean; sop: LiveSop }>("save_sop", args), "save_sop");
   return saved;
