@@ -120,6 +120,8 @@ export interface LiveDispatch {
   staff_id: string;
   status: string;
   due?: string;
+  /** The SOP this assignment follows. */
+  sop_id?: string;
 }
 
 export interface LiveWorkOrder {
@@ -131,6 +133,8 @@ export interface LiveWorkOrder {
   assignee?: string;
   due?: string;
   status: string;
+  /** The SOP this work follows. */
+  sop_id?: string;
 }
 
 export interface WeatherReading {
@@ -413,6 +417,23 @@ export async function listDispatches(
   opts: { limit?: number; offset?: number } = {},
 ): Promise<Page<LiveDispatch>> {
   return page<LiveDispatch>("list_dispatches", { office_id: officeId, ...opts });
+}
+
+export async function saveDispatch(args: {
+  office_id: string;
+  title: string;
+  staff_id: string;
+  estate?: string;
+  status?: string;
+  due?: string;
+  dispatch_id?: string;
+  sop_id?: string;
+}): Promise<{ success: boolean; dispatch: LiveDispatch }> {
+  return refuse(await callTool<{ success: boolean; dispatch: LiveDispatch }>("save_dispatch", { ...args }), "save_dispatch");
+}
+
+export async function setDispatchStatus(dispatchId: string, status: string): Promise<{ success: boolean }> {
+  return refuse(await callTool<{ success: boolean }>("set_dispatch_status", { dispatch_id: dispatchId, status }), "set_dispatch_status");
 }
 
 export async function listWorkOrders(
@@ -1215,6 +1236,30 @@ export async function listCommissions(officeId: string, kind: "property" | "asse
   );
 }
 
+export interface LiveZone {
+  id: string;
+  office_id: string;
+  property_id: string;
+  name: string;
+}
+
+export async function listZones(
+  officeId: string,
+  opts: { limit?: number; offset?: number } = {},
+): Promise<Page<LiveZone>> {
+  return page<LiveZone>("list_zones", { office_id: officeId, ...opts });
+}
+
+/** Every row of a paged list. */
+export async function everyPage<T>(read: (offset: number) => Promise<Page<T>>): Promise<T[]> {
+  const rows: T[] = [];
+  for (;;) {
+    const next = await read(rows.length);
+    rows.push(...next.rows);
+    if (!next.rows.length || rows.length >= next.total) return rows;
+  }
+}
+
 export interface LiveSop {
   id: string;
   office_id: string;
@@ -1225,7 +1270,10 @@ export interface LiveSop {
   cadence: string;
   next_due?: string;
   last_completed_at?: string;
-  steps?: string[];
+  /** The procedure in markdown. Lists leave it out; open the SOP by its ref. */
+  body?: string;
+  /** False when the SOP is only a title so far. */
+  written?: boolean;
   assignee?: string;
   notes?: string;
   archived?: boolean;
@@ -1526,7 +1574,7 @@ export async function deleteDocument(docId: string): Promise<{
 
 export function folioRecordRef(
   officeId: string,
-  kind: "property" | "asset" | "person" | "vendor" | "staff" | "work_order" | "budget" | "expense",
+  kind: "property" | "zone" | "asset" | "person" | "vendor" | "staff" | "work_order" | "budget" | "expense" | "document" | "sop",
   id: string,
 ): string {
   return `folio://office/${officeId}/${kind}/${id}`;

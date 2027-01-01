@@ -1963,11 +1963,6 @@ textarea.field {
   }
 }
 
-.sop-steps {
-  margin: 0.55rem 0 0;
-  padding-left: 1.2rem;
-}
-
 .year-field {
   display: inline-flex;
   align-items: center;
@@ -4330,4 +4325,257 @@ main:has(> .folio-page[data-lens="principal"]) {
 
 .tag-select-foot .field {
   width: auto;
+}
+
+/* SOPs: one page that reads like paper, its editor, and its printed sheet. */
+.sop-name {
+  color: var(--ink);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.sop-name:hover {
+  text-decoration: underline;
+}
+
+.sop-page {
+  padding: clamp(1rem, 4vw, 2.25rem);
+}
+
+.sop-page > * {
+  max-width: 44rem;
+  margin-inline: auto;
+}
+
+.sop-title {
+  margin: 0.2rem auto 0;
+  font-size: clamp(1.5rem, 4vw, 2rem);
+  line-height: 1.2;
+}
+
+.sop-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem 2rem;
+  margin: 1rem auto 1.5rem;
+  padding: 0.75rem 0;
+  border-block: 1px solid var(--line);
+}
+
+.sop-facts dt {
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+.sop-facts dd {
+  margin: 0;
+}
+
+.sop-body {
+  gap: 0.9rem;
+  font-size: 1.0625rem;
+  line-height: 1.65;
+}
+
+.sop-body h2,
+.sop-body h3 {
+  font-family: var(--font-display);
+  font-weight: 600;
+}
+
+.sop-body h2 {
+  margin-top: 0.9rem;
+  font-size: 1.35rem;
+}
+
+.sop-body h3 {
+  margin-top: 0.5rem;
+  font-size: 1.125rem;
+}
+
+.sop-body li + li {
+  margin-top: 0.5rem;
+}
+
+.sop-body ol > li::marker {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.sop-body li > blockquote,
+.sop-body li > p + p {
+  margin-top: 0.5rem;
+}
+
+.sop-body blockquote {
+  padding: 0.6rem 0.9rem;
+  border: 1px solid color-mix(in srgb, var(--bronze) 45%, var(--line));
+  border-radius: 0.6rem;
+  background-color: color-mix(in srgb, var(--bronze) 10%, var(--card));
+  color: var(--ink);
+}
+
+.sop-body a,
+.sop-link {
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-color: var(--bronze);
+  text-decoration-thickness: 0.1em;
+  text-underline-offset: 0.18em;
+}
+
+.sop-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: inherit;
+  cursor: pointer;
+}
+
+.sop-unwritten {
+  display: grid;
+  justify-items: start;
+  gap: 0.7rem;
+}
+
+.sop-editor-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+  margin: 1rem 0 0.5rem;
+}
+
+.sop-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.15rem;
+}
+
+.sop-tool {
+  display: inline-grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border: 0;
+  border-radius: 0.5rem;
+  background: none;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.sop-tool:hover {
+  background-color: var(--card-2);
+}
+
+.sop-text {
+  min-height: 22rem;
+  padding: 0.8rem;
+  font-size: 1rem;
+  line-height: 1.55;
+  resize: vertical;
+}
+
+.record-picker {
+  flex: 1 1 15rem;
+  max-width: 24rem;
+}
+
+.form-field {
+  display: grid;
+  gap: 0.25rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.form-field .tag-picker-box {
+  max-width: none;
+  font-size: 0.875rem;
+  font-weight: 400;
+}
+
+.sop-sheet {
+  display: none;
+}
+
+@media print {
+  body:has(> .sop-sheet) > :not(.sop-sheet) {
+    display: none !important;
+  }
+
+  body:has(> .sop-sheet) {
+    background: #fff;
+  }
+
+  .sop-sheet {
+    --ink: #000;
+    --muted: #444;
+    --line: #bbb;
+    --tb-muted: #444;
+    --tb-line: #bbb;
+    display: block;
+    page: sop;
+    background: #fff;
+    color: #000;
+    font-size: 11pt;
+  }
+
+  .sop-sheet h1 {
+    margin: 0.1rem 0 0;
+    font-family: var(--font-display);
+    font-size: 22pt;
+    line-height: 1.15;
+  }
+
+  .sop-sheet-kicker,
+  .sop-sheet-foot {
+    margin: 0;
+    font-size: 9pt;
+    color: #444;
+  }
+
+  .sop-sheet-foot {
+    margin-top: 1.5rem;
+    padding-top: 0.5rem;
+    border-top: 1px solid #bbb;
+  }
+
+  .sop-sheet .sop-body {
+    display: block;
+    font-size: 11pt;
+    line-height: 1.5;
+  }
+
+  .sop-sheet .sop-body > * + * {
+    margin-top: 0.7rem;
+  }
+
+  .sop-sheet h2,
+  .sop-sheet h3 {
+    break-after: avoid;
+  }
+
+  .sop-sheet li,
+  .sop-sheet blockquote,
+  .sop-sheet tr,
+  .sop-sheet img {
+    break-inside: avoid;
+  }
+
+  .sop-sheet blockquote {
+    background: none;
+    border-color: #777;
+  }
+
+  .sop-sheet .sop-body a[href^="http"]::after {
+    content: " (" attr(href) ")";
+    font-size: 9pt;
+    overflow-wrap: anywhere;
+  }
+}
+
+@page sop {
+  margin: 18mm;
 }

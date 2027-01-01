@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import { clampPage, filterRows, type SortDir } from "@tollbooth-dpyc/web";
 import { PageControls, SortHeader, TableFilter, TableShell, useAppShell } from "@tollbooth-dpyc/web/react";
 import {
@@ -8,7 +9,6 @@ import {
   type StaffMember,
   type StaffStatus,
 } from "../data/folio.ts";
-import { newId } from "../data/store.ts";
 import { EmptyState, FolioNotice } from "../components/FolioNotice.tsx";
 import { FolioGhost } from "../components/FolioGhost.tsx";
 import { FolioModal } from "../components/FolioModal.tsx";
@@ -21,14 +21,19 @@ import { PropertyPhoto } from "../components/PropertyPhoto.tsx";
 import type { ParcelCandidate, SavedParcelProperty } from "../data/parcels.ts";
 import {
   deleteProperty,
+  everyPage,
+  folioFailureMessage,
   folioSubjectRef,
   getAsset,
   getProperty,
   listAssets,
   listDispatches,
   listProperties,
+  listSops,
   listStaff as listLiveStaff,
   listWorkOrders,
+  saveDispatch,
+  setDispatchStatus,
   savedPropertyFromLive,
   type LiveAsset,
 } from "../lib/mcp.ts";
@@ -36,6 +41,7 @@ import { CommissionMarketCard, PurserCard, type CommissionTarget } from "../comp
 import { clearHoldings, holdingsKey, readHoldings, rememberHoldings } from "../lib/folioHoldings.ts";
 import { rememberSectionCount } from "../lib/folioCounts.ts";
 import { useFolioLoad } from "../lib/useFolioLoad.ts";
+import { readSopAddress, sopHref } from "../lib/folioLinks.ts";
 import { useOpenHolding, type HoldingAddress } from "../lib/openHolding.ts";
 import { usePriceSignals } from "../lib/usePriceSignals.ts";
 import { AssetForm } from "../components/AssetForm.tsx";
@@ -43,6 +49,8 @@ import { InfoTip } from "@tollbooth-dpyc/web/react";
 import { CardActions } from "../components/CardActions.tsx";
 import { OfficeBadge, canManageMembers, useOffice } from "../office.tsx";
 import { RenewalsPanel } from "../components/RenewalsPanel.tsx";
+import { RecordPicker } from "../components/RecordPicker.tsx";
+import { SopReader } from "../components/SopReader.tsx";
 import { SopsPanel } from "../components/SopsPanel.tsx";
 import { BudgetsPanel } from "../components/BudgetsPanel.tsx";
 import { AttachmentsPanel } from "../components/AttachmentsPanel.tsx";
@@ -68,6 +76,7 @@ const STATUSES = ["All", "Open", "Booked", "Waiting"] as const;
 const STATUS_LABELS: Record<string, string> = { Dispatched: "Assigned" };
 const statusLabel = (status: string) => STATUS_LABELS[status] ?? status;
 const DISPATCH_STATUSES: DispatchStatus[] = ["Queued", "Dispatched", "In Progress", "Done"];
+const DISPATCH_WIRE: Record<DispatchStatus, string> = { Queued: "queued", Dispatched: "dispatched", "In Progress": "in_progress", Done: "done" };
 const PAGE_SIZE = 20;
 type HoldingRow = {
   id: string;
@@ -173,6 +182,10 @@ export default function Steward({ hideHeader = false, section = "properties" }: 
   const [staff, setStaff] = useState<StaffMember[]>([]);
   const [dispatches, setDispatches] = useState<Dispatch[]>([]);
   const [dispatchDraft, setDispatchDraft] = useState<Dispatch | null>(null);
+  const [dispatchFault, setDispatchFault] = useState("");
+  const [savingDispatch, setSavingDispatch] = useState(false);
+  const [params] = useSearchParams();
+  const openSop = section === "sops" ? readSopAddress(params.get("sop")) : null;
   const [savedProperties, setSavedProperties] = useState<SavedParcelProperty[]>([]);
   const [liveAssets, setLiveAssets] = useState<LiveAsset[]>([]);
   const rememberProperty = (row: SavedParcelProperty) =>
@@ -252,6 +265,7 @@ export default function Steward({ hideHeader = false, section = "properties" }: 
         priority: ((row.priority || "medium").replace(/^./, (c) => c.toUpperCase()) as "High" | "Medium" | "Low"),
         assignee: row.assignee || "",
         due: row.due || "",
+        sopId: row.sop_id || "",
         status: row.status === "booked" ? "Booked" : row.status === "waiting" ? "Waiting" : "Open",
       })),
       staff: staffPage.rows.map((row) => ({
@@ -278,6 +292,7 @@ export default function Steward({ hideHeader = false, section = "properties" }: 
               ? "Done"
               : "Queued") as DispatchStatus,
         due: row.due || "",
+        sopId: row.sop_id || "",
       })),
     };
   });
@@ -297,6 +312,21 @@ export default function Steward({ hideHeader = false, section = "properties" }: 
     setLiveAssets(folio.data.assets);
     setTagCatalog(folio.data.tagsInUse ?? []);
   }, [folio.data]);
+
+  // Assignments and work orders hold the SOP's id; its title comes from the office's SOPs.
+  const [sopTitles, setSopTitles] = useState<Record<string, string>>({});
+  const citingOffices = [...new Set([...(folio.data?.dispatches ?? []), ...(folio.data?.queue ?? [])].filter((row) => row.sopId && (section === "assignments" || section === "work-orders")).map((row) => row.officeId))].sort().join(",");
+  useEffect(() => {
+    if (!citingOffices) return;
+    let gone = false;
+    void Promise.allSettled(citingOffices.split(",").map((office) => everyPage((offset) => listSops(office, { include_archived: true, limit: 100, offset }))))
+      .then((answers) => {
+        if (gone) return;
+        const found = answers.flatMap((answer) => (answer.status === "fulfilled" ? answer.value : []));
+        setSopTitles((current) => ({ ...current, ...Object.fromEntries(found.map((row) => [row.id, row.title])) }));
+      });
+    return () => { gone = true; };
+  }, [citingOffices]);
 
   const rows = useMemo(() => {
     const scoped = (folio.data?.queue ?? []).filter((item) => {
@@ -395,42 +425,72 @@ export default function Steward({ hideHeader = false, section = "properties" }: 
       title: item.task,
     })),
   ];
+  const sopSubjects = [
+    ...savedProperties
+      .filter((row) => matches(row.officeId))
+      .map((row) => ({ ref: folioSubjectRef(row.officeId, "property", row.id), label: row.name })),
+    ...liveAssets
+      .filter((row) => matches(row.office_id))
+      .map((row) => ({ ref: folioSubjectRef(row.office_id, "asset", row.id), label: row.name })),
+  ];
+  const sopTitle = (id: string) => sopTitles[id] || "SOP";
   const defaultOffice: OfficeId = scope === "all" ? (offices[0]?.id ?? "") : scope;
   const canWrite = canManageMembers(officeRole(scope === "all" ? defaultOffice : scope));
 
-  function persistStaff(next: StaffMember[]) {
-    setStaff(next);
-  }
-
-  function persistDispatches(next: Dispatch[]) {
-    setDispatches(next);
-  }
-
   function startDispatch() {
+    setDispatchFault("");
     setDispatchDraft({
-      id: newId("dp"),
+      id: "",
       officeId: defaultOffice,
       title: "",
       estate: "",
-      staffId: staff.find((row) => row.officeId === defaultOffice)?.id ?? staff[0]?.id ?? "",
+      staffId: staff.find((row) => row.officeId === defaultOffice)?.id ?? "",
       status: "Queued",
       due: "",
+      sopId: "",
     });
   }
 
-  function saveDispatchDraft() {
-    if (!dispatchDraft) return;
-    const title = dispatchDraft.title.trim();
-    if (!title || !dispatchDraft.staffId) return;
-    const cleaned = { ...dispatchDraft, title, estate: dispatchDraft.estate.trim() };
-    const exists = dispatches.some((row) => row.id === cleaned.id);
-    persistDispatches(exists ? dispatches.map((row) => (row.id === cleaned.id ? cleaned : row)) : [cleaned, ...dispatches]);
-    persistStaff(staff.map((row) => (row.id === cleaned.staffId && cleaned.status !== "Done" ? { ...row, status: "Dispatched" } : row)));
-    setDispatchDraft(null);
+  function editDispatch(row: Dispatch) {
+    setDispatchFault("");
+    setDispatchDraft({ ...row });
   }
 
-  function setDispatchStatus(id: string, next: DispatchStatus) {
-    persistDispatches(dispatches.map((row) => (row.id === id ? { ...row, status: next } : row)));
+  async function saveDispatchDraft() {
+    if (!dispatchDraft) return;
+    setDispatchFault("");
+    setSavingDispatch(true);
+    try {
+      await saveDispatch({
+        office_id: dispatchDraft.officeId,
+        title: dispatchDraft.title.trim(),
+        staff_id: dispatchDraft.staffId,
+        estate: dispatchDraft.estate.trim(),
+        status: DISPATCH_WIRE[dispatchDraft.status],
+        due: dispatchDraft.due,
+        dispatch_id: dispatchDraft.id,
+        sop_id: dispatchDraft.sopId,
+      });
+      setDispatchDraft(null);
+      folio.retry();
+    } catch (err) {
+      setDispatchFault(folioFailureMessage(err, "The assignment could not be saved."));
+    } finally {
+      setSavingDispatch(false);
+    }
+  }
+
+  async function moveDispatch(row: Dispatch, next: DispatchStatus) {
+    const show = (status: DispatchStatus) =>
+      setDispatches((current) => current.map((item) => (item.id === row.id ? { ...item, status } : item)));
+    setDispatchFault("");
+    show(next);
+    try {
+      await setDispatchStatus(row.id, DISPATCH_WIRE[next]);
+    } catch (err) {
+      show(row.status);
+      setDispatchFault(folioFailureMessage(err, "The status could not be saved."));
+    }
   }
 
   async function removeProperty(row: SavedParcelProperty) {
@@ -694,7 +754,10 @@ export default function Steward({ hideHeader = false, section = "properties" }: 
                         </td>
                       ) : null}
                       <td>{item.asset}</td>
-                      <td>{item.task}</td>
+                      <td>
+                        {item.task}
+                        {item.sopId ? <div><Link to={sopHref(item.officeId, item.sopId)}>{sopTitle(item.sopId)}</Link></div> : null}
+                      </td>
                       <td>{item.priority}</td>
                       <td>{item.assignee}</td>
                       <td className="num">{item.due}</td>
@@ -734,19 +797,11 @@ export default function Steward({ hideHeader = false, section = "properties" }: 
       )}
 
       {folio.failed || !folio.data || section !== "sops" ? null : (
-          <SopsPanel
-            officeId={scope}
-            canWrite={canWrite}
-            hideHeading
-            subjects={[
-              ...savedProperties
-                .filter((row) => matches(row.officeId))
-                .map((row) => ({ ref: folioSubjectRef(row.officeId, "property", row.id), label: row.name })),
-              ...liveAssets
-                .filter((row) => matches(row.office_id))
-                .map((row) => ({ ref: folioSubjectRef(row.office_id, "asset", row.id), label: row.name })),
-            ]}
-          />
+          openSop ? (
+            <SopReader officeId={openSop.officeId} sopId={openSop.id} editing={params.get("edit") === "1"} subjects={sopSubjects} />
+          ) : (
+            <SopsPanel officeId={scope === "all" && offices.length === 1 ? offices[0].id : scope} canWrite={canWrite} hideHeading subjects={sopSubjects} />
+          )
       )}
 
       {folio.failed || !folio.data || section !== "budgets" ? null : (
@@ -771,14 +826,17 @@ export default function Steward({ hideHeader = false, section = "properties" }: 
           <section className="stack" aria-label="Assignments">
             <div className="meta-row">
               <InfoTip label="About assignments" text="An assignment is a task given to one member of the Steward's Crew, with its estate, status, and due date." />
-              <CardActions>
-                <button type="button" className="chip chip-accent" onClick={startDispatch}>
-                  New assignment
-                </button>
-              </CardActions>
+              {canWrite ? (
+                <CardActions>
+                  <button type="button" className="chip chip-accent" onClick={startDispatch}>
+                    New assignment
+                  </button>
+                </CardActions>
+              ) : null}
             </div>
+            {dispatchFault && !dispatchDraft ? <p role="alert" className="muted">{dispatchFault}</p> : null}
             {visibleDispatches.length === 0 && folio.data ? (
-              <EmptyState scene="jet" title="No assignments on this folio yet." action={{ label: "New assignment", onClick: startDispatch }} />
+              <EmptyState scene="jet" title="No assignments on this folio yet." action={canWrite ? { label: "New assignment", onClick: startDispatch } : undefined} />
             ) : folio.data ? (
               <>
                 <TableShell classNames={TABLE_SHELL_COMPACT}>
@@ -801,11 +859,14 @@ export default function Steward({ hideHeader = false, section = "properties" }: 
                             <OfficeBadge officeId={row.officeId} />
                           </td>
                         ) : null}
-                        <td style={{ whiteSpace: "normal" }}>{row.title}</td>
+                        <td style={{ whiteSpace: "normal" }}>
+                          {row.title}
+                          {row.sopId ? <div><Link to={sopHref(row.officeId, row.sopId)}>{sopTitle(row.sopId)}</Link></div> : null}
+                        </td>
                         <td>{row.estate}</td>
                         <td>{staff.find((member) => member.id === row.staffId)?.name ?? row.staffId}</td>
                         <td>
-                          <select className="field" aria-label={`Status ${row.title}`} value={row.status} onChange={(e) => setDispatchStatus(row.id, e.target.value as DispatchStatus)}>
+                          <select className="field" aria-label={`Status ${row.title}`} value={row.status} disabled={!canManageMembers(officeRole(row.officeId))} onChange={(e) => void moveDispatch(row, e.target.value as DispatchStatus)}>
                             {DISPATCH_STATUSES.map((s) => (
                               <option key={s} value={s}>{statusLabel(s)}</option>
                             ))}
@@ -814,7 +875,7 @@ export default function Steward({ hideHeader = false, section = "properties" }: 
                         <td className="num">{row.due || "—"}</td>
                         <td>
                           <CardActions>
-                            <button type="button" className="chip" onClick={() => setDispatchDraft({ ...row })}>
+                            <button type="button" className="chip" onClick={() => editDispatch(row)}>
                               Edit
                             </button>
                           </CardActions>
@@ -914,7 +975,7 @@ export default function Steward({ hideHeader = false, section = "properties" }: 
       ) : null}
 
       {dispatchDraft ? (
-        <FolioModal title={dispatches.some((row) => row.id === dispatchDraft.id) ? "Edit assignment" : "New assignment"} onClose={() => setDispatchDraft(null)}>
+        <FolioModal title={dispatchDraft.id ? "Edit assignment" : "New assignment"} onClose={() => setDispatchDraft(null)}>
           <div className="form-grid">
             <label className="form-span">
               Task
@@ -927,7 +988,8 @@ export default function Steward({ hideHeader = false, section = "properties" }: 
             <label>
               Staff
               <select className="field" value={dispatchDraft.staffId} onChange={(e) => setDispatchDraft({ ...dispatchDraft, staffId: e.target.value })}>
-                {staff.map((member) => (
+                {dispatchDraft.staffId ? null : <option value="">Choose a crew member</option>}
+                {staff.filter((member) => member.officeId === dispatchDraft.officeId).map((member) => (
                   <option key={member.id} value={member.id}>
                     {member.name}
                   </option>
@@ -946,10 +1008,28 @@ export default function Steward({ hideHeader = false, section = "properties" }: 
               Due
               <input className="field" type="date" value={dispatchDraft.due} onChange={(e) => setDispatchDraft({ ...dispatchDraft, due: e.target.value })} />
             </label>
+            <div className="form-span form-field">
+              <span>SOP to follow</span>
+              <RecordPicker
+                officeId={dispatchDraft.officeId}
+                kinds={["sop"]}
+                label="SOP to follow"
+                placeholder="Type to find an SOP"
+                held={dispatchDraft.sopId ? sopTitle(dispatchDraft.sopId) : ""}
+                onPick={(option) => {
+                  if (option) setSopTitles((current) => ({ ...current, [option.id]: option.label }));
+                  setDispatchDraft({ ...dispatchDraft, sopId: option?.id ?? "", title: dispatchDraft.title || option?.label || "" });
+                }}
+              />
+            </div>
           </div>
+          {staff.some((member) => member.officeId === dispatchDraft.officeId) ? null : (
+            <p className="muted">This office has no crew yet. Add a person to the crew under People first.</p>
+          )}
+          {dispatchFault ? <p role="alert" className="muted">{dispatchFault}</p> : null}
           <div className="card-actions" style={{ marginTop: "0.7rem" }}>
-            <button type="button" className="chip chip-accent" onClick={saveDispatchDraft}>
-              Save
+            <button type="button" className="chip chip-accent" disabled={savingDispatch || !dispatchDraft.title.trim() || !dispatchDraft.staffId} onClick={() => void saveDispatchDraft()}>
+              {savingDispatch ? "Saving…" : "Save"}
             </button>
             <button type="button" className="chip" onClick={() => setDispatchDraft(null)}>
               Cancel

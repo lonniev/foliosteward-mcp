@@ -53,6 +53,8 @@ A service record holds work already done on an asset or property: the date, the 
 
 ## Reporting
 
+An SOP is one page of markdown about an asset, property, or zone: numbered steps, cautions, emoji, web links, calendar dates, and links to people, places, equipment, Vault files, and other SOPs. A link's address is the record's `folio://` ref, and a save refuses one that is not in the office. The app shows the page, edits it, and exports it as a PDF. A crew assignment or work order cites an SOP by `sop_id`. The `sop-from-description` playbook teaches the calling agent to write one from a steward's account, and `date-for-seasonal-task` to choose its date from past years and the GoodEarth plot.
+
 Report tools assemble folio records into a data package. A steward can ask an agent: `Generate for me the Expenses data for 12/26 for <address>`. Each report tool accepts `period` as mm/yy and `address` as the property street address. These pages assemble folio records. They are not tax or legal advice. Obligations live in one catalog: `foliosteward_list_obligations` and `foliosteward_get_obligation`. A steward can record a newly researched obligation with `foliosteward_record_obligation`. The federal baseline is curated seed data. California, Texas, Florida, Virginia, and Vermont ship as dated seed rows, and unconfirmed items stay unverified. A jurisdiction with no obligations returns `no obligations recorded for <jurisdiction> yet` and points to the `jurisdiction-obligations` playbook. Narrative packets are playbooks: counsel briefing, family-council packet, and year-end CPA inputs.
 
 ## Public records

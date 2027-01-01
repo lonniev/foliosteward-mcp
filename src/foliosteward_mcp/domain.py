@@ -1307,14 +1307,16 @@ async def save_dispatch(store: FolioStore, steward: str, **fields: Any) -> dict[
     office = await _office(store, steward, str(fields.get("office_id") or ""))
     staff_id = require_id(str(fields.get("staff_id") or ""), field="staff_id")
     await store.get_row("staff", steward, staff_id)
+    dispatch_id = optional_id(fields.get("dispatch_id") or fields.get("id"), field="dispatch_id") or new_id("dsp")
     row = {
-        "id": optional_id(fields.get("dispatch_id") or fields.get("id"), field="dispatch_id") or new_id("dsp"),
+        "id": dispatch_id,
         "office_id": office["id"],
         "title": clip(fields.get("title"), field="title", required=True, limit=300),
         "estate": clip(fields.get("estate") or "", field="estate"),
         "staff_id": staff_id,
         "status": one_of(str(fields.get("status") or "queued"), DISPATCH_STATUSES, field="status"),
         "due": clip(fields.get("due") or "", field="due", limit=40),
+        "sop_id": await _cited_sop(store, steward, "dispatches", dispatch_id, office["id"], fields.get("sop_id")),
     }
     saved = await store.upsert("dispatches", steward, row)
     if saved["status"] != "done":
@@ -1330,10 +1332,32 @@ async def set_dispatch_status(store: FolioStore, steward: str, dispatch_id: str,
     return {"success": True, "dispatch": await store.upsert("dispatches", steward, row)}
 
 
+async def _cited_sop(
+    store: FolioStore, steward: str, kind: str, row_id: str, office_id: str, sop_id: str | None,
+) -> str:
+    """The SOP a work order or dispatch follows. None keeps the one on file, and "" removes it."""
+    if sop_id is None:
+        try:
+            return str((await store.get_row(kind, steward, row_id)).get("sop_id") or "")
+        except NotFound:
+            return ""
+    wanted = optional_id(sop_id, field="sop_id")
+    if not wanted:
+        return ""
+    try:
+        sop = await store.get_row("sops", steward, wanted)
+    except NotFound as exc:
+        raise FolioError("sop_id does not name an SOP in this office") from exc
+    if str(sop.get("office_id") or "") != office_id:
+        raise FolioError("sop_id does not name an SOP in this office")
+    return wanted
+
+
 async def save_work_order(store: FolioStore, steward: str, **fields: Any) -> dict[str, Any]:
     office = await _office(store, steward, str(fields.get("office_id") or ""))
+    work_order_id = optional_id(fields.get("work_order_id") or fields.get("id"), field="work_order_id") or new_id("wrk")
     row = {
-        "id": optional_id(fields.get("work_order_id") or fields.get("id"), field="work_order_id") or new_id("wrk"),
+        "id": work_order_id,
         "office_id": office["id"],
         "asset": clip(fields.get("asset") or "", field="asset"),
         "task": clip(fields.get("task"), field="task", required=True, limit=300),
@@ -1342,6 +1366,7 @@ async def save_work_order(store: FolioStore, steward: str, **fields: Any) -> dic
         "due": clip(fields.get("due") or "", field="due", limit=40),
         "status": one_of(str(fields.get("status") or "open"), WORK_STATUSES, field="status"),
         "vendor_id": optional_id(fields.get("vendor_id"), field="vendor_id"),
+        "sop_id": await _cited_sop(store, steward, "work_orders", work_order_id, office["id"], fields.get("sop_id")),
     }
     return {"success": True, "work_order": await store.upsert("work_orders", steward, row)}
 

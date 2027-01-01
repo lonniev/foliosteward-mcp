@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import calendar
 import json
+import re
 from datetime import UTC, date, datetime
 from typing import Any
 
@@ -24,6 +25,9 @@ from foliosteward_mcp.validate import (
 )
 
 SOP_SUBJECT_KINDS = ("property", "zone", "asset")
+MAX_BODY = 20_000
+# A citation is an ordinary markdown link whose address is a folio ref.
+_CITATION = re.compile(r"folio://[^\s)>\]\"']+")
 CADENCE_MONTHS = {
     "monthly": 1,
     "quarterly": 3,
@@ -80,6 +84,46 @@ def parse_steps(raw: Any) -> list[str]:
     return steps
 
 
+def sop_body(row: dict[str, Any]) -> str:
+    """The SOP's markdown. An SOP saved before markdown holds only a list of steps, so number those."""
+    body = str(row.get("body") or "")
+    if body:
+        return body
+    return "\n".join(f"{number}. {step}" for number, step in enumerate(row.get("steps") or [], start=1))
+
+
+def present(row: dict[str, Any]) -> dict[str, Any]:
+    """The SOP as tools return it: one markdown ``body``, and whether anybody has written it yet."""
+    out = {key: value for key, value in row.items() if key != "steps"}
+    out["body"] = sop_body(row)
+    out["written"] = bool(out["body"].strip())
+    return out
+
+
+async def citations(store: FolioStore, steward: str, office_id: str, body: str) -> list[dict[str, str]]:
+    """Every folio record the markdown links to. Refuses a link that leads nowhere in this office."""
+    found: dict[str, dict[str, str]] = {}
+    for link in _CITATION.findall(body):
+        try:
+            parsed = parse_ref(link)
+        except FolioError as exc:
+            raise FolioError(f"body links to {link}, which is not a folio ref") from exc
+        if parsed["ref"] in found:
+            continue
+        refusal = f"body links to {link}, which is not in this office"
+        if parsed["office_id"] != office_id:
+            raise FolioError(refusal)
+        try:
+            row = await store.get_row(parsed["table"], steward, parsed["id"])
+        except NotFound as exc:
+            raise FolioError(refusal) from exc
+        if parsed["kind"] != "office" and str(row.get("office_id") or "") != office_id:
+            raise FolioError(refusal)
+        name = row.get("name") or row.get("title") or row.get("task") or row.get("filename") or row.get("policy_number") or ""
+        found[parsed["ref"]] = {"ref": parsed["ref"], "kind": parsed["kind"], "name": str(name)}
+    return list(found.values())
+
+
 async def require_sop_subject(store: FolioStore, steward: str, office_id: str, subject_ref: str) -> dict[str, str]:
     office_id = require_id(office_id, field="office_id")
     parsed = parse_ref(subject_ref)
@@ -97,10 +141,7 @@ async def require_sop_subject(store: FolioStore, steward: str, office_id: str, s
 
 
 def _archived(row: dict[str, Any]) -> bool:
-    value = row.get("archived")
-    if isinstance(value, bool):
-        return value
-    return str(value or "").strip().lower() in {"1", "true", "yes"}
+    return _flag(row.get("archived"))
 
 
 async def list_sops(
@@ -138,7 +179,7 @@ async def list_sops(
         due = str(row.get("next_due") or "")
         if due_before and (not due or due > due_before):
             continue
-        kept.append(row)
+        kept.append(present(row))
     kept.sort(key=lambda item: (str(item.get("next_due") or "9999-99-99"), str(item.get("title") or ""), str(item.get("id") or "")))
     page = kept[skip : skip + size]
     nxt = skip + len(page)
@@ -152,71 +193,57 @@ async def list_sops(
     }
 
 
+def _flag(value: Any) -> bool:
+    return value if isinstance(value, bool) else str(value or "").strip().lower() in {"1", "true", "yes"}
+
+
 async def save_sop(store: FolioStore, steward: str, **fields: Any) -> dict[str, Any]:
+    """Create an SOP, or change the fields given. None keeps what is on file, and "" clears it."""
     office_id = require_id(str(fields.get("office_id") or ""), field="office_id")
     await store.get_row("offices", steward, office_id)
     sop_id = optional_id(fields.get("sop_id") or fields.get("id"), field="sop_id") or new_id("sop")
-    existing: dict[str, Any] = {}
     try:
         existing = await store.get_row("sops", steward, sop_id)
     except NotFound:
         existing = {}
-    subject_ref = clip(
-        fields.get("subject_ref") if fields.get("subject_ref") not in (None, "") else existing.get("subject_ref"),
-        field="subject_ref",
-        required=True,
-        limit=200,
+    if existing and str(existing.get("office_id") or "") != office_id:
+        raise FolioError("sop_id does not name an SOP in this office")
+
+    def kept(name: str) -> Any:
+        value = fields.get(name)
+        return (existing.get(name) or "") if value is None else value
+
+    parsed = await require_sop_subject(
+        store, steward, office_id, clip(fields.get("subject_ref") or existing.get("subject_ref"), field="subject_ref", required=True, limit=200),
     )
-    parsed = await require_sop_subject(store, steward, office_id, subject_ref)
-    zone = clip(fields.get("zone") if fields.get("zone") not in (None,) else existing.get("zone") or "", field="zone")
+    zone = clip(kept("zone"), field="zone")
     if parsed["kind"] == "zone" and not zone:
-        zone_row = await store.get_row("zones", steward, parsed["id"])
-        zone = str(zone_row.get("name") or "")
-    archived = fields.get("archived")
-    if archived in (None, ""):
-        archived_flag = _archived(existing) if existing else False
-    elif isinstance(archived, bool):
-        archived_flag = archived
+        zone = str((await store.get_row("zones", steward, parsed["id"])).get("name") or "")
+    if fields.get("body") is not None:
+        body = fields["body"]
+    elif fields.get("steps") not in (None, "", []):
+        body = sop_body({"steps": parse_steps(fields["steps"])})
     else:
-        archived_flag = str(archived).strip().lower() in {"1", "true", "yes"}
-    steps_raw = fields.get("steps") if fields.get("steps") not in (None, "") else existing.get("steps") or []
+        body = sop_body(existing)
+    body = clip(body, field="body", limit=MAX_BODY)
+    cited = await citations(store, steward, office_id, body)
     row = {
         "id": sop_id,
         "office_id": office_id,
         "subject_ref": parsed["ref"],
         "zone": zone,
-        "title": clip(fields.get("title") if fields.get("title") not in (None, "") else existing.get("title"), field="title", required=True),
-        "category": one_of(
-            str(fields.get("category") or existing.get("category") or "general"),
-            SOP_CATEGORIES,
-            field="category",
-        ),
-        "cadence": one_of(
-            str(fields.get("cadence") or existing.get("cadence") or "on_demand"),
-            SOP_CADENCES,
-            field="cadence",
-        ),
-        "next_due": require_iso_date(
-            fields.get("next_due") if fields.get("next_due") not in (None,) else existing.get("next_due") or "",
-            field="next_due",
-            required=False,
-        ),
-        "last_completed_at": existing.get("last_completed_at") or "",
-        "steps": parse_steps(steps_raw),
-        "assignee": clip(
-            fields.get("assignee") if fields.get("assignee") not in (None,) else existing.get("assignee") or "",
-            field="assignee",
-        ),
-        "notes": clip(
-            fields.get("notes") if fields.get("notes") not in (None,) else existing.get("notes") or "",
-            field="notes",
-            limit=2000,
-        ),
-        "archived": archived_flag,
+        "title": clip(fields.get("title") or existing.get("title"), field="title", required=True),
+        "category": one_of(str(kept("category") or "general"), SOP_CATEGORIES, field="category"),
+        "cadence": one_of(str(kept("cadence") or "on_demand"), SOP_CADENCES, field="cadence"),
+        "next_due": require_iso_date(kept("next_due"), field="next_due", required=False),
+        "last_completed_at": clip(str(fields.get("last_completed_at") or existing.get("last_completed_at") or ""), field="last_completed_at", limit=40),
+        "steps": [],
+        "body": body,
+        "assignee": clip(kept("assignee"), field="assignee"),
+        "notes": clip(kept("notes"), field="notes", limit=2000),
+        "archived": _flag(kept("archived")),
     }
-    if fields.get("last_completed_at") not in (None, ""):
-        row["last_completed_at"] = clip(str(fields.get("last_completed_at")), field="last_completed_at", limit=40)
-    return {"success": True, "sop": await store.upsert("sops", steward, row)}
+    return {"success": True, "sop": present(await store.upsert("sops", steward, row)), "citations": cited}
 
 
 async def delete_sop(store: FolioStore, steward: str, sop_id: str, *, archive: bool = True) -> dict[str, Any]:
@@ -225,7 +252,7 @@ async def delete_sop(store: FolioStore, steward: str, sop_id: str, *, archive: b
     if archive:
         row["archived"] = True
         saved = await store.upsert("sops", steward, row)
-        return {"success": True, "sop_id": sop_id, "archived": True, "sop": saved}
+        return {"success": True, "sop_id": sop_id, "archived": True, "sop": present(saved)}
     office_id = str(row.get("office_id") or "")
     for run in await _all_kind_rows(store, "sop_runs", steward, office_id=office_id, filters={"sop_id": sop_id}):
         await store.delete("sop_runs", steward, run["id"])
@@ -263,6 +290,7 @@ async def complete_sop(store: FolioStore, steward: str, **fields: Any) -> dict[s
             due=str(sop.get("next_due") or completed_on),
             status="done",
             priority="medium",
+            sop_id=sop_id,
         )
         work_order = saved_order["work_order"]
         work_order_id = str(work_order.get("id") or "")
@@ -279,7 +307,7 @@ async def complete_sop(store: FolioStore, steward: str, **fields: Any) -> dict[s
     sop["last_completed_at"] = completed_at
     sop["next_due"] = next_due
     saved_sop = await store.upsert("sops", steward, sop)
-    payload: dict[str, Any] = {"success": True, "sop": saved_sop, "run": saved_run}
+    payload: dict[str, Any] = {"success": True, "sop": present(saved_sop), "run": saved_run}
     if work_order is not None:
         payload["work_order"] = work_order
         payload["work_order_ref"] = format_ref("work_order", office_id, work_order_id)
