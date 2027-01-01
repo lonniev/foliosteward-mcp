@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { formatHumidity, formatTemperatureRange } from "@tollbooth-dpyc/web";
 import { useAppShell, useUnits } from "@tollbooth-dpyc/web/react";
@@ -7,6 +7,7 @@ import { BookAssetDialog } from "./BookAssetDialog.tsx";
 import { FolioDialog } from "./FolioDialog.tsx";
 import { FolioNotice } from "./FolioNotice.tsx";
 import { PeerConnect } from "./PeerConnect.tsx";
+import { SpreadName } from "./SpreadName.tsx";
 import { CardRows, SpreadCard, useSpreadCard, type Card } from "./SpreadCard.tsx";
 import {
   bookingEvents,
@@ -51,9 +52,6 @@ import { useFolioLoad } from "../lib/useFolioLoad.ts";
 import { downloadVaultFile, isPreviewable } from "../lib/vault.ts";
 import { weatherFacts } from "../lib/weatherFacts.ts";
 
-const HOLD_MS = 550;
-const HOLD_SLIP_PX = 10;
-
 type CardId = "health" | "outdoors" | "indoors" | "safety" | "devices" | "value" | "place" | "day" | "care" | "insurance";
 
 function asOfText(value: string | undefined): string {
@@ -68,107 +66,6 @@ function doneText(item: Upkeep, today: string): string {
 
 function newestFirst(a: LiveDocument, b: LiveDocument): number {
   return (b.created_at || b.updated_at || "").localeCompare(a.created_at || a.updated_at || "");
-}
-
-function Pencil() {
-  return (
-    <svg aria-hidden="true" width="17" height="17" viewBox="0 0 17 17">
-      <path d="M1.5 15.5l1-4L12 2l3 3-9.5 9.5z" />
-    </svg>
-  );
-}
-
-/** The asset's name. Press and hold it, or use the pencil, to rename. */
-function SpreadName({ name, canEdit, onRename }: { name: string; canEdit: boolean; onRename: (name: string) => Promise<void> }) {
-  const [draft, setDraft] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState("");
-  const input = useRef<HTMLInputElement>(null);
-  const hold = useRef<{ timer: number; x: number; y: number } | null>(null);
-  const editing = draft != null;
-
-  useEffect(() => {
-    if (!editing) return;
-    input.current?.focus();
-    input.current?.select();
-  }, [editing]);
-  useEffect(() => () => letGo(), []);
-
-  function letGo() {
-    if (hold.current) window.clearTimeout(hold.current.timer);
-    hold.current = null;
-  }
-  function edit() {
-    letGo();
-    setProblem("");
-    setDraft(name);
-  }
-  function press(event: ReactPointerEvent) {
-    if (!canEdit || event.button) return;
-    letGo();
-    hold.current = { timer: window.setTimeout(edit, HOLD_MS), x: event.clientX, y: event.clientY };
-  }
-  function slide(event: ReactPointerEvent) {
-    if (hold.current && Math.hypot(event.clientX - hold.current.x, event.clientY - hold.current.y) > HOLD_SLIP_PX) letGo();
-  }
-  async function save() {
-    const next = (draft ?? "").trim();
-    if (!next || next === name) {
-      setDraft(null);
-      return;
-    }
-    setBusy(true);
-    setProblem("");
-    try {
-      await onRename(next);
-      setDraft(null);
-    } catch (err) {
-      setProblem(folioFailureMessage(err, "The name could not be saved."));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  if (editing) {
-    return (
-      <form className="spread-rename" onSubmit={(event) => { event.preventDefault(); void save(); }}>
-        <label htmlFor="spread-name">Name of this asset</label>
-        <input
-          id="spread-name"
-          ref={input}
-          value={draft}
-          autoComplete="off"
-          onChange={(event) => setDraft(event.target.value)}
-          onKeyDown={(event) => { if (event.key === "Escape") setDraft(null); }}
-        />
-        <div>
-          <button type="submit" className="spread-text-button is-strong" disabled={busy}>Save</button>
-          <button type="button" className="spread-text-button" onClick={() => setDraft(null)} disabled={busy}>Cancel</button>
-        </div>
-        {problem ? <p role="alert">{problem}</p> : null}
-      </form>
-    );
-  }
-  return (
-    <div className={`spread-name spread-touch${canEdit ? " can-edit" : ""}`}>
-      <h2
-        title={canEdit ? "Press and hold to rename" : undefined}
-        onPointerDown={press}
-        onPointerMove={slide}
-        onPointerUp={letGo}
-        onPointerLeave={letGo}
-        onPointerCancel={letGo}
-        onContextMenu={canEdit ? (event) => event.preventDefault() : undefined}
-      >
-        {name}
-      </h2>
-      {canEdit ? (
-        <button type="button" className="spread-icon spread-more" aria-label="Rename this asset" onClick={edit}>
-          <Pencil />
-        </button>
-      ) : null}
-    </div>
-  );
 }
 
 /** The filed document behind the value, newest first. */
@@ -557,7 +454,7 @@ export function AssetSpread({
     <article className="spread" aria-label={item.name}>
       <section className="spread-sheet" aria-label="About this asset">
         <div className="spread-title">
-          <SpreadName name={item.name} canEdit={canManage} onRename={onRename} />
+          <SpreadName noun="asset" name={item.name} canEdit={canManage} onRename={onRename} />
           <hr />
           {place && property?.goodearth_plot_id ? (
             <a className="spread-place spread-touch is-rest" href={goodEarthPlotUrl(property.goodearth_plot_id)} target="_blank" rel="noopener noreferrer" aria-label={`${place}. Opens its GoodEarth plot in a new tab`}>

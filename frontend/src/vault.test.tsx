@@ -321,6 +321,25 @@ describe("vault page", () => {
     expect(await screen.findByRole("dialog", { name: "Add file" })).toBeInTheDocument();
   });
 
+  it("renames a file in place and stays on it when its place in the list moves", async () => {
+    const user = await openPage("principal");
+    await user.click(await screen.findByRole("button", { name: "Rename this file" }));
+    const held = [...vaultRows];
+    vi.mocked(saveDocument).mockImplementationOnce(async (args) => {
+      const document = { ...vaultRows[0], title: String(args.title) };
+      vaultRows.splice(0, 1);
+      vaultRows.push(document);
+      return { success: true, document };
+    });
+    const field = screen.getByLabelText("Name of this file");
+    await user.clear(field);
+    await user.type(field, "Vendor certificate{Enter}");
+    await waitFor(() => expect(screen.getByText("3 of 3", { exact: false })).toBeInTheDocument());
+    expect(screen.getByRole("heading", { name: "Vendor certificate" })).toBeInTheDocument();
+    expect(saveDocument).toHaveBeenLastCalledWith(expect.objectContaining({ doc_id: "doc-1", title: "Vendor certificate", filename: "coi.pdf" }));
+    vaultRows.splice(0, vaultRows.length, ...held);
+  });
+
   it("gives the principal one file at a time, and hands its management to the steward", async () => {
     const user = await openPage("principal");
     const first = await screen.findByRole("article", { name: "Vendor COI" });
