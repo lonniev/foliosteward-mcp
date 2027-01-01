@@ -306,8 +306,9 @@ describe("steward holdings table", () => {
     await user.click(screen.getByRole("button", { name: "Save asset" }));
     expect(saveAsset).toHaveBeenCalled();
 
-    const lodgeRow = screen.getByRole("cell", { name: "Cedar lodge" }).closest("tr") as HTMLElement;
+    const lodgeRow = (await screen.findByRole("cell", { name: "Cedar lodge" })).closest("tr") as HTMLElement;
     await user.click(within(lodgeRow).getByRole("button", { name: "Edit" }));
-    expect(screen.getByRole("dialog", { name: "Edit property" })).toBeInTheDocument();
+    // Edit reads the full record before it opens.
+    expect(await screen.findByRole("dialog", { name: "Edit property" })).toBeInTheDocument();
   });
 });
