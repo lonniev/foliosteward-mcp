@@ -1,10 +1,9 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { generateSecretKey, getPublicKey, nip19 } from "nostr-tools";
 import { setSessionNsec, setStoredNpub } from "@tollbooth-dpyc/web";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App.tsx";
-import { playbookMarkdown } from "./pages/Harness.tsx";
 
 vi.mock("./lib/mcp.ts", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./lib/mcp.ts")>();
@@ -57,21 +56,32 @@ beforeEach(() => {
 });
 
 describe("harness playbooks", () => {
-  it("renders the visitor demo playbook as Markdown with an ordered list", async () => {
+  it("lets a guest find the page from Welcome and read the real playbooks", async () => {
+    vi.mocked(listPlaybooks).mockResolvedValue({
+      success: true, total: 2, limit: 100, offset: 0,
+      rows: [
+        { id: "get-started", title: "Get Started", summary: "Welcome a new person." },
+        { id: "care-for-boats", title: "Care For Boats", summary: "Start looking after a boat." },
+      ],
+    });
+    vi.mocked(getPlaybook).mockImplementation(async (id) => ({ id, title: id, summary: "", body: `# Guide ${id}\n\n1. Ask where she lies.` }));
+    window.history.pushState({}, "", "/");
     const user = userEvent.setup();
     render(<App />);
-    expect(screen.getByText(/Demo playbook catalog for visitors/)).toBeInTheDocument();
-    await user.selectOptions(screen.getByLabelText("Playbook"), "Dispatch Vetted Artisan via CommissionMarket");
-    const article = document.querySelector("article.playbook");
-    expect(article?.querySelector(".tb-md")).not.toBeNull();
-    expect(article?.querySelector("ol")).not.toBeNull();
-    expect(screen.getByRole("heading", { name: "Dispatch Vetted Artisan via CommissionMarket" })).toBeInTheDocument();
-    expect(screen.getByText("Pick a vetted specialist.")).toBeInTheDocument();
-    expect(article?.textContent).not.toMatch(/`/);
+    const nav = screen.getByRole("navigation", { name: "Main" });
+    expect(within(nav).getAllByRole("link").map((link) => link.textContent)).toEqual(["Welcome", "Harness"]);
+    await user.click(within(nav).getByRole("link", { name: "Harness" }));
+    expect(screen.getByRole("heading", { level: 1, name: "Harness" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Guide get-started" })).toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText("Playbook"), "Care For Boats");
+    expect(await screen.findByRole("heading", { name: "Guide care-for-boats" })).toBeInTheDocument();
+    expect(document.querySelector("article.playbook ol")).not.toBeNull();
+    expect(document.body.textContent).not.toMatch(/demo|sign in to read/i);
+    expect(listOffices).not.toHaveBeenCalled();
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
     await user.click(screen.getByRole("button", { name: "Copy the request" }));
-    expect(writeText).toHaveBeenCalledWith('Use FolioSteward\'s "Dispatch Vetted Artisan via CommissionMarket" playbook to help me.');
+    expect(writeText).toHaveBeenCalledWith('Use FolioSteward\'s "Care For Boats" playbook to help me.');
     expect(await screen.findByText("Copied", { selector: "button" })).toBeInTheDocument();
   });
 
@@ -143,16 +153,5 @@ describe("harness playbooks", () => {
     expect(screen.queryByText("Body of p-1")).not.toBeInTheDocument();
     await user.selectOptions(screen.getByLabelText("Playbook"), "Playbook 2");
     expect(await screen.findByRole("button", { name: /try again|retry/i })).toBeInTheDocument();
-  });
-
-  it("builds Markdown from steps when a catalog row has no body", () => {
-    expect(
-      playbookMarkdown({
-        id: "legacy",
-        title: "Legacy",
-        summary: "Keep the steps.",
-        steps: ["Call `foliosteward_list_vendors`."],
-      }),
-    ).toContain("1. Call `foliosteward_list_vendors`.");
   });
 });

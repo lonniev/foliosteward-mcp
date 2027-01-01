@@ -20,6 +20,8 @@ configureTollbooth({
   mcpUrl: (import.meta.env.VITE_MCP_URL as string) || "/mcp",
   operatorUrl: "https://foliosteward-mcp.fastmcp.app",
   quietTools: ["service_status", "check_balance"],
+  // The playbooks are open to everyone, so they are read without an npub: a guest, or a lapsed sign-in, still gets them.
+  extraBootstrapTools: ["list_playbooks", "get_playbook"],
 });
 
 configureDebugLog({ persist: true });

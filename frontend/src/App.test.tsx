@@ -186,13 +186,12 @@ describe("harness", () => {
     expect(document.body.textContent).not.toMatch(/estatespace|estate space|lily|competitor|competitive/i);
   });
 
-  it("lets a stranger read the labeled demo playbook catalog", async () => {
-    const user = userEvent.setup();
+  it("tells a guest honestly, with a Retry, when the playbooks cannot be read", async () => {
     window.history.pushState({}, "", "/harness");
     render(<App />);
-    expect(screen.getByText(/Demo playbook catalog for visitors/)).toBeInTheDocument();
-    await user.selectOptions(screen.getByLabelText("Playbook"), "renewal");
-    expect(screen.getByRole("heading", { name: "90-Day Renewal & Warranty Audit" })).toBeInTheDocument();
+    expect(screen.getByText("Bring the AI you already use.")).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Retry" })).toBeInTheDocument();
+    expect(screen.queryByLabelText("Playbook")).not.toBeInTheDocument();
   });
 });
 

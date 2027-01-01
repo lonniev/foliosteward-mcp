@@ -215,7 +215,7 @@ describe("signed-in folio truth", () => {
     expect(document.body.textContent).not.toMatch(SAMPLE);
 
     await user.click(screen.getByRole("link", { name: "Harness" }));
-    expect(await screen.findByText("No playbooks on this folio yet.")).toBeInTheDocument();
+    expect(await screen.findByText("No playbooks yet.")).toBeInTheDocument();
     expectDecorativeScene("/images/planes.jpg");
     expect(document.body.textContent).not.toMatch(SAMPLE);
   });

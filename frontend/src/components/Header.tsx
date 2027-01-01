@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { BookOpen, ChartColumn, Landmark, Scale, ScrollText, Users, Vault, type LucideIcon } from "lucide-react";
+import { BookOpen, ChartColumn, DoorOpen, Landmark, Scale, ScrollText, Users, Vault, type LucideIcon } from "lucide-react";
 import {
   ProfileSettings,
   SiteNav,
@@ -14,6 +14,14 @@ import { isFolioPath } from "../lib/folioSections.ts";
 
 const navIcon = (Icon: LucideIcon) => <Icon size={16} strokeWidth={1.5} />;
 
+const HARNESS = { href: "/harness", label: "Harness", icon: navIcon(ScrollText) };
+
+/** What someone who has not signed in can open. */
+const GUEST_PAGES = [
+  { href: "/", label: "Welcome", icon: navIcon(DoorOpen), end: true },
+  HARNESS,
+];
+
 const PAGES = [
   { href: "/", label: "Folio", icon: navIcon(BookOpen), end: true },
   { href: "/people", label: "People", icon: navIcon(Users) },
@@ -21,7 +29,7 @@ const PAGES = [
   { href: "/reporting", label: "Reporting", icon: navIcon(ChartColumn) },
   { href: "/vault", label: "Vault", icon: navIcon(Vault) },
   { href: "/sources", label: "Sources", icon: navIcon(Landmark) },
-  { href: "/harness", label: "Harness", icon: navIcon(ScrollText) },
+  HARNESS,
 ];
 
 const NAV_CLASSES: SiteNavClassNames = {
@@ -108,7 +116,7 @@ export default function Header() {
       <header className="site-header">
         <SiteNav
           brand={<Brand to="/" />}
-          items={[{ href: "/", label: "Welcome", end: true }]}
+          items={[...GUEST_PAGES]}
           isActive={(href, item) => (href === "/" ? isFolioPath(pathname) : matchesPath(pathname, href, item.end))}
           renderLink={({ href, ...props }) => <Link to={href} {...props} />}
           account={{
