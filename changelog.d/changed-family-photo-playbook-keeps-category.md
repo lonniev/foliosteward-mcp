@@ -1,0 +1,1 @@
+- The `family-member-from-photo` playbook keeps the category of someone already listed under Family, such as an owner saved from a parcel record.
