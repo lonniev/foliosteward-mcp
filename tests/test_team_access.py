@@ -59,6 +59,7 @@ async def test_a_seat_opens_nothing_until_the_office_sets_a_rule_for_the_team(ho
     assert (await _call("list_sops", npub=al))["rows"] == []
     assert (await _call("list_family_offices", npub=al))["rows"] == []
     shown = await _call("list_access", office_id=home["office"], npub=home["owner"])
+    assert {row["who"] for row in shown["rows"] if not row["kind"]} == {"principal", "steward"}
     crew = next(row for row in shown["not_yet_open"] if row["team"] == "crew")
     assert [who["npub"] for who in crew["people"]] == [al]
     opened = await _set(home, "crew", "suggested")
