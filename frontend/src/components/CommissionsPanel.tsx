@@ -20,7 +20,7 @@ export function CommissionsPanel({
   preloaded?: Awaited<ReturnType<typeof listCommissions>> | null;
 }) {
   const { session } = useAppShell();
-  const fetched = useFolioLoad(session.signedIn && preloaded === undefined, `${officeId}:${kind}:${id}`, () => listCommissions(officeId, kind, id));
+  const fetched = useFolioLoad(session.signedIn && preloaded === undefined, `commissions-panel:${officeId}:${kind}:${id}`, () => listCommissions(officeId, kind, id));
   const load = preloaded !== undefined
     ? { data: preloaded, failed: false, fault: null, loading: false, retry: () => undefined }
     : fetched;

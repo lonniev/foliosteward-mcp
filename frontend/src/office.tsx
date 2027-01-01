@@ -1,11 +1,12 @@
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { currentBalance, onBalanceChange } from "@tollbooth-dpyc/web";
 import { useAppShell } from "@tollbooth-dpyc/web/react";
 import type { FamilyOffice, OfficeId } from "./data/folio.ts";
-import { bumpFolioRefresh } from "./lib/folioRefresh.ts";
+import { retryUnfunded } from "./lib/useFolioLoad.ts";
 import { listOffices, type FolioFault } from "./lib/mcp.ts";
 import { useFolioLoad } from "./lib/useFolioLoad.ts";
-import { usePriceSignals } from "./lib/usePriceSignals.ts";
+import { resetFolioCache } from "./lib/folioQuery.ts";
+import { forgetEveryPhoto } from "./lib/propertyPhoto.ts";
 
 export const ALL_OFFICES = "all" as const;
 export type OfficeScope = typeof ALL_OFFICES | string;
@@ -45,8 +46,16 @@ function readScope(): OfficeScope {
 export function OfficeProvider({ children }: { children: ReactNode }) {
   const { session } = useAppShell();
   const [scope, setScopeState] = useState<OfficeScope>(() => readScope());
-  const prices = usePriceSignals();
-  const folio = useFolioLoad(session.signedIn && prices.ready, "offices", async () => {
+  // What is held belongs to whoever read it: a sign-out or another sign-in starts empty.
+  const who = session.signedIn ? session.npub : "";
+  const held = useRef(who);
+  useEffect(() => {
+    if (held.current === who) return;
+    held.current = who;
+    resetFolioCache();
+    forgetEveryPhoto();
+  }, [who]);
+  const folio = useFolioLoad(session.signedIn, "offices", async () => {
     const page = await listOffices("all");
     return page.rows.map((row) => ({
       id: row.id as OfficeId,
@@ -63,7 +72,7 @@ export function OfficeProvider({ children }: { children: ReactNode }) {
     let prev = currentBalance().bal?.balance_api_sats;
     return onBalanceChange(() => {
       const next = currentBalance().bal?.balance_api_sats;
-      if (typeof next === "number" && typeof prev === "number" && next > prev) bumpFolioRefresh();
+      if (typeof next === "number" && typeof prev === "number" && next > prev) void retryUnfunded();
       if (typeof next === "number") prev = next;
     });
   }, []);
@@ -81,7 +90,7 @@ export function OfficeProvider({ children }: { children: ReactNode }) {
       officeRole: (officeId) => offices.find((office) => office.id === officeId)?.yourRoles?.[0] ?? "",
       crossOffice: scope === ALL_OFFICES,
       offices,
-      officesReady: !session.signedIn || folio.data != null || folio.failed || prices.ready,
+      officesReady: !session.signedIn || folio.data != null || folio.failed,
       officesLoading: session.signedIn && (folio.loading || folio.fetching),
       officesFailed: session.signedIn && folio.failed,
       officesFault: folio.fault,
@@ -89,7 +98,7 @@ export function OfficeProvider({ children }: { children: ReactNode }) {
       officesAsked: true,
       askOffices: () => undefined,
     };
-  }, [scope, offices, session.signedIn, folio.data, folio.failed, folio.fault, folio.loading, folio.fetching, folio.retry, prices.ready]);
+  }, [scope, offices, session.signedIn, folio.data, folio.failed, folio.fault, folio.loading, folio.fetching, folio.retry]);
 
   return <OfficeContext.Provider value={value}>{children}</OfficeContext.Provider>;
 }

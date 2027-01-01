@@ -19,7 +19,7 @@ export function PropertyWeather({
   const { session } = useAppShell();
   const units = useUnits();
   const live = session.signedIn && preloaded === undefined;
-  const weatherLoad = useFolioLoad(live, propertyId, async () => {
+  const weatherLoad = useFolioLoad(live, `weather-panel:${propertyId}`, async () => {
     const answer = await propertyWeather(propertyId);
     return {
       readings: answer.readings ?? [],

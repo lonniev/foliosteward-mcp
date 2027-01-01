@@ -4,7 +4,6 @@ import { generateSecretKey, getPublicKey, nip19 } from "nostr-tools";
 import { setSessionNsec, setStoredNpub } from "@tollbooth-dpyc/web";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App.tsx";
-import { setPriceModelForTest } from "./lib/usePriceSignals.ts";
 import type { SavedParcelProperty } from "./data/parcels.ts";
 
 vi.mock("./lib/mcp.ts", async (importOriginal) => {
@@ -139,28 +138,6 @@ function paidBreakdown(): Record<string, number> {
 beforeEach(() => {
   localStorage.clear();
   localStorage.setItem("foliosteward:office", "of1");
-  setPriceModelForTest({
-    status: "ok",
-    tools: [
-      "list_family_offices",
-      "list_properties",
-      "list_assets",
-      "list_tasks",
-      "list_staff",
-      "get_office_services",
-      "get_property",
-      "property_weather",
-      "property_site",
-      "residence_status",
-    ].map((name) => ({
-      tool_id: name,
-      tool_name: `foliosteward_${name}`,
-      price_sats: 5,
-      category: "read",
-      intent: "",
-      priced: true,
-    })),
-  });
   for (const fn of Object.values(PAID)) vi.mocked(fn).mockClear();
   vi.mocked(listOffices).mockResolvedValue({
     success: true,
@@ -306,18 +283,6 @@ describe("paid folio calls after the fetch cleanup", () => {
     expect(breakdown.getOfficeServices).toBeUndefined();
     expect(breakdown.checkOfficeServices).toBeUndefined();
     expect(paidCallCount()).toBe(4);
-  });
-
-  it("does not reload holdings lists when the lens switches", async () => {
-    signInForTest();
-    window.history.pushState({}, "", "/");
-    const user = userEvent.setup();
-    render(<App />);
-    expect(await screen.findByText("Primary Residence")).toBeInTheDocument();
-    const before = vi.mocked(listProperties).mock.calls.length;
-    await user.click(screen.getByRole("button", { name: "Steward" }));
-    expect(await screen.findByRole("cell", { name: /Primary Residence/ })).toBeInTheDocument();
-    expect(vi.mocked(listProperties).mock.calls.length).toBe(before);
   });
 
   it("counts opening Primary Residence property detail", async () => {

@@ -8,7 +8,6 @@ import App from "./App.tsx";
 import { TagInput } from "./components/TagInput.tsx";
 import { TagSelect } from "./components/TagSelect.tsx";
 import { TagPicker } from "./components/TagPicker.tsx";
-import { clearHoldings, holdingsKey, rememberHoldings } from "./lib/folioHoldings.ts";
 
 vi.mock("./lib/mcp.ts", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./lib/mcp.ts")>();
@@ -129,8 +128,8 @@ describe("holding tags", () => {
     expect(within(holdings).queryByRole("button", { name: /^#/ })).not.toBeInTheDocument();
     await user.type(within(holdings).getByRole("combobox", { name: "Filter by tag" }), "ya{Enter}");
     expect(within(holdings).getByRole("button", { name: "Remove #Yacht" })).toBeInTheDocument();
-    expect(listAssets).toHaveBeenCalledWith("of1", expect.objectContaining({ tags: "Yacht", match: "all", limit: 20, offset: 0 }));
-    expect(listProperties).toHaveBeenCalledWith("of1", expect.objectContaining({ tags: "Yacht", match: "all", limit: 20, offset: 0 }));
+    expect(listAssets).toHaveBeenCalledWith("of1", expect.objectContaining({ tags: "Yacht", match: "all", limit: 100, offset: 0 }));
+    expect(listProperties).toHaveBeenCalledWith("of1", expect.objectContaining({ tags: "Yacht", match: "all", limit: 100, offset: 0 }));
   });
 
   it("offers matching tags in use, picks by key or click, and removes with Backspace", async () => {
@@ -194,25 +193,6 @@ describe("holding tags", () => {
     await user.click(trigger);
     await user.click(screen.getByRole("button", { name: "Elsewhere" }));
     expect(trigger).toHaveAttribute("aria-expanded", "false");
-  });
-
-  it("counts each tag once when the list comes from the held holdings", async () => {
-    signInForTest();
-    rememberHoldings({
-      key: holdingsKey("of1", "", "all"),
-      properties: [],
-      assets: [{ id: "ast-1", office_id: "of1", category: "yacht", name: "Harbor launch", tags: ["Yacht"] }],
-      propertyTotal: 0,
-      assetTotal: 1,
-      tagsInUse: [{ tag: "Yacht", count: 1 }],
-      limit: 50,
-    });
-    const user = userEvent.setup();
-    render(<App />);
-    await screen.findByRole("cell", { name: "Harbor launch" });
-    await user.click(screen.getByRole("combobox", { name: "Filter by tag" }));
-    expect(within(screen.getByRole("listbox", { name: "Tags" })).getByRole("option")).toHaveTextContent("#Yacht1");
-    clearHoldings();
   });
 
   it("saves a new asset with tags from the tag input", async () => {

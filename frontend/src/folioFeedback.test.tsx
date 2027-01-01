@@ -285,7 +285,6 @@ describe("connected services", () => {
       services: { office_id: "of1", goodearth_service: "goodearth@tollbooth-dpyc.org", homedata_agent: "home-data-agent@tollbooth-dpyc.org", updated_at: "" },
     });
     await openServicesTab();
-    await userEvent.click(await screen.findByRole("button", { name: "Load services" }));
     const inputs = await screen.findAllByRole("textbox", { name: /NIP-05 or npub/ });
     expect(inputs[0]).toHaveValue("goodearth@tollbooth-dpyc.org");
     expect(getOfficeServices).toHaveBeenCalledWith("of1");
@@ -306,7 +305,6 @@ describe("connected services", () => {
       services: { office_id: "of1", goodearth_service: "", homedata_agent: "", updated_at: "" },
     });
     await openServicesTab();
-    await userEvent.click(await screen.findByRole("button", { name: "Load services" }));
     const inputs = await screen.findAllByRole("textbox", { name: /NIP-05 or npub/ });
     await userEvent.type(inputs[0], "good earth");
     await userEvent.click(screen.getByRole("button", { name: "Save links" }));
@@ -331,7 +329,6 @@ describe("connected service lights", () => {
     vi.mocked(peerConnect).mockResolvedValue({ success: true, phrase: "folio-phrase", relay: "wss://relay.example" });
     vi.mocked(peerConnectFinish).mockResolvedValue({ success: true });
     await openServicesTab();
-    await userEvent.click(await screen.findByRole("button", { name: "Load services" }));
     await userEvent.click(await screen.findByRole("button", { name: "Check services" }));
     expect(await screen.findByText("Public GoodEarth · Answering · connect your npub")).toBeInTheDocument();
     expect(screen.getByText("Live · connected")).toBeInTheDocument();
@@ -353,7 +350,6 @@ describe("connected service lights", () => {
       homedata: unlinked(),
     });
     await openServicesTab();
-    await userEvent.click(await screen.findByRole("button", { name: "Load services" }));
     await userEvent.click(await screen.findByRole("button", { name: "Check services" }));
     expect(await screen.findByText("goodearth_service: no NIP-05 name 'nobody'")).toBeInTheDocument();
     expect(screen.getByText("Not linked")).toBeInTheDocument();

@@ -24,7 +24,6 @@ import { useFolioLoad } from "../lib/useFolioLoad.ts";
 import { holdingHref } from "../lib/openHolding.ts";
 import { canManageMembers, useOffice } from "../office.tsx";
 import { FolioGhost } from "../components/FolioGhost.tsx";
-import { usePriceSignals } from "../lib/usePriceSignals.ts";
 import { useLens } from "../lens.tsx";
 import {
   DATE_PRESET_LABELS,
@@ -111,10 +110,9 @@ export default function Vault() {
   }, [folder, officeId]);
   const dateRange = vaultDateRange(datePreset, dateFrom, dateTo);
   const filtersActive = Boolean(name.trim() || content.trim() || datePreset !== "any");
-  const prices = usePriceSignals();
   const load = useFolioLoad(
-    session.signedIn && Boolean(officeId) && prices.ready,
-    `${officeId}:${folder}:${name}:${content}:${datePreset}:${dateFrom}:${dateTo}:${offset}`,
+    session.signedIn && Boolean(officeId),
+    `vault:${officeId}:${folder}:${name}:${content}:${datePreset}:${dateFrom}:${dateTo}:${offset}`,
     () =>
       listDocuments(officeId, {
         folder_path: folder === "/" ? "" : folder,
@@ -125,11 +123,11 @@ export default function Vault() {
         ...dateRange,
       }),
   );
-  const members = useFolioLoad(session.signedIn && Boolean(officeId) && canWrite, officeId, () =>
+  const members = useFolioLoad(session.signedIn && Boolean(officeId) && canWrite, `vault-members:${officeId}`, () =>
     listOfficeMembers(officeId, "active", 0),
   );
   // Audience picker needs the office roster, not one table page. Cap at 100 rather than walking every page.
-  const people = useFolioLoad(session.signedIn && Boolean(officeId) && canWrite, `${officeId}:people`, () =>
+  const people = useFolioLoad(session.signedIn && Boolean(officeId) && canWrite, `vault-people:${officeId}`, () =>
     listPeople(officeId, "", { limit: 100 }),
   );
   const audience = useMemo(
@@ -455,7 +453,7 @@ export default function Vault() {
           {fault ? <p className="muted" role="alert">{fault}</p> : null}
           {load.failed ? (
             <FolioGhost lens={lens} banner={<FolioNotice fault={load.fault} message={load.message} onRetry={load.retry} />} />
-          ) : session.signedIn && Boolean(officeId) && prices.ready && !load.data && !load.failed ? (
+          ) : session.signedIn && Boolean(officeId) && !load.data && !load.failed ? (
             <FolioGhost lens={lens} />
           ) : null}
           {!load.failed && visible.length === 0 && load.data ? (

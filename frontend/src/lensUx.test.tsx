@@ -281,7 +281,7 @@ describe("steward holdings table", () => {
 
     const holdings = screen.getByRole("region", { name: "Assets" });
     await user.type(within(holdings).getByRole("combobox", { name: "Filter by tag" }), "yacht{Enter}");
-    expect(listAssets).toHaveBeenCalledWith("of1", expect.objectContaining({ tags: "Yacht", match: "all", limit: 20, offset: 0 }));
+    expect(listAssets).toHaveBeenCalledWith("of1", expect.objectContaining({ tags: "Yacht", match: "all", limit: 100, offset: 0 }));
 
     await user.click(within(holdings).getByRole("button", { name: "Remove #Yacht" }));
     await user.click(within(holdings).getByRole("button", { name: "Next →" }));

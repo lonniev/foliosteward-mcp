@@ -6,7 +6,7 @@ import { EmptyState, FolioNotice } from "../components/FolioNotice.tsx";
 import { CardActions } from "../components/CardActions.tsx";
 import { PageHeader } from "../components/PageHeader.tsx";
 import { FOLIO_NS } from "../i18n/register.ts";
-import { budgetSummary, listProperties, runReport, type BudgetSummary, type ReportResult, type ReportSection } from "../lib/mcp.ts";
+import { budgetSummary, WHOLE_LIST, listProperties, runReport, type BudgetSummary, type ReportResult, type ReportSection } from "../lib/mcp.ts";
 import { BudgetSummaryTable } from "../components/BudgetSummaryTable.tsx";
 import {
   DEADLINE_REPORT,
@@ -26,7 +26,6 @@ import {
   type ReportId,
 } from "../lib/reporting.ts";
 import { useFolioLoad } from "../lib/useFolioLoad.ts";
-import { holdingsKey, readHoldings } from "../lib/folioHoldings.ts";
 import { useOffice } from "../office.tsx";
 import { FolioGhost } from "../components/FolioGhost.tsx";
 import { useLens } from "../lens.tsx";
@@ -99,21 +98,18 @@ export default function Reporting() {
   const [propertyId, setPropertyId] = useState("");
   const [exportFault, setExportFault] = useState(false);
   const [copied, setCopied] = useState(false);
-  const asked = true;
-
-  const held = readHoldings(holdingsKey(officeId || "all", "", "all"));
-  const properties = useFolioLoad(session.signedIn && Boolean(officeId) && asked && !held, officeId, async () => {
-    const page = await listProperties(officeId);
+  const properties = useFolioLoad(session.signedIn && Boolean(officeId), `report-properties:${officeId}`, async () => {
+    const page = await listProperties(officeId, WHOLE_LIST);
     return page.rows;
   });
-  const propertyRows = held?.properties.map((row) => ({ id: row.id, office_id: row.officeId, name: row.name })) ?? properties.data ?? [];
+  const propertyRows = properties.data ?? [];
 
   const chosen = REPORTS.find((item) => item.id === report) ?? REPORTS[0];
   const previewKey = `${officeId}:${report}:${year}:${month}:${propertyId}`;
-  const preview = useFolioLoad(session.signedIn && Boolean(officeId) && !budgetsView && asked, previewKey, async () => {
+  const preview = useFolioLoad(session.signedIn && Boolean(officeId) && !budgetsView, `report:${previewKey}`, async () => {
     return runReport(report, reportArgs({ officeId, report, year, month, propertyId }));
   });
-  const budgetPreview = useFolioLoad(session.signedIn && Boolean(officeId) && budgetsView && asked, `${officeId}:budgets:${year}:${propertyId}`, async () => {
+  const budgetPreview = useFolioLoad(session.signedIn && Boolean(officeId) && budgetsView, `report-budgets:${officeId}:${year}:${propertyId}`, async () => {
     const selected = propertyRows.find((row) => row.id === propertyId);
     const subject = selected ? `folio://office/${officeId}/property/${selected.id}` : "";
     return budgetSummary(officeId, { fiscal_year: year, subject_ref: subject || undefined });
@@ -121,7 +117,7 @@ export default function Reporting() {
 
   const calendarNeeded = !budgetsView && report !== DEADLINE_REPORT;
   const calendarKey = `${officeId}:deadlines:${year}:${propertyId}`;
-  const calendar = useFolioLoad(session.signedIn && Boolean(officeId) && calendarNeeded && asked, calendarKey, async () => {
+  const calendar = useFolioLoad(session.signedIn && Boolean(officeId) && calendarNeeded, `report:${calendarKey}`, async () => {
     return runReport(DEADLINE_REPORT, reportArgs({ officeId, report: DEADLINE_REPORT, year, month, propertyId }));
   });
 

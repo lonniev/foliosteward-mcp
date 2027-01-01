@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { BookAssetDialog, type BookableAsset } from "./BookAssetDialog.tsx";
 import { FolioGhost } from "./FolioGhost.tsx";
 import { FolioNotice } from "./FolioNotice.tsx";
@@ -9,7 +9,6 @@ import {
 } from "../lib/mcp.ts";
 import { bookingDay } from "../lib/schedule.ts";
 import { useFolioLoad } from "../lib/useFolioLoad.ts";
-import { usePriceSignals } from "../lib/usePriceSignals.ts";
 import { useLens, type FolioLens } from "../lens.tsx";
 import { canManageMembers, useOffice } from "../office.tsx";
 
@@ -51,22 +50,15 @@ export function UpcomingBookings({
 }) {
   const role = useBookingRole(officeId);
   const lens = useBookingLens();
-  const prices = usePriceSignals();
-  const [asked, setAsked] = useState(false);
   const [booking, setBooking] = useState(false);
-  const auto = prices.mayAutoCall("list_bookings");
   const subjectRef = folioSubjectRef(officeId, kind, id);
-  const load = useFolioLoad(prices.ready && (auto || asked), `${subjectRef}:upcoming`, async () => {
+  const load = useFolioLoad(true, `upcoming:${subjectRef}`, async () => {
     const page = await listBookings(officeId, subjectRef, { limit: 20, offset: 0 });
     return upcoming(page.rows);
   });
   const canBook = lens !== "steward";
   const canConfirm = canBook && canManageMembers(role);
   const assets: BookableAsset[] = [{ id, officeId, name, tags, kind }];
-
-  useEffect(() => {
-    setAsked(false);
-  }, [subjectRef]);
 
   return (
     <section className="upcoming-bookings" aria-label="Upcoming bookings">
@@ -80,10 +72,6 @@ export function UpcomingBookings({
       </div>
       {load.failed ? (
         <FolioGhost lens={lens} banner={<FolioNotice fault={load.fault} onRetry={load.retry} />} />
-      ) : !auto && !asked && !load.data ? (
-        <button type="button" className="chip" onClick={() => setAsked(true)}>
-          Load
-        </button>
       ) : load.loading || load.fetching ? (
         <div className="schedule-ghost" aria-hidden="true">
           <span />

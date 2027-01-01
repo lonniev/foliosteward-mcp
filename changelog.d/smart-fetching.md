@@ -1,0 +1,1 @@
+Pages read what they show on their own: the Show the calendar, Load schedule, Show the policies, and Load services taps are gone. Answers are shared across a page and kept for the visit, so a reload or a second view of the same list costs nothing, and a save has the lists read again. Photos are kept in the browser.

@@ -4,7 +4,7 @@ import { generateSecretKey, getPublicKey, nip19 } from "nostr-tools";
 import { setSessionNsec, setStoredNpub } from "@tollbooth-dpyc/web";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App.tsx";
-import { bumpFolioRefresh } from "./lib/folioRefresh.ts";
+import { retryUnfunded } from "./lib/useFolioLoad.ts";
 import { FolioError } from "./lib/mcp.ts";
 
 vi.mock("./lib/mcp.ts", async (importOriginal) => {
@@ -199,7 +199,6 @@ describe("signed-in folio truth", () => {
     expect(document.body.textContent).not.toMatch(SAMPLE);
 
     await user.click(screen.getByRole("link", { name: /Renewals/ }));
-    await user.click(await screen.findByRole("button", { name: "Show the policies" }));
     expect(await screen.findByText("No insurance policies on this folio yet.")).toBeInTheDocument();
     expectDecorativeScene("/images/yachts.jpg");
     expect(document.body.textContent).not.toMatch(SAMPLE);
@@ -323,7 +322,7 @@ describe("signed-in folio truth", () => {
       ],
     });
     act(() => {
-      bumpFolioRefresh();
+      void retryUnfunded();
     });
     expect(await screen.findByRole("option", { name: /VanZandt Family Estate/ })).toBeInTheDocument();
     expect(screen.queryByText(/Not enough credits for this folio call/)).not.toBeInTheDocument();

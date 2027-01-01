@@ -45,7 +45,7 @@ export function AttachmentsPanel({
     notes: "",
     file: null as File | null,
   });
-  const fetched = useFolioLoad(Boolean(officeId && subjectRef) && preloaded === undefined, `${officeId}:${subjectRef}`, () =>
+  const fetched = useFolioLoad(Boolean(officeId && subjectRef) && preloaded === undefined, `attachments:${officeId}:${subjectRef}`, () =>
     listDocuments(officeId, { subject_ref: subjectRef }),
   );
   const load = preloaded !== undefined

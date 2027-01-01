@@ -14,9 +14,6 @@ import {
 import { personStays, personWork, placeNames } from "../lib/personCalendar.ts";
 import { localTimeZone } from "../lib/schedule.ts";
 import { useFolioLoad } from "../lib/useFolioLoad.ts";
-import { usePriceSignals } from "../lib/usePriceSignals.ts";
-
-const CALENDAR_TOOLS = ["list_bookings", "list_tasks", "list_sops", "list_assets", "list_properties"];
 
 function readPosition(): Promise<GeolocationPosition> {
   return new Promise((done, failed) => {
@@ -44,23 +41,21 @@ export function PersonSpread({
   onLocation: () => void;
 }) {
   const { session } = useAppShell();
-  const prices = usePriceSignals();
   const officeId = person.office_id;
 
   // The calendar is the whole office's, kept for the visit, so turning to the next person reads nothing again.
   const today = todayIso();
   const [month, setMonth] = useState(monthOf(today));
-  const [asked, setAsked] = useState(false);
-  const mayRead = session.signedIn && prices.ready && (asked || CALENDAR_TOOLS.every((tool) => prices.mayAutoCall(tool)));
+  const mayRead = session.signedIn;
   const past = month < monthOf(today);
   const timezone = localTimeZone();
-  const aheadLoad = useFolioLoad(mayRead, `${officeId}:stays:${monthOf(today)}`, () =>
+  const aheadLoad = useFolioLoad(mayRead, `stays:${officeId}:${monthOf(today)}`, () =>
     everyPage((offset) => listBookings(officeId, { starts_on: `${monthOf(today)}-01`, timezone, limit: 100, offset })), "The calendar could not be read.");
-  const pastLoad = useFolioLoad(mayRead && past, `${officeId}:stays-in:${month}`, async () => {
+  const pastLoad = useFolioLoad(mayRead && past, `stays-in:${officeId}:${month}`, async () => {
     const { first, last } = monthDays(month);
     return { month, rows: await everyPage((offset) => listBookings(officeId, { starts_on: first, ends_on: last, timezone, limit: 100, offset })) };
   }, "The calendar could not be read.");
-  const workLoad = useFolioLoad(mayRead, `${officeId}:work`, async () => {
+  const workLoad = useFolioLoad(mayRead, `work:${officeId}`, async () => {
     const [tasks, sops] = await Promise.all([
       everyPage((offset) => listTasks(officeId, { limit: 100, offset })),
       everyPage((offset) => listSops(officeId, { limit: 100, offset })),
@@ -68,7 +63,7 @@ export function PersonSpread({
     return { tasks, sops };
   }, "Tasks could not be read.");
   // Only for the names of places. Without them a stay is called by its kind.
-  const placesLoad = useFolioLoad(mayRead, `${officeId}:place-names`, async () => {
+  const placesLoad = useFolioLoad(mayRead, `place-names:${officeId}`, async () => {
     const [assets, properties] = await Promise.all([
       everyPage((offset) => listAssets(officeId, { limit: 100, offset })),
       everyPage((offset) => listProperties(officeId, { limit: 100, offset })),
@@ -143,8 +138,8 @@ export function PersonSpread({
     if (!on.length) {
       return {
         title: longDay(open.day),
-        note: known ? "Nothing is planned." : failed ? "The calendar could not be read, so this day may not be free." : mayRead ? "Reading the calendar…" : "The calendar has not been read yet.",
-        body: mayRead ? null : <button type="button" className="spread-action" onClick={() => setAsked(true)}>Show the calendar</button>,
+        note: known ? "Nothing is planned." : failed ? "The calendar could not be read, so this day may not be free." : "Reading the calendar…",
+        body: null,
       };
     }
     const [first, ...others] = on;
@@ -224,9 +219,6 @@ export function PersonSpread({
               <em>{known ? nextWork ? "No stays ahead" : "Nothing planned ahead" : mayRead && !failed ? "Reading the calendar…" : "The calendar"}</em>
             </p>
           )}
-          {session.signedIn && prices.ready && !mayRead && !known ? (
-            <button type="button" className="spread-text-button is-linked" onClick={() => setAsked(true)}>Show stays and tasks</button>
-          ) : null}
           {failed ? <FolioNotice fault={failed.fault} message={failed.message} onRetry={failed.retry} /> : null}
           {nextWork ? caption(nextWork, `${nextWork.kind}, ${dueText(nextWork, today)}`) : null}
         </div>

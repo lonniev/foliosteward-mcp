@@ -19,7 +19,6 @@ import { useFolioLoad } from "../lib/useFolioLoad.ts";
 import { canManageMembers, roleLabel, useOffice } from "../office.tsx";
 import { ActionButton } from "./ActionButton.tsx";
 import { PersonKeys } from "./PersonKeys.tsx";
-import { usePriceSignals } from "../lib/usePriceSignals.ts";
 import { RemoveMemberDialog } from "./RemoveMemberDialog.tsx";
 
 const INVITE_ROLES = ["steward", "staff", "advisor"] as const;
@@ -39,12 +38,11 @@ export function MembersPanel() {
   const [note, setNote] = useState("");
   const [removing, setRemoving] = useState<OfficeMember | null>(null);
 
-  const members = useFolioLoad(session.signedIn && Boolean(officeId) && manage, `${officeId}:${offset}`, async () => {
+  const members = useFolioLoad(session.signedIn && Boolean(officeId) && manage, `members:${officeId}:${offset}`, async () => {
     return listOfficeMembers(officeId, "active", offset);
   });
   // Who each npub is, from the same list the People page keeps.
-  const prices = usePriceSignals();
-  const people = useFolioLoad(session.signedIn && Boolean(officeId) && manage && prices.mayAutoCall("list_people"), `people:${officeId}::every`, () => everyPerson(officeId));
+  const people = useFolioLoad(session.signedIn && Boolean(officeId) && manage, `people:${officeId}::every`, () => everyPerson(officeId));
   const known = new Map(people.data?.rows.map((person) => [person.npub, person]));
   const invites = useFolioLoad(session.signedIn, "pending-invites", async () => {
     return listPendingOfficeInvites(0);

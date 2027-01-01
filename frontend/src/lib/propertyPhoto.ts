@@ -4,7 +4,7 @@ import { downloadVaultFile } from "./vault.ts";
 import { photoFor } from "./trophy.ts";
 import { polygonRings } from "./places.ts";
 
-const cache = new Map<string, string>();
+const cache = new Map<string, Promise<string>>();
 
 export function parcelPreviewSrc(row: SavedParcelProperty): string {
   const rings = polygonRings(row.geometry);
@@ -40,27 +40,51 @@ export function fallbackPhoto(row: SavedParcelProperty): string {
   return parcelPreviewSrc(row) || photoFor("property", row.image_ref);
 }
 
-/** A Vault image as something an <img> can show, or nothing when it cannot be read. */
-export async function loadVaultPhoto(officeId: string, docId: string, subjectRef: string): Promise<string> {
-  if (!docId) return "";
-  const cached = cache.get(docId);
-  if (cached) return cached;
+const SHELF = "foliosteward-photos";
+const shelfKey = (docId: string) => `/vault-photo/${encodeURIComponent(docId)}`;
+
+/** The browser's own store of photos already fetched, where it has one. */
+async function photoShelf(): Promise<Cache | null> {
   try {
-    let doc: LiveDocument | undefined;
-    try {
-      const answer = await getByRef(`folio://office/${officeId}/document/${docId}`);
-      doc = answer.row as LiveDocument | undefined;
-    } catch {
-      const page = await listDocuments(officeId, { subject_ref: subjectRef });
-      doc = page.rows.find((item) => item.id === docId);
-    }
-    if (!doc) return "";
-    const url = doc.file_url || URL.createObjectURL(await downloadVaultFile(doc));
-    cache.set(docId, url);
-    return url;
+    return typeof caches === "undefined" ? null : await caches.open(SHELF);
   } catch {
-    return "";
+    return null;
   }
+}
+
+async function readVaultPhoto(officeId: string, docId: string, subjectRef: string): Promise<string> {
+  const shelf = await photoShelf();
+  const kept = await shelf?.match(shelfKey(docId)).catch(() => undefined);
+  if (kept) return URL.createObjectURL(await kept.blob());
+  let doc: LiveDocument | undefined;
+  try {
+    const answer = await getByRef(`folio://office/${officeId}/document/${docId}`);
+    doc = answer.row as LiveDocument | undefined;
+  } catch {
+    const page = await listDocuments(officeId, { subject_ref: subjectRef });
+    doc = page.rows.find((item) => item.id === docId);
+  }
+  if (!doc) return "";
+  if (doc.file_url) return doc.file_url;
+  const blob = await downloadVaultFile(doc);
+  void shelf?.put(shelfKey(docId), new Response(blob)).catch(() => undefined);
+  return URL.createObjectURL(blob);
+}
+
+/**
+ * A Vault image as something an <img> can show, or nothing when it cannot be read.
+ * A photo is fetched once: everything that shows it shares the one read, and the browser keeps it across visits.
+ */
+export function loadVaultPhoto(officeId: string, docId: string, subjectRef: string): Promise<string> {
+  if (!docId) return Promise.resolve("");
+  const held = cache.get(docId);
+  if (held) return held;
+  const reading = readVaultPhoto(officeId, docId, subjectRef).catch(() => "").then((src) => {
+    if (!src) cache.delete(docId);
+    return src;
+  });
+  cache.set(docId, reading);
+  return reading;
 }
 
 export async function loadDisplayPhoto(row: SavedParcelProperty): Promise<string> {
@@ -69,7 +93,15 @@ export async function loadDisplayPhoto(row: SavedParcelProperty): Promise<string
 }
 
 export function forgetDisplayPhoto(docId: string) {
-  const url = cache.get(docId);
-  if (url?.startsWith("blob:")) URL.revokeObjectURL(url);
+  void cache.get(docId)?.then((url) => {
+    if (url.startsWith("blob:")) URL.revokeObjectURL(url);
+  });
   cache.delete(docId);
+  void photoShelf().then((shelf) => shelf?.delete(shelfKey(docId))).catch(() => undefined);
+}
+
+/** Sign-out, or another person signing in: no photo is kept. */
+export function forgetEveryPhoto() {
+  cache.clear();
+  if (typeof caches !== "undefined") void caches.delete(SHELF).catch(() => undefined);
 }

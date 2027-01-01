@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { checkPayment, formatSats, getStoredNpub, payLink } from "@tollbooth-dpyc/web";
 import { InvoiceQr, useBalance } from "@tollbooth-dpyc/web/react";
-import { bumpFolioRefresh } from "../lib/folioRefresh.ts";
+import { retryUnfunded } from "../lib/useFolioLoad.ts";
 import {
   authoritativePendingIds,
   dismissInvoice,
@@ -123,7 +123,7 @@ export function PendingInvoice() {
             if (payment && paymentIsDone(payment.status) && npub) {
               forgetPaid(payment.id);
               void refresh();
-              bumpFolioRefresh();
+              void retryUnfunded();
             }
           })
           .catch(() => undefined);
@@ -266,7 +266,7 @@ export function PendingInvoice() {
         if (paymentIsDone(answer.status)) {
           forgetPaid(open.id);
           await refresh();
-          bumpFolioRefresh();
+          void retryUnfunded();
         }
       } finally {
         if (!cancelled) setChecking(false);

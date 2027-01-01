@@ -63,11 +63,3 @@ export function FolioGhost({
     />
   );
 }
-
-export function LoadAction({ label, onClick }: { label: string; onClick: () => void }) {
-  return (
-    <button type="button" className="chip chip-accent" onClick={onClick}>
-      {label}
-    </button>
-  );
-}
