@@ -4427,6 +4427,29 @@ main:has(> :is(.folio-page, .people-page, .vault-page)[data-lens="principal"]) {
   overflow-wrap: break-word;
 }
 
+/* Set to the left, with the pencil kept inside the page however long the title runs. */
+.file-words .spread-name {
+  align-self: flex-start;
+}
+
+.file-words .spread-name.can-edit {
+  padding-right: 2.9rem;
+}
+
+.spread .file-words .spread-name > .spread-icon {
+  top: 0;
+  right: 0;
+}
+
+.file-words .spread-rename {
+  align-items: flex-start;
+}
+
+.file-words .spread-rename input {
+  max-width: none;
+  text-align: left;
+}
+
 .file-words hr {
   width: 6rem;
   margin: 0;
