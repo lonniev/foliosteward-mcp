@@ -34,11 +34,14 @@ export function SopsPanel({
   subjects,
   canWrite,
   hideHeading = false,
+  subjectRef = "",
 }: {
   officeId: string;
   subjects: SubjectOption[];
   canWrite: boolean;
   hideHeading?: boolean;
+  /** Only the SOPs for this one record. Left out, every SOP in the office. */
+  subjectRef?: string;
 }) {
   const navigate = useNavigate();
   const [adding, setAdding] = useState(false);
@@ -47,16 +50,16 @@ export function SopsPanel({
   const [done, setDone] = useState<{ sop: LiveSop; said: string; run?: LiveSopRun } | null>(null);
   const [undoing, setUndoing] = useState(false);
   const [offset, setOffset] = useState(0);
-  const load = useFolioLoad(Boolean(officeId) && officeId !== "all", `sops:${officeId}:${offset}`, async () => {
-    const page = await listSops(officeId, { limit: PAGE_SIZE, offset });
+  const load = useFolioLoad(Boolean(officeId) && officeId !== "all", `sops:${officeId}:${subjectRef}:${offset}`, async () => {
+    const page = await listSops(officeId, { limit: PAGE_SIZE, offset, ...(subjectRef ? { subject_ref: subjectRef } : {}) });
     return page;
   });
 
   const rows = load.data?.rows ?? [];
   const total = load.data?.total ?? rows.length;
   useEffect(() => {
-    if (load.data && !hideHeading) rememberSectionCount("sops", load.data.total);
-  }, [hideHeading, load.data]);
+    if (load.data && !hideHeading && !subjectRef) rememberSectionCount("sops", load.data.total);
+  }, [hideHeading, load.data, subjectRef]);
   const page = clampPage(pageFromOffset(offset, PAGE_SIZE), total, PAGE_SIZE);
   const subjectLabel = useMemo(() => {
     const map = new Map(subjects.map((item) => [item.ref, item.label]));

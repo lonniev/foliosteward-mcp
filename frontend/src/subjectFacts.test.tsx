@@ -1,4 +1,5 @@
 import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { PropertyCard } from "./components/PropertyCard.tsx";
 import { SubjectFacts } from "./components/SubjectFacts.tsx";
@@ -153,7 +154,10 @@ describe("subject facts", () => {
         onChange={() => undefined}
       />,
     );
+    await userEvent.click(document.querySelector('[data-tile="site"]') as HTMLElement);
     expect(await screen.findByText("Boundary")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Close" }));
+    await userEvent.click(screen.getByRole("button", { name: "Records" }));
     expect(screen.getByText("Notes")).toBeInTheDocument();
     expect(screen.getByText("Primary residence of the VanZandt family.")).toBeInTheDocument();
   });
@@ -164,7 +168,10 @@ describe("subject facts", () => {
     vi.mocked(listValuations).mockResolvedValue(emptyPage());
     render(<PropertyCard row={property()} canLocate={false} onChange={() => undefined} />);
     expect(await screen.findByRole("heading", { name: "North pasture barn" })).toBeInTheDocument();
+    await userEvent.click(document.querySelector('[data-tile="site"]') as HTMLElement);
     expect(screen.queryByText("Boundary")).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Close" }));
+    await userEvent.click(screen.getByRole("button", { name: "Records" }));
     expect(screen.queryByText("Notes")).not.toBeInTheDocument();
   });
 });

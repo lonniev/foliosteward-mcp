@@ -1,0 +1,3 @@
+- A property's SOPs are its own, not every SOP in the office.
+- Files and commissions say so while they load, and say why when they cannot be read.
+- The property map fills its frame when the dialog grows, and the parcel outline keeps its true shape.

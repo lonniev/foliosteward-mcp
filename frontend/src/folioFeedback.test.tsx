@@ -369,10 +369,13 @@ describe("property geolocation and HomeData", () => {
     await openPropertyTab();
     expect(await screen.findByRole("cell", { name: "North pasture barn" })).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "View" }));
-    expect(await screen.findByText("Located via GoodEarth")).toBeInTheDocument();
-    expect(screen.getByRole("img", { name: "North pasture barn on the map" })).toBeInTheDocument();
-    expect(screen.getByText("44.00333, -73.12346")).toBeInTheDocument();
+    expect(await screen.findByRole("img", { name: "North pasture barn on the map" })).toBeInTheDocument();
     expect(await screen.findByText(/HomeData live/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Records" }));
+    const records = screen.getByRole("dialog", { name: "Records" });
+    expect(within(records).getByText("Located via GoodEarth")).toBeInTheDocument();
+    expect(within(records).getByText("44.00333, -73.12346")).toBeInTheDocument();
+    await userEvent.click(within(records).getByRole("button", { name: "Close" }));
     await userEvent.click(document.querySelector('[data-tile="home"]') as HTMLElement);
     expect((await screen.findAllByText(/Last snapshot|Last seen/)).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/reachable/).length).toBeGreaterThan(0);

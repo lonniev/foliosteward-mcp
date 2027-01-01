@@ -154,14 +154,16 @@ describe("property peer status", () => {
     expect(await screen.findByRole("cell", { name: "Primary Residence" })).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "View" }));
     expect(await screen.findByRole("heading", { name: "Primary Residence" })).toBeInTheDocument();
-    expect(await screen.findByText(`GoodEarth plot ${PLOT_ID}`)).toBeInTheDocument();
-    expect(screen.getByText(/well drained/)).toBeInTheDocument();
+    expect(await screen.findByText(/well drained/)).toBeInTheDocument();
     expect(await screen.findByText(/HomeData live|Live/)).toBeInTheDocument();
     expect(screen.queryByText("GoodEarth is not available. Try later.")).not.toBeInTheDocument();
     expect(screen.queryByText("HomeData is not available. Try later.")).not.toBeInTheDocument();
     expect(screen.queryByText("No home is linked to this residence yet.")).not.toBeInTheDocument();
     expect(propertySite).toHaveBeenCalledWith(linkedProperty.id);
     expect(residenceStatus).toHaveBeenCalledWith({ property_id: linkedProperty.id, asset_id: undefined });
+    await userEvent.click(document.querySelector('[data-tile="site"]') as HTMLElement);
+    expect(document.body.textContent).not.toContain(PLOT_ID);
+    expect(screen.getByRole("link", { name: "Open the plot in GoodEarth" })).toHaveAttribute("href", expect.stringContaining(PLOT_ID));
   });
 
   it("shows the same linked property on the Principal lens", async () => {
@@ -171,9 +173,9 @@ describe("property peer status", () => {
     await userEvent.click(screen.getByRole("button", { name: "Primary Residence" }));
     expect(await screen.findByRole("heading", { name: "Primary Residence" })).toBeInTheDocument();
     expect(await screen.findByRole("button", { name: /All is well/ })).toBeInTheDocument();
-    expect(screen.queryByText(`GoodEarth plot ${PLOT_ID}`)).not.toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "At a glance" })).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Open the full record" }));
-    expect(await screen.findByText(`GoodEarth plot ${PLOT_ID}`)).toBeInTheDocument();
+    expect(await screen.findByRole("group", { name: "At a glance" })).toBeInTheDocument();
     expect(await screen.findByText(/HomeData live|Live/)).toBeInTheDocument();
   });
 
@@ -208,9 +210,8 @@ describe("property peer status", () => {
     await openFolio("steward");
     expect(await screen.findByRole("cell", { name: "Primary Residence" })).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "View" }));
-    expect((await screen.findAllByText(new RegExp(`GoodEarth plot ${PLOT_ID}`))).length).toBeGreaterThan(0);
-    expect(await screen.findByText(new RegExp(`HomeData home ${HOME_ID}`))).toBeInTheDocument();
-    expect(screen.getAllByText(/Not enough credits/).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText(/Not enough credits/)).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole("link", { name: "Buy credits" })).toHaveLength(1);
     expect(screen.queryByText("GoodEarth is not available. Try later.")).not.toBeInTheDocument();
     expect(screen.queryByText("HomeData is not available. Try later.")).not.toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/\{"success"/);
@@ -223,9 +224,7 @@ describe("property peer status", () => {
     await openFolio("steward");
     expect(await screen.findByRole("cell", { name: "Primary Residence" })).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "View" }));
-    expect((await screen.findAllByText(new RegExp(`GoodEarth plot ${PLOT_ID}`))).length).toBeGreaterThan(0);
-    expect(screen.getByText(/GoodEarth is not available/)).toBeInTheDocument();
-    expect(await screen.findByText(new RegExp(`HomeData home ${HOME_ID}`))).toBeInTheDocument();
+    expect(await screen.findByText(/GoodEarth is not available/)).toBeInTheDocument();
     expect(screen.getByText(/HomeData is not available/)).toBeInTheDocument();
   });
 });
