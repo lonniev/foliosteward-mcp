@@ -158,7 +158,7 @@ describe("SOPs and budgets on the Folio", () => {
     expect(screen.queryByLabelText("Add SOP")).not.toBeInTheDocument();
   });
 
-  it("shows SOP due badges, steps, and Complete run", async () => {
+  it("shows SOP due badges, a link to the page, and Complete run", async () => {
     signInForTest();
     vi.mocked(listSops).mockResolvedValue({
       success: true,
@@ -173,7 +173,7 @@ describe("SOPs and budgets on the Folio", () => {
         category: "maintenance",
         cadence: "quarterly",
         next_due: "2026-03-01",
-        steps: ["Bleed radiators", "Check pressure"],
+        written: false,
       }],
     });
     const user = userEvent.setup();
@@ -181,8 +181,8 @@ describe("SOPs and budgets on the Folio", () => {
     await user.selectOptions(await screen.findByLabelText("Principal / Family Office"), "off-1");
     expect((await screen.findAllByText("Boiler service")).length).toBeGreaterThan(0);
     expect(screen.getAllByText("2026-03-01").length).toBeGreaterThan(0);
-    await user.click(screen.getByRole("button", { name: "Steps" }));
-    expect(screen.getByText("Bleed radiators")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Boiler service" })).toHaveAttribute("href", "/folio/sops?sop=off-1%2Fsop-1");
+    expect(screen.getByText("Not written yet")).toBeInTheDocument();
     await user.click(screen.getAllByRole("button", { name: "Complete run" })[0]);
     expect(completeSop).toHaveBeenCalled();
   });

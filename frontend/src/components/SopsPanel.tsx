@@ -1,21 +1,19 @@
 import { useEffect, useMemo, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
 import { clampPage } from "@tollbooth-dpyc/web";
 import { PageControls } from "@tollbooth-dpyc/web/react";
 import { EmptyState, FolioNotice } from "./FolioNotice.tsx";
 import { FolioGhost } from "./FolioGhost.tsx";
 import { CardActions } from "./CardActions.tsx";
-import { completeSop, deleteSop, listSops, saveSop, type LiveSop } from "../lib/mcp.ts";
+import { completeSop, deleteSop, listSops, type LiveSop } from "../lib/mcp.ts";
 import { dueTone } from "../lib/money.ts";
 import { PAGE_CONTROLS, pageFromOffset } from "../lib/tableUi.ts";
 import { rememberSectionCount } from "../lib/folioCounts.ts";
 import { useFolioLoad } from "../lib/useFolioLoad.ts";
-import { OfficeBadge } from "../office.tsx";
+import { SopEditor, type SubjectOption } from "./SopEditor.tsx";
+import { sopHref } from "../lib/folioLinks.ts";
 
-const CATEGORIES = ["maintenance", "housekeeping", "storm_readiness", "seasonal", "vendor_protocol", "general"] as const;
-const CADENCES = ["monthly", "quarterly", "annual", "seasonal", "on_demand"] as const;
 const PAGE_SIZE = 20;
-
-type SubjectOption = { ref: string; label: string };
 
 function dueBadge(nextDue: string) {
   const tone = dueTone(nextDue);
@@ -40,20 +38,10 @@ export function SopsPanel({
   canWrite: boolean;
   hideHeading?: boolean;
 }) {
+  const navigate = useNavigate();
   const [adding, setAdding] = useState(false);
-  const [openId, setOpenId] = useState("");
   const [fault, setFault] = useState("");
   const [offset, setOffset] = useState(0);
-  const [draft, setDraft] = useState({
-    title: "",
-    subject_ref: subjects[0]?.ref ?? "",
-    category: "maintenance",
-    cadence: "monthly",
-    next_due: "",
-    steps: "",
-    assignee: "",
-    notes: "",
-  });
   const load = useFolioLoad(Boolean(officeId) && officeId !== "all", `${officeId}:${offset}`, async () => {
     const page = await listSops(officeId, { limit: PAGE_SIZE, offset });
     return page;
@@ -69,28 +57,6 @@ export function SopsPanel({
     const map = new Map(subjects.map((item) => [item.ref, item.label]));
     return (ref: string) => map.get(ref) || ref;
   }, [subjects]);
-
-  async function save() {
-    setFault("");
-    try {
-      await saveSop({
-        office_id: officeId,
-        title: draft.title,
-        subject_ref: draft.subject_ref,
-        category: draft.category,
-        cadence: draft.cadence,
-        next_due: draft.next_due,
-        steps: draft.steps.split("\n").map((line) => line.trim()).filter(Boolean),
-        assignee: draft.assignee,
-        notes: draft.notes,
-      });
-      setAdding(false);
-      setDraft({ ...draft, title: "", steps: "", notes: "", next_due: "" });
-      load.retry();
-    } catch {
-      setFault("The SOP could not be saved.");
-    }
-  }
 
   async function complete(row: LiveSop, withOrder: boolean) {
     setFault("");
@@ -134,54 +100,12 @@ export function SopsPanel({
         ) : null}
       </div>
       {adding ? (
-        <div className="form-card" aria-label="Add SOP">
-          <div className="form-grid">
-            <label className="form-span">
-              Title
-              <input className="field" value={draft.title} onChange={(e) => setDraft({ ...draft, title: e.target.value })} />
-            </label>
-            <label>
-              Subject
-              <select className="field" value={draft.subject_ref} onChange={(e) => setDraft({ ...draft, subject_ref: e.target.value })}>
-                {subjects.map((item) => (
-                  <option key={item.ref} value={item.ref}>{item.label}</option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Category
-              <select className="field" value={draft.category} onChange={(e) => setDraft({ ...draft, category: e.target.value })}>
-                {CATEGORIES.map((item) => (
-                  <option key={item} value={item}>{item.replaceAll("_", " ")}</option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Cadence
-              <select className="field" value={draft.cadence} onChange={(e) => setDraft({ ...draft, cadence: e.target.value })}>
-                {CADENCES.map((item) => (
-                  <option key={item} value={item}>{item.replaceAll("_", " ")}</option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Next due
-              <input className="field" type="date" value={draft.next_due} onChange={(e) => setDraft({ ...draft, next_due: e.target.value })} />
-            </label>
-            <label>
-              Assignee
-              <input className="field" value={draft.assignee} onChange={(e) => setDraft({ ...draft, assignee: e.target.value })} />
-            </label>
-            <label className="form-span">
-              Steps
-              <textarea className="field" rows={4} value={draft.steps} onChange={(e) => setDraft({ ...draft, steps: e.target.value })} />
-            </label>
-          </div>
-          <div className="card-actions" style={{ marginTop: "0.7rem" }}>
-            <button type="button" className="chip chip-accent" onClick={() => void save()}>Save</button>
-            <button type="button" className="chip" onClick={() => { setAdding(false); setFault(""); }}>Cancel</button>
-          </div>
-        </div>
+        <SopEditor
+          officeId={officeId}
+          subjects={subjects}
+          onSaved={(saved) => navigate(sopHref(officeId, saved.id))}
+          onCancel={() => setAdding(false)}
+        />
       ) : null}
       {fault ? <p className="muted" role="alert">{fault}</p> : null}
       {load.failed ? <FolioGhost lens="steward" banner={<FolioNotice fault={load.fault} onRetry={load.retry} />} /> : null}
@@ -194,15 +118,13 @@ export function SopsPanel({
             <li key={row.id} className="card" style={{ padding: "0.8rem" }}>
               <div className="meta-row">
                 <div>
-                  <strong>{row.title}</strong>
-                  <div className="muted">{subjectLabel(row.subject_ref)} · {row.category.replaceAll("_", " ")} · {row.cadence.replaceAll("_", " ")}</div>
+                  <Link className="sop-name" to={sopHref(row.office_id, row.id)}>{row.title}</Link>
+                  {row.written === false ? <span className="badge">Not written yet</span> : null}
+                  <div className="muted">{subjectLabel(row.subject_ref)} · {row.category.replaceAll("_", " ")} · {(row.cadence || "").replaceAll("_", " ")}</div>
                 </div>
                 {dueBadge(row.next_due || "")}
               </div>
               <div className="card-actions" style={{ marginTop: "0.55rem" }}>
-                <button type="button" className="chip" onClick={() => setOpenId(openId === row.id ? "" : row.id)}>
-                  {openId === row.id ? "Hide steps" : "Steps"}
-                </button>
                 {canWrite ? (
                   <>
                     <button type="button" className="chip chip-accent" onClick={() => void complete(row, false)}>Complete run</button>
@@ -211,12 +133,6 @@ export function SopsPanel({
                   </>
                 ) : null}
               </div>
-              {openId === row.id ? (
-                <ol className="sop-steps">
-                  {(row.steps ?? []).map((step) => <li key={step}>{step}</li>)}
-                </ol>
-              ) : null}
-              {officeId === "all" ? <OfficeBadge officeId={row.office_id} /> : null}
             </li>
           ))}
         </ul>

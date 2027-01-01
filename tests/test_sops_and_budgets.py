@@ -72,7 +72,7 @@ async def test_sop_crud_filters_and_archive(store, steward):
         assignee="Lee",
     )
     assert saved["sop"]["id"].startswith("sop-")
-    assert saved["sop"]["steps"] == ["Bleed radiators", "Check pressure"]
+    assert saved["sop"]["body"] == "1. Bleed radiators\n2. Check pressure"
     await sops.save_sop(
         store,
         npub,
@@ -114,6 +114,82 @@ async def test_sop_crud_filters_and_archive(store, steward):
         await sops.save_sop(
             store, npub, office_id=office, subject_ref=format_ref("office", office), title="Nope",
         )
+
+
+async def test_sop_body_is_markdown_and_an_edit_keeps_what_it_leaves_out(store, steward):
+    _, npub = steward
+    office = await _office(store, npub)
+    prop = await _property(store, npub, office)
+    ref = format_ref("property", office, prop["id"])
+    stub = await sops.save_sop(store, npub, office_id=office, subject_ref=ref, title="Mount the loader")
+    assert stub["sop"]["written"] is False
+    peer = format_ref("sop", office, stub["sop"]["id"])
+    body = f"# Changeover 🚜\n\n1. Park at [the manor]({ref}).\n2. Then [mount the loader]({peer}).\n\nDue 2027-04-15, see https://example.com/manual"
+    saved = await sops.save_sop(
+        store, npub, office_id=office, subject_ref=ref, title="Changeover", body=body,
+        category="seasonal", cadence="annual", next_due="2027-04-15", assignee="Lee", notes="Mind the hoses",
+    )
+    assert saved["sop"]["body"] == body
+    assert saved["citations"] == [
+        {"ref": ref, "kind": "property", "name": "Manor"},
+        {"ref": peer, "kind": "sop", "name": "Mount the loader"},
+    ]
+    edited = (await sops.save_sop(store, npub, office_id=office, sop_id=saved["sop"]["id"], title="Spring changeover"))["sop"]
+    kept = ("body", "category", "cadence", "next_due", "assignee", "notes", "subject_ref", "archived")
+    assert {key: edited[key] for key in kept} == {key: saved["sop"][key] for key in kept}
+    cleared = (await sops.save_sop(store, npub, office_id=office, sop_id=saved["sop"]["id"], next_due="", body=""))["sop"]
+    assert cleared["next_due"] == "" and cleared["written"] is False and cleared["assignee"] == "Lee"
+
+
+@pytest.mark.parametrize(("link", "message"), [
+    ("folio://office/{office}/person/rol-missing", "not in this office"),
+    ("folio://office/off-other/property/{prop}", "not in this office"),
+    ("folio://office/{office}/boat/{prop}", "not a folio ref"),
+])
+async def test_sop_refuses_a_link_that_leads_nowhere(store, steward, link, message):
+    _, npub = steward
+    office = await _office(store, npub)
+    prop = await _property(store, npub, office)
+    target = link.format(office=office, prop=prop["id"])
+    with pytest.raises(FolioError, match=message):
+        await sops.save_sop(
+            store, npub, office_id=office, subject_ref=format_ref("property", office, prop["id"]),
+            title="Changeover", body=f"See [this]({target}).",
+        )
+
+
+async def test_an_sop_saved_as_steps_reads_as_markdown(store, steward):
+    _, npub = steward
+    office = await _office(store, npub)
+    prop = await _property(store, npub, office)
+    await store.upsert("sops", npub, {
+        "id": "sop-old", "office_id": office, "subject_ref": format_ref("property", office, prop["id"]),
+        "title": "Old", "category": "general", "cadence": "annual", "steps": ["First", "Second"],
+    })
+    edited = await sops.save_sop(store, npub, office_id=office, sop_id="sop-old", notes="Checked")
+    assert edited["sop"]["body"] == "1. First\n2. Second"
+    assert edited["sop"]["cadence"] == "annual"
+
+
+async def test_work_assignments_cite_an_sop(store, steward):
+    _, npub = steward
+    office = await _office(store, npub)
+    prop = await _property(store, npub, office)
+    sop = (await sops.save_sop(
+        store, npub, office_id=office, subject_ref=format_ref("property", office, prop["id"]), title="Changeover",
+    ))["sop"]
+    staff = (await domain.save_staff(store, npub, office_id=office, name="Lee", role="Grounds", staff_npub=npub))["staff"]
+    order = (await domain.save_work_order(store, npub, office_id=office, task="Change over", sop_id=sop["id"]))["work_order"]
+    job = (await domain.save_dispatch(store, npub, office_id=office, title="Change over", staff_id=staff["id"], sop_id=sop["id"]))["dispatch"]
+    assert order["sop_id"] == job["sop_id"] == sop["id"]
+    later = await domain.save_work_order(store, npub, office_id=office, work_order_id=order["id"], task="Change over", status="done")
+    assert later["work_order"]["sop_id"] == sop["id"]
+    dropped = await domain.save_dispatch(store, npub, office_id=office, dispatch_id=job["id"], title="Change over", staff_id=staff["id"], sop_id="")
+    assert dropped["dispatch"]["sop_id"] == ""
+    with pytest.raises(FolioError, match="does not name an SOP"):
+        await domain.save_work_order(store, npub, office_id=office, task="Nope", sop_id="sop-missing")
+    done = await sops.complete_sop(store, npub, sop_id=sop["id"], create_work_order=True)
+    assert done["work_order"]["sop_id"] == sop["id"]
 
 
 async def test_complete_sop_advances_next_due_and_can_open_a_work_order(store, steward):

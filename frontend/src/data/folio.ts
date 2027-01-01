@@ -106,6 +106,8 @@ export interface Dispatch {
   staffId: string;
   status: DispatchStatus;
   due: string;
+  /** The SOP to follow, or empty. */
+  sopId: string;
 }
 
 export interface Playbook {

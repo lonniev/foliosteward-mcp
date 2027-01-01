@@ -12,7 +12,7 @@ from typing import Any
 from tollbooth.groups import attach_your_roles
 from tollbooth.tools.teams import create_owned_team
 
-from foliosteward_mcp import domain, payments, teams
+from foliosteward_mcp import domain, payments, sops, teams
 from foliosteward_mcp.errors import FolioError, NotFound
 from foliosteward_mcp.refs import parse_ref, stamp, stamp_payload
 from foliosteward_mcp.store import FolioStore
@@ -418,6 +418,8 @@ async def get_by_ref(runtime: Any, folio: FolioStore, npub: str, ref: str) -> di
     if office_id != parsed["office_id"]:
         raise NotFound(f"No {parsed['table']} row answers to {parsed['ref']}")
     found = await get_record(runtime, folio, parsed["table"], npub, parsed["id"])
+    if parsed["kind"] == "sop" and isinstance(found.get("row"), dict):
+        found["row"] = sops.present(found["row"])
     found["ref"] = parsed["ref"]
     found["kind"] = parsed["kind"]
     return found

@@ -571,6 +571,16 @@ def asset_from_title_prompt() -> str:
     return catalog.get_playbook("asset-from-title")["body"]
 
 
+@mcp.prompt(name="sop_from_description", title="SOP from Description", description="Turn a steward's own account of a job into a clear SOP with links to what it names.")
+def sop_from_description_prompt() -> str:
+    return catalog.get_playbook("sop-from-description")["body"]
+
+
+@mcp.prompt(name="date_for_seasonal_task", title="Date for a Seasonal Task", description="Suggest a good date for a job that waits on the season, then put it on the schedule.")
+def date_for_seasonal_task_prompt() -> str:
+    return catalog.get_playbook("date-for-seasonal-task")["body"]
+
+
 @mcp.prompt(name="vehicle_valuation", title="Vehicle Valuation", description="Look up what a vehicle is worth from its VIN, mileage, and condition, then record it.")
 def vehicle_valuation_prompt() -> str:
     return catalog.get_playbook("vehicle-valuation")["body"]
@@ -1379,14 +1389,17 @@ async def list_dispatches(
 @runtime.paid_tool(SAVE_DISPATCH_UUID)
 async def save_dispatch(
     office_id: str, title: str, staff_id: str, estate: str = "", status: str = "queued",
-    due: str = "", dispatch_id: str = "", npub: PatronNpub = "",
+    due: str = "", dispatch_id: str = "", sop_id: str | None = None, npub: PatronNpub = "",
 ) -> dict[str, Any]:
-    """Create or update a dispatch."""
+    """Create or update a dispatch: one task for one member of the crew.
+
+    ``sop_id`` cites the SOP to follow. Leave it out to keep the one on file, or pass "" to remove it.
+    """
     store = await _ready(npub, "save_dispatch", office_id)
     owner = await access.owner_for_office_write(runtime, store, npub, office_id)
     saved = await domain.save_dispatch(
         store, owner, office_id=office_id, title=title, staff_id=staff_id,
-        estate=estate, status=status, due=due, dispatch_id=dispatch_id,
+        estate=estate, status=status, due=due, dispatch_id=dispatch_id, sop_id=sop_id,
     )
     return await access.with_roles(runtime, npub, office_id, saved)
 
@@ -1416,14 +1429,17 @@ async def list_work_orders(
 async def save_work_order(
     office_id: str, task: str, asset: str = "", priority: str = "medium", assignee: str = "",
     due: str = "", status: str = "open", vendor_id: str = "", work_order_id: str = "",
-    npub: PatronNpub = "",
+    sop_id: str | None = None, npub: PatronNpub = "",
 ) -> dict[str, Any]:
-    """Create or update a maintenance work order."""
+    """Create or update a maintenance work order.
+
+    ``sop_id`` cites the SOP to follow. Leave it out to keep the one on file, or pass "" to remove it.
+    """
     store = await _ready(npub, "save_work_order", office_id)
     owner = await access.owner_for_office_write(runtime, store, npub, office_id)
     saved = await domain.save_work_order(
         store, owner, office_id=office_id, task=task, asset=asset, priority=priority,
-        assignee=assignee, due=due, status=status, vendor_id=vendor_id, work_order_id=work_order_id,
+        assignee=assignee, due=due, status=status, vendor_id=vendor_id, work_order_id=work_order_id, sop_id=sop_id,
     )
     return await access.with_roles(runtime, npub, office_id, saved)
 
@@ -2507,7 +2523,11 @@ async def list_sops(
     cursor: str = "",
     npub: PatronNpub = "",
 ) -> dict[str, Any]:
-    """Paginated SOPs. Filter by office_id, subject_ref, category, due_before, and include_archived."""
+    """Light SOP descriptors. Open one with get_by_ref to read its markdown body.
+
+    Filter by office_id, subject_ref, category, due_before, and include_archived.
+    ``written`` is false while an SOP has only a title.
+    """
     await _ready(npub, "list_sops", office_id)
 
     async def _load(folio, owner, oid, limit=limit, offset=offset, cursor=cursor):
@@ -2523,24 +2543,37 @@ async def list_sops(
 @runtime.paid_tool(SAVE_SOP_UUID)
 async def save_sop(
     office_id: str,
-    subject_ref: str,
-    title: str,
-    category: str = "general",
-    cadence: str = "on_demand",
-    next_due: str = "",
+    subject_ref: str = "",
+    title: str = "",
+    body: str | None = None,
+    category: str | None = None,
+    cadence: str | None = None,
+    next_due: str | None = None,
     steps: list[str] | str = "",
-    zone: str = "",
-    assignee: str = "",
-    notes: str = "",
-    archived: bool = False,
+    zone: str | None = None,
+    assignee: str | None = None,
+    notes: str | None = None,
+    archived: bool | None = None,
     sop_id: str = "",
     npub: PatronNpub = "",
 ) -> dict[str, Any]:
-    """Create or update a household SOP on a property, zone, or asset."""
+    """Create or update a household SOP on a property, zone, or asset.
+
+    ``body`` is the whole procedure in markdown: headings, numbered steps, checklists,
+    emoji, and web links. Cite a folio record with an ordinary link to its ref, such as
+    ``[Mount the loader](folio://office/<office_id>/sop/<id>)``. People, places, Vault
+    files, assets, vendors, and other SOPs all work, and ``![caption](<document ref>)``
+    shows a Vault photo in place. Write a calendar date as 2027-04-15. A link to a record
+    that is not in this office is refused. The answer lists what the body cites.
+
+    With ``sop_id``, only the fields you pass change, and "" clears one. A title with no
+    body is kept as an SOP nobody has written yet, so other SOPs can already link to it.
+    ``steps`` is the older form, a plain list, and is stored as numbered markdown.
+    """
     store = await _ready(npub, "save_sop", office_id)
     owner = await access.owner_for_office_write(runtime, store, npub, office_id)
     saved = await sops.save_sop(
-        store, owner, office_id=office_id, subject_ref=subject_ref, title=title, category=category,
+        store, owner, office_id=office_id, subject_ref=subject_ref, title=title, body=body, category=category,
         cadence=cadence, next_due=next_due, steps=steps, zone=zone, assignee=assignee, notes=notes,
         archived=archived, sop_id=sop_id,
     )

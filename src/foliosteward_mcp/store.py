@@ -124,12 +124,12 @@ _DDL = [
     """CREATE TABLE IF NOT EXISTS foliosteward_dispatches (
         id TEXT NOT NULL, steward_npub TEXT NOT NULL, office_id TEXT NOT NULL,
         title TEXT NOT NULL, estate TEXT, staff_id TEXT NOT NULL, status TEXT NOT NULL,
-        due TEXT, created_at TIMESTAMPTZ DEFAULT NOW(), updated_at TIMESTAMPTZ DEFAULT NOW(),
+        due TEXT, sop_id TEXT, created_at TIMESTAMPTZ DEFAULT NOW(), updated_at TIMESTAMPTZ DEFAULT NOW(),
         PRIMARY KEY (steward_npub, id))""",
     """CREATE TABLE IF NOT EXISTS foliosteward_work_orders (
         id TEXT NOT NULL, steward_npub TEXT NOT NULL, office_id TEXT NOT NULL,
         asset TEXT, task TEXT NOT NULL, priority TEXT, assignee TEXT, due TEXT,
-        status TEXT NOT NULL, vendor_id TEXT, created_at TIMESTAMPTZ DEFAULT NOW(),
+        status TEXT NOT NULL, vendor_id TEXT, sop_id TEXT, created_at TIMESTAMPTZ DEFAULT NOW(),
         updated_at TIMESTAMPTZ DEFAULT NOW(),
         PRIMARY KEY (steward_npub, id))""",
     """CREATE TABLE IF NOT EXISTS foliosteward_vendors (
@@ -186,7 +186,7 @@ _DDL = [
     """CREATE TABLE IF NOT EXISTS foliosteward_sops (
         id TEXT NOT NULL, steward_npub TEXT NOT NULL, office_id TEXT NOT NULL,
         subject_ref TEXT NOT NULL, zone TEXT, title TEXT NOT NULL, category TEXT NOT NULL,
-        cadence TEXT NOT NULL, next_due TEXT, last_completed_at TEXT, steps JSONB,
+        cadence TEXT NOT NULL, next_due TEXT, last_completed_at TEXT, steps JSONB, body TEXT,
         assignee TEXT, notes TEXT, archived BOOLEAN DEFAULT FALSE,
         created_at TIMESTAMPTZ DEFAULT NOW(), updated_at TIMESTAMPTZ DEFAULT NOW(),
         PRIMARY KEY (steward_npub, id))""",
@@ -364,6 +364,9 @@ _PROPERTY_COLUMNS = [
     "ALTER TABLE foliosteward_bookings ADD COLUMN IF NOT EXISTS purpose TEXT",
     "ALTER TABLE foliosteward_bookings ADD COLUMN IF NOT EXISTS created_by TEXT",
     "ALTER TABLE foliosteward_bookings ADD COLUMN IF NOT EXISTS booked_for_npub TEXT",
+    "ALTER TABLE foliosteward_sops ADD COLUMN IF NOT EXISTS body TEXT",
+    "ALTER TABLE foliosteward_dispatches ADD COLUMN IF NOT EXISTS sop_id TEXT",
+    "ALTER TABLE foliosteward_work_orders ADD COLUMN IF NOT EXISTS sop_id TEXT",
 ]
 
 

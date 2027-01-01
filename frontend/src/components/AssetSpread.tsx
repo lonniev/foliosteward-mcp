@@ -25,6 +25,7 @@ import {
 import { hazardText, readHome, safetyText, weatherSeen, agoText, type HealthTone } from "../lib/homeHealth.ts";
 import {
   folioFailureMessage,
+  everyPage,
   folioRecordRef,
   folioSubjectRef,
   listBookings,
@@ -36,7 +37,6 @@ import {
   propertyWeather,
   residenceStatus,
   type LiveDocument,
-  type Page,
 } from "../lib/mcp.ts";
 import { usd } from "../lib/money.ts";
 import { goodEarthPlotUrl } from "../lib/goodearth.ts";
@@ -60,15 +60,6 @@ interface Card {
   note?: ReactNode;
   rows?: [string, ReactNode][];
   body?: ReactNode;
-}
-
-async function everyPage<T>(read: (offset: number) => Promise<Page<T>>): Promise<T[]> {
-  const rows: T[] = [];
-  while (true) {
-    const page = await read(rows.length);
-    rows.push(...page.rows);
-    if (page.rows.length === 0 || rows.length >= page.total) return rows;
-  }
 }
 
 function asOfText(value: string | undefined): string {
