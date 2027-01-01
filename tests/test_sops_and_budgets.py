@@ -342,6 +342,18 @@ async def test_budget_expense_crud_and_variance_math(store, steward):
         )
 
 
+def test_advance_due_by_days():
+    assert sops.advance_due("daily", "2027-01-31", completed_on="2027-01-31") == "2027-02-01"
+    assert sops.advance_due("daily", "", completed_on="2027-01-31") == "2027-02-01"
+    # Missed days are not owed, and a second record on the same day keeps tomorrow.
+    assert sops.advance_due("daily", "2026-12-25", completed_on="2027-01-02") == "2027-01-03"
+    assert sops.advance_due("daily", "2027-01-02", completed_on="2027-01-01") == "2027-01-02"
+    # A weekly job keeps its weekday, done early, on time, or late.
+    for done in ("2026-12-31", "2027-01-01", "2027-01-07"):
+        assert sops.advance_due("weekly", "2027-01-01", completed_on=done) == "2027-01-08"
+    assert sops.advance_due("weekly", "2027-01-01", completed_on="2027-01-08") == "2027-01-15"
+
+
 def test_advance_due_handles_month_end_and_seasonal():
     assert sops.advance_due("monthly", "2026-01-31", completed_on="2026-01-31") == "2026-02-28"
     assert sops.advance_due("quarterly", "2026-01-15", completed_on="2026-01-15") == "2026-04-15"

@@ -9,6 +9,7 @@ from typing import Any
 from foliosteward_mcp.errors import NotFound
 from foliosteward_mcp.validate import page_bounds
 
+FIRST = "get-started"
 _STEP = re.compile(r"^(?:- |\d+\. )(.*)$")
 
 
@@ -24,7 +25,8 @@ def _skill_dirs() -> list[Path]:
     root = _skills_root()
     if not root.is_dir():
         return []
-    return sorted(path for path in root.iterdir() if (path / "SKILL.md").is_file())
+    found = (path for path in root.iterdir() if (path / "SKILL.md").is_file())
+    return sorted(found, key=lambda path: (path.name != FIRST, path.name))
 
 
 def _parse_skill(path: Path) -> dict[str, Any]:

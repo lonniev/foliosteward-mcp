@@ -100,7 +100,10 @@ mcp = FastMCP(
         "Every call is logged against the calling npub.\n\n"
         "## Playbooks\n"
         "Canonical SKILL.md playbooks are served as skill:// resources, @mcp.prompt "
-        "templates, and foliosteward_list_playbooks / foliosteward_get_playbook.\n\n"
+        "templates, and foliosteward_list_playbooks / foliosteward_get_playbook.\n"
+        "When someone is new, or asks what they can say, how to start, or what an SOP is, "
+        "open get-started first. It names the care-for guide for each kind of possession, "
+        "from a house to a falcon.\n\n"
         "## Reporting\n"
         "Report tools assemble folio records into a data package. A steward may ask "
         "an agent: Generate for me the Expenses data for 12/26 for <address>. "
@@ -563,6 +566,25 @@ async def _ready(npub: str, tool_name: str, office_id: str = "") -> Any:
     if npub:
         await store.log_call(npub, tool_name, office_id)
     return store
+
+
+@mcp.prompt(name="get_started", title="What Can I Say?", description="New here? What to say, how to start, and what an SOP is.")
+def get_started_prompt() -> str:
+    return catalog.get_playbook("get-started")["body"]
+
+
+@mcp.prompt(name="take_care_of", title="Take Care of Something", description="Name a thing you own, such as my trawler, and start its page and its first SOP.")
+def take_care_of_prompt(thing: str) -> str:
+    return (
+        f"I want you to take care of this for me: {thing}\n\n"
+        "Choose its guide from the table below, open it with foliosteward_get_playbook, and begin.\n\n"
+        + catalog.get_playbook("get-started")["body"]
+    )
+
+
+@mcp.prompt(name="ready_for_an_emergency", title="Ready for an Emergency", description="Plan for a storm, fire, flood, or long power cut across the estate.")
+def ready_for_an_emergency_prompt() -> str:
+    return catalog.get_playbook("ready-for-an-emergency")["body"]
 
 
 @mcp.prompt(name="onboard_estate", title="Onboard a New Estate", description="Set up a family office: its places, people, belongings, papers, and first year of recurring jobs.")
@@ -1559,7 +1581,10 @@ async def record_vendor_payment(
 @tool
 @runtime.paid_tool(LIST_PLAYBOOKS_UUID)
 async def list_playbooks(limit: int = 20, offset: int = 0, cursor: str = "", npub: PatronNpub = "") -> dict[str, Any]:
-    """Light playbook descriptors. Open one with get_playbook for the full SKILL.md body."""
+    """Light playbook descriptors. Open one with get_playbook for the full SKILL.md body.
+
+    For someone new, skip the list and open get-started.
+    """
     if npub:
         store = await get_store(runtime)
         await store.log_call(npub, "list_playbooks")
@@ -1570,7 +1595,12 @@ async def list_playbooks(limit: int = 20, offset: int = 0, cursor: str = "", npu
 @tool
 @runtime.paid_tool(GET_PLAYBOOK_UUID)
 async def get_playbook(playbook_id: str, npub: PatronNpub = "") -> dict[str, Any]:
-    """Read one canonical playbook."""
+    """Read one canonical playbook.
+
+    Open get-started when someone is new, or asks what they can say, how to start,
+    or what an SOP is. It names the care-for guide for each kind of possession,
+    such as care-for-boats.
+    """
     if npub:
         store = await get_store(runtime)
         await store.log_call(npub, "get_playbook")
@@ -2718,6 +2748,10 @@ async def save_sop(
     With ``sop_id``, only the fields you pass change, and "" clears one. A title with no
     body is kept as an SOP nobody has written yet, so other SOPs can already link to it.
     ``steps`` is the older form, a plain list, and is stored as numbered markdown.
+
+    ``cadence`` is daily, weekly, monthly, quarterly, annual, seasonal, or on_demand. Two
+    rounds in one day, such as morning and evening, are two SOPs. A daily or weekly one
+    does not stop anyone booking the place.
     """
     store = await _ready(npub, "save_sop", office_id)
     owner = await access.owner_for_save(runtime, store, npub, office_id, "sops", sop_id, subject_ref=subject_ref or None)
@@ -2754,7 +2788,8 @@ async def complete_sop(
     """Log a completed SOP run, update last_completed_at, and advance next_due.
 
     Anyone who may use the SOP can complete it, under their own npub. Setting next_due,
-    filing a Task, and undoing a run need manage.
+    filing a Task, and undoing a run need manage. Give completed_at as the day it was done
+    where the work is: without it, the day is read in UTC.
 
     To take a run back, pass ``undo_run_id`` with the ``sop_id`` and nothing else. It
     removes the run and the Task the run filed, and puts back the earlier due date

@@ -15,6 +15,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from foliosteward_mcp.domain import _all_subject_rows, require_subject
 from foliosteward_mcp.errors import FolioError, NotFound
 from foliosteward_mcp.refs import format_ref, parse_ref
+from foliosteward_mcp.sops import CADENCE_DAYS
 from foliosteward_mcp.store import FolioStore, new_id
 from foliosteward_mcp.validate import (
     BOOKING_KINDS,
@@ -190,7 +191,10 @@ async def find_maintenance_conflict(
     office_id: str,
     candidate: dict[str, Any],
 ) -> dict[str, Any] | None:
-    """A Task due day or SOP next_due on the same subject inside the booking."""
+    """A Task due day or SOP next_due on the same subject inside the booking.
+
+    A daily or weekly SOP never conflicts: the horses are fed while guests stay.
+    """
     subject_ref = str(candidate.get("subject_ref") or "")
     parsed = parse_ref(subject_ref)
     try:
@@ -213,7 +217,7 @@ async def find_maintenance_conflict(
                 "asset": subject_name,
             }
     for sop in await _office_rows(store, "sops", steward, office_id):
-        if sop.get("archived"):
+        if sop.get("archived") or sop.get("cadence") in CADENCE_DAYS:
             continue
         due = _day(str(sop.get("next_due") or ""))
         if not due or str(sop.get("subject_ref") or "") != subject_ref:

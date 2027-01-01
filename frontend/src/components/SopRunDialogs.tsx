@@ -1,4 +1,5 @@
 import { ConfirmDialog } from "./ConfirmDialog.tsx";
+import { todayIso } from "../lib/assetCalendar.ts";
 import { longDate } from "../lib/folioLinks.ts";
 import { completeSop, folioFailureMessage, undoSopRun, type LiveSop, type LiveSopRun } from "../lib/mcp.ts";
 
@@ -17,7 +18,7 @@ export function CompleteRunDialog({ sop, withTask = false, onSaved, onClose }: {
       confirmLabel="Complete run"
       onClose={onClose}
       onConfirm={async () => {
-        const done = await completeSop({ sop_id: sop.id, create_task: withTask }).catch((err) => {
+        const done = await completeSop({ sop_id: sop.id, create_task: withTask, completed_at: todayIso() }).catch((err) => {
           throw new Error(folioFailureMessage(err, "The SOP run could not be saved."));
         });
         onSaved(done.sop.next_due ? `Run saved. Next due ${inWords(done.sop.next_due)}.` : "Run saved.", done.run);

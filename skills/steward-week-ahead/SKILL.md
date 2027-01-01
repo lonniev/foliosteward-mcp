@@ -11,7 +11,7 @@ One page the steward can read over coffee. Read everything first, then write onl
 
 1. Ask for the `office_id` only if `foliosteward_list_family_offices` shows more than one. Settle today's date and the date seven days on.
 2. Call these for that office, and page with `offset` until you have every row:
-   - `foliosteward_list_sops` with `due_before` set to the last day. A `next_due` before today is late.
+   - `foliosteward_list_sops` with `due_before` set to the last day. A `next_due` before today is late. A `daily` or `weekly` one shows only its next day, so put those on one line. When one is late, its round may be done and not recorded, so ask.
    - `foliosteward_list_tasks`. Skip those marked `done`.
    - `foliosteward_list_bookings` with `starts_on` and `ends_on`. One that is `requested` is waiting for a yes.
    - `foliosteward_list_decisions` with `status` "pending"
