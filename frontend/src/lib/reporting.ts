@@ -22,9 +22,11 @@ export const NUMERIC = new Set([
   "assessed_year",
   "year",
   "month",
+  "limit_usd",
+  "purchase_price_usd",
 ]);
 
-export const DATES = new Set(["due", "as_of", "renewal"]);
+export const DATES = new Set(["due", "as_of", "renewal", "purchased_on"]);
 
 export function periodLabel(year: number, month: number): string {
   const mm = String(month).padStart(2, "0");

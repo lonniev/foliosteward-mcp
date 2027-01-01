@@ -44,6 +44,7 @@ TABLES = {
     "expenses": "foliosteward_expenses",
     "documents": "foliosteward_documents",
     "service_records": "foliosteward_service_records",
+    "policies": "foliosteward_policies",
     "call_log": "foliosteward_call_log",
     "parcel_candidates": "foliosteward_parcel_candidates",
 }
@@ -225,6 +226,15 @@ _DDL = [
         usage_reading DOUBLE PRECISION, usage_unit TEXT, items JSONB, document_id TEXT, notes TEXT,
         created_at TIMESTAMPTZ DEFAULT NOW(), updated_at TIMESTAMPTZ DEFAULT NOW(),
         PRIMARY KEY (steward_npub, id))""",
+    """CREATE TABLE IF NOT EXISTS foliosteward_policies (
+        id TEXT NOT NULL, steward_npub TEXT NOT NULL, office_id TEXT NOT NULL,
+        policy_number TEXT NOT NULL, coverage TEXT NOT NULL, carrier TEXT NOT NULL, named_insured TEXT,
+        effective_on TEXT NOT NULL, expires_on TEXT NOT NULL,
+        premium_usd DOUBLE PRECISION, deductible_usd DOUBLE PRECISION, limit_usd DOUBLE PRECISION,
+        other_limits JSONB, covers JSONB, exclusions TEXT, vendor_id TEXT, vendor_name TEXT,
+        document_id TEXT, notes TEXT,
+        created_at TIMESTAMPTZ DEFAULT NOW(), updated_at TIMESTAMPTZ DEFAULT NOW(),
+        PRIMARY KEY (steward_npub, id))""",
     """CREATE TABLE IF NOT EXISTS foliosteward_call_log (
         id TEXT NOT NULL, steward_npub TEXT NOT NULL, tool TEXT NOT NULL,
         office_id TEXT, created_at TIMESTAMPTZ DEFAULT NOW(),
@@ -263,6 +273,7 @@ _INDEXES = [
     "CREATE INDEX IF NOT EXISTS fs_documents_category_idx ON foliosteward_documents (steward_npub, office_id, category)",
     "CREATE INDEX IF NOT EXISTS fs_documents_expires_idx ON foliosteward_documents (steward_npub, office_id, expires_at)",
     "CREATE INDEX IF NOT EXISTS fs_service_records_subject_idx ON foliosteward_service_records (steward_npub, office_id, subject_ref)",
+    "CREATE INDEX IF NOT EXISTS fs_policies_expires_idx ON foliosteward_policies (steward_npub, office_id, expires_on)",
     "CREATE INDEX IF NOT EXISTS fs_parcel_candidates_record_idx ON foliosteward_parcel_candidates (steward_npub, record_id)",
     "CREATE INDEX IF NOT EXISTS fs_parcel_candidates_candidate_idx ON foliosteward_parcel_candidates (steward_npub, candidate_id)",
 ]
@@ -336,6 +347,11 @@ _PROPERTY_COLUMNS = [
     "ALTER TABLE foliosteward_properties ADD COLUMN IF NOT EXISTS tags JSONB",
     "ALTER TABLE foliosteward_assets ADD COLUMN IF NOT EXISTS tags JSONB",
     "ALTER TABLE foliosteward_assets ADD COLUMN IF NOT EXISTS identifiers JSONB",
+    "ALTER TABLE foliosteward_assets ADD COLUMN IF NOT EXISTS parent_asset_id TEXT",
+    "ALTER TABLE foliosteward_assets ADD COLUMN IF NOT EXISTS purchased_on TEXT",
+    "ALTER TABLE foliosteward_assets ADD COLUMN IF NOT EXISTS purchase_price_usd DOUBLE PRECISION",
+    "ALTER TABLE foliosteward_assets ADD COLUMN IF NOT EXISTS seller_vendor_id TEXT",
+    "ALTER TABLE foliosteward_assets ADD COLUMN IF NOT EXISTS seller_name TEXT",
     "ALTER TABLE foliosteward_valuations ADD COLUMN IF NOT EXISTS condition TEXT",
     "ALTER TABLE foliosteward_valuations ADD COLUMN IF NOT EXISTS usage_reading DOUBLE PRECISION",
     "ALTER TABLE foliosteward_valuations ADD COLUMN IF NOT EXISTS usage_unit TEXT",
@@ -349,6 +365,15 @@ _PROPERTY_COLUMNS = [
     "ALTER TABLE foliosteward_bookings ADD COLUMN IF NOT EXISTS created_by TEXT",
     "ALTER TABLE foliosteward_bookings ADD COLUMN IF NOT EXISTS booked_for_npub TEXT",
 ]
+
+
+# The columns a list may be filtered by. Both stores check it, so a test meets the same refusal as Neon.
+FILTERS = {
+    "category", "status", "property_id", "estate_id", "staff_id", "priority",
+    "jurisdiction_code", "obligation_type", "review", "vendor_id",
+    "subject_ref", "kind", "role", "archived", "cadence", "sop_id",
+    "fiscal_year", "budget_id", "folder_path", "reference", "policy_number", "parent_asset_id",
+}
 
 
 def now_iso() -> str:
@@ -374,6 +399,7 @@ def public_row(row: dict[str, Any]) -> dict[str, Any]:
         "payload", "custom_fields", "options", "state", "geometry", "provenance",
         "field_sources", "steward_fields", "location", "refs", "steps",
         "allowed_npubs", "signatures", "tags", "homedata_homes", "identifiers", "items",
+        "covers", "other_limits",
     ):
         if key in out:
             out[key] = _json(out[key])
@@ -418,6 +444,8 @@ class MemoryStore:
             for key, value in filters.items():
                 if value in (None, "", "all"):
                     continue
+                if key not in FILTERS:
+                    raise FolioError(f"cannot filter by {key}")
                 if str(row.get(key) or "") != str(value):
                     return False
         return True
@@ -592,12 +620,7 @@ class NeonStore:
             for key, value in filters.items():
                 if value in (None, "", "all"):
                     continue
-                if key not in {
-                    "category", "status", "property_id", "estate_id", "staff_id", "priority",
-                    "jurisdiction_code", "obligation_type", "review", "vendor_id",
-                    "subject_ref", "kind", "role", "archived", "cadence", "sop_id",
-                    "fiscal_year", "budget_id", "folder_path",
-                }:
+                if key not in FILTERS:
                     raise FolioError(f"cannot filter by {key}")
                 args.append(value)
                 where.append(f"{key} = ${len(args)}")

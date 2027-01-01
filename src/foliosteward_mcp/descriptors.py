@@ -18,7 +18,7 @@ _LIGHT: dict[str, tuple[str, ...]] = {
     "zones": ("id", "office_id", "property_id", "name"),
     "assets": (
         "id", "office_id", "name", "tags", "category", "image_ref",
-        "estimated_value_usd", "your_roles",
+        "estimated_value_usd", "parent_asset_id", "purchased_on", "purchase_price_usd", "seller_name", "your_roles",
     ),
     "staff": ("id", "office_id", "name", "role", "status", "your_roles"),
     "dispatches": ("id", "office_id", "title", "status", "staff_id", "your_roles"),
@@ -48,6 +48,10 @@ _LIGHT: dict[str, tuple[str, ...]] = {
         "id", "office_id", "subject_ref", "title", "serviced_on", "vendor_id", "vendor_name", "reference",
         "billing", "total_usd", "usage_reading", "usage_unit", "document_id", "your_roles",
     ),
+    "policies": (
+        "id", "office_id", "policy_number", "coverage", "carrier", "named_insured", "effective_on", "expires_on",
+        "premium_usd", "covers", "vendor_id", "vendor_name", "document_id", "your_roles",
+    ),
     "commissions": ("id", "task_id", "title", "status", "ref"),
     "playbooks": ("id", "title", "summary", "uri"),
     "obligations": ("id", "title", "jurisdiction_code", "obligation_type"),
@@ -63,6 +67,7 @@ _HEADLINE: dict[str, tuple[str, ...]] = {
     "valuations": ("value_usd",),
     "dispatches": ("status",),
     "service_records": ("serviced_on",),
+    "policies": ("expires_on",),
 }
 
 
@@ -103,7 +108,7 @@ def light_row(kind: str, row: dict[str, Any]) -> dict[str, Any]:
     if "id" not in out and row.get("id"):
         out["id"] = row["id"]
     if "name" not in out:
-        out["name"] = row.get("name") or row.get("title") or row.get("task") or row.get("filename") or ""
+        out["name"] = row.get("name") or row.get("title") or row.get("task") or row.get("filename") or row.get("policy_number") or ""
     office_id = str(row.get("office_id") or (row.get("id") if kind == "offices" else "") or "")
     record_id = str(row.get("id") or row.get("task_id") or "")
     stamped = stamp(kind if kind != "people" else "rolodex", {**row, "office_id": office_id, "id": record_id})
@@ -111,7 +116,7 @@ def light_row(kind: str, row: dict[str, Any]) -> dict[str, Any]:
         out["ref"] = stamped["ref"]
     elif office_id and record_id and kind not in {"commissions", "playbooks", "obligations"}:
         kind_name = _kind_name(kind)
-        if kind_name in {"office", "estate", "property", "zone", "asset", "staff", "vendor", "work_order", "dispatch", "sop", "sop_run", "budget", "expense", "person", "document", "service_record"}:
+        if kind_name in {"office", "estate", "property", "zone", "asset", "staff", "vendor", "work_order", "dispatch", "sop", "sop_run", "budget", "expense", "person", "document", "service_record", "policy"}:
             out["ref"] = format_ref(kind_name, office_id, "" if kind == "offices" else record_id)
     out["kind"] = _kind_name(kind) if kind != "people" else "person"
     for key in _HEADLINE.get(kind, ()):

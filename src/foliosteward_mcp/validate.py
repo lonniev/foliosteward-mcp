@@ -47,6 +47,10 @@ USAGE_UNITS = ("miles", "km", "hours")
 SERVICE_ITEM_KINDS = ("maintenance", "repair", "diagnosis", "inspection", "other")
 SERVICE_OUTCOMES = ("done", "declined", "not_stated")
 SERVICE_BILLING = ("estimate", "pre_invoice", "invoiced", "paid", "no_charge", "not_stated")
+POLICY_COVERAGES = (
+    "physical_damage", "liability", "auto", "homeowners", "umbrella", "flood", "marine", "aviation",
+    "fine_art", "other",
+)
 STAKEHOLDER_ROLES = ("owner", "co_owner", "investor", "prospective_buyer", "lender", "manager")
 STAKEHOLDER_STATUSES = ("active", "in_talks", "offer_made", "former")
 BOOKING_KINDS = ("family_stay", "guest", "maintenance_hold", "charter", "blackout")

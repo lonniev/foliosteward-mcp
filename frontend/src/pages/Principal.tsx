@@ -11,7 +11,7 @@ import type { SavedParcelProperty } from "../data/parcels.ts";
 import { getProperty, listAssets, listProperties, saveFamilyOffice, savedPropertyFromLive, type LiveAsset } from "../lib/mcp.ts";
 import { TABLE_FILTER } from "../lib/tableUi.ts";
 import { mergeTagCounts, serializeTags, tagsFromRecord, tagsInUse, type TagMatch } from "../lib/tags.ts";
-import { assetTrophy, propertyTrophy, type TrophyItem } from "../lib/trophy.ts";
+import { assetTrophy, foldAttached, propertyTrophy, type TrophyItem } from "../lib/trophy.ts";
 import { forgetFolioSession, forgetFolioSessions } from "../lib/folioSession.ts";
 import { clearHoldings, holdingsKey, readHoldings, rememberHoldings } from "../lib/folioHoldings.ts";
 import { rememberSectionCount } from "../lib/folioCounts.ts";
@@ -117,13 +117,13 @@ export default function Principal({ hideHeader = false }: { hideHeader?: boolean
   );
   const tagCatalog = folio.data?.tags ?? [];
   const trophies = useMemo(
-    () => [
+    () => foldAttached([
       ...visibleProperties.map((row) => propertyTrophy(row, row.image_ref)),
       ...cards.map(assetTrophy),
-    ].filter((item) => {
+    ]).filter((item) => {
       const q = query.trim().toLowerCase();
       if (!q) return true;
-      return `${item.name} ${item.tags.join(" ")}`.toLowerCase().includes(q);
+      return [item, ...(item.attached ?? [])].some((one) => `${one.name} ${one.tags.join(" ")}`.toLowerCase().includes(q));
     }),
     [visibleProperties, cards, query],
   );
@@ -140,7 +140,8 @@ export default function Principal({ hideHeader = false }: { hideHeader?: boolean
   }
 
   useEffect(() => {
-    if (selected && !trophies.some((item) => item.id === selected.id && item.kind === selected.kind)) setSelected(null);
+    const listed = trophies.flatMap((item) => [item, ...(item.attached ?? [])]);
+    if (selected && !listed.some((item) => item.id === selected.id && item.kind === selected.kind)) setSelected(null);
   }, [trophies, selected]);
 
   return (
@@ -235,13 +236,14 @@ export default function Principal({ hideHeader = false }: { hideHeader?: boolean
           key={`${selected.kind}-${selected.id}`}
           item={selected}
           onClose={() => setSelected(null)}
+          onOpen={setSelected}
           onPropertyChange={(next) => {
             remember(next.id, next);
             setSelected(propertyTrophy(next, next.image_ref));
           }}
           onAssetChange={(next) => {
             remember(next.id, next);
-            setSelected(assetTrophy(next));
+            setSelected({ ...assetTrophy(next), attached: selected.attached });
           }}
         />
       ) : null}

@@ -41,6 +41,7 @@ import { AssetForm } from "../components/AssetForm.tsx";
 import { InfoTip } from "@tollbooth-dpyc/web/react";
 import { CardActions } from "../components/CardActions.tsx";
 import { OfficeBadge, canManageMembers, useOffice } from "../office.tsx";
+import { RenewalsPanel } from "../components/RenewalsPanel.tsx";
 import { SopsPanel } from "../components/SopsPanel.tsx";
 import { BudgetsPanel } from "../components/BudgetsPanel.tsx";
 import { AttachmentsPanel } from "../components/AttachmentsPanel.tsx";
@@ -583,6 +584,9 @@ export default function Steward({ hideHeader = false, section = "properties" }: 
                           {row.asset ? <img src={assetTrophy(row.asset).photo} alt="" className="holding-thumb" /> : null}
                           {row.name}
                         </span>
+                        {row.asset?.parent_asset_id ? (
+                          <span className="muted">With {liveAssets.find((one) => one.id === row.asset?.parent_asset_id)?.name ?? "another asset"}</span>
+                        ) : null}
                       </td>
                       <td><TagList tags={row.tags} /></td>
                       <td>{row.place}</td>
@@ -733,7 +737,7 @@ export default function Steward({ hideHeader = false, section = "properties" }: 
 
       {folio.failed || !folio.data || section !== "renewals" ? null : (
           <section className="stack" aria-label="Renewals">
-            <EmptyState scene="yacht" title="Renewals and warranties are not on this folio yet." />
+            <RenewalsPanel officeId={scope} />
           </section>
       )}
 

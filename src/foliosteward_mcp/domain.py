@@ -1111,6 +1111,39 @@ async def _refuse_held_identifier(
             return
 
 
+async def _apply_purchase(
+    store: FolioStore, steward: str, row: dict[str, Any], existing: dict[str, Any], fields: dict[str, Any],
+) -> None:
+    """When, for how much, and from whom an asset was bought. Omitted keeps what is stored; blank clears it."""
+    for key in ("purchased_on", "purchase_price_usd", "seller_vendor_id"):
+        value = fields[key] if key in fields else existing.get(key)
+        if key == "purchase_price_usd":
+            row[key] = None if value in (None, "") else _record_number(value, field=key)
+        elif key == "purchased_on":
+            row[key] = require_iso_date(value, field=key, required=False)
+        else:
+            row[key] = optional_id(value, field=key)
+    row["seller_name"] = ""
+    if row["seller_vendor_id"]:
+        vendor = await _linked(store, steward, "vendors", row["seller_vendor_id"], row["office_id"], field="seller_vendor_id")
+        row["seller_name"] = str(vendor.get("name") or "")
+
+
+async def _parent_asset(store: FolioStore, steward: str, office_id: str, asset_id: str, parent_id: str) -> str:
+    """The asset this one is used with. One level only, so an implement cannot carry its own implements."""
+    parent_id = optional_id(parent_id, field="parent_asset_id")
+    if not parent_id:
+        return ""
+    if parent_id == asset_id:
+        raise FolioError("An asset cannot be attached to itself")
+    parent = await _linked(store, steward, "assets", parent_id, office_id, field="parent_asset_id")
+    if parent.get("parent_asset_id"):
+        raise FolioError(f"{parent.get('name')} is itself attached to another asset. Attach this one to that asset.")
+    if await _all_kind_rows(store, "assets", steward, office_id=office_id, filters={"parent_asset_id": asset_id}):
+        raise FolioError("This asset has others attached to it, so it cannot be attached itself")
+    return parent_id
+
+
 async def save_asset(store: FolioStore, steward: str, **fields: Any) -> dict[str, Any]:
     office = await _office(store, steward, str(fields.get("office_id") or ""))
     property_id = optional_id(fields.get("property_id"), field="property_id")
@@ -1149,6 +1182,11 @@ async def save_asset(store: FolioStore, steward: str, **fields: Any) -> dict[str
     }
     apply_homes(row, _homes_from_fields(fields, existing or row))
     _apply_economics(row, existing, fields)
+    await _apply_purchase(store, steward, row, existing, fields)
+    row["parent_asset_id"] = (
+        await _parent_asset(store, steward, office["id"], asset_id, fields["parent_asset_id"])
+        if "parent_asset_id" in fields else existing.get("parent_asset_id") or ""
+    )
     given = row["identifiers"] if "identifiers" in fields else []
     await _refuse_held_identifier(store, steward, office["id"], asset_id, given)
     saved = with_tags("assets", await store.upsert("assets", steward, row))
@@ -1948,6 +1986,16 @@ async def require_subject(store: FolioStore, steward: str, office_id: str, subje
     return parsed
 
 
+async def _linked(store: FolioStore, steward: str, kind: str, row_id: str, office_id: str, *, field: str) -> dict[str, Any]:
+    try:
+        row = await store.get_row(kind, steward, row_id)
+    except NotFound as exc:
+        raise FolioError(f"{field} does not name a record in this office") from exc
+    if str(row.get("office_id") or "") != office_id:
+        raise FolioError(f"{field} does not name a record in this office")
+    return row
+
+
 def economics_summary(row: dict[str, Any], *, valuations_count: int = 0) -> dict[str, Any]:
     return {
         "estimated_value_usd": row.get("estimated_value_usd"),
@@ -2026,6 +2074,17 @@ async def attach_subject_picture(
         "reading": read["usage_reading"], "unit": read.get("usage_unit") or "",
         "read_on": read.get("serviced_on") or "", "service_id": read.get("id"),
     } if read else None
+    out["policies"] = sorted((
+        {key: item.get(key) for key in ("id", "policy_number", "coverage", "carrier", "effective_on", "expires_on")}
+        for item in await _all_kind_rows(store, "policies", steward, office_id=office_id)
+        if str(item.get("expires_on") or "") > today
+        and any(line.get("subject_ref") == subject_ref for line in item.get("covers") or [])
+    ), key=lambda item: str(item["expires_on"]))
+    if kind == "assets":
+        out["attached_assets"] = [
+            {"id": item["id"], "name": item.get("name") or "", "ref": format_ref("asset", office_id, item["id"])}
+            for item in await _all_kind_rows(store, "assets", steward, office_id=office_id, filters={"parent_asset_id": row["id"]})
+        ]
     return out
 
 
