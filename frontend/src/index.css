@@ -2668,6 +2668,9 @@ th.num .table-sort {
   width: 2.4rem;
   height: 2.4rem;
   max-height: none;
+  /* A percentage max-width leaves the photo out of the column's width, so a long name ran into the tags. */
+  max-width: none;
+  flex: 0 0 auto;
   border-radius: 0.4rem;
 }
 
@@ -3007,6 +3010,91 @@ th.num .table-sort {
 .holdings-toolbar .tag-filter {
   flex: 1 1 12rem;
   min-width: 0;
+}
+
+.tag-picker {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.tag-picker-box {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 12rem;
+  max-width: 24rem;
+}
+
+.tag-picker-field {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem;
+  cursor: text;
+}
+
+.tag-picker-field:focus-within {
+  outline: 2px solid var(--sage);
+  outline-offset: 1px;
+}
+
+.tag-picker-field input {
+  flex: 1 1 4rem;
+  width: 4rem;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: inherit;
+}
+
+.tag-picker-held {
+  gap: 0.25rem;
+  cursor: pointer;
+}
+
+.tag-picker-list {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 0.25rem);
+  left: 0;
+  width: 100%;
+  max-height: 15rem;
+  margin: 0;
+  padding: 0.25rem;
+  overflow-y: auto;
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: 0.65rem;
+  background-color: var(--card);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.12);
+}
+
+.tag-picker-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  min-height: 2.25rem;
+  padding: 0.3rem 0.6rem;
+  border-radius: 0.45rem;
+}
+
+.tag-picker-list li[role="option"] {
+  cursor: pointer;
+}
+
+.tag-picker-list li[role="option"]:hover,
+.tag-picker-list li[aria-selected="true"] {
+  background-color: var(--card-2);
+}
+
+.tag-picker-match {
+  flex: 0 0 auto;
+  width: auto;
 }
 
 .holdings-toolbar .card-actions {

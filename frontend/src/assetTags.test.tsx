@@ -5,6 +5,8 @@ import { setSessionNsec, setStoredNpub } from "@tollbooth-dpyc/web";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App.tsx";
 import { TagInput } from "./components/TagInput.tsx";
+import { TagPicker } from "./components/TagPicker.tsx";
+import { clearHoldings, holdingsKey, rememberHoldings } from "./lib/folioHoldings.ts";
 
 vi.mock("./lib/mcp.ts", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./lib/mcp.ts")>();
@@ -76,7 +78,7 @@ beforeEach(() => {
   vi.mocked(listAssets).mockResolvedValue({
     ...empty,
     total: 1,
-    rows: [{ id: "ast-1", office_id: "of1", category: "yacht", name: "Harbor launch", tags: ["Yacht", "Vehicle"] }],
+    rows: [{ id: "ast-1", office_id: "of1", category: "yacht", name: "Harbor launch", image_ref: "https://example.com/launch.jpg", tags: ["Yacht", "Vehicle"] }],
     tags_in_use: [{ tag: "Yacht", count: 1 }, { tag: "Vehicle", count: 1 }],
   } as never);
   vi.mocked(listStaff).mockResolvedValue(empty as never);
@@ -116,7 +118,7 @@ describe("holding tags", () => {
     expect(onChange).toHaveBeenCalledWith(["Property"]);
   });
 
-  it("filters the steward table by tag chips and shows tags on each row", async () => {
+  it("filters the steward table by a typed tag and shows tags on each row", async () => {
     signInForTest();
     const user = userEvent.setup();
     render(<App />);
@@ -125,12 +127,63 @@ describe("holding tags", () => {
     expect(screen.getAllByText("#Property").length).toBeGreaterThan(0);
     expect(screen.getAllByText("#Yacht").length).toBeGreaterThan(0);
     const holdings = screen.getByRole("region", { name: "Assets" });
-    expect(within(holdings).getByRole("button", { name: "All" })).toBeInTheDocument();
-    expect(within(holdings).queryByRole("button", { name: "House" })).not.toBeInTheDocument();
-    expect(within(holdings).queryByRole("button", { name: "Real estate" })).not.toBeInTheDocument();
-    await user.click(within(holdings).getByRole("button", { name: "#Yacht, 1" }));
+    expect(within(holdings).queryByRole("button", { name: /^#/ })).not.toBeInTheDocument();
+    await user.type(within(holdings).getByRole("combobox", { name: "Filter by tag" }), "ya{Enter}");
+    expect(within(holdings).getByRole("button", { name: "Remove #Yacht" })).toBeInTheDocument();
     expect(listAssets).toHaveBeenCalledWith("of1", expect.objectContaining({ tags: "Yacht", match: "all", limit: 20, offset: 0 }));
     expect(listProperties).toHaveBeenCalledWith("of1", expect.objectContaining({ tags: "Yacht", match: "all", limit: 20, offset: 0 }));
+  });
+
+  it("offers matching tags in use, picks by key or click, and removes with Backspace", async () => {
+    const onSelected = vi.fn();
+    const user = userEvent.setup();
+    const tags = [{ tag: "Classic auto", count: 3 }, { tag: "Auto", count: 1 }, { tag: "Boat", count: 1 }];
+    const props = { tags, match: "all" as const, onSelected, onMatch: vi.fn() };
+    const { rerender } = render(<TagPicker {...props} selected={[]} />);
+    const field = screen.getByRole("combobox", { name: "Filter by tag" });
+    expect(screen.queryByRole("option")).not.toBeInTheDocument();
+    await user.type(field, "#AU");
+    expect(screen.getAllByRole("option").map((item) => item.textContent)).toEqual(["#Auto1", "#Classic auto3"]);
+    await user.keyboard("{ArrowDown}{Enter}");
+    expect(onSelected).toHaveBeenLastCalledWith(["Classic auto"]);
+
+    rerender(<TagPicker {...props} selected={["Classic auto"]} />);
+    await user.click(field);
+    await user.click(screen.getByRole("option", { name: /#Boat/ }));
+    expect(onSelected).toHaveBeenLastCalledWith(["Classic auto", "Boat"]);
+    expect(field).toHaveFocus();
+
+    await user.type(field, "zz{Enter}");
+    expect(screen.getByText("No matching tags")).toBeInTheDocument();
+    expect(onSelected).toHaveBeenCalledTimes(2);
+    await user.keyboard("{Escape}{Backspace}");
+    expect(onSelected).toHaveBeenLastCalledWith([]);
+  });
+
+  it("shows an asset's display image in its row", async () => {
+    signInForTest();
+    render(<App />);
+    const cell = await screen.findByRole("cell", { name: "Harbor launch" });
+    expect(cell.querySelector("img.holding-thumb")).toHaveAttribute("src", "https://example.com/launch.jpg");
+  });
+
+  it("counts each tag once when the list comes from the held holdings", async () => {
+    signInForTest();
+    rememberHoldings({
+      key: holdingsKey("of1", "", "all"),
+      properties: [],
+      assets: [{ id: "ast-1", office_id: "of1", category: "yacht", name: "Harbor launch", tags: ["Yacht"] }],
+      propertyTotal: 0,
+      assetTotal: 1,
+      tagsInUse: [{ tag: "Yacht", count: 1 }],
+      limit: 50,
+    });
+    const user = userEvent.setup();
+    render(<App />);
+    await screen.findByRole("cell", { name: "Harbor launch" });
+    await user.click(screen.getByRole("combobox", { name: "Filter by tag" }));
+    expect(within(screen.getByRole("listbox", { name: "Tags" })).getByRole("option")).toHaveTextContent("#Yacht1");
+    clearHoldings();
   });
 
   it("saves a new asset with tags from the tag input", async () => {

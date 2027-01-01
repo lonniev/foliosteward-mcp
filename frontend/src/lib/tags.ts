@@ -113,6 +113,15 @@ export function tagsInUse(rows: Array<{ tags?: string[] }>): TagCount[] {
   return [...counts.values()].sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag));
 }
 
+/** Tags in use that fit what was typed, leaving out those already held. A tag that starts with it comes first. */
+export function suggestTags(tags: TagCount[], typed: string, held: string[] = []): TagCount[] {
+  const q = tagKey(typed);
+  const taken = new Set(held.map(tagKey));
+  const fits = tags.filter((item) => !taken.has(tagKey(item.tag)) && tagKey(item.tag).includes(q));
+  const starts = (item: TagCount) => tagKey(item.tag).startsWith(q);
+  return [...fits.filter(starts), ...fits.filter((item) => !starts(item))];
+}
+
 export function serializeTags(tags: string[]): string {
   return parseTags(tags).join(", ");
 }
