@@ -2738,7 +2738,7 @@ async def list_documents(
     cursor: str = "",
     npub: PatronNpub = "",
 ) -> dict[str, Any]:
-    """Paginated vault documents. Filter by office_id, subject_ref, folder_path, category, name, date_from, date_to, content, expiring_within_days, and q."""
+    """Paginated vault documents. Filter by office_id, subject_ref, folder_path, category, name, date_from, date_to, content, expiring_within_days, and q. Each row's cited_by names the properties and assets that point at the document, and via says how: document, display_photo, service_record, or policy."""
     await _ready(npub, "list_documents", office_id)
 
     async def _load(folio, owner, oid, limit=limit, offset=offset, cursor=cursor):

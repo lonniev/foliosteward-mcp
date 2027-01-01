@@ -1416,6 +1416,15 @@ export interface DocumentSignatureStatus {
   mismatched: boolean;
 }
 
+/** A property or asset that points at a Vault file, and through what. */
+export interface DocumentCitation {
+  ref: string;
+  kind: "property" | "asset";
+  id: string;
+  name: string;
+  via: string[];
+}
+
 export interface LiveDocument {
   id: string;
   office_id: string;
@@ -1438,6 +1447,7 @@ export interface LiveDocument {
   signatures?: DocumentSignature[];
   signature_status?: DocumentSignatureStatus;
   verified_count?: number;
+  cited_by?: DocumentCitation[];
   ref?: string;
 }
 

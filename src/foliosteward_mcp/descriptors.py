@@ -42,7 +42,8 @@ _LIGHT: dict[str, tuple[str, ...]] = {
     "expenses": ("id", "office_id", "category", "status", "amount_usd", "your_roles"),
     "documents": (
         "id", "office_id", "title", "filename", "category", "subject_ref",
-        "expires_at", "display_photo", "your_roles",
+        "expires_at", "display_photo", "folder_path", "mime_type", "file_url", "sha256",
+        "visibility", "allowed_npubs", "signature_status", "verified_count", "cited_by", "your_roles",
     ),
     "service_records": (
         "id", "office_id", "subject_ref", "title", "serviced_on", "vendor_id", "vendor_name", "reference",

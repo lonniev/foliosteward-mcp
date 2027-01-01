@@ -5,8 +5,9 @@ from __future__ import annotations
 import re
 
 import pytest
+from pynostr.key import PrivateKey
 
-from foliosteward_mcp import catalog, descriptors, domain, policies, reporting, server
+from foliosteward_mcp import catalog, descriptors, domain, policies, reporting, server, servicing, vault
 from foliosteward_mcp.errors import FolioError
 from foliosteward_mcp.refs import format_ref, parse_ref
 
@@ -67,6 +68,42 @@ async def test_a_policy_shows_on_all_it_covers_until_it_ends(store, farm, monkey
     assert (await policies.list_policies(store, npub, office_id=office))["total"] == 1
     assert (await policies.list_policies(store, npub, office_id=office, include_expired=True))["total"] == 2
     assert (await policies.delete_policy(store, npub, saved["id"]))["success"]
+
+
+async def test_a_vault_file_names_every_asset_that_cites_it(store, farm):
+    npub, office, tractor, mower = farm
+    refs = {row["name"]: format_ref("asset", office, row["id"]) for row in (tractor, mower)}
+
+    async def file(title, **extra):
+        return (await vault.save_document(
+            store, npub, office_id=office, title=title, filename=f"{title}.pdf", folder_path="/Insurance", **extra,
+        ))["document"]["id"]
+
+    declarations, invoice, photo, loose = await file("declarations", subject_ref=refs["Tractor"]), await file("invoice"), await file("photo"), await file("loose")
+    await policies.save_policy(store, npub, **_policy(office, *refs.values(), document_id=declarations))
+    await servicing.save_service_record(
+        store, npub, office_id=office, subject_ref=refs["Mower"], title="Blades", serviced_on="2026-05-01", document_id=invoice,
+    )
+    barn = (await domain.save_property(store, npub, office_id=office, name="Barn", display_photo_document_id=photo))["property"]
+
+    page = descriptors.light_page("documents", await vault.list_documents(store, npub, office_id=office))
+    rows = {row["id"]: row for row in page["rows"]}
+    cites = {key: [(one["name"], one["via"]) for one in row["cited_by"]] for key, row in rows.items()}
+    assert cites == {
+        declarations: [("Mower", ["policy"]), ("Tractor", ["document", "policy"])],
+        invoice: [("Mower", ["service_record"])],
+        photo: [("Barn", ["display_photo"])],
+        loose: [],
+    }
+    assert rows[photo]["cited_by"][0]["id"] == barn["id"] and rows[photo]["cited_by"][0]["kind"] == "property"
+    # The list also carries what the Vault table shows: where the file is kept and whether it is signed.
+    assert rows[loose]["folder_path"] == "/Insurance" and rows[loose]["signature_status"]["unsigned"] is True
+
+    # An advisor allowed to read the file is not told which assets it concerns.
+    advisor = PrivateKey().public_key.bech32()
+    await vault.save_document(store, npub, office_id=office, doc_id=declarations, visibility="selected", allowed_npubs=[advisor])
+    seen = await vault.list_documents(store, npub, office_id=office, caller=advisor, roles=["advisor"], owner=npub)
+    assert [row["id"] for row in seen["rows"]] == [declarations] and "cited_by" not in seen["rows"][0]
 
 
 @pytest.mark.parametrize("bad", [
