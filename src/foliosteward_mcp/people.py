@@ -245,7 +245,8 @@ async def list_people(
         raise FolioError(f"team must be one of {', '.join(TEAM_LABELS)}")
     rows = await assemble(runtime, store, owner, office_id)
     if team:
-        rows = [row for row in rows if team in row["teams"]]
+        # Family saved without a seat, such as a child with no npub, is still family. It opens nothing for them.
+        rows = [row for row in rows if team in row["teams"] or (team == "family" and row["category"] == "family")]
     page = rows[offset : offset + limit]
     return {"success": True, "rows": page, "total": len(rows), "limit": limit, "offset": offset}
 
