@@ -37,8 +37,8 @@ export function readSopAddress(value: string | null): { officeId: string; id: st
 export function folioPageHref({ officeId, kind, id }: FolioAddress): string {
   if (kind === "sop") return sopHref(officeId, id);
   if (kind === "property" || kind === "asset") return holdingHref({ kind, id });
-  if (kind === "work_order") return folioSectionHref("work-orders");
-  if (kind === "dispatch") return folioSectionHref("assignments");
+  // The last two are what a Task was called in refs written before it was one record.
+  if (["task", "work_order", "dispatch"].includes(kind)) return folioSectionHref("tasks");
   if (kind === "budget" || kind === "expense") return folioSectionHref("budgets");
   return "";
 }

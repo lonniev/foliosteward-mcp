@@ -86,7 +86,7 @@ mcp = FastMCP(
         "Resolve a ref with foliosteward_get_by_ref. "
         "Grammar: folio://office/<office_id> or "
         "folio://office/<office_id>/<kind>/<id> with kind estate, property, "
-        "zone, asset, staff, vendor, work_order, dispatch, sop, sop_run, budget, expense, "
+        "zone, asset, staff, vendor, task, sop, sop_run, budget, expense, "
         "person, document, service_record, or policy.\n\n"
         "## Guardrails\n"
         "Never return alarm codes, gate PINs, camera feeds, or resident schedules. "
@@ -141,11 +141,9 @@ WITHDRAW_DECISION_UUID = "9ddce5d7-b0fe-45b5-a2dd-a2e5b0877af7"
 LIST_STAFF_UUID = "7223e285-107a-4431-944f-481787088336"
 SAVE_STAFF_UUID = "19059d64-81f4-4ae9-b055-3134d0a0a71d"
 DELETE_STAFF_UUID = "c3a8e5b7-e2e0-4c55-adcd-f4f5382263c4"
-LIST_DISPATCHES_UUID = "8e820152-ed1e-461d-959c-aae4dcd46d62"
-SAVE_DISPATCH_UUID = "8bae26c8-21c7-40ff-b6b6-743b56d164ab"
-SET_DISPATCH_STATUS_UUID = "852943b7-c265-4c58-b7d1-97f86f900b9a"
-LIST_WORK_ORDERS_UUID = "5adc2f68-225e-4840-ba45-e9e2a061c636"
-SAVE_WORK_ORDER_UUID = "97a5fcba-c026-4b23-936e-6521c7a5bfd6"
+# These two were the work-order tools. They keep their UUIDs, and so the prices already set on them.
+LIST_TASKS_UUID = "5adc2f68-225e-4840-ba45-e9e2a061c636"
+SAVE_TASK_UUID = "97a5fcba-c026-4b23-936e-6521c7a5bfd6"
 LIST_VENDORS_UUID = "54e6bb26-3278-4eae-88bc-c70ec3f15e77"
 SAVE_VENDOR_UUID = "dce99e04-4dc2-4652-ae3b-4f304e0b4614"
 LIST_PLAYBOOKS_UUID = "6fe49ceb-f6b5-4e22-9f10-4b3062828341"
@@ -275,11 +273,8 @@ _DOMAIN_TOOLS = [
     _identity(LIST_STAFF_UUID, "list_staff", "read", "List staff", READS, "Paginated staff roster"),
     _identity(SAVE_STAFF_UUID, "save_staff", "write", "Save staff", WRITES, "Create or update a staff member"),
     _identity(DELETE_STAFF_UUID, "delete_staff", "write", "Delete staff", DELETES, "Delete a staff member"),
-    _identity(LIST_DISPATCHES_UUID, "list_dispatches", "read", "List dispatches", READS, "Paginated task dispatches"),
-    _identity(SAVE_DISPATCH_UUID, "save_dispatch", "write", "Save dispatch", WRITES, "Create or update a dispatch"),
-    _identity(SET_DISPATCH_STATUS_UUID, "set_dispatch_status", "write", "Set dispatch status", WRITES, "Move a dispatch through queued, dispatched, in_progress, done"),
-    _identity(LIST_WORK_ORDERS_UUID, "list_work_orders", "read", "List work orders", READS, "Paginated maintenance work orders"),
-    _identity(SAVE_WORK_ORDER_UUID, "save_work_order", "write", "Save work order", WRITES, "Create or update a work order"),
+    _identity(LIST_TASKS_UUID, "list_tasks", "read", "List Tasks", READS, "Paginated Tasks by office, status, subject, or assignee"),
+    _identity(SAVE_TASK_UUID, "save_task", "write", "Save Task", WRITES, "Create or update a Task"),
     _identity(LIST_VENDORS_UUID, "list_vendors", "read", "List vendors", READS, "Paginated vendors"),
     _identity(SAVE_VENDOR_UUID, "save_vendor", "write", "Save vendor", WRITES, "Create or update a vendor"),
     _identity(LIST_PLAYBOOKS_UUID, "list_playbooks", "free", "List playbooks", READS, "Paginated canonical playbook catalog"),
@@ -306,7 +301,7 @@ _DOMAIN_TOOLS = [
     _identity(PROPERTY_HOME_STATUS_UUID, "property_home_status", "read", "Property home status", READS_REMOTE, "HomeData presence and sensor summary for a property"),
     _identity(HOMEDATA_CONNECT_UUID, "homedata_connect", "write", "Connect HomeData", WRITES_REMOTE, "Start the HomeData npub proof"),
     _identity(HOMEDATA_CONNECT_FINISH_UUID, "homedata_connect_finish", "write", "Finish HomeData connect", WRITES_REMOTE, "Collect the HomeData npub proof reply"),
-    _identity(REPORT_EXPENSE_REGISTER_UUID, "report_expense_register", "read", "Expense register", READS, "Monthly work-order register by office, period mm/yy, and property address"),
+    _identity(REPORT_EXPENSE_REGISTER_UUID, "report_expense_register", "read", "Expense register", READS, "Monthly Task register by office, period mm/yy, and property address"),
     _identity(REPORT_TAX_PACKAGE_UUID, "report_tax_package", "read", "Tax package inputs", READS, "Year-end tax-package inputs from stored property records"),
     _identity(REPORT_VENDOR_ROSTER_UUID, "report_vendor_roster", "read", "Vendor roster", READS, "Vendor W-9 status and payment fields"),
     _identity(REPORT_PAYROLL_SUMMARY_UUID, "report_payroll_summary", "read", "Payroll summary", READS, "Household staff roster with stored wage and location fields"),
@@ -354,7 +349,7 @@ _DOMAIN_TOOLS = [
     _identity(LIST_SOPS_UUID, "list_sops", "read", "List SOPs", READS, "Paginated household manuals and preventive maintenance SOPs"),
     _identity(SAVE_SOP_UUID, "save_sop", "write", "Save SOP", WRITES, "Create or update a household SOP"),
     _identity(DELETE_SOP_UUID, "delete_sop", "write", "Delete SOP", DELETES, "Archive or delete a household SOP"),
-    _identity(COMPLETE_SOP_UUID, "complete_sop", "write", "Complete SOP", WRITES, "Log an SOP run, advance next_due, and optionally open a work order"),
+    _identity(COMPLETE_SOP_UUID, "complete_sop", "write", "Complete SOP", WRITES, "Log an SOP run, advance next_due, and optionally file a Task"),
     _identity(LIST_BUDGETS_UUID, "list_budgets", "read", "List budgets", READS, "Paginated annual and sub-budgets"),
     _identity(SAVE_BUDGET_UUID, "save_budget", "write", "Save budget", WRITES, "Create or update a budget"),
     _identity(DELETE_BUDGET_UUID, "delete_budget", "write", "Delete budget", DELETES, "Delete a budget"),
@@ -756,7 +751,7 @@ async def get_by_ref(ref: str, npub: PatronNpub = "") -> dict[str, Any]:
 
     Grammar: ``folio://office/<office_id>`` or
     ``folio://office/<office_id>/<kind>/<id>`` where kind is estate, property,
-    zone, asset, staff, vendor, work_order, dispatch, sop, sop_run, budget, expense, person, document, service_record, or policy. Permission checks
+    zone, asset, staff, vendor, task, sop, sop_run, budget, expense, person, document, service_record, or policy. Permission checks
     match the record's own get path. An SOP also carries ``recent_runs``, the last ten
     times it was completed, newest first.
     """
@@ -1406,75 +1401,41 @@ async def delete_staff(staff_id: str, npub: PatronNpub = "") -> dict[str, Any]:
 
 
 @tool
-@runtime.paid_tool(LIST_DISPATCHES_UUID)
-async def list_dispatches(
-    office_id: str = "all", status: str = "", limit: int = 20, offset: int = 0, cursor: str = "", npub: PatronNpub = "",
+@runtime.paid_tool(LIST_TASKS_UUID)
+async def list_tasks(
+    office_id: str = "all", status: str = "", subject_ref: str = "", assignee_ref: str = "",
+    limit: int = 20, offset: int = 0, cursor: str = "", npub: PatronNpub = "",
 ) -> dict[str, Any]:
-    """Light dispatch descriptors. Open one with get_by_ref."""
-    store = await _ready(npub, "list_dispatches", office_id)
-    filters = {"status": status} if status else None
-    return _listed("dispatches", await access.list_collection(runtime, store, "dispatches", npub, office_id=office_id, limit=limit, offset=offset, cursor=cursor, filters=filters))
+    """Light Task descriptors: who does what, to which asset or place, by when. Open one with get_by_ref."""
+    store = await _ready(npub, "list_tasks", office_id)
+    filters = {"status": status, "subject_ref": subject_ref, "assignee_ref": assignee_ref}
+    return _listed("tasks", await access.list_collection(runtime, store, "tasks", npub, office_id=office_id, limit=limit, offset=offset, cursor=cursor, filters=filters))
 
 
 @tool
-@runtime.paid_tool(SAVE_DISPATCH_UUID)
-async def save_dispatch(
-    office_id: str, title: str = "", staff_id: str = "", estate: str | None = None, status: str | None = None,
-    due: str | None = None, dispatch_id: str = "", sop_id: str | None = None, npub: PatronNpub = "",
+@runtime.paid_tool(SAVE_TASK_UUID)
+async def save_task(
+    office_id: str, title: str = "", subject_ref: str | None = None, subject: str | None = None,
+    assignee_ref: str | None = None, assignee: str | None = None, priority: str | None = None,
+    status: str | None = None, due: str | None = None, completed_on: str | None = None,
+    sop_id: str | None = None, task_id: str = "", npub: PatronNpub = "",
 ) -> dict[str, Any]:
-    """Create or update a dispatch: one task for one member of the crew.
+    """Create or update a Task: work for someone to do, on an asset or a place, by a date.
 
-    A new one needs title and staff_id, and starts queued. With dispatch_id, a field you
-    omit keeps what is stored, and "" clears it. ``sop_id`` cites the SOP to follow.
+    A new one needs only title. ``subject_ref`` is the ref of the asset, property, zone, or
+    estate the work is on, and ``assignee_ref`` the ref of the staff member, person, or vendor
+    who does it. Pass ``subject`` or ``assignee`` instead for a name with no record here.
+    status is open, assigned, in_progress, waiting, or done. Leave it out on a new
+    Task, or when you change who does it, and it is assigned with an assignee and open without. Done sets ``completed_on`` to
+    today unless you give the day. priority is high, medium, or low. ``sop_id`` cites the SOP to
+    follow. With task_id, a field you omit keeps what is stored, and "" clears it.
     """
-    store = await _ready(npub, "save_dispatch", office_id)
+    store = await _ready(npub, "save_task", office_id)
     owner = await access.owner_for_office_write(runtime, store, npub, office_id)
-    saved = await domain.save_dispatch(
-        store, owner, office_id=office_id, title=title, staff_id=staff_id,
-        estate=estate, status=status, due=due, dispatch_id=dispatch_id, sop_id=sop_id,
-    )
-    return await access.with_roles(runtime, npub, office_id, saved)
-
-
-@tool
-@runtime.paid_tool(SET_DISPATCH_STATUS_UUID)
-async def set_dispatch_status(dispatch_id: str, status: str, npub: PatronNpub = "") -> dict[str, Any]:
-    """Set dispatch status: queued, dispatched, in_progress, or done."""
-    store = await _ready(npub, "set_dispatch_status")
-    owner, office_id = await access.owner_for_record(runtime, store, "dispatches", npub, dispatch_id, write=True)
-    return await access.with_roles(runtime, npub, office_id, await domain.set_dispatch_status(store, owner, dispatch_id, status))
-
-
-@tool
-@runtime.paid_tool(LIST_WORK_ORDERS_UUID)
-async def list_work_orders(
-    office_id: str = "all", status: str = "", limit: int = 20, offset: int = 0, cursor: str = "", npub: PatronNpub = "",
-) -> dict[str, Any]:
-    """Light work-order descriptors. Open one with get_by_ref."""
-    store = await _ready(npub, "list_work_orders", office_id)
-    filters = {"status": status} if status else None
-    return _listed("work_orders", await access.list_collection(runtime, store, "work_orders", npub, office_id=office_id, limit=limit, offset=offset, cursor=cursor, filters=filters))
-
-
-@tool
-@runtime.paid_tool(SAVE_WORK_ORDER_UUID)
-async def save_work_order(
-    office_id: str, task: str = "", asset: str | None = None, priority: str | None = None,
-    assignee: str | None = None, due: str | None = None, status: str | None = None,
-    vendor_id: str | None = None, work_order_id: str = "",
-    sop_id: str | None = None, npub: PatronNpub = "",
-) -> dict[str, Any]:
-    """Create or update a maintenance work order.
-
-    A new one needs task, and starts open at medium priority. status is open, booked,
-    waiting, or done. With work_order_id, a field you omit keeps what is stored, and ""
-    clears it. ``sop_id`` cites the SOP to follow.
-    """
-    store = await _ready(npub, "save_work_order", office_id)
-    owner = await access.owner_for_office_write(runtime, store, npub, office_id)
-    saved = await domain.save_work_order(
-        store, owner, office_id=office_id, task=task, asset=asset, priority=priority,
-        assignee=assignee, due=due, status=status, vendor_id=vendor_id, work_order_id=work_order_id, sop_id=sop_id,
+    saved = await domain.save_task(
+        store, owner, office_id=office_id, title=title, subject_ref=subject_ref, subject=subject,
+        assignee_ref=assignee_ref, assignee=assignee, priority=priority, status=status, due=due,
+        completed_on=completed_on, sop_id=sop_id, task_id=task_id,
     )
     return await access.with_roles(runtime, npub, office_id, saved)
 
@@ -1943,11 +1904,11 @@ async def report_expense_register(
     period: str = "", address: str = "",
     limit: int = 20, offset: int = 0, npub: PatronNpub = "",
 ) -> dict[str, Any]:
-    """Monthly register of work orders by office and property.
+    """Monthly register of Tasks by office and property.
 
     Use this when a steward asks an agent: Generate for me the Expenses data for 12/26
     for <address>. Pass period as mm/yy and address as the property street address.
-    year and month may be given instead of period. The package lists work orders on file
+    year and month may be given instead of period. The package lists Tasks on file
     and flags missing amounts. format may be json, csv, or markdown.
     """
     store, owner = await _report_scope(npub, office_id, "report_expense_register")
@@ -2633,14 +2594,14 @@ async def complete_sop(
     completed_at: str = "",
     completed_by: str = "",
     next_due: str = "",
-    create_work_order: bool = False,
+    create_task: bool = False,
     undo_run_id: str = "",
     npub: PatronNpub = "",
 ) -> dict[str, Any]:
     """Log a completed SOP run, update last_completed_at, and advance next_due.
 
     To take a run back, pass ``undo_run_id`` with the ``sop_id`` and nothing else. It
-    removes the run and the work order the run made, and puts back the earlier due date
+    removes the run and the Task the run filed, and puts back the earlier due date
     and last completion. Only the last run can be undone: it is the one with ``can_undo``
     in the SOP's ``recent_runs``. ``next_due_restored`` is false when the due date was
     changed after the run, or the run is too old to know it, and the date stays as it is.
@@ -2652,7 +2613,7 @@ async def complete_sop(
         return await access.with_roles(runtime, npub, office_id, undone)
     saved = await sops.complete_sop(
         store, owner, sop_id=sop_id, notes=notes, completed_at=completed_at,
-        completed_by=completed_by or npub, next_due=next_due, create_work_order=create_work_order,
+        completed_by=completed_by or npub, next_due=next_due, create_task=create_task,
     )
     return await access.with_roles(runtime, npub, office_id, saved)
 

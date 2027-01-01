@@ -12,13 +12,12 @@ vi.mock("./lib/mcp.ts", async (importOriginal) => {
     listOffices: vi.fn(),
     listAssets: vi.fn(),
     listStaff: vi.fn(),
-    listDispatches: vi.fn(),
-    listWorkOrders: vi.fn(),
+    listTasks: vi.fn(),
     listProperties: vi.fn(),
   };
 });
 
-import { listAssets, listDispatches, listOffices, listProperties, listStaff, listWorkOrders } from "./lib/mcp.ts";
+import { listAssets, listOffices, listProperties, listStaff, listTasks } from "./lib/mcp.ts";
 
 const page = (rows: unknown[]) => ({ success: true, total: rows.length, limit: 20, offset: 0, rows });
 const CREW_NPUB = "npub14fpd4djdjxfuwaf7quv3nu4vsq9q8ap5aldmfdtr8wsrxla4kt2swvy2jv";
@@ -37,8 +36,8 @@ beforeEach(() => {
   );
   vi.mocked(listAssets).mockResolvedValue(page([{ id: "as1", office_id: "of1", category: "autos", name: "Land Rover" }]) as never);
   vi.mocked(listProperties).mockResolvedValue(page([{ id: "prp-1", office_id: "of1", name: "North pasture barn" }]) as never);
-  vi.mocked(listWorkOrders).mockResolvedValue(
-    page([{ id: "wo1", office_id: "of1", asset: "Boiler", task: "Service the boiler", priority: "high", status: "open" }]) as never,
+  vi.mocked(listTasks).mockResolvedValue(
+    page([{ id: "wo1", office_id: "of1", subject: "Boiler", title: "Service the boiler", priority: "high", status: "open" }]) as never,
   );
   vi.mocked(listStaff).mockResolvedValue(
     page([
@@ -46,7 +45,6 @@ beforeEach(() => {
       { id: "st2", office_id: "of1", name: "Ben Grounds", role: "Groundskeeper", npub: "", status: "available" },
     ]) as never,
   );
-  vi.mocked(listDispatches).mockResolvedValue(page([]) as never);
 });
 
 async function openSection(path: string) {
@@ -56,7 +54,7 @@ async function openSection(path: string) {
 }
 
 describe("Steward composition cards", () => {
-  it("links each asset, property, and work order to a new CommissionMarket commission with its folio ref", async () => {
+  it("links each asset, property, and Task to a new CommissionMarket commission with its folio ref", async () => {
     await openSection("/folio/commissions?lens=steward");
     const market = await screen.findByRole("region", { name: "CommissionMarket" });
     const link = async (name: string) => (await within(market).findByRole("link", { name: `Commission for this asset: ${name}` })) as HTMLAnchorElement;
@@ -71,7 +69,7 @@ describe("Steward composition cards", () => {
     expect(property.searchParams.get("title")).toBe("Work at North pasture barn");
 
     const order = new URL((await link("Service the boiler (Boiler)")).href);
-    expect(order.searchParams.get("ref")).toBe("folio://office/of1/work_order/wo1");
+    expect(order.searchParams.get("ref")).toBe("folio://office/of1/task/wo1");
     expect(order.searchParams.get("title")).toBe("Service the boiler");
     expect(within(market).getAllByRole("link")).toHaveLength(3);
   });
@@ -103,7 +101,7 @@ describe("Steward composition cards", () => {
   it("says so when there is nothing to commission or fund", async () => {
     vi.mocked(listAssets).mockResolvedValue(page([]) as never);
     vi.mocked(listProperties).mockResolvedValue(page([]) as never);
-    vi.mocked(listWorkOrders).mockResolvedValue(page([]) as never);
+    vi.mocked(listTasks).mockResolvedValue(page([]) as never);
     vi.mocked(listStaff).mockResolvedValue(page([]) as never);
     await openSection("/folio/commissions?lens=steward");
     const market = await screen.findByRole("region", { name: "CommissionMarket" });

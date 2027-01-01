@@ -67,7 +67,7 @@ function PackageTable({
         </thead>
         <tbody>
           {rows.map((row, index) => (
-            <tr key={String(row.id ?? row.work_order_id ?? row.vendor_id ?? row.staff_id ?? row.asset_id ?? index)}>
+            <tr key={String(row.id ?? row.task_id ?? row.vendor_id ?? row.staff_id ?? row.asset_id ?? index)}>
               {columns.map((column) => (
                 <td key={column} className={columnClass(column)}>
                   {showCell(row[column])}

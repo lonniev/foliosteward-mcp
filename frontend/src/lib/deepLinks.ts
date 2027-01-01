@@ -1,16 +1,16 @@
 /**
  * Deep links from a FolioSteward record into the services it composes with:
- * CommissionMarket, to commission work on an asset, property, or work item,
+ * CommissionMarket, to commission work on an asset, property, or Task,
  * and Purser, to fund a crew member's Tollbooth tool use.
  *
  * Every FolioSteward record is named by a ref, `folio://office/<office_id>/<kind>/<id>`,
- * where <kind> is the record kind: asset, property, work_order, dispatch, or staff.
+ * where <kind> is the record kind: asset, property, task, or staff.
  */
 
 export const COMMISSION_MARKET_URL = "https://commissionmarket.tollbooth-dpyc.com";
 export const PURSER_URL = "https://purser.tollbooth-dpyc.com";
 
-export type FolioKind = "asset" | "property" | "work_order" | "dispatch" | "staff";
+export type FolioKind = "asset" | "property" | "task" | "staff";
 
 export function folioRef(officeId: string, kind: FolioKind, id: string): string {
   return `folio://office/${officeId}/${kind}/${id}`;

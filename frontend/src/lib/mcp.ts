@@ -112,28 +112,24 @@ export interface LiveStaff {
   custom_fields?: { key: string; value: string }[];
 }
 
-export interface LiveDispatch {
+export type TaskStatus = "open" | "assigned" | "in_progress" | "waiting" | "done";
+
+/** Work for someone to do, on an asset or a place, by a date. */
+export interface LiveTask {
   id: string;
   office_id: string;
   title: string;
-  estate?: string;
-  staff_id: string;
-  status: string;
-  due?: string;
-  /** The SOP this assignment follows. */
-  sop_id?: string;
-}
-
-export interface LiveWorkOrder {
-  id: string;
-  office_id: string;
-  asset?: string;
-  task: string;
-  priority?: string;
+  /** The asset, property, zone, or estate the work is on. Empty when `subject` is only a name. */
+  subject_ref?: string;
+  subject?: string;
+  /** The staff member, person, or vendor who does it. Empty when `assignee` is only a name. */
+  assignee_ref?: string;
   assignee?: string;
+  priority?: string;
+  status: TaskStatus;
   due?: string;
-  status: string;
-  /** The SOP this work follows. */
+  completed_on?: string;
+  /** The SOP this Task follows. */
   sop_id?: string;
 }
 
@@ -412,35 +408,23 @@ export async function listStaff(
   return page<LiveStaff>("list_staff", { office_id: officeId, ...opts });
 }
 
-export async function listDispatches(
+export async function listTasks(
+  officeId = "all",
+  opts: { status?: string; subject_ref?: string; limit?: number; offset?: number } = {},
+): Promise<Page<LiveTask>> {
+  return page<LiveTask>("list_tasks", { office_id: officeId, ...opts });
+}
+
+/** Creates a Task, or with `task_id` changes only the fields given. */
+export async function saveTask(args: { office_id: string; task_id?: string } & Partial<Omit<LiveTask, "id" | "office_id">>): Promise<{ success: boolean; task: LiveTask }> {
+  return refuse(await callTool<{ success: boolean; task: LiveTask }>("save_task", { ...args }), "save_task");
+}
+
+export async function listVendors(
   officeId = "all",
   opts: { limit?: number; offset?: number } = {},
-): Promise<Page<LiveDispatch>> {
-  return page<LiveDispatch>("list_dispatches", { office_id: officeId, ...opts });
-}
-
-export async function saveDispatch(args: {
-  office_id: string;
-  title: string;
-  staff_id: string;
-  estate?: string;
-  status?: string;
-  due?: string;
-  dispatch_id?: string;
-  sop_id?: string;
-}): Promise<{ success: boolean; dispatch: LiveDispatch }> {
-  return refuse(await callTool<{ success: boolean; dispatch: LiveDispatch }>("save_dispatch", { ...args }), "save_dispatch");
-}
-
-export async function setDispatchStatus(dispatchId: string, status: string): Promise<{ success: boolean }> {
-  return refuse(await callTool<{ success: boolean }>("set_dispatch_status", { dispatch_id: dispatchId, status }), "set_dispatch_status");
-}
-
-export async function listWorkOrders(
-  officeId = "all",
-  opts: { limit?: number; offset?: number } = {},
-): Promise<Page<LiveWorkOrder>> {
-  return page<LiveWorkOrder>("list_work_orders", { office_id: officeId, ...opts });
+): Promise<Page<{ id: string; office_id: string; name: string }>> {
+  return page<{ id: string; office_id: string; name: string }>("list_vendors", { office_id: officeId, ...opts });
 }
 
 export async function listPlaybooks(): Promise<Page<LivePlaybook>> {
@@ -1287,7 +1271,7 @@ export interface LiveSopRun {
   completed_at: string;
   completed_by?: string;
   notes?: string;
-  work_order_id?: string;
+  task_id?: string;
   /** True for the run saved last, the only one that can be taken back. */
   can_undo?: boolean;
 }
@@ -1401,7 +1385,7 @@ export async function deleteSop(sopId: string, archive = true): Promise<{ succes
 export async function completeSop(args: {
   sop_id: string;
   notes?: string;
-  create_work_order?: boolean;
+  create_task?: boolean;
   next_due?: string;
 }): Promise<{ success: boolean; sop: LiveSop; run?: LiveSopRun }> {
   const saved = await refuse(await callTool<{ success: boolean; sop: LiveSop; run?: LiveSopRun }>("complete_sop", args), "complete_sop");
@@ -1593,7 +1577,7 @@ export async function deleteDocument(docId: string): Promise<{
 
 export function folioRecordRef(
   officeId: string,
-  kind: "property" | "zone" | "asset" | "person" | "vendor" | "staff" | "work_order" | "budget" | "expense" | "document" | "sop",
+  kind: "property" | "zone" | "asset" | "person" | "vendor" | "staff" | "task" | "budget" | "expense" | "document" | "sop",
   id: string,
 ): string {
   return `folio://office/${officeId}/${kind}/${id}`;

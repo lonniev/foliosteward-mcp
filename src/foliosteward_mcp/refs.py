@@ -12,8 +12,9 @@ Every other covered record::
     folio://office/<office_id>/<kind>/<id>
 
 ``kind`` is one of: estate, property, zone, asset, staff, vendor,
-work_order, dispatch, sop, sop_run, budget, expense, person, document,
-service_record, policy.
+task, sop, sop_run, budget, expense, person, document, service_record,
+policy. A ref written when a Task was still a ``work_order`` or a
+``dispatch`` is read as the ``task`` with the same id.
 """
 
 from __future__ import annotations
@@ -37,8 +38,7 @@ KIND_TABLE: dict[str, str] = {
     "asset": "assets",
     "staff": "staff",
     "vendor": "vendors",
-    "work_order": "work_orders",
-    "dispatch": "dispatches",
+    "task": "tasks",
     "sop": "sops",
     "sop_run": "sop_runs",
     "budget": "budgets",
@@ -48,6 +48,9 @@ KIND_TABLE: dict[str, str] = {
     "service_record": "service_records",
     "policy": "policies",
 }
+
+# Kinds a Task had before they were one record. Refs already handed out keep working.
+RETIRED_KINDS: dict[str, str] = {"work_order": "task", "dispatch": "task"}
 
 TABLE_KIND: dict[str, str] = {table: kind for kind, table in KIND_TABLE.items()}
 
@@ -60,8 +63,7 @@ PAYLOAD_KEYS: dict[str, str] = {
     "asset": "assets",
     "staff": "staff",
     "vendor": "vendors",
-    "work_order": "work_orders",
-    "dispatch": "dispatches",
+    "task": "tasks",
     "sop": "sops",
     "sop_run": "sop_runs",
     "run": "sop_runs",
@@ -78,7 +80,7 @@ _OFFICE_RE = re.compile(
 )
 _RECORD_RE = re.compile(
     r"^folio://office/(?P<office_id>[A-Za-z0-9._:-]{1,80})"
-    r"/(?P<kind>estate|property|zone|asset|staff|vendor|work_order|dispatch|sop|sop_run|budget|expense|person|document|service_record|policy)"
+    rf"/(?P<kind>{'|'.join(kind for kind in (*KIND_TABLE, *RETIRED_KINDS) if kind != OFFICE_KIND)})"
     r"/(?P<record_id>[A-Za-z0-9._:-]{1,80})$",
 )
 
@@ -114,7 +116,7 @@ def parse_ref(value: str) -> dict[str, str]:
         }
     record = _RECORD_RE.match(text)
     if record:
-        kind = record.group("kind")
+        kind = RETIRED_KINDS.get(record.group("kind"), record.group("kind"))
         office_id = record.group("office_id")
         record_id = record.group("record_id")
         return {
@@ -127,7 +129,7 @@ def parse_ref(value: str) -> dict[str, str]:
     raise FolioError(
         "ref must be folio://office/<office_id> or "
         "folio://office/<office_id>/<kind>/<id> with kind estate, property, "
-        "zone, asset, staff, vendor, work_order, dispatch, sop, sop_run, budget, expense, "
+        "zone, asset, staff, vendor, task, sop, sop_run, budget, expense, "
         "person, document, service_record, or policy"
     )
 

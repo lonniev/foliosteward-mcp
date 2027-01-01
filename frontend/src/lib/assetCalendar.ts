@@ -1,6 +1,6 @@
 /** One asset's month: the days it is reserved, and the days it is being cared for. */
 
-import type { LiveAsset, LiveBooking, LiveServiceRecord, LiveSop, LiveWorkOrder } from "./mcp.ts";
+import type { LiveAsset, LiveBooking, LiveServiceRecord, LiveSop, LiveTask } from "./mcp.ts";
 import { personText } from "./personName.ts";
 import { bookingDay, isoDate, localTimeZone, parseIsoDate } from "./schedule.ts";
 
@@ -85,27 +85,20 @@ export function bookingEvents(rows: LiveBooking[]): AssetEvent[] {
     });
 }
 
-export function workOrderMatches(order: LiveWorkOrder, subjectRef: string, id: string, name: string): boolean {
-  const asset = (order.asset || "").trim();
-  if (!asset) return false;
-  return asset === subjectRef || asset === id || asset.toLowerCase() === name.toLowerCase();
-}
-
 function careDay(id: string, due: string, title: string, kind: string, note = ""): AssetEvent {
   return { id, start: due, end: due, care: true, pending: false, title, kind, note };
 }
 
 export function careEvents(
-  orders: LiveWorkOrder[],
+  tasks: LiveTask[],
   sops: LiveSop[],
   subject: CareSubject,
 ): AssetEvent[] {
   const events: AssetEvent[] = [];
-  for (const order of orders) {
-    const due = day(order.due);
-    if (!due || order.status === "done" || order.office_id !== subject.officeId) continue;
-    if (!workOrderMatches(order, subject.ref, subject.id, subject.name)) continue;
-    events.push(careDay(`work-${order.id}`, due, order.task, "Maintenance"));
+  for (const task of tasks) {
+    const due = day(task.due);
+    if (!due || task.status === "done" || task.subject_ref !== subject.ref) continue;
+    events.push(careDay(`task-${task.id}`, due, task.title, "Maintenance"));
   }
   for (const sop of sops) {
     const due = day(sop.next_due);
@@ -124,13 +117,10 @@ export interface Upkeep {
 
 interface CareSubject {
   ref: string;
-  id: string;
-  name: string;
-  officeId: string;
 }
 
-/** Finished care for one asset, latest first. A work order keeps no finish date, so it carries its due date. */
-export function doneCare(orders: LiveWorkOrder[], sops: LiveSop[], subject: CareSubject, services: LiveServiceRecord[] = []): Upkeep[] {
+/** Finished care for one asset, latest first. A Task finished before finish dates were kept carries its due date. */
+export function doneCare(tasks: LiveTask[], sops: LiveSop[], subject: CareSubject, services: LiveServiceRecord[] = []): Upkeep[] {
   const done: Upkeep[] = services
     .filter((row) => day(row.serviced_on) && row.subject_ref === subject.ref)
     .map((row) => ({ title: row.title, day: day(row.serviced_on), recorded: true }));
@@ -140,12 +130,13 @@ export function doneCare(orders: LiveWorkOrder[], sops: LiveSop[], subject: Care
     const moment = new Date(at);
     done.push({ title: sop.title, day: at.length > 10 && !Number.isNaN(moment.getTime()) ? todayIso(moment) : day(at), recorded: true });
   }
-  // Completing a routine can also file a finished work order under the same name.
+  // Completing a routine can also file a finished Task under the same name.
   const routines = new Set(done.map((item) => item.title));
-  for (const order of orders) {
-    const due = day(order.due);
-    if (!due || order.status !== "done" || order.office_id !== subject.officeId || routines.has(order.task)) continue;
-    if (workOrderMatches(order, subject.ref, subject.id, subject.name)) done.push({ title: order.task, day: due, recorded: false });
+  for (const task of tasks) {
+    const finished = day(task.completed_on);
+    const on = finished || day(task.due);
+    if (!on || task.status !== "done" || task.subject_ref !== subject.ref || routines.has(task.title)) continue;
+    done.push({ title: task.title, day: on, recorded: Boolean(finished) });
   }
   return done.sort((a, b) => b.day.localeCompare(a.day) || a.title.localeCompare(b.title));
 }

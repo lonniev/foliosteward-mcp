@@ -56,6 +56,6 @@ The steward tells you how the job is done. You turn that into a page the crew ca
 17. If the job has a season, follow the `date-for-seasonal-task` playbook to choose `next_due`.
 18. Show the steward the finished SOP, and say what you linked, what you left as a title, and what you need them to confirm.
 
-To give the work to someone, cite the SOP: pass `sop_id` to `foliosteward_save_dispatch` for a member of the crew, or to `foliosteward_save_work_order` for a dated job. The assignment then links to the page.
+To give the work to someone, cite the SOP: pass `sop_id` to `foliosteward_save_task`. The Task then links to the page.
 
 List the folio first with the matching `list_*` tool, then open a record with `get_*` or `get_by_ref`.

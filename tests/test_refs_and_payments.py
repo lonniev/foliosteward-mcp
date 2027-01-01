@@ -86,9 +86,8 @@ async def _folio(store, owner: str) -> dict[str, str]:
         store, owner, office_id=office_id, name="Oak Arbor", craft="grounds",
         w9_status="on_file", entity_type="llc",
     )
-    work = await domain.save_work_order(store, owner, office_id=office_id, task="Hedge", vendor_id=vendor["vendor"]["id"])
-    dispatch = await domain.save_dispatch(
-        store, owner, office_id=office_id, title="Walk the lawn", staff_id=staff["staff"]["id"],
+    task = await domain.save_task(
+        store, owner, office_id=office_id, title="Hedge", assignee_ref=format_ref("vendor", office_id, vendor["vendor"]["id"]),
     )
     return {
         "office_id": office_id,
@@ -98,8 +97,7 @@ async def _folio(store, owner: str) -> dict[str, str]:
         "asset_id": asset["asset"]["id"],
         "staff_id": staff["staff"]["id"],
         "vendor_id": vendor["vendor"]["id"],
-        "work_order_id": work["work_order"]["id"],
-        "dispatch_id": dispatch["dispatch"]["id"],
+        "task_id": task["task"]["id"],
     }
 
 
@@ -122,8 +120,7 @@ async def test_list_and_get_stamp_refs_and_get_by_ref_round_trips(store, groups)
         ("zone", "zone_id", "zones"),
         ("staff", "staff_id", "staff"),
         ("vendor", "vendor_id", "vendors"),
-        ("work_order", "work_order_id", "work_orders"),
-        ("dispatch", "dispatch_id", "dispatches"),
+        ("task", "task_id", "tasks"),
     ):
         ref = format_ref(kind, ids["office_id"], ids[key])
         found = await access.get_by_ref(server.runtime, store, owner, ref)
@@ -131,6 +128,10 @@ async def test_list_and_get_stamp_refs_and_get_by_ref_round_trips(store, groups)
         assert found["row"]["ref"] == ref
         listed_kind = await access.list_collection(server.runtime, store, table, owner, office_id=ids["office_id"])
         assert listed_kind["rows"][0]["ref"] == ref
+    # A ref handed out while a Task was a work order or a dispatch still opens it.
+    for old in ("work_order", "dispatch"):
+        found = await access.get_by_ref(server.runtime, store, owner, f"folio://office/{ids['office_id']}/{old}/{ids['task_id']}")
+        assert (found["kind"], found["ref"]) == ("task", format_ref("task", ids["office_id"], ids["task_id"]))
 
 
 async def test_get_by_ref_honors_the_same_read_roles_as_get(store, groups):

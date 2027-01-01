@@ -14,8 +14,7 @@ vi.mock("./lib/mcp.ts", async (importOriginal) => {
     listAssets: vi.fn(),
     listProperties: vi.fn(),
     listStaff: vi.fn(),
-    listDispatches: vi.fn(),
-    listWorkOrders: vi.fn(),
+    listTasks: vi.fn(),
     listSops: vi.fn(),
     saveSop: vi.fn(),
     completeSop: vi.fn(),
@@ -52,8 +51,7 @@ import {
   listProperties,
   listSops,
   listStaff,
-  listDispatches,
-  listWorkOrders,
+  listTasks,
   saveSop,
   completeSop,
   undoSopRun,
@@ -100,8 +98,7 @@ beforeEach(() => {
     rows: [{ id: "prp-1", office_id: "off-1", name: "Manor", address: "12 Town Hill Rd" }],
   });
   vi.mocked(listStaff).mockResolvedValue(empty);
-  vi.mocked(listDispatches).mockResolvedValue(empty);
-  vi.mocked(listWorkOrders).mockResolvedValue(empty);
+  vi.mocked(listTasks).mockResolvedValue(empty);
   vi.mocked(listSops).mockResolvedValue(empty);
   vi.mocked(listBudgets).mockResolvedValue(empty);
   vi.mocked(listExpenses).mockResolvedValue(empty);
@@ -195,10 +192,10 @@ describe("SOPs and budgets on the Folio", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(completeSop).not.toHaveBeenCalled();
 
-    await user.click(screen.getByRole("button", { name: "Complete + order" }));
-    expect(screen.getByText("It also files a finished work order.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Complete + Task" }));
+    expect(screen.getByText("It also files a finished Task.")).toBeInTheDocument();
     await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Complete run" }));
-    expect(completeSop).toHaveBeenCalledWith({ sop_id: "sop-1", create_work_order: true });
+    expect(completeSop).toHaveBeenCalledWith({ sop_id: "sop-1", create_task: true });
 
     await user.click(await screen.findByRole("button", { name: "Undo" }));
     await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Undo run" }));

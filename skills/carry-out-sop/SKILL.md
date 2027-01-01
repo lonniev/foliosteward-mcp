@@ -1,6 +1,6 @@
 ---
 name: carry-out-sop
-description: Walk someone through an SOP (Standard Operating Procedure) one step at a time, then record the run, close the assignment that cited it, and improve the SOP from what was learned.
+description: Walk someone through an SOP (Standard Operating Procedure) one step at a time, then record the run, close the Task that cited it, and improve the SOP from what was learned.
 ---
 
 # Carry Out an SOP
@@ -9,7 +9,7 @@ Someone is about to do the job, often with their hands full. Read the steps to t
 
 ## Open it
 
-1. Call `foliosteward_list_sops` with the `office_id` and find the job. If the work came as an assignment, its `sop_id` names the SOP.
+1. Call `foliosteward_list_sops` with the `office_id` and find the job. If the work came as a Task, its `sop_id` names the SOP.
 2. Call `foliosteward_get_by_ref` with the SOP's `ref`. Read the `body`, the `notes`, and `recent_runs`, which hold what went wrong before.
 3. If `written` is false, the SOP is only a title. Say so, and offer the `sop-from-description` playbook. Never make up the steps.
 4. Say what the job needs before it starts: the tools, the open space, the second pair of hands. Mention anything a recent run warns about.
@@ -26,15 +26,13 @@ Someone is about to do the job, often with their hands full. Read the steps to t
 
 10. Ask whether the whole job is done. If it is not, leave the SOP alone and say what is left. A half-finished job is not a run.
 11. When it is done, call `foliosteward_complete_sop` with `sop_id`, `completed_at` (YYYY-MM-DD), `completed_by` (the person's name), and your `notes`. It moves the next due date on. Pass `next_due` only when the steward wants a different date.
-    If it was recorded by mistake, call it again with `sop_id` and `undo_run_id`, the id of the run in `recent_runs` that has `can_undo`. Ask first. That puts the earlier due date back and removes a work order the run made. It does not reopen an assignment.
-12. Close the assignment that cited it, so the job is not still on a list:
-    - a crew assignment: find it with `foliosteward_list_dispatches`, then `foliosteward_set_dispatch_status` with `dispatch_id` and `status` "done"
-    - a work order: find it with `foliosteward_list_work_orders`, then `foliosteward_save_work_order` with `office_id`, `work_order_id`, and `status` "done"
-13. Use `create_work_order` true in step 11 only when no work order exists and the steward wants one on file. It adds a second one otherwise.
-14. Save each thing that needs more work as its own work order: `foliosteward_save_work_order` with `office_id`, `task`, `asset` (its exact name), and `priority`.
+    If it was recorded by mistake, call it again with `sop_id` and `undo_run_id`, the id of the run in `recent_runs` that has `can_undo`. Ask first. That puts the earlier due date back and removes the Task the run filed. It does not reopen any other Task.
+12. Close the Task that cited it, so the job is not still on a list. Find it with `foliosteward_list_tasks`, then call `foliosteward_save_task` with `office_id`, `task_id`, `status` "done", and `completed_on`.
+13. Use `create_task` true in step 11 only when no Task exists and the steward wants one on file. It adds a second one otherwise.
+14. Save each thing that needs more work as its own Task: `foliosteward_save_task` with `office_id`, `title`, `subject_ref`, and `priority`.
 15. If the SOP was wrong or missing a step, show the steward the change. When they agree, call `foliosteward_save_sop` with `office_id`, `sop_id`, and the whole new `body`.
 16. If the job waits on the season, record the day in GoodEarth too, as the last part of the `date-for-seasonal-task` playbook says.
 
-Only a principal or steward can record a run or close an assignment. For a member of the crew, give the steward the notes to record.
+Only a principal or steward can record a run or close a Task. For a member of the crew, give the steward the notes to record.
 
 List the folio first with the matching `list_*` tool, then open a record with `get_*` or `get_by_ref`.

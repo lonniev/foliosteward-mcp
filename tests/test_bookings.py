@@ -284,8 +284,8 @@ async def test_maintenance_window_blocks_a_booking_until_principal_overrides(sto
     office, asset_id, ref = await _office_with_asset(store, owner)
     await _join(owner, member, office, "staff")
     asset = await store.get_row("assets", owner, asset_id)
-    await domain.save_work_order(
-        store, owner, office_id=office, task="Yard service", asset=asset["name"], due="2027-06-05",
+    await domain.save_task(
+        store, owner, office_id=office, title="Yard service", subject=asset["name"], due="2027-06-05",
     )
     with pytest.raises(bookings.BookingConflict, match="Yard service") as caught:
         await bookings.request_booking(

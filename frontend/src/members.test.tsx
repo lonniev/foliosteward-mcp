@@ -18,11 +18,11 @@ vi.mock("./lib/mcp.ts", async (importOriginal) => {
     listTeamMembers: vi.fn(),
     listPeople: vi.fn(),
     listProperties: vi.fn(),
-    listWorkOrders: vi.fn(),
+    listTasks: vi.fn(),
   };
 });
 
-import { inviteOfficeMember, listAssets, listOfficeMembers, listOffices, listPendingOfficeInvites, listPeople, listProperties, listTeamMembers, listTeams, listWorkOrders } from "./lib/mcp.ts";
+import { inviteOfficeMember, listAssets, listOfficeMembers, listOffices, listPendingOfficeInvites, listPeople, listProperties, listTeamMembers, listTeams, listTasks } from "./lib/mcp.ts";
 
 function signInForTest() {
   const secret = generateSecretKey();
@@ -35,7 +35,7 @@ beforeEach(() => {
   window.history.pushState({}, "", "/");
   vi.mocked(listAssets).mockResolvedValue({ success: true, total: 0, limit: 20, offset: 0, rows: [] });
   vi.mocked(listProperties).mockResolvedValue({ success: true, total: 0, limit: 20, offset: 0, rows: [] });
-  vi.mocked(listWorkOrders).mockResolvedValue({ success: true, total: 0, limit: 20, offset: 0, rows: [] });
+  vi.mocked(listTasks).mockResolvedValue({ success: true, total: 0, limit: 20, offset: 0, rows: [] });
   vi.mocked(listPendingOfficeInvites).mockResolvedValue({ success: true, total: 0, limit: 20, offset: 0, rows: [] });
   vi.mocked(listOfficeMembers).mockResolvedValue({
     success: true,

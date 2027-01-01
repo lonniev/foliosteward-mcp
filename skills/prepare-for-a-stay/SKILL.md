@@ -18,7 +18,7 @@ Someone is coming. Book the days, then work back from the arrival so that the ho
 ## Work back from the arrival
 
 6. Call `foliosteward_list_sops` with the property's `ref` as `subject_ref`. Look for the ones that open and close the house. If there are none, ask the steward how it is done and follow the `sop-from-description` playbook.
-7. Call `foliosteward_list_work_orders` for anything unfinished at the property. A guest should know about it, or it should be done first.
+7. Call `foliosteward_list_tasks` for anything unfinished at the property. A guest should know about it, or it should be done first.
 8. In the cold months, ask about heat and water before anything else. `foliosteward_property_home_status` tells you how the house itself is, when it is linked. `foliosteward_property_weather` gives the weather there now and not a forecast.
 9. Ask what this guest needs: beds, food, a car at the airport, the boat in the water. Do not assume it from an earlier stay.
 10. Assign each job as the `assign-crew-work` playbook says, citing its SOP. Opening jobs are due the day before the arrival. Closing jobs are due the day after the departure.
@@ -27,7 +27,7 @@ Someone is coming. Book the days, then work back from the arrival so that the ho
 ## Tell the steward
 
 12. Give a short list by day: what happens, who does it, and what is still open.
-13. Keep gate codes, alarm codes, and passwords out of bookings, notes, and assignments. Say who holds them.
+13. Keep gate codes, alarm codes, and passwords out of bookings, notes, and Tasks. Say who holds them.
 14. If the dates change, call `foliosteward_update_booking`, then move each job with its own save tool. If the stay is off, call `foliosteward_cancel_booking` and ask about the jobs.
 
 List the folio first with the matching `list_*` tool, then open a record with `get_*` or `get_by_ref`.

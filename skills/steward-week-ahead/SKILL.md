@@ -12,7 +12,7 @@ One page the steward can read over coffee. Read everything first, then write onl
 1. Ask for the `office_id` only if `foliosteward_list_family_offices` shows more than one. Settle today's date and the date seven days on.
 2. Call these for that office, and page with `offset` until you have every row:
    - `foliosteward_list_sops` with `due_before` set to the last day. A `next_due` before today is late.
-   - `foliosteward_list_work_orders` and `foliosteward_list_dispatches`. Skip those marked `done`.
+   - `foliosteward_list_tasks`. Skip those marked `done`.
    - `foliosteward_list_bookings` with `starts_on` and `ends_on`. One that is `requested` is waiting for a yes.
    - `foliosteward_list_decisions` with `status` "pending"
    - `foliosteward_list_expenses` with `status` "pending"
@@ -26,7 +26,7 @@ One page the steward can read over coffee. Read everything first, then write onl
 5. Work on a house or an asset on the days someone is staying in it or using it.
 6. Two jobs for one person on one day.
 7. A guest who arrives before the job that makes the place ready.
-8. An SOP due this week that nobody is assigned to, or whose `written` is false.
+8. An SOP or a Task due this week that nobody is assigned to, or whose `written` is false.
 9. A policy near its end with no renewal task.
 
 ## Write
@@ -39,7 +39,7 @@ One page the steward can read over coffee. Read everything first, then write onl
 
 ## Act only when asked
 
-15. Reading changes nothing. When the steward answers, use the playbook that fits: `assign-crew-work`, `prepare-for-a-stay`, `carry-out-sop`, or `renewal-audit`. Move a date with `foliosteward_save_sop` and `next_due`, or with `foliosteward_save_work_order` and `due`.
+15. Reading changes nothing. When the steward answers, use the playbook that fits: `assign-crew-work`, `prepare-for-a-stay`, `carry-out-sop`, or `renewal-audit`. Move a date with `foliosteward_save_sop` and `next_due`, or with `foliosteward_save_task` and `due`.
 
 FolioSteward prepares inputs. The CPA and counsel decide tax and legal treatment.
 

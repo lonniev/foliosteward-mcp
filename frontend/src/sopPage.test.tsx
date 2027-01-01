@@ -13,12 +13,11 @@ vi.mock("./lib/mcp.ts", async (importOriginal) => {
     listAssets: vi.fn(),
     listProperties: vi.fn(),
     listStaff: vi.fn(),
-    listDispatches: vi.fn(),
-    listWorkOrders: vi.fn(),
+    listTasks: vi.fn(),
+    saveTask: vi.fn(),
+    listVendors: vi.fn(),
     listSops: vi.fn(),
     saveSop: vi.fn(),
-    saveDispatch: vi.fn(),
-    setDispatchStatus: vi.fn(),
     getByRef: vi.fn(),
     listPeople: vi.fn(),
     listZones: vi.fn(),
@@ -57,11 +56,11 @@ import {
   listProperties,
   listSops,
   listStaff,
-  listDispatches,
-  listWorkOrders,
+  listTasks,
+  saveTask,
+  listVendors,
+  type LiveTask,
   saveSop,
-  saveDispatch,
-  setDispatchStatus,
   getByRef,
   listPeople,
   listZones,
@@ -111,8 +110,7 @@ beforeEach(() => {
     rows: [{ id: "prp-1", office_id: "off-1", name: "Manor", address: "12 Town Hill Rd" }],
   });
   vi.mocked(listStaff).mockResolvedValue(empty);
-  vi.mocked(listDispatches).mockResolvedValue(empty);
-  vi.mocked(listWorkOrders).mockResolvedValue(empty);
+  vi.mocked(listTasks).mockResolvedValue(empty);
   vi.mocked(listSops).mockResolvedValue(empty);
   vi.mocked(listBudgets).mockResolvedValue(empty);
   vi.mocked(listExpenses).mockResolvedValue(empty);
@@ -265,38 +263,60 @@ describe("An SOP on its own page", () => {
   });
 });
 
-describe("Assignments", () => {
-  const member = { id: "stf-1", office_id: "off-1", name: "Pat", npub: "", status: "available" };
+describe("Tasks", () => {
+  const TASK: LiveTask = {
+    id: "tsk-1", office_id: "off-1", title: "Change the tractor over", subject_ref: "folio://office/off-1/property/prp-1", subject: "Manor",
+    assignee: "A. Mason", status: "assigned", priority: "medium", sop_id: "sop-1",
+  };
   beforeEach(() => {
-    window.history.pushState({}, "", "/folio/assignments?lens=steward");
-    vi.mocked(listStaff).mockResolvedValue({ ...empty, total: 1, rows: [member] });
+    window.history.pushState({}, "", "/folio/tasks?lens=steward");
     vi.mocked(listSops).mockResolvedValue({ ...empty, total: 1, rows: [SOP] });
-    vi.mocked(saveDispatch).mockResolvedValue({ success: true, dispatch: { id: "dsp-1", office_id: "off-1", title: "x", staff_id: "stf-1", status: "queued" } });
+    vi.mocked(listVendors).mockResolvedValue({ ...empty, total: 1, rows: [{ id: "vnd-1", office_id: "off-1", name: "Oak Arbor" }] });
+    vi.mocked(listTasks).mockResolvedValue({ ...empty, total: 1, rows: [TASK] });
+    vi.mocked(saveTask).mockResolvedValue({ success: true, task: TASK });
   });
 
-  it("saves a new assignment with the SOP it follows", async () => {
+  it("saves a new Task with its place, who does it, and the SOP it follows", async () => {
     signInForTest();
     const user = userEvent.setup();
     render(<App />);
-    await user.selectOptions(await screen.findByLabelText("Principal / Family Office"), "off-1");
-    await user.click((await screen.findAllByRole("button", { name: "New assignment" }))[0]);
-    await user.type(screen.getByRole("combobox", { name: "SOP to follow" }), "spring");
-    await user.click(await screen.findByRole("option", { name: "Spring changeover" }));
-    await user.click(screen.getByRole("button", { name: "Save" }));
-    expect(saveDispatch).toHaveBeenCalledWith(expect.objectContaining({ office_id: "off-1", staff_id: "stf-1", title: "Spring changeover", sop_id: "sop-1", dispatch_id: "" }));
+    await user.click(await screen.findByRole("button", { name: "New Task" }));
+    const form = within(await screen.findByRole("dialog", { name: "New Task" }));
+    for (const [field, typed, option] of [["For", "manor", /Manor/], ["Who", "oak", /Oak Arbor/], ["SOP to follow", "spring", "Spring changeover"]] as const) {
+      await user.type(form.getByRole("combobox", { name: field }), typed);
+      await user.click(await form.findByRole("option", { name: option }));
+    }
+    await user.click(form.getByRole("button", { name: "Save" }));
+    expect(saveTask).toHaveBeenCalledWith({
+      office_id: "off-1", title: "Spring changeover", sop_id: "sop-1",
+      subject_ref: "folio://office/off-1/property/prp-1", assignee_ref: "folio://office/off-1/vendor/vnd-1",
+    });
+  });
+
+  it("gives a crew member a Task by their crew record", async () => {
+    signInForTest();
+    vi.mocked(listPeople).mockResolvedValue({ ...empty, total: 1, rows: [{ id: "stf-1", office_id: "off-1", name: "Pat", staff_id: "stf-1" } as never] });
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(await screen.findByRole("button", { name: "Edit Change the tractor over" }));
+    const form = within(await screen.findByRole("dialog", { name: "Edit Task" }));
+    await user.click(form.getByRole("button", { name: "Remove A. Mason" }));
+    await user.type(form.getByRole("combobox", { name: "Who" }), "pat");
+    await user.click(await form.findByRole("option", { name: /Pat/ }));
+    await user.click(form.getByRole("button", { name: "Save" }));
+    expect(saveTask).toHaveBeenCalledWith({ office_id: "off-1", task_id: "tsk-1", assignee_ref: "folio://office/off-1/staff/stf-1" });
   });
 
   it("links the SOP, and puts a status back when it could not be saved", async () => {
     signInForTest();
-    vi.mocked(listDispatches).mockResolvedValue({ ...empty, total: 1, rows: [{ id: "dsp-1", office_id: "off-1", title: "Change the tractor over", staff_id: "stf-1", status: "queued", sop_id: "sop-1" }] });
-    vi.mocked(setDispatchStatus).mockRejectedValue(new Error("down"));
+    vi.mocked(saveTask).mockRejectedValue(new Error("down"));
     const user = userEvent.setup();
     render(<App />);
     expect(await screen.findByRole("link", { name: "Spring changeover" })).toHaveAttribute("href", "/folio/sops?sop=off-1%2Fsop-1");
     const status = screen.getByLabelText("Status Change the tractor over");
     await user.selectOptions(status, "Done");
-    expect(setDispatchStatus).toHaveBeenCalledWith("dsp-1", "done");
+    expect(saveTask).toHaveBeenCalledWith({ office_id: "off-1", task_id: "tsk-1", status: "done" });
     expect(await screen.findByRole("alert")).toBeInTheDocument();
-    expect(status).toHaveValue("Queued");
+    expect(status).toHaveValue("assigned");
   });
 });

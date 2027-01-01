@@ -18,8 +18,7 @@ vi.mock("./lib/mcp.ts", async (importOriginal) => {
     listAssets: vi.fn(),
     listProperties: vi.fn(),
     listStaff: vi.fn(),
-    listDispatches: vi.fn(),
-    listWorkOrders: vi.fn(),
+    listTasks: vi.fn(),
     listSops: vi.fn(),
     listBudgets: vi.fn(),
     listExpenses: vi.fn(),
@@ -39,7 +38,6 @@ import {
   getOfficeServices,
   listAssets,
   listBudgets,
-  listDispatches,
   listExpenses,
   listOfficeMembers,
   listOffices,
@@ -47,7 +45,7 @@ import {
   listProperties,
   listSops,
   listStaff,
-  listWorkOrders,
+  listTasks,
   saveAsset,
 } from "./lib/mcp.ts";
 
@@ -84,8 +82,7 @@ beforeEach(() => {
     tags_in_use: [{ tag: "Yacht", count: 1 }, { tag: "Vehicle", count: 1 }],
   } as never);
   vi.mocked(listStaff).mockResolvedValue(empty as never);
-  vi.mocked(listDispatches).mockResolvedValue(empty as never);
-  vi.mocked(listWorkOrders).mockResolvedValue(empty as never);
+  vi.mocked(listTasks).mockResolvedValue(empty as never);
   vi.mocked(listSops).mockResolvedValue(empty as never);
   vi.mocked(listBudgets).mockResolvedValue(empty as never);
   vi.mocked(listExpenses).mockResolvedValue(empty as never);

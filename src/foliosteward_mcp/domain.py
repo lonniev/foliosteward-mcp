@@ -37,7 +37,7 @@ from foliosteward_mcp.homedata import UNAVAILABLE as HOMEDATA_UNAVAILABLE
 from foliosteward_mcp.identifiers import UNIQUE_KINDS, identifier_warnings, parse_identifiers, stored_identifiers
 from foliosteward_mcp.purser import UNAVAILABLE as PURSER_UNAVAILABLE
 from foliosteward_mcp.purser import PurserError, PurserNotConnected, fund_href, sponsorship_from_orgs
-from foliosteward_mcp.refs import format_ref, parse_ref
+from foliosteward_mcp.refs import KIND_TABLE, format_ref, parse_ref
 from foliosteward_mcp.services import goodearth_endpoint, peer_proven, resolve_homedata_agent, resolve_npub
 from foliosteward_mcp.store import FolioStore, new_id, now_iso
 from foliosteward_mcp.tags import (
@@ -55,16 +55,15 @@ from foliosteward_mcp.taskbooth import TaskBoothError, TaskBoothNotConnected, cr
 from foliosteward_mcp.validate import (
     ASSET_CONDITIONS,
     DECISION_STATUSES,
-    DISPATCH_STATUSES,
     MAX_PAGE,
     PRIORITIES,
     ROLODEX_CATEGORIES,
     STAFF_STATUSES,
     STAKEHOLDER_ROLES,
     STAKEHOLDER_STATUSES,
+    TASK_STATUSES,
     USAGE_UNITS,
     VALUATION_KINDS,
-    WORK_STATUSES,
     clip,
     custom_fields,
     one_of,
@@ -1321,41 +1320,10 @@ def _kept(fields: dict[str, Any], held: dict[str, Any], name: str, default: str 
     return str(held.get(name) or default) if value is None else str(value or default)
 
 
-async def save_dispatch(store: FolioStore, steward: str, **fields: Any) -> dict[str, Any]:
-    office = await _office(store, steward, str(fields.get("office_id") or ""))
-    given = optional_id(fields.get("dispatch_id") or fields.get("id"), field="dispatch_id")
-    held = await _on_file(store, "dispatches", steward, given)
-    dispatch_id = given or new_id("dsp")
-    staff_id = require_id(str(fields.get("staff_id") or held.get("staff_id") or ""), field="staff_id")
-    await store.get_row("staff", steward, staff_id)
-    row = {
-        "id": dispatch_id,
-        "office_id": office["id"],
-        "title": clip(fields.get("title") or held.get("title"), field="title", required=True, limit=300),
-        "estate": clip(_kept(fields, held, "estate"), field="estate"),
-        "staff_id": staff_id,
-        "status": one_of(_kept(fields, held, "status", "queued"), DISPATCH_STATUSES, field="status"),
-        "due": clip(_kept(fields, held, "due"), field="due", limit=40),
-        "sop_id": await _cited_sop(store, steward, held, office["id"], fields.get("sop_id")),
-    }
-    saved = await store.upsert("dispatches", steward, row)
-    if saved["status"] != "done":
-        staff = await store.get_row("staff", steward, staff_id)
-        staff["status"] = "dispatched"
-        await store.upsert("staff", steward, staff)
-    return {"success": True, "dispatch": saved}
-
-
-async def set_dispatch_status(store: FolioStore, steward: str, dispatch_id: str, status: str) -> dict[str, Any]:
-    row = await store.get_row("dispatches", steward, require_id(dispatch_id, field="dispatch_id"))
-    row["status"] = one_of(status, DISPATCH_STATUSES, field="status")
-    return {"success": True, "dispatch": await store.upsert("dispatches", steward, row)}
-
-
 async def _cited_sop(
     store: FolioStore, steward: str, held: dict[str, Any], office_id: str, sop_id: str | None,
 ) -> str:
-    """The SOP a work order or dispatch follows. None keeps the one on file, and "" removes it."""
+    """The SOP a Task follows. None keeps the one on file, and "" removes it."""
     if sop_id is None:
         return str(held.get("sop_id") or "")
     wanted = optional_id(sop_id, field="sop_id")
@@ -1370,23 +1338,80 @@ async def _cited_sop(
     return wanted
 
 
-async def save_work_order(store: FolioStore, steward: str, **fields: Any) -> dict[str, Any]:
+TASK_SUBJECT_KINDS = ("property", "asset", "zone", "estate")
+TASK_ASSIGNEE_KINDS = ("staff", "person", "vendor")
+
+
+async def _task_link(
+    store: FolioStore, steward: str, office_id: str, fields: dict[str, Any], held: dict[str, Any],
+    name: str, kinds: tuple[str, ...],
+) -> tuple[str, str]:
+    """A Task's link to a record, as its ref and its name.
+
+    Text that is the name of exactly one record links to it. Any other text is kept with no link.
+    """
+    ref, text = fields.get(f"{name}_ref"), fields.get(name)
+    on_file = str(held.get(f"{name}_ref") or ""), str(held.get(name) or "")
+    if ref is None and text is None:
+        return on_file
+    if ref:
+        parsed = parse_ref(ref)
+        refusal = f"{name}_ref does not name a {', '.join(kinds[:-1])}, or {kinds[-1]} in this office"
+        if parsed["kind"] not in kinds or parsed["office_id"] != office_id:
+            raise FolioError(refusal)
+        try:
+            row = await store.get_row(parsed["table"], steward, parsed["id"])
+        except NotFound as exc:
+            raise FolioError(refusal) from exc
+        if str(row.get("office_id") or "") != office_id:
+            raise FolioError(refusal)
+        return parsed["ref"], str(row.get("name") or "")
+    wanted = clip(text, field=name)
+    if not wanted or wanted == on_file[1]:
+        return on_file if wanted else ("", "")
+    found = [
+        (format_ref(kind, office_id, row["id"]), str(row["name"]))
+        for kind in kinds
+        for row in await _all_kind_rows(store, KIND_TABLE[kind], steward, office_id=office_id)
+        if wanted == row["id"] or str(row.get("name") or "").strip().lower() == wanted.lower()
+    ]
+    return found[0] if len(found) == 1 else ("", wanted)
+
+
+async def save_task(store: FolioStore, steward: str, **fields: Any) -> dict[str, Any]:
     office = await _office(store, steward, str(fields.get("office_id") or ""))
-    given = optional_id(fields.get("work_order_id") or fields.get("id"), field="work_order_id")
-    held = await _on_file(store, "work_orders", steward, given)
-    row = {
-        "id": given or new_id("wrk"),
+    given = optional_id(fields.get("task_id"), field="task_id")
+    held = await _on_file(store, "tasks", steward, given)
+    subject_ref, subject = await _task_link(store, steward, office["id"], fields, held, "subject", TASK_SUBJECT_KINDS)
+    assignee_ref, assignee = await _task_link(store, steward, office["id"], fields, held, "assignee", TASK_ASSIGNEE_KINDS)
+    status = one_of(_kept(fields, held, "status", "open"), TASK_STATUSES, field="status")
+    moved = not held or assignee != str(held.get("assignee") or "")
+    if moved and not fields.get("status") and status in {"open", "assigned"}:
+        status = "assigned" if assignee else "open"
+    completed_on = ""
+    if status == "done":
+        completed_on = require_iso_date(
+            _kept(fields, held, "completed_on") or ("" if held.get("status") == "done" else now_iso()[:10]),
+            field="completed_on", required=False,
+        )
+    saved = await store.upsert("tasks", steward, {
+        "id": given or new_id("tsk"),
         "office_id": office["id"],
-        "asset": clip(_kept(fields, held, "asset"), field="asset"),
-        "task": clip(fields.get("task") or held.get("task"), field="task", required=True, limit=300),
+        "title": clip(fields.get("title") or held.get("title"), field="title", required=True, limit=300),
+        "subject_ref": subject_ref,
+        "subject": subject,
+        "assignee_ref": assignee_ref,
+        "assignee": assignee,
         "priority": one_of(_kept(fields, held, "priority", "medium"), PRIORITIES, field="priority"),
-        "assignee": clip(_kept(fields, held, "assignee"), field="assignee"),
+        "status": status,
         "due": clip(_kept(fields, held, "due"), field="due", limit=40),
-        "status": one_of(_kept(fields, held, "status", "open"), WORK_STATUSES, field="status"),
-        "vendor_id": optional_id(_kept(fields, held, "vendor_id"), field="vendor_id"),
+        "completed_on": completed_on,
         "sop_id": await _cited_sop(store, steward, held, office["id"], fields.get("sop_id")),
-    }
-    return {"success": True, "work_order": await store.upsert("work_orders", steward, row)}
+    })
+    if status != "done" and "/staff/" in assignee_ref:
+        staff = await store.get_row("staff", steward, parse_ref(assignee_ref)["id"])
+        await store.upsert("staff", steward, {**staff, "status": "dispatched"})
+    return {"success": True, "task": saved}
 
 
 async def save_vendor(store: FolioStore, steward: str, **fields: Any) -> dict[str, Any]:

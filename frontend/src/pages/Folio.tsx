@@ -8,6 +8,7 @@ import {
   folioSectionFromPath,
   folioSectionHref,
   isFolioSectionId,
+  movedSection,
 } from "../lib/folioSections.ts";
 import { useFolioCounts } from "../lib/useFolioCounts.ts";
 import { useLens } from "../lens.tsx";
@@ -29,7 +30,7 @@ export default function Folio() {
     return <Navigate to={folioSectionHref(DEFAULT_FOLIO_SECTION, search)} replace />;
   }
   if (sectionParam && !isFolioSectionId(sectionParam)) {
-    return <Navigate to={folioSectionHref(DEFAULT_FOLIO_SECTION, search)} replace />;
+    return <Navigate to={folioSectionHref(movedSection(sectionParam) ?? DEFAULT_FOLIO_SECTION, search)} replace />;
   }
 
   const section = folioSectionFromPath(pathname);

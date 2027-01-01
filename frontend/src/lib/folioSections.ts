@@ -1,13 +1,12 @@
 export const FOLIO_SECTIONS = [
   { id: "properties", path: "/folio/properties", label: "Assets" },
   { id: "schedule", path: "/folio/schedule", label: "Schedule" },
-  { id: "work-orders", path: "/folio/work-orders", label: "Work orders" },
+  { id: "tasks", path: "/folio/tasks", label: "Tasks" },
   { id: "sops", path: "/folio/sops", label: "SOPs" },
   { id: "budgets", path: "/folio/budgets", label: "Budgets" },
   { id: "renewals", path: "/folio/renewals", label: "Renewals" },
   { id: "commissions", path: "/folio/commissions", label: "Commissions" },
   { id: "purser", path: "/folio/purser", label: "Purser" },
-  { id: "assignments", path: "/folio/assignments", label: "Assignments" },
 ] as const;
 
 export type FolioSectionId = (typeof FOLIO_SECTIONS)[number]["id"];
@@ -18,6 +17,11 @@ const SECTION_IDS = new Set<string>(FOLIO_SECTIONS.map((section) => section.id))
 
 export function isFolioSectionId(value: string | undefined): value is FolioSectionId {
   return Boolean(value && SECTION_IDS.has(value));
+}
+
+/** Sections that are now part of another one, so old links still land. */
+export function movedSection(value: string | undefined): FolioSectionId | undefined {
+  return value === "work-orders" || value === "assignments" ? "tasks" : undefined;
 }
 
 export function folioSectionById(id: FolioSectionId) {

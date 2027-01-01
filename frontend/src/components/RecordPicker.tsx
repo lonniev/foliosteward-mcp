@@ -8,10 +8,11 @@ import {
   listPeople,
   listProperties,
   listSops,
+  listVendors,
   listZones,
 } from "../lib/mcp.ts";
 
-export type RecordKind = "sop" | "person" | "place" | "asset" | "document";
+export type RecordKind = "sop" | "person" | "assignee" | "vendor" | "place" | "asset" | "document";
 
 export interface RecordOption {
   ref: string;
@@ -21,7 +22,7 @@ export interface RecordOption {
   picture?: boolean;
 }
 
-const KIND_LABEL: Record<RecordKind, string> = { sop: "SOP", person: "Person", place: "Place", asset: "Asset", document: "Vault file" };
+const KIND_LABEL: Record<RecordKind, string> = { sop: "SOP", person: "Person", assignee: "Person", vendor: "Vendor", place: "Place", asset: "Asset", document: "Vault file" };
 const SHOWN = 12;
 
 const READ: Record<RecordKind, (officeId: string) => Promise<RecordOption[]>> = {
@@ -32,6 +33,22 @@ const READ: Record<RecordKind, (officeId: string) => Promise<RecordOption[]>> = 
       kind: "person", id: row.id, label: row.name,
       ref: folioRecordRef(officeId, row.staff_id && !row.rolodex_id ? "staff" : "person", row.rolodex_id || row.staff_id || row.id),
     })),
+  // Who can be given a Task: a crew member by their crew record, anyone else in the directory, or a vendor.
+  assignee: async (officeId) => {
+    const [people, vendors] = await Promise.all([
+      everyPage((offset) => listPeople(officeId, "", { limit: 100, offset })),
+      READ.vendor(officeId),
+    ]);
+    return [
+      ...people.map((row): RecordOption => ({
+        kind: "person", id: row.id, label: row.name,
+        ref: folioRecordRef(officeId, row.staff_id ? "staff" : "person", row.staff_id || row.rolodex_id || row.id),
+      })),
+      ...vendors,
+    ];
+  },
+  vendor: async (officeId) => (await everyPage((offset) => listVendors(officeId, { limit: 100, offset })))
+    .map((row) => ({ kind: "vendor", id: row.id, label: row.name, ref: folioRecordRef(officeId, "vendor", row.id) })),
   place: async (officeId) => {
     const [properties, zones] = await Promise.all([
       everyPage((offset) => listProperties(officeId, { limit: 100, offset })),
@@ -160,7 +177,7 @@ export function RecordPicker({
             onClick={() => pick(item)}
           >
             <span>{item.label}</span>
-            {kinds.length > 1 ? <span className="muted">{KIND_LABEL[item.kind]}</span> : null}
+            {kinds.length > 1 || kinds[0] === "assignee" ? <span className="muted">{KIND_LABEL[item.kind]}</span> : null}
           </li>
         ))}
         {!options ? <li role="presentation" className="muted">Reading the folio…</li> : null}

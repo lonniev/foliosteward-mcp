@@ -21,8 +21,7 @@ async def test_the_playbook_names_only_real_tools(name):
 async def test_the_fields_the_playbooks_teach_are_ones_the_tools_take():
     tools = {tool.name: set(tool.parameters["properties"]) for tool in await server.mcp.list_tools()}
     assert {"body", "sop_id", "next_due", "assignee", "cadence", "category", "notes"} <= tools["foliosteward_save_sop"]
-    assert {"sop_id", "asset", "assignee", "due"} <= tools["foliosteward_save_work_order"]
-    assert {"sop_id", "staff_id"} <= tools["foliosteward_save_dispatch"]
+    assert {"sop_id", "subject_ref", "assignee_ref", "due"} <= tools["foliosteward_save_task"]
 
 
 @pytest.mark.parametrize("name", [

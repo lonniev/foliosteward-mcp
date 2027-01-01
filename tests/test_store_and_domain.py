@@ -76,20 +76,46 @@ async def test_decision_round_trip_records_signed_event(store, courier, steward)
     assert collected["decision"]["response_note"] == "Proceed."
 
 
-async def test_staff_dispatch_and_work_orders(store, steward):
+async def test_a_task_links_who_does_it_to_what_it_is_on(store, steward):
     _, npub = steward
     office = await _office(store, npub)
-    staff = await domain.save_staff(store, npub, office_id=office, name="Carlo", staff_npub=npub, role="Pilot")
-    dispatch = await domain.save_dispatch(
-        store, npub, office_id=office, title="Return the cattle", staff_id=staff["staff"]["id"], estate="Rancho",
-    )
-    assert dispatch["dispatch"]["status"] == "queued"
-    moved = await domain.set_dispatch_status(store, npub, dispatch["dispatch"]["id"], "in_progress")
-    assert moved["dispatch"]["status"] == "in_progress"
-    work = await domain.save_work_order(store, npub, office_id=office, task="Slate ridge inspection", asset="Manor")
-    listed = await domain.list_collection(store, "work_orders", npub, office_id=office, limit=20, offset=0)
-    assert listed["total"] == 1
-    assert work["work_order"]["status"] == "open"
+    carlo = (await domain.save_staff(store, npub, office_id=office, name="Carlo", staff_npub=npub, role="Pilot"))["staff"]
+    manor = (await domain.save_property(store, npub, office_id=office, name="Manor"))["property"]
+    staff_ref, place_ref = f"folio://office/{office}/staff/{carlo['id']}", f"folio://office/{office}/property/{manor['id']}"
+
+    plain = (await domain.save_task(store, npub, office_id=office, title="Slate ridge inspection"))["task"]
+    assert (plain["status"], plain["priority"], plain["subject_ref"], plain["assignee_ref"]) == ("open", "medium", "", "")
+    given = (await domain.save_task(store, npub, office_id=office, task_id=plain["id"], subject_ref=place_ref, assignee_ref=staff_ref))["task"]
+    assert (given["subject"], given["assignee"], given["status"]) == ("Manor", "Carlo", "assigned")
+    assert (await store.get_row("staff", npub, carlo["id"]))["status"] == "dispatched"
+
+    # A name that is exactly one record links to it. Any other text is kept as it was typed.
+    named = (await domain.save_task(store, npub, office_id=office, title="Gutters", subject="manor", assignee="A. Mason"))["task"]
+    assert (named["subject_ref"], named["subject"]) == (place_ref, "Manor")
+    assert (named["assignee_ref"], named["assignee"], named["status"]) == ("", "A. Mason", "assigned")
+    await domain.save_asset(store, npub, office_id=office, category="house", name="Manor")
+    unsure = (await domain.save_task(store, npub, office_id=office, title="Roof", subject="Manor"))["task"]
+    assert (unsure["subject_ref"], unsure["subject"]) == ("", "Manor")
+
+    for bad in (staff_ref, place_ref.replace(manor["id"], "gone"), place_ref.replace(office, "off-other")):
+        with pytest.raises(FolioError, match="subject_ref does not name"):
+            await domain.save_task(store, npub, office_id=office, title="Nope", subject_ref=bad)
+
+
+async def test_a_task_keeps_the_day_it_was_finished(store, steward):
+    _, npub = steward
+    office = await _office(store, npub)
+    task = (await domain.save_task(store, npub, office_id=office, title="Rake", assignee="Pat"))["task"]
+    done = (await domain.save_task(store, npub, office_id=office, task_id=task["id"], status="done", completed_on="2026-10-02"))["task"]
+    assert done["completed_on"] == "2026-10-02"
+    kept = (await domain.save_task(store, npub, office_id=office, task_id=task["id"], due="2026-10-01"))["task"]
+    assert (kept["status"], kept["completed_on"]) == ("done", "2026-10-02")
+    again = (await domain.save_task(store, npub, office_id=office, task_id=task["id"], status="open"))["task"]
+    assert (again["status"], again["completed_on"]) == ("open", "")
+    later = (await domain.save_task(store, npub, office_id=office, task_id=task["id"], priority="high"))["task"]
+    assert later["status"] == "open"
+    today = (await domain.save_task(store, npub, office_id=office, task_id=task["id"], status="done"))["task"]
+    assert len(today["completed_on"]) == 10
 
 
 async def test_pagination_rejects_unbounded_pages(store, steward):

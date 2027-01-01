@@ -33,7 +33,7 @@ import {
   listPolicies,
   listServiceRecords,
   listSops,
-  listWorkOrders,
+  listTasks,
   propertyWeather,
   residenceStatus,
   type LiveDocument,
@@ -324,7 +324,7 @@ export function AssetSpread({
   const today = todayIso();
   const [month, setMonth] = useState(monthOf(today));
   const [asked, setAsked] = useState(false);
-  const auto = ["list_bookings", "list_work_orders", "list_sops"].every((tool) => prices.mayAutoCall(tool));
+  const auto = ["list_bookings", "list_tasks", "list_sops"].every((tool) => prices.mayAutoCall(tool));
   const mayRead = live && prices.ready && (auto || asked);
   const past = month < monthOf(today);
   const timezone = localTimeZone();
@@ -340,11 +340,11 @@ export function AssetSpread({
     return { month, rows };
   }, "The calendar could not be read.");
   const careLoad = useFolioLoad(mayRead, `${subjectRef}:care`, async () => {
-    const [orders, sops] = await Promise.all([
-      everyPage((offset) => listWorkOrders(item.officeId, { limit: 100, offset })),
+    const [tasks, sops] = await Promise.all([
+      everyPage((offset) => listTasks(item.officeId, { subject_ref: subjectRef, limit: 100, offset })),
       everyPage((offset) => listSops(item.officeId, { subject_ref: subjectRef, limit: 100, offset })),
     ]);
-    return { orders, sops };
+    return { tasks, sops };
   }, "Maintenance could not be read.");
   // Read on its own, so a service history with no price yet does not hide the rest of the calendar.
   const mayReadServices = mayRead && prices.mayAutoCall("list_service_records");
@@ -356,9 +356,9 @@ export function AssetSpread({
     everyPage((offset) => listPolicies(item.officeId, { subject_ref: subjectRef, limit: 100, offset })), "The insurance could not be read.");
   const policies = policyLoad.data ?? [];
 
-  const subject = { ref: subjectRef, id: item.id, name: item.name, officeId: item.officeId };
+  const subject = { ref: subjectRef };
   const care = [
-    ...careEvents(careLoad.data?.orders ?? [], careLoad.data?.sops ?? [], subject),
+    ...careEvents(careLoad.data?.tasks ?? [], careLoad.data?.sops ?? [], subject),
     ...renewalEvents(item.asset),
   ];
   const ahead = [...bookingEvents(aheadLoad.data ?? []), ...care];
@@ -366,7 +366,7 @@ export function AssetSpread({
   const events = past ? [...bookingEvents(pastRows ?? []), ...care] : ahead;
   const bookingsLoad = past ? pastLoad : aheadLoad;
   const known = (past ? pastRows != null : aheadLoad.data != null) && careLoad.data != null;
-  const done = doneCare(careLoad.data?.orders ?? [], careLoad.data?.sops ?? [], subject, serviceLoad.data ?? []);
+  const done = doneCare(careLoad.data?.tasks ?? [], careLoad.data?.sops ?? [], subject, serviceLoad.data ?? []);
   const lastCare = done[0];
   const coming = careAhead(ahead, today);
   const nextCare = coming[0];

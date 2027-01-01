@@ -10,7 +10,7 @@ The steward walks and talks. You keep the list, and turn it into work that someo
 ## Before the walk
 
 1. Call `foliosteward_get_property` for the property, and `foliosteward_list_zones` with its `property_id`. The zones are the stops. Ask the steward for the order, and for any place that has no zone.
-2. Call `foliosteward_list_work_orders` and `foliosteward_list_dispatches`, and keep what is not `done`. These are the things to look at again.
+2. Call `foliosteward_list_tasks`, and keep what is not `done`. These are the things to look at again.
 3. Call `foliosteward_list_sops` with the property's `ref` as `subject_ref` for the jobs due this season.
 4. Call `foliosteward_property_weather` for the day of the walk.
 
@@ -22,8 +22,8 @@ The steward walks and talks. You keep the list, and turn it into work that someo
 
 ## After the walk
 
-8. Read the list back before you save it. Merge anything that is already a work order, and close what the walk showed to be finished.
-9. Save each new finding with `foliosteward_save_work_order`: `office_id`, `task` that starts with a verb and names the place, `asset`, `priority`, and `due`. `priority` "high" is for danger, or for damage that grows by the day.
+8. Read the list back before you save it. Merge anything that is already a Task, and close what the walk showed to be finished.
+9. Save each new finding with `foliosteward_save_task`: `office_id`, a `title` that starts with a verb and names the place, `subject_ref` (the `ref` of the zone, asset, or property), `priority`, and `due`. `priority` "high" is for danger, or for damage that grows by the day.
 10. Give each one to someone, as the `assign-crew-work` playbook says.
 11. When a finding comes back every year, it is an SOP. Offer `sop-from-description`, and `date-for-seasonal-task` for its date.
 12. Tell the steward what is new, what was carried over, what was closed, and what nobody has yet.

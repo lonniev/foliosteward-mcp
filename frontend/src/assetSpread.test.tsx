@@ -13,7 +13,7 @@ vi.mock("./lib/mcp.ts", async (importOriginal) => {
     ...actual,
     listOffices: vi.fn(), listAssets: vi.fn(), listProperties: vi.fn(), getProperty: vi.fn(),
     propertyWeather: vi.fn(), propertySite: vi.fn(), residenceStatus: vi.fn(), listBookings: vi.fn(),
-    listWorkOrders: vi.fn(), listSops: vi.fn(), listServiceRecords: vi.fn(), listPolicies: vi.fn(), listDocuments: vi.fn(), saveProperty: vi.fn(),
+    listTasks: vi.fn(), listSops: vi.fn(), listServiceRecords: vi.fn(), listPolicies: vi.fn(), listDocuments: vi.fn(), saveProperty: vi.fn(),
     listPeople: vi.fn(),
   };
 });
@@ -21,7 +21,7 @@ vi.mock("./components/LocationMap.tsx", () => ({ LocationMap: () => <div>Propert
 
 import {
   FolioError, getProperty, listAssets, listBookings, listDocuments, listOffices, listPeople, listPolicies, listProperties, listServiceRecords, listSops,
-  listWorkOrders, propertySite, propertyWeather, residenceStatus, saveProperty,
+  listTasks, propertySite, propertyWeather, residenceStatus, saveProperty,
 } from "./lib/mcp.ts";
 
 const page = (rows: unknown[] = []) => ({ success: true, total: rows.length, limit: 100, offset: 0, rows }) as never;
@@ -36,7 +36,7 @@ const day = () => screen.getByRole("button", { name: new RegExp(`^${longDay(toda
 function prices(sats: number) {
   setPriceModelForTest({
     status: "ok",
-    tools: ["list_bookings", "list_work_orders", "list_sops", "list_service_records", "list_policies"].map((name) => ({
+    tools: ["list_bookings", "list_tasks", "list_sops", "list_service_records", "list_policies"].map((name) => ({
       tool_id: name, tool_name: `foliosteward_${name}`, price_sats: sats, category: "read", intent: "", priced: true,
     })),
   });
@@ -68,7 +68,7 @@ beforeEach(() => {
     id: "bk", office_id: "of1", subject_ref: "folio://office/of1/property/prp-1", starts_on: today, ends_on: today,
     holder_name: "Eleanor and James", kind: "guest", status: "confirmed",
   }]));
-  vi.mocked(listWorkOrders).mockResolvedValue(page());
+  vi.mocked(listTasks).mockResolvedValue(page());
   vi.mocked(listSops).mockResolvedValue(page());
   vi.mocked(listServiceRecords).mockResolvedValue(page());
   vi.mocked(listPolicies).mockResolvedValue(page());
@@ -122,7 +122,7 @@ describe("asset spread on the Principal lens", () => {
   });
 
   it("names the latest and next upkeep beneath the photo in place of a legend", async () => {
-    vi.mocked(listWorkOrders).mockResolvedValue(page([{ id: "w", office_id: "of1", task: "Boiler service", asset: "Primary Residence", due: today, status: "open" }]));
+    vi.mocked(listTasks).mockResolvedValue(page([{ id: "w", office_id: "of1", title: "Boiler service", subject_ref: "folio://office/of1/property/prp-1", due: today, status: "open" }]));
     vi.mocked(listSops).mockResolvedValue(page([{
       id: "s", office_id: "of1", subject_ref: "folio://office/of1/property/prp-1", title: "Chimney sweep", category: "other", cadence: "annual", last_completed_at: "2020-12-12",
     }]));
@@ -171,7 +171,7 @@ describe("asset spread on the Principal lens", () => {
   });
 
   it("does not call a day free when the calendar could not be read", async () => {
-    vi.mocked(listWorkOrders).mockRejectedValue(new FolioError("refused", "No"));
+    vi.mocked(listTasks).mockRejectedValue(new FolioError("refused", "No"));
     vi.mocked(listBookings).mockResolvedValue(page());
     const user = await openManor();
     expect(await screen.findByText(/Maintenance could not be read/)).toBeInTheDocument();

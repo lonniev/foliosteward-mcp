@@ -14,8 +14,7 @@ vi.mock("./lib/mcp.ts", async (importOriginal) => {
     listAssets: vi.fn(),
     listProperties: vi.fn(),
     listStaff: vi.fn(),
-    listDispatches: vi.fn(),
-    listWorkOrders: vi.fn(),
+    listTasks: vi.fn(),
     listSops: vi.fn(),
     listBudgets: vi.fn(),
     listExpenses: vi.fn(),
@@ -33,7 +32,6 @@ import {
   getOfficeServices,
   listAssets,
   listBudgets,
-  listDispatches,
   listExpenses,
   listOfficeMembers,
   listOffices,
@@ -41,7 +39,7 @@ import {
   listProperties,
   listSops,
   listStaff,
-  listWorkOrders,
+  listTasks,
 } from "./lib/mcp.ts";
 
 const empty = { success: true, total: 0, limit: 20, offset: 0, rows: [] };
@@ -70,13 +68,12 @@ beforeEach(() => {
     rows: [{ id: "prp-1", office_id: "of1", name: "North pasture barn" }],
   } as never);
   vi.mocked(listAssets).mockResolvedValue({ ...empty, total: 1, rows: [{ id: "as1", office_id: "of1", category: "auto", name: "Land Rover" }] } as never);
-  vi.mocked(listWorkOrders).mockResolvedValue({
+  vi.mocked(listTasks).mockResolvedValue({
     ...empty,
     total: 1,
-    rows: [{ id: "wo1", office_id: "of1", asset: "Boiler", task: "Service the boiler", priority: "high", status: "open" }],
+    rows: [{ id: "wo1", office_id: "of1", subject: "Boiler", title: "Service the boiler", priority: "high", status: "open" }],
   } as never);
   vi.mocked(listStaff).mockResolvedValue({ ...empty, total: 2, rows: [{ id: "st1", office_id: "of1", name: "Ada Keeper", npub: "", status: "available" }] } as never);
-  vi.mocked(listDispatches).mockResolvedValue({ ...empty, total: 3, rows: [] } as never);
   vi.mocked(listSops).mockResolvedValue({ ...empty, total: 4, rows: [] } as never);
   vi.mocked(listBudgets).mockResolvedValue({ ...empty, total: 5, rows: [] } as never);
   vi.mocked(listExpenses).mockResolvedValue(empty as never);
@@ -113,18 +110,18 @@ describe("Folio section routes", () => {
     const side = screen.getByRole("navigation", { name: "Folio sections" });
     expect(within(side).getByRole("link", { name: /Assets/ })).toHaveAttribute("aria-current", "page");
     expect(within(side).getByRole("link", { name: /Assets/ })).toHaveTextContent("2");
-    expect(within(side).getByRole("link", { name: /Work orders/ })).not.toHaveTextContent("1");
+    expect(within(side).getByRole("link", { name: /Tasks/ })).not.toHaveTextContent("1");
   });
 
   it("opens a deep-linked section, keeps the lens query, and restores the previous section with Back", async () => {
     signInForTest();
     const user = userEvent.setup();
-    window.history.pushState({}, "", "/folio/work-orders?lens=steward");
+    window.history.pushState({}, "", "/folio/tasks?lens=steward");
     render(<App />);
-    expect(await screen.findByRole("heading", { level: 1, name: "Work orders" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 1, name: "Tasks" })).toBeInTheDocument();
     expect(await screen.findByRole("cell", { name: "Service the boiler" })).toBeInTheDocument();
     expect(screen.queryByRole("cell", { name: "North pasture barn" })).not.toBeInTheDocument();
-    expect(listWorkOrders).toHaveBeenCalledWith("of1", expect.objectContaining({ limit: 20, offset: 0 }));
+    expect(listTasks).toHaveBeenCalledWith("of1", expect.objectContaining({ limit: 20, offset: 0 }));
     expect(listSops).not.toHaveBeenCalledWith("of1", expect.objectContaining({ limit: 20 }));
 
     await user.click(screen.getByRole("link", { name: /SOPs/ }));
@@ -134,8 +131,16 @@ describe("Folio section routes", () => {
     expect(screen.queryByText("Service the boiler")).not.toBeInTheDocument();
 
     window.history.back();
-    expect(await screen.findByRole("heading", { level: 1, name: "Work orders" })).toBeInTheDocument();
-    expect(window.location.pathname).toBe("/folio/work-orders");
+    expect(await screen.findByRole("heading", { level: 1, name: "Tasks" })).toBeInTheDocument();
+    expect(window.location.pathname).toBe("/folio/tasks");
+  });
+
+  it.each(["work-orders", "assignments"])("opens Tasks from the old %s link", async (old) => {
+    signInForTest();
+    window.history.pushState({}, "", `/folio/${old}?lens=steward`);
+    render(<App />);
+    expect(await screen.findByRole("heading", { level: 1, name: "Tasks" })).toBeInTheDocument();
+    expect(window.location.pathname + window.location.search).toBe("/folio/tasks?lens=steward");
   });
 
   it("redirects /folio to Properties and keeps Principal on the gallery", async () => {
@@ -151,13 +156,13 @@ describe("Folio section routes", () => {
 
   it("ghosts the active Steward section when credits run out", async () => {
     signInForTest();
-    window.history.pushState({}, "", "/folio/work-orders?lens=steward");
+    window.history.pushState({}, "", "/folio/tasks?lens=steward");
     const unfunded = new FolioError("insufficient_balance", "Insufficient balance");
-    vi.mocked(listWorkOrders).mockRejectedValue(unfunded);
+    vi.mocked(listTasks).mockRejectedValue(unfunded);
     render(<App />);
     expect(await screen.findByText(/Not enough credits for this folio call/)).toBeInTheDocument();
     expect(document.querySelector(".folio-ghost")).not.toBeNull();
-    expect(screen.queryByText("No work orders on this folio yet.")).not.toBeInTheDocument();
+    expect(screen.queryByText("No Tasks on this folio yet.")).not.toBeInTheDocument();
   });
 
   it("slides the section list away on the Principal lens, remembers it, and leaves the Steward lens alone", async () => {

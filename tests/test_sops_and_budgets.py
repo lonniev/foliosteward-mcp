@@ -171,28 +171,25 @@ async def test_an_sop_saved_as_steps_reads_as_markdown(store, steward):
     assert edited["sop"]["cadence"] == "annual"
 
 
-async def test_work_assignments_cite_an_sop(store, steward):
+async def test_a_task_cites_an_sop(store, steward):
     _, npub = steward
     office = await _office(store, npub)
     prop = await _property(store, npub, office)
     sop = (await sops.save_sop(
         store, npub, office_id=office, subject_ref=format_ref("property", office, prop["id"]), title="Changeover",
     ))["sop"]
-    staff = (await domain.save_staff(store, npub, office_id=office, name="Lee", role="Grounds", staff_npub=npub))["staff"]
-    order = (await domain.save_work_order(store, npub, office_id=office, task="Change over", sop_id=sop["id"]))["work_order"]
-    job = (await domain.save_dispatch(store, npub, office_id=office, title="Change over", staff_id=staff["id"], sop_id=sop["id"]))["dispatch"]
-    assert order["sop_id"] == job["sop_id"] == sop["id"]
-    later = await domain.save_work_order(store, npub, office_id=office, work_order_id=order["id"], task="Change over", status="done")
-    assert later["work_order"]["sop_id"] == sop["id"]
-    dropped = await domain.save_dispatch(store, npub, office_id=office, dispatch_id=job["id"], title="Change over", staff_id=staff["id"], sop_id="")
-    assert dropped["dispatch"]["sop_id"] == ""
+    task = (await domain.save_task(store, npub, office_id=office, title="Change over", sop_id=sop["id"]))["task"]
+    later = (await domain.save_task(store, npub, office_id=office, task_id=task["id"], status="done"))["task"]
+    assert task["sop_id"] == later["sop_id"] == sop["id"]
+    dropped = await domain.save_task(store, npub, office_id=office, task_id=task["id"], sop_id="")
+    assert dropped["task"]["sop_id"] == ""
     with pytest.raises(FolioError, match="does not name an SOP"):
-        await domain.save_work_order(store, npub, office_id=office, task="Nope", sop_id="sop-missing")
-    done = await sops.complete_sop(store, npub, sop_id=sop["id"], create_work_order=True)
-    assert done["work_order"]["sop_id"] == sop["id"]
+        await domain.save_task(store, npub, office_id=office, title="Nope", sop_id="sop-missing")
+    done = await sops.complete_sop(store, npub, sop_id=sop["id"], create_task=True)
+    assert (done["task"]["sop_id"], done["task"]["subject_ref"]) == (sop["id"], sop["subject_ref"])
 
 
-async def test_complete_sop_advances_next_due_and_can_open_a_work_order(store, steward):
+async def test_complete_sop_advances_next_due_and_can_file_a_task(store, steward):
     _, npub = steward
     office = await _office(store, npub)
     prop = await _property(store, npub, office)
@@ -215,14 +212,15 @@ async def test_complete_sop_advances_next_due_and_can_open_a_work_order(store, s
         sop_id=saved["sop"]["id"],
         completed_at="2026-01-31T12:00:00Z",
         notes="Cleared",
-        create_work_order=True,
+        create_task=True,
     )
     assert done["sop"]["last_completed_at"].startswith("2026-01-31")
     assert done["sop"]["next_due"] == "2026-02-28"
     assert done["run"]["sop_id"] == saved["sop"]["id"]
     assert done["run"]["notes"] == "Cleared"
-    assert done["work_order"]["task"] == "Gutter clean"
-    assert done["run"]["work_order_id"] == done["work_order"]["id"]
+    assert done["task"]["title"] == "Gutter clean"
+    assert done["run"]["task_id"] == done["task"]["id"]
+    assert done["task"]["completed_on"] == "2026-01-31"
     explicit = await sops.complete_sop(
         store,
         npub,
@@ -356,19 +354,16 @@ async def test_an_update_keeps_what_it_leaves_out(store, steward):
     _, npub = steward
     office = (await domain.save_office(store, npub, name="Hill Office"))["office"]["id"]
     staff = (await domain.save_staff(store, npub, office_id=office, name="Pat", staff_npub=npub, role="Grounds", notes="Mornings"))["staff"]
-    order = (await domain.save_work_order(
-        store, npub, office_id=office, task="Mend the gate", asset="Gate", priority="high", assignee="Pat", due="2027-04-19",
-    ))["work_order"]
-    done = (await domain.save_work_order(store, npub, office_id=office, work_order_id=order["id"], status="done"))["work_order"]
-    for field in ("task", "asset", "priority", "assignee", "due"):
-        assert done[field] == order[field]
+    task = (await domain.save_task(
+        store, npub, office_id=office, title="Mend the gate", subject="Gate", priority="high", assignee="Pat", due="2027-04-19",
+    ))["task"]
+    assert task["assignee_ref"].endswith(f"/staff/{staff['id']}")
+    done = (await domain.save_task(store, npub, office_id=office, task_id=task["id"], status="done"))["task"]
+    for field in ("title", "subject", "priority", "assignee", "assignee_ref", "due"):
+        assert done[field] == task[field]
     assert done["status"] == "done"
-    cleared = (await domain.save_work_order(store, npub, office_id=office, work_order_id=order["id"], due=""))["work_order"]
+    cleared = (await domain.save_task(store, npub, office_id=office, task_id=task["id"], due=""))["task"]
     assert (cleared["due"], cleared["status"]) == ("", "done")
-
-    job = (await domain.save_dispatch(store, npub, office_id=office, title="Rake", staff_id=staff["id"], due="2027-04-19", status="in_progress"))["dispatch"]
-    moved = (await domain.save_dispatch(store, npub, office_id=office, dispatch_id=job["id"], due="2027-04-20"))["dispatch"]
-    assert (moved["title"], moved["staff_id"], moved["status"], moved["due"]) == ("Rake", staff["id"], "in_progress", "2027-04-20")
 
     free = (await domain.save_staff(store, npub, office_id=office, staff_id=staff["id"], name="Pat", staff_npub=npub, status="available"))["staff"]
     assert (free["role"], free["notes"], free["status"]) == ("Grounds", "Mornings", "available")
@@ -390,8 +385,7 @@ async def test_save_tools_do_not_send_a_blank_for_a_field_left_out():
     """A default of "" would clear a stored value on every update that left the field out."""
     tools = {tool.name: tool.parameters["properties"] for tool in await server.mcp.list_tools()}
     for tool, fields in {
-        "save_work_order": ("asset", "priority", "assignee", "due", "status", "vendor_id", "sop_id"),
-        "save_dispatch": ("estate", "due", "status", "sop_id"),
+        "save_task": ("subject_ref", "subject", "assignee_ref", "assignee", "priority", "due", "completed_on", "status", "sop_id"),
         "save_staff": ("role", "status", "notes", "custom_fields"),
         "save_budget": ("subject_ref", "name", "notes"),
         "save_expense": ("budget_id", "subject_ref", "vendor", "due_date", "paid_date", "receipt_ref", "notes", "fiscal_year"),
@@ -407,14 +401,14 @@ async def test_a_run_can_be_undone(store, steward):
     about = f"folio://office/{office}/property/{place['id']}"
     sop = (await sops.save_sop(store, npub, office_id=office, subject_ref=about, title="Open up", cadence="annual", next_due="2027-04-19"))["sop"]
     first = (await sops.complete_sop(store, npub, sop_id=sop["id"], completed_at="2027-01-01"))["run"]
-    second = (await sops.complete_sop(store, npub, sop_id=sop["id"], completed_at="2027-01-02", create_work_order=True))["run"]
+    second = (await sops.complete_sop(store, npub, sop_id=sop["id"], completed_at="2027-01-02", create_task=True))["run"]
     assert [run["can_undo"] for run in await sops.recent_runs(store, npub, office, sop["id"])] == [True, False]
     with pytest.raises(FolioError, match="later ones first"):
         await sops.undo_run(store, npub, sop_id=sop["id"], run_id=first["id"])
 
     back = await sops.undo_run(store, npub, sop_id=sop["id"], run_id=second["id"])
     assert (back["sop"]["next_due"], back["sop"]["last_completed_at"]) == ("2028-04-19", "2027-01-01")
-    assert (await store.list_rows("work_orders", npub, office_id=office))["total"] == 0
+    assert (await store.list_rows("tasks", npub, office_id=office))["total"] == 0
     back = await sops.undo_run(store, npub, sop_id=sop["id"], run_id=first["id"])
     assert (back["sop"]["next_due"], back["sop"]["last_completed_at"]) == ("2027-04-19", "")
     assert await sops.recent_runs(store, npub, office, sop["id"]) == []

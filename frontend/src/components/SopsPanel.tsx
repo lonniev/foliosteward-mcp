@@ -42,7 +42,7 @@ export function SopsPanel({
   const navigate = useNavigate();
   const [adding, setAdding] = useState(false);
   const [fault, setFault] = useState("");
-  const [asking, setAsking] = useState<{ sop: LiveSop; withOrder: boolean } | null>(null);
+  const [asking, setAsking] = useState<{ sop: LiveSop; withTask: boolean } | null>(null);
   const [done, setDone] = useState<{ sop: LiveSop; said: string; run?: LiveSopRun } | null>(null);
   const [undoing, setUndoing] = useState(false);
   const [offset, setOffset] = useState(0);
@@ -116,7 +116,7 @@ export function SopsPanel({
       {asking ? (
         <CompleteRunDialog
           sop={asking.sop}
-          withOrder={asking.withOrder}
+          withTask={asking.withTask}
           onSaved={(said, run) => saved(asking.sop, said, run)}
           onClose={() => setAsking(null)}
         />
@@ -145,8 +145,8 @@ export function SopsPanel({
                   <>
                     {row.written === false ? null : (
                       <>
-                        <button type="button" className="chip chip-accent" onClick={() => setAsking({ sop: row, withOrder: false })}>Complete run</button>
-                        <button type="button" className="chip" onClick={() => setAsking({ sop: row, withOrder: true })}>Complete + order</button>
+                        <button type="button" className="chip chip-accent" onClick={() => setAsking({ sop: row, withTask: false })}>Complete run</button>
+                        <button type="button" className="chip" onClick={() => setAsking({ sop: row, withTask: true })}>Complete + Task</button>
                       </>
                     )}
                     <button type="button" className="chip" onClick={() => void archive(row)}>Archive</button>

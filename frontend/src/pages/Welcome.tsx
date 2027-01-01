@@ -20,7 +20,7 @@ const CARDS = [
   },
   {
     title: "Steward workbench",
-    says: "Maintenance, renewals, staff assignments, and public parcel records.",
+    says: "Tasks, renewals, the crew, and public parcel records.",
   },
   {
     title: "People and decisions",

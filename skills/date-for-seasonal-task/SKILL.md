@@ -47,7 +47,7 @@ You need both services. If you cannot reach GoodEarth, say so and ask the stewar
 ## Put it on the schedule
 
 13. Call `foliosteward_save_sop` with `office_id`, `sop_id`, and `next_due`. It then shows on the Schedule page. In `notes`, write the evidence in two sentences: which sign, the three dates, how many years, and the day you asked. Keep any notes already there.
-14. If someone is to do it, also call `foliosteward_save_work_order` with `office_id`, `task`, `asset`, `assignee`, `due`, and `sop_id`, or `foliosteward_save_dispatch` with a crew member's `staff_id`. First check with `foliosteward_list_work_orders` or `foliosteward_list_dispatches` that the job is not there already.
+14. If someone is to do it, also call `foliosteward_save_task` with `office_id`, `title`, `subject_ref`, `assignee_ref`, `due`, and `sop_id`. First check with `foliosteward_list_tasks` that the job is not there already.
 15. Tell the steward the date, the reason in one sentence, and to read the ten-day forecast the week before. Move the date if snow or frost is in it.
 
 ## Teach next year
