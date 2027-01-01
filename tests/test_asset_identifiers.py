@@ -37,7 +37,7 @@ def test_identifiers_are_normalized_and_checked():
 async def test_asset_keeps_identifiers_until_told_otherwise(store, steward):
     _, npub = steward
     office = await _office(store, npub)
-    made = (await domain.save_asset(store, npub, office_id=office, name="Coach", category="auto", identifiers=[{"kind": "vin", "value": VIN}]))["asset"]
+    made = (await domain.save_asset(store, npub, office_id=office, name="Coach", tags="Auto", identifiers=[{"kind": "vin", "value": VIN}]))["asset"]
     kept = (await domain.save_asset(store, npub, office_id=office, name="Motor coach", asset_id=made["id"]))["asset"]
     assert kept["identifiers"] == [{"kind": "vin", "value": VIN}]
     cleared = (await domain.save_asset(store, npub, office_id=office, name="Motor coach", asset_id=made["id"], identifiers=[]))["asset"]
@@ -47,7 +47,7 @@ async def test_asset_keeps_identifiers_until_told_otherwise(store, steward):
 async def test_inventory_names_the_owner_and_identifier(store, steward):
     _, npub = steward
     office = await _office(store, npub)
-    made = (await domain.save_asset(store, npub, office_id=office, name="Coach", category="auto", identifiers=[{"kind": "vin", "value": VIN}]))["asset"]
+    made = (await domain.save_asset(store, npub, office_id=office, name="Coach", tags="Auto", identifiers=[{"kind": "vin", "value": VIN}]))["asset"]
     for name, status in (("Jane Doe", "active"), ("Old Owner", "former")):
         await domain.save_stakeholder(store, npub, office_id=office, subject_ref=format_ref("asset", office, made["id"]), name=name, role="owner", status=status)
     row = (await reporting.asset_inventory(store, npub, office_id=office))["rows"][0]
@@ -57,7 +57,7 @@ async def test_inventory_names_the_owner_and_identifier(store, steward):
 async def test_a_document_update_keeps_what_it_omits(store, steward, monkeypatch):
     _, npub = steward
     office = await _office(store, npub)
-    made = (await domain.save_asset(store, npub, office_id=office, name="Coach", category="auto"))["asset"]
+    made = (await domain.save_asset(store, npub, office_id=office, name="Coach", tags="Auto"))["asset"]
     ref = format_ref("asset", office, made["id"])
     for name, value in {"office_owner": npub, "owner_for_office_write": npub, "owner_for_save": npub, "roles_in": ["principal"]}.items():
         monkeypatch.setattr(server.access, name, AsyncMock(return_value=value))
@@ -83,7 +83,7 @@ async def test_a_shared_vin_is_refused_and_a_bad_check_digit_is_flagged(store, s
     office = await _office(store, npub)
 
     async def save(kind, value, **over):
-        return await domain.save_asset(store, npub, office_id=office, **{"name": "Coach", "category": "auto", "identifiers": [{"kind": kind, "value": value}], **over})
+        return await domain.save_asset(store, npub, office_id=office, **{"name": "Coach", "tags": "Auto", "identifiers": [{"kind": kind, "value": value}], **over})
 
     first = await save("vin", VIN)
     assert first["warnings"] == []

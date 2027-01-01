@@ -128,7 +128,7 @@ async def test_delete_property_removes_child_rows_and_unlinks_assets(store, stew
         store, npub, office_id=office, subject_ref=other_ref, value_usd=50, kind="assessed", as_of="2026-12-01",
     )
     asset = (await domain.save_asset(
-        store, npub, office_id=office, category="house", name="Cottage", property_id=prop["id"],
+        store, npub, office_id=office, tags="House", name="Cottage", property_id=prop["id"],
     ))["asset"]
     await domain.save_office_services(store, npub, office, homedata_property_id=prop["id"])
 

@@ -99,18 +99,18 @@ async def test_inline_economics_round_trip_and_survive_an_update_that_omits_them
             store,
             npub,
             office_id=office,
-            category="fine_art",
+            tags="Fine art",
             name="Landscape",
             estimated_value_usd=80_000,
             monthly_carrying_cost_usd=120,
         )
     )["asset"]
     kept = await domain.save_asset(
-        store, npub, office_id=office, category="fine_art", name="Landscape", asset_id=asset["id"]
+        store, npub, office_id=office, tags="Fine art", name="Landscape", asset_id=asset["id"]
     )
     assert kept["asset"]["estimated_value_usd"] == 80_000
-    boat = (await domain.save_asset(store, npub, office_id=office, category="boat", name="Launch"))["asset"]
-    land = (await domain.save_asset(store, npub, office_id=office, category="real_estate", name="Pasture"))["asset"]
+    boat = (await domain.save_asset(store, npub, office_id=office, tags="Boat", name="Launch"))["asset"]
+    land = (await domain.save_asset(store, npub, office_id=office, tags="Real estate", name="Pasture"))["asset"]
     assert boat["category"] == "boat"
     assert land["category"] == "real_estate"
 

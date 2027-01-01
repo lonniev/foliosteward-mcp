@@ -78,7 +78,7 @@ async def _join(owner: str, member: str, office_id: str, role: str) -> None:
 async def _office_with_asset(store, owner: str) -> tuple[str, str, str]:
     office = (await access.save_office(server.runtime, store, owner, name="Ashcombe"))["office"]["id"]
     asset = (await domain.save_asset(
-        store, owner, office_id=office, category="auto", name="Land Rover",
+        store, owner, office_id=office, tags="Auto", name="Land Rover",
     ))["asset"]
     return office, asset["id"], format_ref("asset", office, asset["id"])
 

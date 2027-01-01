@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { saveAsset, type AssetIdentifier, type LiveAsset } from "../lib/mcp.ts";
-import { categoryFromTags, serializeTags, tagsFromRecord } from "../lib/tags.ts";
+import { serializeTags, tagsFromRecord } from "../lib/tags.ts";
 import { CardActions } from "./CardActions.tsx";
 import { IdentifierInput } from "./IdentifierInput.tsx";
 import { TagInput } from "./TagInput.tsx";
@@ -56,7 +56,6 @@ export function AssetForm({
       const saved = await saveAsset({
         office_id: officeId,
         tags: serializeTags(tags),
-        category: categoryFromTags(tags, initial?.category || ""),
         name: trimmed,
         image_ref: imageRef.trim(),
         asset_id: initial?.id ?? "",

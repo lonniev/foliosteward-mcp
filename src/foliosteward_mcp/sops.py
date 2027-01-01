@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import calendar
-import json
 import re
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
@@ -71,28 +70,6 @@ def advance_due(cadence: str, current_due: str, *, completed_on: str) -> str:
     while nxt <= completed_on:
         nxt = add_months(nxt, months)
     return nxt
-
-
-def parse_steps(raw: Any) -> list[str]:
-    if raw in (None, ""):
-        return []
-    if isinstance(raw, str):
-        text = raw.strip()
-        if not text:
-            return []
-        if text.startswith("["):
-            try:
-                raw = json.loads(text)
-            except json.JSONDecodeError as exc:
-                raise FolioError("steps must be a JSON list of checklist items") from exc
-        else:
-            raw = [line.strip() for line in text.splitlines() if line.strip()]
-    if not isinstance(raw, list):
-        raise FolioError("steps must be a JSON list of checklist items")
-    steps = [clip(str(item), field="step", limit=300, required=True) for item in raw]
-    if len(steps) > 40:
-        raise FolioError("steps may hold at most 40 checklist items")
-    return steps
 
 
 def sop_body(row: dict[str, Any]) -> str:
@@ -232,8 +209,6 @@ async def save_sop(store: FolioStore, steward: str, **fields: Any) -> dict[str, 
         zone = str((await store.get_row("zones", steward, parsed["id"])).get("name") or "")
     if fields.get("body") is not None:
         body = fields["body"]
-    elif fields.get("steps") not in (None, "", []):
-        body = sop_body({"steps": parse_steps(fields["steps"])})
     else:
         body = sop_body(existing)
     body = clip(body, field="body", limit=MAX_BODY)

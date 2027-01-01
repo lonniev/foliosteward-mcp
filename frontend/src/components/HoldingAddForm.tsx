@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { ParcelCandidate, SavedParcelProperty } from "../data/parcels.ts";
 import { saveAsset, saveProperty, savePropertyFromParcel, savedPropertyFromLive, type LiveAsset, type ManualProperty } from "../lib/mcp.ts";
 import { locateNote } from "../lib/places.ts";
-import { categoryFromTags, isPropertyTag, serializeTags } from "../lib/tags.ts";
+import { isPropertyTag, serializeTags } from "../lib/tags.ts";
 import { CardActions } from "./CardActions.tsx";
 import { PublicRecordsFlow } from "./PublicRecordsFlow.tsx";
 import { TagInput } from "./TagInput.tsx";
@@ -176,7 +176,6 @@ export function HoldingAddForm({
       const saved = await saveAsset({
         office_id: officeId,
         tags: serializeTags(tags),
-        category: categoryFromTags(tags, ""),
         name,
         image_ref: imageRef.trim(),
         asset_id: "",

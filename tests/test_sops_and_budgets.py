@@ -68,7 +68,7 @@ async def test_sop_crud_filters_and_archive(store, steward):
         category="maintenance",
         cadence="quarterly",
         next_due="2026-03-01",
-        steps=["Bleed radiators", "Check pressure"],
+        body="1. Bleed radiators\n2. Check pressure",
         assignee="Lee",
     )
     assert saved["sop"]["id"].startswith("sop-")
@@ -82,7 +82,7 @@ async def test_sop_crud_filters_and_archive(store, steward):
         category="seasonal",
         cadence="seasonal",
         next_due="2026-04-15",
-        steps=["Spread feed"],
+        body="1. Spread feed",
     )
     page = await sops.list_sops(store, npub, office_id=office, subject_ref=ref)
     assert page["total"] == 1
@@ -99,7 +99,7 @@ async def test_sop_crud_filters_and_archive(store, steward):
         category="maintenance",
         cadence="quarterly",
         next_due="2026-03-01",
-        steps=["Bleed radiators", "Check pressure"],
+        body="1. Bleed radiators\n2. Check pressure",
     )
     assert updated["sop"]["notes"] == "Use the north plant room"
     archived = await sops.delete_sop(store, npub, saved["sop"]["id"], archive=True)
@@ -203,7 +203,7 @@ async def test_complete_sop_advances_next_due_and_can_file_a_task(store, steward
         category="maintenance",
         cadence="monthly",
         next_due="2026-01-31",
-        steps=["Clear downpipes"],
+        body="1. Clear downpipes",
         assignee="Lee",
     )
     done = await sops.complete_sop(
@@ -237,7 +237,7 @@ async def test_complete_sop_advances_next_due_and_can_file_a_task(store, steward
         title="Storm shutters",
         category="storm_readiness",
         cadence="on_demand",
-        steps=["Fit shutters"],
+        body="1. Fit shutters",
     )
     closed = await sops.complete_sop(store, npub, sop_id=on_demand["sop"]["id"], completed_at="2026-09-01")
     assert closed["sop"]["next_due"] == ""

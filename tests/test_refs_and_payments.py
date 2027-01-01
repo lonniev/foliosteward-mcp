@@ -78,7 +78,7 @@ async def _folio(store, owner: str) -> dict[str, str]:
     prop = await domain.save_property(store, owner, office_id=office_id, name="Manor", estate_id=estate["estate"]["id"])
     zone = await domain.save_zone(store, owner, office_id=office_id, property_id=prop["property"]["id"], name="North lawn")
     asset = await domain.save_asset(
-        store, owner, office_id=office_id, category="house", name="Manor house",
+        store, owner, office_id=office_id, tags="House", name="Manor house",
         property_id=prop["property"]["id"],
     )
     staff = await domain.save_staff(store, owner, office_id=office_id, name="Lee", staff_npub=owner)

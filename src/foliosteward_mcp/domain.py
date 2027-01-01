@@ -44,7 +44,6 @@ from foliosteward_mcp.store import FolioStore, new_id, now_iso
 from foliosteward_mcp.tags import (
     category_from_tags,
     derive_tags,
-    legacy_wanted_tags,
     parse_match,
     parse_tags,
     tags_in_use,
@@ -132,7 +131,7 @@ async def list_tagged(
     filters: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     raw = dict(filters or {})
-    wanted = legacy_wanted_tags(tags=raw.pop("tags", ""), category=str(raw.pop("category", "") or ""))
+    wanted = parse_tags(raw.pop("tags", ""))
     match = parse_match(str(raw.pop("match", "") or "all"))
     store_filters = {key: value for key, value in raw.items() if value not in (None, "", "all")}
     rows = [with_tags(kind, row) for row in await _all_kind_rows(
@@ -1140,22 +1139,17 @@ async def save_asset(store: FolioStore, steward: str, **fields: Any) -> dict[str
         existing = await store.get_row("assets", steward, asset_id)
     except NotFound:
         existing = {}
-    given_category = str(fields.get("category") or existing.get("category") or "")
     if "tags" in fields:
         tags = parse_tags(fields.get("tags"))
-    elif fields.get("category"):
-        tags = derive_tags("assets", {"category": fields.get("category")})
     elif existing:
         tags = derive_tags("assets", existing)
     else:
-        raise FolioError("Give the asset tags, or a legacy category.")
-    if not tags and not given_category:
-        raise FolioError("Give the asset tags, or a legacy category.")
+        raise FolioError("Give the asset tags.")
     row = {
         "id": asset_id,
         "office_id": office["id"],
         "property_id": property_id or existing.get("property_id") or "",
-        "category": category_from_tags(tags, given=str(fields.get("category") or ""), existing=str(existing.get("category") or "")),
+        "category": category_from_tags(tags, existing=str(existing.get("category") or "")),
         "name": clip(fields.get("name"), field="name", required=True),
         "image_ref": clip(fields.get("image_ref") or existing.get("image_ref") or "", field="image_ref", limit=300),
         "payload": payload or existing.get("payload") or {},
