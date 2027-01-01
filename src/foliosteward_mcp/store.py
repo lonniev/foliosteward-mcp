@@ -365,6 +365,9 @@ _PROPERTY_COLUMNS = [
     "ALTER TABLE foliosteward_bookings ADD COLUMN IF NOT EXISTS created_by TEXT",
     "ALTER TABLE foliosteward_bookings ADD COLUMN IF NOT EXISTS booked_for_npub TEXT",
     "ALTER TABLE foliosteward_sops ADD COLUMN IF NOT EXISTS body TEXT",
+    "ALTER TABLE foliosteward_sop_runs ADD COLUMN IF NOT EXISTS next_due TEXT",
+    "ALTER TABLE foliosteward_sop_runs ADD COLUMN IF NOT EXISTS prior_next_due TEXT",
+    "ALTER TABLE foliosteward_sop_runs ADD COLUMN IF NOT EXISTS prior_completed_at TEXT",
     "ALTER TABLE foliosteward_dispatches ADD COLUMN IF NOT EXISTS sop_id TEXT",
     "ALTER TABLE foliosteward_work_orders ADD COLUMN IF NOT EXISTS sop_id TEXT",
 ]

@@ -24,6 +24,7 @@ vi.mock("./lib/mcp.ts", async (importOriginal) => {
     listZones: vi.fn(),
     listDocuments: vi.fn(),
     completeSop: vi.fn(),
+    undoSopRun: vi.fn(),
     deleteSop: vi.fn(),
     listBudgets: vi.fn(),
     listExpenses: vi.fn(),
@@ -66,6 +67,7 @@ import {
   listZones,
   listDocuments,
   completeSop,
+  undoSopRun,
   listOfficeMembers,
   listPendingOfficeInvites,
   getOfficeServices,
@@ -229,6 +231,24 @@ describe("An SOP on its own page", () => {
     window.dispatchEvent(new Event("afterprint"));
     await waitFor(() => expect(document.querySelector(".sop-sheet")).toBeNull());
     expect(document.title).not.toBe("Spring changeover");
+  });
+
+  it("keeps the undo question open when the folio refuses", async () => {
+    signInForTest();
+    const user = userEvent.setup();
+    folioHolds({ "folio://office/off-1/sop/sop-1": { ...SOP, recent_runs: [
+      { id: "run-2", completed_at: "2026-04-17", completed_by: "Pat", notes: "New shear pin", can_undo: true },
+      { id: "run-1", completed_at: "2025-04-12", can_undo: false },
+    ] } });
+    vi.mocked(undoSopRun).mockRejectedValueOnce(new Error("no"));
+    window.history.pushState({}, "", "/folio/sops?sop=off-1/sop-1&lens=steward");
+    render(<App />);
+    const past = await screen.findByRole("region", { name: "Past runs" });
+    expect(within(past).getByText("New shear pin")).toBeInTheDocument();
+    await user.click(within(past).getByRole("button", { name: "Undo" }));
+    await user.click(screen.getByRole("button", { name: "Undo run" }));
+    expect(undoSopRun).toHaveBeenCalledWith("sop-1", "run-2");
+    expect(within(await screen.findByRole("dialog")).getByRole("alert")).toBeInTheDocument();
   });
 
   it("edits the page and links a record where the writer was", async () => {

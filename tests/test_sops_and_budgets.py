@@ -398,3 +398,42 @@ async def test_save_tools_do_not_send_a_blank_for_a_field_left_out():
     }.items():
         for field in fields:
             assert tools[f"foliosteward_{tool}"][field]["default"] is None, (tool, field)
+
+
+async def test_a_run_can_be_undone(store, steward):
+    _, npub = steward
+    office = (await domain.save_office(store, npub, name="Hill Office"))["office"]["id"]
+    place = (await domain.save_property(store, npub, office_id=office, name="Cottage"))["property"]
+    about = f"folio://office/{office}/property/{place['id']}"
+    sop = (await sops.save_sop(store, npub, office_id=office, subject_ref=about, title="Open up", cadence="annual", next_due="2027-04-19"))["sop"]
+    first = (await sops.complete_sop(store, npub, sop_id=sop["id"], completed_at="2027-01-01"))["run"]
+    second = (await sops.complete_sop(store, npub, sop_id=sop["id"], completed_at="2027-01-02", create_work_order=True))["run"]
+    assert [run["can_undo"] for run in await sops.recent_runs(store, npub, office, sop["id"])] == [True, False]
+    with pytest.raises(FolioError, match="later ones first"):
+        await sops.undo_run(store, npub, sop_id=sop["id"], run_id=first["id"])
+
+    back = await sops.undo_run(store, npub, sop_id=sop["id"], run_id=second["id"])
+    assert (back["sop"]["next_due"], back["sop"]["last_completed_at"]) == ("2028-04-19", "2027-01-01")
+    assert (await store.list_rows("work_orders", npub, office_id=office))["total"] == 0
+    back = await sops.undo_run(store, npub, sop_id=sop["id"], run_id=first["id"])
+    assert (back["sop"]["next_due"], back["sop"]["last_completed_at"]) == ("2027-04-19", "")
+    assert await sops.recent_runs(store, npub, office, sop["id"]) == []
+    with pytest.raises(FolioError, match="already be undone"):
+        await sops.undo_run(store, npub, sop_id=sop["id"], run_id=first["id"])
+
+
+async def test_undo_keeps_a_due_date_it_did_not_set(store, steward):
+    _, npub = steward
+    office = (await domain.save_office(store, npub, name="Hill Office"))["office"]["id"]
+    place = (await domain.save_property(store, npub, office_id=office, name="Cottage"))["property"]
+    about = f"folio://office/{office}/property/{place['id']}"
+    sop = (await sops.save_sop(store, npub, office_id=office, subject_ref=about, title="Open up", cadence="annual", next_due="2027-04-19"))["sop"]
+    run = (await sops.complete_sop(store, npub, sop_id=sop["id"], completed_at="2027-04-18"))["run"]
+    await sops.save_sop(store, npub, office_id=office, sop_id=sop["id"], next_due="2028-05-01")
+    back = await sops.undo_run(store, npub, sop_id=sop["id"], run_id=run["id"])
+    assert (back["next_due_restored"], back["sop"]["next_due"]) == (False, "2028-05-01")
+
+    old = (await sops.complete_sop(store, npub, sop_id=sop["id"], completed_at="2028-05-01"))["run"]
+    await store.upsert("sop_runs", npub, {**old, "next_due": None, "prior_next_due": None, "prior_completed_at": None})
+    back = await sops.undo_run(store, npub, sop_id=sop["id"], run_id=old["id"])
+    assert (back["next_due_restored"], back["sop"]["next_due"], back["sop"]["last_completed_at"]) == (False, "2029-05-01", "")

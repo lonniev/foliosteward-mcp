@@ -5,10 +5,11 @@ import { ChevronLeft } from "lucide-react";
 import { CardActions } from "./CardActions.tsx";
 import { FolioNotice } from "./FolioNotice.tsx";
 import { SopBody } from "./SopBody.tsx";
+import { CompleteRunDialog, UndoRunDialog } from "./SopRunDialogs.tsx";
 import { SopEditor, type SubjectOption } from "./SopEditor.tsx";
 import { folioPageHref, longDate, readFolioAddress, sopHref } from "../lib/folioLinks.ts";
 import { folioSectionHref } from "../lib/folioSections.ts";
-import { completeSop, folioFailureMessage, folioRecordRef, getByRef, type LiveSop } from "../lib/mcp.ts";
+import { folioRecordRef, getByRef, type LiveSop, type LiveSopRun } from "../lib/mcp.ts";
 import { useFolioLoad } from "../lib/useFolioLoad.ts";
 import { canManageMembers, useOffice } from "../office.tsx";
 
@@ -79,7 +80,8 @@ export function SopReader({ officeId, sopId, editing, subjects }: { officeId: st
   const canWrite = canManageMembers(officeRole(officeId));
   const [printing, setPrinting] = useState(0);
   const [note, setNote] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [completing, setCompleting] = useState(false);
+  const [undoing, setUndoing] = useState<LiveSopRun | null>(null);
   const load = useFolioLoad(true, `sop:${officeId}:${sopId}`, async () => {
     const { row } = await getByRef(folioRecordRef(officeId, "sop", sopId));
     const sop = row as unknown as LiveSop;
@@ -88,7 +90,7 @@ export function SopReader({ officeId, sopId, editing, subjects }: { officeId: st
     return { sop, subject };
   }, "The SOP could not be opened.");
 
-  useEffect(() => { setNote(""); setPrinting(0); }, [sopId]);
+  useEffect(() => { setNote(""); setPrinting(0); setCompleting(false); setUndoing(null); }, [sopId]);
 
   const back = <Link className="chip" to={folioSectionHref("sops")}><ChevronLeft size={15} aria-hidden="true" />All SOPs</Link>;
   if (load.failed) return <section className="stack" aria-label="SOP"><div>{back}</div><FolioNotice fault={load.fault} message={load.message} onRetry={load.retry} /></section>;
@@ -108,18 +110,9 @@ export function SopReader({ officeId, sopId, editing, subjects }: { officeId: st
     );
   }
 
-  async function complete() {
-    setNote("");
-    setBusy(true);
-    try {
-      const { sop: after } = await completeSop({ sop_id: sopId });
-      setNote(after.next_due ? `Run saved. Next due ${longDate(after.next_due) || after.next_due}.` : "Run saved.");
-      load.retry();
-    } catch (err) {
-      setNote(folioFailureMessage(err, "The SOP run could not be saved."));
-    } finally {
-      setBusy(false);
-    }
+  function saved(said: string) {
+    setNote(said);
+    load.retry();
   }
 
   const edit = () => navigate(sopHref(officeId, sopId, true));
@@ -127,6 +120,7 @@ export function SopReader({ officeId, sopId, editing, subjects }: { officeId: st
   const aboutPage = about ? folioPageHref(about) : "";
   const office = offices.find((item) => item.id === officeId)?.name ?? "";
   const written = Boolean(sop.body?.trim());
+  const runs = sop.recent_runs ?? [];
   return (
     <section className="stack" aria-label="SOP">
       <div className="meta-row">
@@ -134,7 +128,7 @@ export function SopReader({ officeId, sopId, editing, subjects }: { officeId: st
         <CardActions>
           {written ? <button type="button" className="chip" disabled={printing > 0} onClick={() => setPrinting(Date.now())}>Export as PDF</button> : null}
           {canWrite ? <button type="button" className="chip" onClick={edit}>Edit</button> : null}
-          {canWrite && written ? <button type="button" className="chip chip-accent" disabled={busy} onClick={() => void complete()}>Complete run</button> : null}
+          {canWrite && written ? <button type="button" className="chip chip-accent" onClick={() => setCompleting(true)}>Complete run</button> : null}
         </CardActions>
       </div>
       {note ? <p role="status" className="muted">{note}</p> : null}
@@ -150,6 +144,25 @@ export function SopReader({ officeId, sopId, editing, subjects }: { officeId: st
         )}
         {sop.notes ? <p className="muted">{sop.notes}</p> : null}
       </article>
+      {runs.length ? (
+        <section className="card sop-runs" aria-label="Past runs">
+          <h3 className="display">Past runs</h3>
+          <ul>
+            {runs.map((run) => (
+              <li key={run.id}>
+                <div>
+                  {longDate(run.completed_at.slice(0, 10)) || run.completed_at}
+                  {run.completed_by && !run.completed_by.startsWith("npub1") ? <span className="muted"> · {run.completed_by}</span> : null}
+                  {run.notes ? <p className="muted">{run.notes}</p> : null}
+                </div>
+                {canWrite && run.can_undo ? <button type="button" className="chip" onClick={() => setUndoing(run)}>Undo</button> : null}
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+      {completing ? <CompleteRunDialog sop={sop} onSaved={saved} onClose={() => setCompleting(false)} /> : null}
+      {undoing ? <UndoRunDialog sop={sop} run={undoing} onSaved={saved} onClose={() => setUndoing(null)} /> : null}
       {printing ? <PrintSheet key={printing} sop={sop} subject={subject} office={office} onDone={() => setPrinting(0)} /> : null}
     </section>
   );

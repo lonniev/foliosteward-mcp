@@ -2634,11 +2634,22 @@ async def complete_sop(
     completed_by: str = "",
     next_due: str = "",
     create_work_order: bool = False,
+    undo_run_id: str = "",
     npub: PatronNpub = "",
 ) -> dict[str, Any]:
-    """Log a completed SOP run, update last_completed_at, and advance next_due."""
+    """Log a completed SOP run, update last_completed_at, and advance next_due.
+
+    To take a run back, pass ``undo_run_id`` with the ``sop_id`` and nothing else. It
+    removes the run and the work order the run made, and puts back the earlier due date
+    and last completion. Only the last run can be undone: it is the one with ``can_undo``
+    in the SOP's ``recent_runs``. ``next_due_restored`` is false when the due date was
+    changed after the run, or the run is too old to know it, and the date stays as it is.
+    """
     store = await _ready(npub, "complete_sop")
     owner, office_id = await access.owner_for_record(runtime, store, "sops", npub, sop_id, write=True)
+    if undo_run_id:
+        undone = await sops.undo_run(store, owner, sop_id=sop_id, run_id=undo_run_id)
+        return await access.with_roles(runtime, npub, office_id, undone)
     saved = await sops.complete_sop(
         store, owner, sop_id=sop_id, notes=notes, completed_at=completed_at,
         completed_by=completed_by or npub, next_due=next_due, create_work_order=create_work_order,

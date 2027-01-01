@@ -43,7 +43,7 @@ async def test_every_field_a_playbook_passes_is_one_its_tools_take():
     """A backticked snake_case word is a field of some tool the playbook names, or a value or answer key listed here."""
     tools = {tool.name: set(tool.parameters["properties"]) for tool in await server.mcp.list_tools()}
     spoken = {
-        "get_by_ref", "recent_runs", "off_duty", "in_progress", "family_stay", "grounds_landscaping", "preventive_maintenance",
+        "get_by_ref", "recent_runs", "can_undo", "off_duty", "in_progress", "family_stay", "grounds_landscaping", "preventive_maintenance",
         "household_operations", "insurance_taxes", "capital_projects",
     }
     for name in (

@@ -1278,6 +1278,18 @@ export interface LiveSop {
   notes?: string;
   archived?: boolean;
   ref?: string;
+  /** The last ten completions, newest first. Only an SOP opened by its ref has them. */
+  recent_runs?: LiveSopRun[];
+}
+
+export interface LiveSopRun {
+  id: string;
+  completed_at: string;
+  completed_by?: string;
+  notes?: string;
+  work_order_id?: string;
+  /** True for the run saved last, the only one that can be taken back. */
+  can_undo?: boolean;
 }
 
 export interface LiveBudget {
@@ -1391,9 +1403,16 @@ export async function completeSop(args: {
   notes?: string;
   create_work_order?: boolean;
   next_due?: string;
-}): Promise<{ success: boolean; sop: LiveSop }> {
-  const saved = await refuse(await callTool<{ success: boolean; sop: LiveSop }>("complete_sop", args), "complete_sop");
+}): Promise<{ success: boolean; sop: LiveSop; run?: LiveSopRun }> {
+  const saved = await refuse(await callTool<{ success: boolean; sop: LiveSop; run?: LiveSopRun }>("complete_sop", args), "complete_sop");
   return saved;
+}
+
+export async function undoSopRun(sopId: string, runId: string): Promise<{ success: boolean; sop: LiveSop; next_due_restored: boolean }> {
+  return refuse(
+    await callTool<{ success: boolean; sop: LiveSop; next_due_restored: boolean }>("complete_sop", { sop_id: sopId, undo_run_id: runId }),
+    "complete_sop",
+  );
 }
 
 export async function listBudgets(

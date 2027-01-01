@@ -26,6 +26,7 @@ Someone is about to do the job, often with their hands full. Read the steps to t
 
 10. Ask whether the whole job is done. If it is not, leave the SOP alone and say what is left. A half-finished job is not a run.
 11. When it is done, call `foliosteward_complete_sop` with `sop_id`, `completed_at` (YYYY-MM-DD), `completed_by` (the person's name), and your `notes`. It moves the next due date on. Pass `next_due` only when the steward wants a different date.
+    If it was recorded by mistake, call it again with `sop_id` and `undo_run_id`, the id of the run in `recent_runs` that has `can_undo`. Ask first. That puts the earlier due date back and removes a work order the run made. It does not reopen an assignment.
 12. Close the assignment that cited it, so the job is not still on a list:
     - a crew assignment: find it with `foliosteward_list_dispatches`, then `foliosteward_set_dispatch_status` with `dispatch_id` and `status` "done"
     - a work order: find it with `foliosteward_list_work_orders`, then `foliosteward_save_work_order` with `office_id`, `work_order_id`, and `status` "done"
