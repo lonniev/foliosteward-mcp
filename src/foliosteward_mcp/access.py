@@ -15,46 +15,44 @@ from tollbooth.tools.teams import create_owned_team
 from foliosteward_mcp import domain, payments, sops, teams
 from foliosteward_mcp.errors import FolioError, NotFound
 from foliosteward_mcp.refs import parse_ref, stamp, stamp_payload
+from foliosteward_mcp.rules import Level, Rule, level_for
 from foliosteward_mcp.store import FolioStore
 from foliosteward_mcp.validate import MAX_PAGE, page_bounds, page_cursor, require_id, require_npub
 
 FOLIO_TEAM_POLICY = teams.FOLIO_TEAM_POLICY
 
-WRITE_ROLES = FOLIO_TEAM_POLICY.roles_with("manage")
 ALL_ROLES = FOLIO_TEAM_POLICY.roles
 
-# Staff keep the operations folio. Advisors keep the directory and consents.
-READ_ROLES: dict[str, tuple[str, ...]] = {
-    "offices": ALL_ROLES,
-    "estates": ("principal", "steward", "staff"),
-    "properties": ("principal", "steward", "staff"),
-    "zones": ("principal", "steward", "staff"),
-    "assets": ("principal", "steward", "staff"),
-    "staff": ("principal", "steward", "staff"),
-    "tasks": ("principal", "steward", "staff"),
-    "vendors": ("principal", "steward", "staff"),
-    "rolodex": ("principal", "steward", "advisor"),
-    "governance": ("principal", "steward", "advisor"),
-    "decisions": ("principal", "steward", "advisor"),
-    "valuations": ("principal", "steward", "staff"),
-    "stakeholders": ("principal", "steward", "staff"),
-    "bookings": ALL_ROLES,
-    "sops": ("principal", "steward", "staff"),
-    "sop_runs": ("principal", "steward", "staff"),
-    "service_records": ("principal", "steward", "staff"),
-    "policies": ("principal", "steward", "staff"),
-    "budgets": ("principal", "steward", "staff"),
-    "expenses": ("principal", "steward", "staff"),
-    "documents": ("principal", "steward", "staff", "advisor"),
-}
+# Every office starts with these rules. Staff keep the operations folio.
+# Advisors keep the directory and consents.
+_STAFF_VIEWS = (
+    "offices", "estates", "properties", "zones", "assets", "staff", "tasks", "vendors",
+    "valuations", "stakeholders", "sops", "sop_runs", "service_records", "policies",
+    "budgets", "expenses", "documents",
+)
+# An advisor reaches the Vault for the files that name them; can_read_document decides each one.
+_ADVISOR_VIEWS = ("offices", "rolodex", "governance", "decisions", "documents")
+DEFAULT_RULES: tuple[Rule, ...] = (
+    *(Rule(role, Level.MANAGE) for role in FOLIO_TEAM_POLICY.roles_with("manage")),
+    *(Rule("staff", Level.VIEW, kind) for kind in _STAFF_VIEWS),
+    *(Rule("advisor", Level.VIEW, kind) for kind in _ADVISOR_VIEWS),
+    *(Rule(role, Level.USE, "bookings") for role in ("staff", "advisor")),
+)
+
+
+def roles_at(level: Level, kind: str = "") -> tuple[str, ...]:
+    """The roles that reach ``level`` on a kind of record, or on the whole office when kind is blank."""
+    return tuple(role for role in ALL_ROLES if level_for(DEFAULT_RULES, [role], kind) >= level)
+
+
+WRITE_ROLES = roles_at(Level.MANAGE)
 
 DOCUMENT_VISIBILITIES = ("office", "selected")
 DOCUMENT_OFFICE_READERS = ("principal", "steward", "staff")
-BOOKING_MANAGE_ROLES = ("principal", "steward")
 
 
 def read_roles(kind: str) -> tuple[str, ...]:
-    return READ_ROLES.get(kind, ALL_ROLES)
+    return roles_at(Level.VIEW, kind)
 
 
 def document_visibility(row: dict[str, Any]) -> str:
@@ -442,7 +440,7 @@ async def owner_for_record(runtime: Any, folio: FolioStore, kind: str, npub: str
 
 async def can_manage_bookings(runtime: Any, npub: str, office_id: str) -> bool:
     roles = await roles_in(runtime, npub, office_id)
-    return any(role in BOOKING_MANAGE_ROLES for role in roles)
+    return any(role in roles_at(Level.MANAGE, "bookings") for role in roles)
 
 
 async def owner_for_booking_member(runtime: Any, folio: FolioStore, npub: str, office_id: str) -> str:
