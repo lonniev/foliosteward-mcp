@@ -13,6 +13,7 @@ import { canManageMembers, useOffice } from "../office.tsx";
 import { LoadingQuotes } from "./LoadingQuotes.tsx";
 import { PeerConnect } from "./PeerConnect.tsx";
 import { FolioGhost, LoadAction } from "./FolioGhost.tsx";
+import { ActionButton } from "./ActionButton.tsx";
 
 const SERVICES = [
   {
@@ -226,9 +227,9 @@ export function ConnectedServices() {
               Check services
             </button>
             <span className="muted">{officeName(officeId)}</span>
-            <button type="button" className="chip chip-accent" onClick={() => void save()} disabled={busy || loading || !dirty}>
+            <ActionButton action="save" accent onClick={() => void save()} disabled={busy || loading || !dirty}>
               {saveState === "saving" ? "Saving…" : "Save links"}
-            </button>
+            </ActionButton>
           </div>
           {saveState === "saving" ? <p className="muted" role="status">Saving links…</p> : null}
           {note ? <p className="muted" role="status">{note}</p> : null}

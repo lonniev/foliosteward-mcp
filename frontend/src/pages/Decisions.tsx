@@ -17,6 +17,7 @@ import { OfficeBadge, useOffice } from "../office.tsx";
 import { FolioGhost } from "../components/FolioGhost.tsx";
 import { usePriceSignals } from "../lib/usePriceSignals.ts";
 import { useLens } from "../lens.tsx";
+import { ActionButton } from "../components/ActionButton.tsx";
 
 const STATUSES: Array<DecisionStatus | "All"> = ["All", "Pending", "Approved", "Declined", "Deferred", "Withdrawn"];
 const DELIVERIES: DeliveryPath[] = ["Secure Courier", "Pricing Studio Watch"];
@@ -190,9 +191,7 @@ export default function Decisions() {
       <PageHeader
         title="Decisions"
         action={(
-          <button
-            type="button"
-            className="chip chip-accent"
+          <ActionButton action="add" accent
             onClick={() =>
               setDraft({
                 ...emptyDraft(rolodex.filter((e) => matches(e.officeId)), scope === "all" ? (offices[0]?.id ?? "") : scope),
@@ -201,7 +200,7 @@ export default function Decisions() {
             }
           >
             New
-          </button>
+          </ActionButton>
         )}
       />
       {folio.failed ? (
@@ -302,12 +301,12 @@ export default function Decisions() {
             </label>
           </div>
           <div className="card-actions" style={{ marginTop: "0.8rem" }}>
-            <button type="button" className="chip chip-accent" onClick={saveDraft}>
+            <ActionButton action="save" accent onClick={saveDraft}>
               Save
-            </button>
-            <button type="button" className="chip" onClick={() => setDraft(null)}>
+            </ActionButton>
+            <ActionButton action="close" onClick={() => setDraft(null)}>
               Cancel
-            </button>
+            </ActionButton>
           </div>
         </section>
       ) : null}
@@ -451,18 +450,14 @@ export default function Decisions() {
           ) : null}
           <div className="nav-row" style={{ marginTop: "0.8rem" }}>
             {inspect.status === "Pending" ? (
-              <button type="button" className="chip" onClick={() => setDraft({ ...inspect, options: [...inspect.options] })}>
-                Edit
-              </button>
+              <ActionButton action="edit" label="Edit" onClick={() => setDraft({ ...inspect, options: [...inspect.options] })} />
             ) : null}
             {inspect.status === "Pending" ? (
               <button type="button" className="chip" onClick={() => withdraw(inspect.id)}>
                 Withdraw
               </button>
             ) : null}
-            <button type="button" className="chip" onClick={() => remove(inspect.id)}>
-              Delete
-            </button>
+            <ActionButton action="delete" label="Delete" onClick={() => remove(inspect.id)} />
           </div>
         </section>
       ) : null}

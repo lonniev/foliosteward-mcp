@@ -13,6 +13,7 @@ import { useFolioLoad } from "../lib/useFolioLoad.ts";
 import { CompleteRunDialog, UndoRunDialog } from "./SopRunDialogs.tsx";
 import { SopEditor, type SubjectOption } from "./SopEditor.tsx";
 import { sopHref } from "../lib/folioLinks.ts";
+import { ActionButton } from "./ActionButton.tsx";
 
 const PAGE_SIZE = 20;
 
@@ -92,9 +93,9 @@ export function SopsPanel({
         {hideHeading ? <span /> : <h2 className="display" style={{ fontSize: "1.15rem", margin: 0 }}>SOPs</h2>}
         {canWrite ? (
           <CardActions>
-            <button type="button" className="chip chip-accent" onClick={() => { setAdding(true); setFault(""); }}>
+            <ActionButton action="add" accent onClick={() => { setAdding(true); setFault(""); }}>
               Add SOP
-            </button>
+            </ActionButton>
           </CardActions>
         ) : null}
       </div>
@@ -110,7 +111,7 @@ export function SopsPanel({
       {done ? (
         <p role="status" className="sop-said">
           <span>{done.sop.title}: {done.said}</span>
-          {done.run ? <button type="button" className="chip" onClick={() => setUndoing(true)}>Undo</button> : null}
+          {done.run ? <ActionButton action="undo" onClick={() => setUndoing(true)}>Undo</ActionButton> : null}
         </p>
       ) : null}
       {asking ? (
@@ -149,7 +150,7 @@ export function SopsPanel({
                         <button type="button" className="chip" onClick={() => setAsking({ sop: row, withTask: true })}>Complete + Task</button>
                       </>
                     )}
-                    <button type="button" className="chip" onClick={() => void archive(row)}>Archive</button>
+                    <ActionButton action="archive" label="Archive" onClick={() => void archive(row)} />
                   </>
                 ) : null}
               </div>

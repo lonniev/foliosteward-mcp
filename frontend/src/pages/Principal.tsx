@@ -21,6 +21,7 @@ import { useOpenHolding } from "../lib/openHolding.ts";
 import { usePriceSignals } from "../lib/usePriceSignals.ts";
 import { useLens } from "../lens.tsx";
 import { useOffice } from "../office.tsx";
+import { ActionButton } from "../components/ActionButton.tsx";
 
 function CreateOffice({ onCreated }: { onCreated: () => void }) {
   const [name, setName] = useState("");
@@ -60,9 +61,9 @@ function CreateOffice({ onCreated }: { onCreated: () => void }) {
       </div>
       {error ? <p className="muted">{error}</p> : null}
       <div className="card-actions" style={{ marginTop: "0.7rem" }}>
-        <button type="button" className="chip chip-accent" onClick={() => void save()} disabled={busy}>
+        <ActionButton action="save" accent onClick={() => void save()} disabled={busy}>
           Save family office
-        </button>
+        </ActionButton>
       </div>
     </section>
   );

@@ -26,6 +26,7 @@ import { useLens } from "../lens.tsx";
 import { AttachmentsPanel } from "../components/AttachmentsPanel.tsx";
 import { CardActions } from "../components/CardActions.tsx";
 import { PAGE_CONTROLS, PEOPLE_GALLERY, SORT_HEADER, TABLE_FILTER, TABLE_SHELL, pageFromOffset, sortRows } from "../lib/tableUi.ts";
+import { ActionButton } from "../components/ActionButton.tsx";
 
 const TEAMS = [
   { id: "", label: "All" },
@@ -158,13 +159,9 @@ function PersonDetails({
         </div>
         <CardActions>
           {manage ? (
-            <button type="button" className="chip" onClick={onEdit}>
-              Edit
-            </button>
+            <ActionButton action="edit" label="Edit" onClick={onEdit} />
           ) : null}
-          <button type="button" className="chip" onClick={onClose}>
-            Close
-          </button>
+          <ActionButton action="close" label="Close" onClick={onClose} />
         </CardActions>
       </div>
       <div className="muted">{[selected.role, selected.category].filter(Boolean).join(" · ")}</div>
@@ -353,9 +350,9 @@ export default function People() {
       <PageHeader
         title="People"
         action={manage ? (
-          <button type="button" className="chip chip-accent" onClick={openAdd}>
+          <ActionButton action="add" accent onClick={openAdd}>
             Add
-          </button>
+          </ActionButton>
         ) : null}
       />
 
@@ -376,12 +373,12 @@ export default function People() {
         <section className="card form-card" aria-label={draft.id ? "Edit person" : "Add person"}>
           <PersonForm draft={draft} onChange={setDraft} />
           <div className="card-actions" style={{ marginTop: "0.7rem" }}>
-            <button type="button" className="chip chip-accent" onClick={() => void save()}>
+            <ActionButton action="save" accent onClick={() => void save()}>
               Save
-            </button>
-            <button type="button" className="chip" onClick={() => setDraft(null)}>
+            </ActionButton>
+            <ActionButton action="close" onClick={() => setDraft(null)}>
               Cancel
-            </button>
+            </ActionButton>
           </div>
         </section>
       ) : null}
@@ -390,12 +387,12 @@ export default function People() {
         <FolioModal title={draft.id ? "Edit person" : "Add person"} onClose={() => setDraft(null)}>
           <PersonForm draft={draft} onChange={setDraft} />
           <div className="card-actions" style={{ marginTop: "0.7rem" }}>
-            <button type="button" className="chip chip-accent" onClick={() => void save()}>
+            <ActionButton action="save" accent onClick={() => void save()}>
               Save
-            </button>
-            <button type="button" className="chip" onClick={() => setDraft(null)}>
+            </ActionButton>
+            <ActionButton action="close" onClick={() => setDraft(null)}>
               Cancel
-            </button>
+            </ActionButton>
           </div>
         </FolioModal>
       ) : null}
@@ -494,13 +491,9 @@ export default function People() {
                   <td>{person.email || person.phone || (person.npub ? "Keyed" : "No sign-in")}</td>
                   <td>
                     <CardActions>
-                      <button type="button" className="chip" onClick={() => setSelectedId(person.id)}>
-                        View
-                      </button>
+                      <ActionButton action="view" label="View" onClick={() => setSelectedId(person.id)} />
                       {manage ? (
-                        <button type="button" className="chip" onClick={() => setDraft(draftFromPerson(person))}>
-                          Edit
-                        </button>
+                        <ActionButton action="edit" label="Edit" onClick={() => setDraft(draftFromPerson(person))} />
                       ) : null}
                     </CardActions>
                   </td>

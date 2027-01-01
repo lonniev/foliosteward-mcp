@@ -4,6 +4,7 @@ import { applyMarkdown, type MarkdownTool } from "@tollbooth-dpyc/web/markdown";
 import { RecordPicker, type RecordOption } from "./RecordPicker.tsx";
 import { SopBody } from "./SopBody.tsx";
 import { folioFailureMessage, saveSop, type LiveSop } from "../lib/mcp.ts";
+import { ActionButton } from "./ActionButton.tsx";
 
 export const SOP_BODY_LIMIT = 20_000;
 const CATEGORIES = ["maintenance", "housekeeping", "storm_readiness", "seasonal", "vendor_protocol", "general"] as const;
@@ -171,10 +172,10 @@ export function SopEditor({
       )}
       {fault ? <p role="alert" className="muted">{fault}</p> : null}
       <div className="card-actions" style={{ marginTop: "0.7rem" }}>
-        <button type="button" className="chip chip-accent" disabled={busy || !draft.title.trim() || !draft.subject_ref} onClick={() => void save()}>
+        <ActionButton action="save" accent disabled={busy || !draft.title.trim() || !draft.subject_ref} onClick={() => void save()}>
           {busy ? "Saving…" : "Save"}
-        </button>
-        <button type="button" className="chip" onClick={onCancel}>Cancel</button>
+        </ActionButton>
+        <ActionButton action="close" onClick={onCancel}>Cancel</ActionButton>
       </div>
     </section>
   );

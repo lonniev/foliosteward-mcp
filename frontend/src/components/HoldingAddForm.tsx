@@ -7,6 +7,7 @@ import { CardActions } from "./CardActions.tsx";
 import { PublicRecordsFlow } from "./PublicRecordsFlow.tsx";
 import { TagInput } from "./TagInput.tsx";
 import { useOffice } from "../office.tsx";
+import { ActionButton } from "./ActionButton.tsx";
 
 type TextKey = "name" | "address" | "town" | "county" | "state" | "owner_name" | "parcel_id" | "land_use" | "deed_book" | "deed_page";
 type NumberKey = "acreage" | "assessed_total" | "assessed_year";
@@ -228,18 +229,18 @@ export function HoldingAddForm({
       </div>
       <CardActions>
         {onCancel ? (
-          <button type="button" className="chip" onClick={onCancel} disabled={busy}>
+          <ActionButton action="close" onClick={onCancel} disabled={busy}>
             Cancel
-          </button>
+          </ActionButton>
         ) : null}
         {source ? (
           <button type="button" className="chip" onClick={() => { setDraft(EMPTY); setSource(null); setNote(""); }} disabled={busy}>
             Clear
           </button>
         ) : null}
-        <button type="button" className="chip chip-accent" onClick={() => void save()} disabled={busy}>
+        <ActionButton action="save" accent onClick={() => void save()} disabled={busy}>
           {busy ? "Saving…" : property ? "Save property" : "Save asset"}
-        </button>
+        </ActionButton>
       </CardActions>
       {note ? <p className="muted" role="status">{note}</p> : null}
       {problem ? <p role="alert">{problem}</p> : null}

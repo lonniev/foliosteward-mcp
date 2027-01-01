@@ -1,0 +1,60 @@
+import type { ButtonHTMLAttributes, ReactNode } from "react";
+import {
+  Archive,
+  Copy,
+  Download,
+  Eye,
+  FolderInput,
+  Info,
+  Maximize2,
+  Minimize2,
+  Pencil,
+  Plus,
+  Save,
+  Trash2,
+  Undo2,
+  X,
+} from "lucide-react";
+
+/** One glyph per common action, so the same act looks the same on every page. */
+const ICONS = {
+  add: Plus,
+  archive: Archive,
+  close: X,
+  copy: Copy,
+  delete: Trash2,
+  details: Info,
+  download: Download,
+  edit: Pencil,
+  expand: Maximize2,
+  move: FolderInput,
+  restore: Minimize2,
+  save: Save,
+  undo: Undo2,
+  view: Eye,
+} as const;
+
+export type FolioAction = keyof typeof ICONS;
+
+type Props = Omit<ButtonHTMLAttributes<HTMLButtonElement>, "className" | "children" | "title"> & {
+  action: FolioAction;
+  accent?: boolean;
+} & (
+    | { label: string; children?: never }
+    | { label?: never; children: ReactNode }
+  );
+
+/**
+ * A button for a common action. Give it `label` for the icon alone, with the
+ * label as its tooltip and spoken name, or children for the icon beside words.
+ */
+export function ActionButton({ action, accent = false, label, children, type = "button", ...rest }: Props) {
+  const Icon = ICONS[action];
+  const className = ["chip", accent && "chip-accent", label && "chip-icon"].filter(Boolean).join(" ");
+  return (
+    <button type={type} className={className} title={label ? (rest["aria-label"] ?? label) : undefined} aria-label={label} {...rest}>
+      <Icon size={16} strokeWidth={1.9} aria-hidden="true" />
+      {children}
+    </button>
+  );
+}

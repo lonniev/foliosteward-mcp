@@ -11,6 +11,7 @@ import { folioPageHref, readFolioAddress, sopHref } from "../lib/folioLinks.ts";
 import { everyPage, folioFailureMessage, folioRecordRef, listSops, saveTask, type LiveTask, type TaskStatus } from "../lib/mcp.ts";
 import { PAGE_CONTROLS, SORT_HEADER, TABLE_FILTER, TABLE_SHELL, pageFromOffset, sortRows } from "../lib/tableUi.ts";
 import { OfficeBadge, canManageMembers, useOffice } from "../office.tsx";
+import { ActionButton } from "./ActionButton.tsx";
 
 const PAGE_SIZE = 20;
 const STATUS: Record<TaskStatus, string> = {
@@ -141,7 +142,7 @@ export function TasksPanel({ tasks, total, offset, onOffset, status, onStatus, o
         <InfoTip label="About Tasks" text="A Task is work for someone to do, on an asset or a place, by a date. It can follow an SOP." />
         {canAdd ? (
           <CardActions>
-            <button type="button" className="chip chip-accent" onClick={() => open(null)}>New Task</button>
+            <ActionButton action="add" accent onClick={() => open(null)}>New Task</ActionButton>
           </CardActions>
         ) : null}
       </div>
@@ -212,9 +213,12 @@ export function TasksPanel({ tasks, total, offset, onOffset, status, onStatus, o
                   </td>
                   <td>
                     <CardActions>
-                      <button type="button" className="chip" aria-label={`${mayWrite(row.office_id) ? "Edit" : "Files for"} ${row.title}`} onClick={() => open(row)}>
-                        {mayWrite(row.office_id) ? "Edit" : "Files"}
-                      </button>
+                      <ActionButton
+                        action={mayWrite(row.office_id) ? "edit" : "view"}
+                        label={mayWrite(row.office_id) ? "Edit" : "Files"}
+                        aria-label={`${mayWrite(row.office_id) ? "Edit" : "Files for"} ${row.title}`}
+                        onClick={() => open(row)}
+                      />
                     </CardActions>
                   </td>
                 </tr>
@@ -276,10 +280,10 @@ export function TasksPanel({ tasks, total, offset, onOffset, status, onStatus, o
               </div>
               {fault ? <p role="alert" className="muted">{fault}</p> : null}
               <div className="card-actions" style={{ marginTop: "0.7rem" }}>
-                <button type="button" className="chip chip-accent" disabled={saving || !draft.title.trim()} onClick={() => void save()}>
+                <ActionButton action="save" accent disabled={saving || !draft.title.trim()} onClick={() => void save()}>
                   {saving ? "Saving…" : "Save"}
-                </button>
-                <button type="button" className="chip" onClick={() => setDraft(null)}>Cancel</button>
+                </ActionButton>
+                <ActionButton action="close" onClick={() => setDraft(null)}>Cancel</ActionButton>
               </div>
             </>
           ) : null}

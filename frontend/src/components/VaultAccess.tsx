@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import type { LivePerson, OfficeMember } from "../lib/mcp.ts";
 import { truncateNpub } from "../lib/documentSign.ts";
 import { roleLabel } from "../office.tsx";
+import { ActionButton } from "./ActionButton.tsx";
 
 export interface AudiencePerson {
   npub: string;
@@ -104,9 +105,9 @@ export function VisibilityPicker({
               placeholder="npub1…"
               aria-label="Add a person by npub"
             />
-            <button type="button" className="chip" onClick={addPaste}>
+            <ActionButton action="add" onClick={addPaste}>
               Add
-            </button>
+            </ActionButton>
           </div>
           {allowed.filter((npub) => !people.some((person) => person.npub === npub)).map((npub) => (
             <button key={npub} type="button" className="chip" onClick={() => toggle(npub)}>

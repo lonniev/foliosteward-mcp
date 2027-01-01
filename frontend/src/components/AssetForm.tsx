@@ -5,6 +5,7 @@ import { CardActions } from "./CardActions.tsx";
 import { IdentifierInput } from "./IdentifierInput.tsx";
 import { TagInput } from "./TagInput.tsx";
 import { useOffice } from "../office.tsx";
+import { ActionButton } from "./ActionButton.tsx";
 
 export function AssetForm({
   initial,
@@ -92,13 +93,13 @@ export function AssetForm({
       </div>
       <CardActions>
         {onCancel ? (
-          <button type="button" className="chip" onClick={onCancel} disabled={busy}>
+          <ActionButton action="close" onClick={onCancel} disabled={busy}>
             Cancel
-          </button>
+          </ActionButton>
         ) : null}
-        <button type="button" className="chip chip-accent" onClick={() => void save()} disabled={busy}>
+        <ActionButton action="save" accent onClick={() => void save()} disabled={busy}>
           {busy ? "Saving…" : "Save asset"}
-        </button>
+        </ActionButton>
       </CardActions>
       {note ? <p className="muted" role="status">{note}</p> : null}
       {problem ? <p role="alert">{problem}</p> : null}

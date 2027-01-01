@@ -30,6 +30,7 @@ import { PeerConnect } from "./PeerConnect.tsx";
 import { PropertyPhoto } from "./PropertyPhoto.tsx";
 import { TagInput } from "./TagInput.tsx";
 import { PlotPicker } from "./PlotPicker.tsx";
+import { ActionButton } from "./ActionButton.tsx";
 
 type Draft = PropertyDraft;
 
@@ -284,18 +285,18 @@ export function PropertyEditSheet({
           <div className="folio-dialog-actions">
             <div>
               {onDelete ? (
-                <button type="button" className="chip" onClick={onDelete} disabled={busy}>
+                <ActionButton action="delete" onClick={onDelete} disabled={busy}>
                   Delete
-                </button>
+                </ActionButton>
               ) : null}
             </div>
             <CardActions>
-              <button type="button" className="chip" onClick={onClose} disabled={busy}>
+              <ActionButton action="close" onClick={onClose} disabled={busy}>
                 Cancel
-              </button>
-              <button type="submit" form="property-edit-form" className="chip chip-accent" disabled={busy}>
+              </ActionButton>
+              <ActionButton action="save" accent type="submit" form="property-edit-form" disabled={busy}>
                 {busy ? "Saving…" : "Save property"}
-              </button>
+              </ActionButton>
             </CardActions>
           </div>
         </div>
@@ -426,13 +427,11 @@ export function PropertyEditSheet({
               </Field>
             ))}
             <div className="card-actions">
-              <button
-                type="button"
-                className="chip"
+              <ActionButton action="add"
                 onClick={() => setDraft((current) => ({ ...current, homedata_homes: [...current.homedata_homes, { home_id: "", label: "" }] }))}
               >
                 Add home
-              </button>
+              </ActionButton>
             </div>
             <Field label="FieldData station" error={errors.fielddata_station_id}>
               <input className="field" data-field="fielddata_station_id" value={draft.fielddata_station_id} onChange={(e) => set("fielddata_station_id", e.target.value)} />
@@ -465,9 +464,7 @@ export function PropertyEditSheet({
               />
             </Field>
             <CardActions>
-              <button
-                type="button"
-                className="chip"
+              <ActionButton action="delete"
                 onClick={() => {
                   setPendingPhoto(null);
                   setPreview("");
@@ -475,7 +472,7 @@ export function PropertyEditSheet({
                 }}
               >
                 Remove photo
-              </button>
+              </ActionButton>
             </CardActions>
           </div>
         </section>

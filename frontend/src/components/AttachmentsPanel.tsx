@@ -13,6 +13,7 @@ import {
   uploadVaultFile,
 } from "../lib/vault.ts";
 import { useFolioLoad } from "../lib/useFolioLoad.ts";
+import { ActionButton } from "./ActionButton.tsx";
 
 export function AttachmentsPanel({
   officeId,
@@ -96,16 +97,7 @@ export function AttachmentsPanel({
 
   return (
     <div className="attachments" aria-label={`Files for ${name}`}>
-      <div className="meta-row">
-        <div className="kicker">Files</div>
-        {canWrite ? (
-          <CardActions>
-            <button type="button" className="chip" onClick={() => { setAdding((open) => !open); setFault(""); }}>
-              Add file
-            </button>
-          </CardActions>
-        ) : null}
-      </div>
+      <div className="kicker">Files</div>
       {adding ? (
         <div className="form-card" aria-label="Add file">
           <p className="muted">{PIN_REMINDER}</p>
@@ -141,8 +133,8 @@ export function AttachmentsPanel({
             </label>
           </div>
           <div className="card-actions" style={{ marginTop: "0.7rem" }}>
-            <button type="button" className="chip chip-accent" onClick={() => void save()}>Save</button>
-            <button type="button" className="chip" onClick={() => { setAdding(false); setFault(""); }}>Cancel</button>
+            <ActionButton action="save" accent onClick={() => void save()}>Save</ActionButton>
+            <ActionButton action="close" onClick={() => { setAdding(false); setFault(""); }}>Cancel</ActionButton>
           </div>
         </div>
       ) : null}
@@ -161,22 +153,27 @@ export function AttachmentsPanel({
               </div>
               <CardActions>
                 {isPreviewable(doc) || doc.file_url ? (
-                  <button type="button" className="chip" onClick={() => void openPreview(doc)}>Open</button>
+                  <ActionButton action="view" label="Open" onClick={() => void openPreview(doc)} />
                 ) : null}
                 {canWrite ? (
-                  <button type="button" className="chip" onClick={() => void removeVaultFile(doc).then(() => load.retry())}>Delete</button>
+                  <ActionButton action="delete" label="Delete" onClick={() => void removeVaultFile(doc).then(() => load.retry())} />
                 ) : null}
               </CardActions>
             </li>
           ))}
         </ul>
       ) : null}
+      {canWrite && !adding ? (
+        <CardActions>
+          <ActionButton action="add" onClick={() => { setAdding(true); setFault(""); }}>Add file</ActionButton>
+        </CardActions>
+      ) : null}
       {preview ? (
         <div className="vault-preview" aria-label="Preview">
           <div className="meta-row">
             <strong>{preview.title}</strong>
             <CardActions>
-              <button type="button" className="chip" onClick={() => setPreview(null)}>Close</button>
+              <ActionButton action="close" label="Close" onClick={() => setPreview(null)} />
             </CardActions>
           </div>
           {preview.mime.startsWith("image/") ? (

@@ -15,6 +15,7 @@ import {
   type DialogRect,
   type ResizeEdge,
 } from "../lib/dialogRect.ts";
+import { ActionButton } from "./ActionButton.tsx";
 
 const EDGES: ResizeEdge[] = ["n", "s", "e", "w", "ne", "nw", "se", "sw"];
 
@@ -158,13 +159,9 @@ export function FolioDialog({
           </div>
           <CardActions>
             {phone ? null : (
-              <button type="button" className="chip" onClick={toggleExpanded}>
-                {expanded ? "Restore" : "Expand"}
-              </button>
+              <ActionButton action={expanded ? "restore" : "expand"} label={expanded ? "Restore" : "Expand"} onClick={toggleExpanded} />
             )}
-            <button type="button" className="chip" onClick={onClose}>
-              Close
-            </button>
+            <ActionButton action="close" label="Close" onClick={onClose} />
           </CardActions>
         </div>
         <div className="folio-dialog-body">{children}</div>

@@ -35,6 +35,7 @@ import {
   pageFromOffset,
   sortRows,
 } from "../lib/tableUi.ts";
+import { ActionButton } from "../components/ActionButton.tsx";
 
 const PAGE_SIZE = 20;
 const DATE_PRESETS = DATE_PRESET_IDS.map((id) => ({ value: id, label: DATE_PRESET_LABELS[id] ?? id }));
@@ -314,9 +315,9 @@ export default function Vault() {
       <PageHeader
         title="Vault"
         action={canWrite ? (
-          <button type="button" className="chip chip-accent" onClick={() => { setAdding(true); setFault(""); }}>
+          <ActionButton action="add" accent onClick={() => { setAdding(true); setFault(""); }}>
             Add file
-          </button>
+          </ActionButton>
         ) : null}
       />
       <div className="vault-layout">
@@ -432,8 +433,8 @@ export default function Vault() {
                 <span>Sign this document</span>
               </label>
               <div className="card-actions" style={{ marginTop: "0.7rem" }}>
-                <button type="button" className="chip chip-accent" onClick={() => void save()}>Save</button>
-                <button type="button" className="chip" onClick={() => { setAdding(false); setFault(""); setDraft(EMPTY_DRAFT); }}>Cancel</button>
+                <ActionButton action="save" accent onClick={() => void save()}>Save</ActionButton>
+                <ActionButton action="close" onClick={() => { setAdding(false); setFault(""); setDraft(EMPTY_DRAFT); }}>Cancel</ActionButton>
               </div>
             </div>
           ) : null}
@@ -444,8 +445,8 @@ export default function Vault() {
                 <input className="field" value={movePath} onChange={(e) => setMovePath(e.target.value)} />
               </label>
               <div className="card-actions" style={{ marginTop: "0.7rem" }}>
-                <button type="button" className="chip chip-accent" onClick={() => void move()}>Save</button>
-                <button type="button" className="chip" onClick={() => setMoving(null)}>Cancel</button>
+                <ActionButton action="save" accent onClick={() => void move()}>Save</ActionButton>
+                <ActionButton action="close" onClick={() => setMoving(null)}>Cancel</ActionButton>
               </div>
             </div>
           ) : null}
@@ -496,14 +497,14 @@ export default function Vault() {
                         <td className="num">{doc.expires_at || "—"}</td>
                         <td className="vault-actions">
                           <CardActions>
-                            <button type="button" className="chip" onClick={() => openDetail(doc)}>Details</button>
+                            <ActionButton action="details" label="Details" onClick={() => openDetail(doc)} />
                             {isPreviewable(doc) || doc.file_url ? (
-                              <button type="button" className="chip" onClick={() => void openPreview(doc)}>Open</button>
+                              <ActionButton action="view" label="Open" onClick={() => void openPreview(doc)} />
                             ) : null}
                             {canWrite ? (
                               <>
-                                <button type="button" className="chip" onClick={() => { setMoving(doc); setMovePath(doc.folder_path); }}>Move</button>
-                                <button type="button" className="chip" onClick={() => void removeVaultFile(doc).then(() => load.retry())}>Delete</button>
+                                <ActionButton action="move" label="Move" onClick={() => { setMoving(doc); setMovePath(doc.folder_path); }} />
+                                <ActionButton action="delete" label="Delete" onClick={() => void removeVaultFile(doc).then(() => load.retry())} />
                               </>
                             ) : null}
                           </CardActions>
@@ -527,7 +528,7 @@ export default function Vault() {
               <div className="meta-row">
                 <strong>{detail.title}</strong>
                 <CardActions>
-                  <button type="button" className="chip" onClick={() => setDetail(null)}>Close</button>
+                  <ActionButton action="close" label="Close" onClick={() => setDetail(null)} />
                 </CardActions>
               </div>
               <div className="vault-pills">
@@ -573,7 +574,7 @@ export default function Vault() {
                     onAllowed={setEditAllowed}
                   />
                   <div className="card-actions">
-                    <button type="button" className="chip chip-accent" onClick={() => void saveAccess()}>Save access</button>
+                    <ActionButton action="save" accent onClick={() => void saveAccess()}>Save access</ActionButton>
                   </div>
                 </>
               ) : null}
@@ -589,7 +590,7 @@ export default function Vault() {
               <div className="meta-row">
                 <strong>{preview.title}</strong>
                 <CardActions>
-                  <button type="button" className="chip" onClick={() => setPreview(null)}>Close</button>
+                  <ActionButton action="close" label="Close" onClick={() => setPreview(null)} />
                 </CardActions>
               </div>
               {preview.mime.startsWith("image/") || preview.url.match(/\.(png|jpe?g|gif|webp)(\?|$)/i) ? (

@@ -17,6 +17,7 @@ import {
   requestLooksLikePurchase,
   type StoredInvoice,
 } from "../lib/pendingInvoice.ts";
+import { ActionButton } from "./ActionButton.tsx";
 
 function walletInvoiceOpen(): boolean {
   return Boolean(document.querySelector(".tb-wallet-invoice"));
@@ -314,9 +315,7 @@ export function PendingInvoice() {
               <button type="button" className="chip chip-accent" onClick={() => setOpenId(invoice.id)}>
                 Pay
               </button>
-              <button type="button" className="chip" onClick={() => setOpenId(invoice.id)}>
-                View
-              </button>
+              <ActionButton action="view" label="View" onClick={() => setOpenId(invoice.id)} />
               <button type="button" className="chip" onClick={() => dismiss(invoice.id)}>
                 Dismiss
               </button>

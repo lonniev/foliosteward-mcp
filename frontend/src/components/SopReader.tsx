@@ -12,6 +12,7 @@ import { folioSectionHref } from "../lib/folioSections.ts";
 import { folioRecordRef, getByRef, type LiveSop, type LiveSopRun } from "../lib/mcp.ts";
 import { useFolioLoad } from "../lib/useFolioLoad.ts";
 import { canManageMembers, useOffice } from "../office.tsx";
+import { ActionButton } from "./ActionButton.tsx";
 
 /** The longest wait for the pictures before the page goes to the printer without them. */
 const PICTURE_WAIT_MS = 15_000;
@@ -126,8 +127,8 @@ export function SopReader({ officeId, sopId, editing, subjects }: { officeId: st
       <div className="meta-row">
         {back}
         <CardActions>
-          {written ? <button type="button" className="chip" disabled={printing > 0} onClick={() => setPrinting(Date.now())}>Export as PDF</button> : null}
-          {canWrite ? <button type="button" className="chip" onClick={edit}>Edit</button> : null}
+          {written ? <ActionButton action="download" disabled={printing > 0} onClick={() => setPrinting(Date.now())}>Export as PDF</ActionButton> : null}
+          {canWrite ? <ActionButton action="edit" label="Edit" onClick={edit} /> : null}
           {canWrite && written ? <button type="button" className="chip chip-accent" onClick={() => setCompleting(true)}>Complete run</button> : null}
         </CardActions>
       </div>
@@ -155,7 +156,7 @@ export function SopReader({ officeId, sopId, editing, subjects }: { officeId: st
                   {run.completed_by && !run.completed_by.startsWith("npub1") ? <span className="muted"> · {run.completed_by}</span> : null}
                   {run.notes ? <p className="muted">{run.notes}</p> : null}
                 </div>
-                {canWrite && run.can_undo ? <button type="button" className="chip" onClick={() => setUndoing(run)}>Undo</button> : null}
+                {canWrite && run.can_undo ? <ActionButton action="undo" onClick={() => setUndoing(run)}>Undo</ActionButton> : null}
               </li>
             ))}
           </ul>

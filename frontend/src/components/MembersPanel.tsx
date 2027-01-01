@@ -17,6 +17,7 @@ import {
 } from "../lib/mcp.ts";
 import { useFolioLoad } from "../lib/useFolioLoad.ts";
 import { canManageMembers, roleLabel, useOffice } from "../office.tsx";
+import { ActionButton } from "./ActionButton.tsx";
 
 const INVITE_ROLES = ["steward", "staff", "advisor"] as const;
 
@@ -165,9 +166,7 @@ export function MembersPanel() {
               <div className="meta-row">
                 <div className="kicker">{roleLabel(member.role)}</div>
                 {member.role !== "principal" ? (
-                  <button type="button" className="chip" onClick={() => void remove(member)}>
-                    Remove
-                  </button>
+                  <ActionButton action="delete" label="Remove" onClick={() => void remove(member)} />
                 ) : null}
               </div>
               <div className="mono" style={{ fontSize: "0.75rem", overflowWrap: "anywhere" }}>

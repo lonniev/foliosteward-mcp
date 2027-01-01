@@ -12,6 +12,7 @@ import {
 } from "../lib/mcp.ts";
 import { localTimeZone } from "../lib/schedule.ts";
 import { tagsFromRecord } from "../lib/tags.ts";
+import { ActionButton } from "./ActionButton.tsx";
 
 export interface BookableAsset {
   id: string;
@@ -146,9 +147,9 @@ export function BookAssetDialog({
               Override
             </button>
           ) : null}
-          <button type="button" className="chip chip-accent" onClick={() => void save()} disabled={busy}>
+          <ActionButton action="save" accent onClick={() => void save()} disabled={busy}>
             Save
-          </button>
+          </ActionButton>
         </div>
       }
     >
