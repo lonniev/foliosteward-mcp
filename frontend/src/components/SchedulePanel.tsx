@@ -13,7 +13,7 @@ import {
   listDocuments,
   listProperties,
   listSops,
-  listWorkOrders,
+  listTasks,
   type LiveAsset,
   type LiveBooking,
   type LiveDocument,
@@ -27,7 +27,6 @@ import {
   visibleRange,
   type ScheduleView,
 } from "../lib/schedule.ts";
-import { workOrderMatches } from "../lib/assetCalendar.ts";
 import { PAGE_CONTROLS, TABLE_SHELL_COMPACT, pageFromOffset } from "../lib/tableUi.ts";
 import { tagsFromRecord, tagsInUse, tagsMatch, type TagMatch } from "../lib/tags.ts";
 import { rememberSectionCount } from "../lib/folioCounts.ts";
@@ -95,7 +94,7 @@ export function SchedulePanel() {
   const range = visibleRange(anchor, view);
   const tools = principal
     ? ["list_bookings", "list_assets", "list_properties"]
-    : ["list_bookings", "list_assets", "list_properties", "list_work_orders", "list_sops", "list_documents"];
+    : ["list_bookings", "list_assets", "list_properties", "list_tasks", "list_sops", "list_documents"];
   const auto = tools.every((tool) => prices.mayAutoCall(tool));
   const canConfirm = principal && (canManageMembers(officeRole(scope === "all" ? "" : scope)) || scope === "all");
 
@@ -120,12 +119,12 @@ export function SchedulePanel() {
     ready && !principal,
     `schedule-maintenance:${officeId}`,
     async () => {
-      const [orders, sops, documents] = await Promise.all([
-        listWorkOrders(officeId, { limit: 100, offset: 0 }),
+      const [tasks, sops, documents] = await Promise.all([
+        listTasks(officeId, { limit: 100, offset: 0 }),
         listSops(officeId, { limit: 100, offset: 0 }),
         loadAllDocuments(officeId),
       ]);
-      return { orders: orders.rows, sops: sops.rows, documents };
+      return { tasks: tasks.rows, sops: sops.rows, documents };
     },
   );
   const load = {
@@ -134,7 +133,7 @@ export function SchedulePanel() {
           bookings: bookingsLoad.data.bookings,
           assets: bookingsLoad.data.assets,
           properties: bookingsLoad.data.properties,
-          orders: maintenanceLoad.data?.orders ?? [],
+          tasks: maintenanceLoad.data?.tasks ?? [],
           sops: maintenanceLoad.data?.sops ?? [],
           documents: maintenanceLoad.data?.documents ?? [],
         }
@@ -155,7 +154,7 @@ export function SchedulePanel() {
       "schedule",
       principal
         ? load.data.bookings.filter((row) => row.status !== "canceled").length
-        : load.data.orders.filter((row) => dayOf(row.due)).length
+        : load.data.tasks.filter((row) => dayOf(row.due)).length
           + load.data.sops.filter((row) => dayOf(row.next_due)).length
           + load.data.assets.filter((row) => assetRenewalDay(row)).length
           + load.data.documents.filter((row) => dayOf(row.expires_at)).length,
@@ -188,15 +187,15 @@ export function SchedulePanel() {
   const pendingPage = pending.slice(pendingOffset, pendingOffset + PAGE_SIZE);
 
   const maintenance: FolioCalendarEvent[] = [];
-  for (const order of load.data?.orders ?? []) {
-    const due = dayOf(order.due);
-    if (!due || order.status === "done") continue;
+  for (const task of load.data?.tasks ?? []) {
+    const due = dayOf(task.due);
+    if (!due || task.status === "done") continue;
     maintenance.push({
-      id: `wo-${order.id}`,
-      title: order.task,
+      id: `task-${task.id}`,
+      title: task.title,
       starts_on: due,
       ends_on: due,
-      detail: order.asset || order.task,
+      detail: [task.subject || task.title, task.assignee].filter(Boolean).join(" · "),
       color: "hsl(28 42% 42%)",
     });
   }
@@ -238,13 +237,11 @@ export function SchedulePanel() {
   }
 
   function bookingConflicts(row: LiveBooking): boolean {
-    const id = subjectId(row.subject_ref);
-    const name = names.get(id) || "";
-    for (const order of load.data?.orders ?? []) {
-      const due = dayOf(order.due);
-      if (!due || order.status === "done") continue;
+    for (const task of load.data?.tasks ?? []) {
+      const due = dayOf(task.due);
+      if (!due || task.status === "done") continue;
       if (!coversDay(row.starts_on, row.ends_on, due)) continue;
-      if (workOrderMatches(order, row.subject_ref, id, name)) return true;
+      if (task.subject_ref === row.subject_ref) return true;
     }
     for (const sop of load.data?.sops ?? []) {
       const due = dayOf(sop.next_due);

@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import date
 from typing import Any
 
-from foliosteward_mcp.refs import TABLE_KIND, format_ref, stamp
+from foliosteward_mcp.refs import KIND_TABLE, TABLE_KIND, format_ref, stamp
 
 # Fields a navigation list may carry. Heavy content stays off this set.
 _LIGHT: dict[str, tuple[str, ...]] = {
@@ -21,11 +21,13 @@ _LIGHT: dict[str, tuple[str, ...]] = {
         "estimated_value_usd", "purchased_on", "purchase_price_usd", "seller_name", "your_roles",
     ),
     "staff": ("id", "office_id", "name", "role", "status", "your_roles"),
-    "dispatches": ("id", "office_id", "title", "status", "staff_id", "estate", "due", "sop_id", "your_roles"),
-    "work_orders": ("id", "office_id", "task", "status", "priority", "asset", "due", "assignee", "sop_id", "your_roles"),
+    "tasks": (
+        "id", "office_id", "title", "status", "priority", "subject_ref", "subject", "assignee_ref", "assignee",
+        "due", "completed_on", "sop_id", "your_roles",
+    ),
     "vendors": ("id", "office_id", "name", "category", "your_roles"),
     "rolodex": ("id", "office_id", "name", "category", "role", "your_roles"),
-    "people": ("id", "office_id", "name", "role", "teams", "category"),
+    "people": ("id", "office_id", "name", "role", "teams", "category", "rolodex_id", "staff_id"),
     "governance": ("id", "office_id", "name", "role", "your_roles"),
     "decisions": ("id", "office_id", "title", "status", "your_roles"),
     "valuations": (
@@ -67,12 +69,11 @@ _LIGHT: dict[str, tuple[str, ...]] = {
 _HEADLINE: dict[str, tuple[str, ...]] = {
     "properties": ("estimated_value_usd", "assessed_total", "acreage"),
     "assets": ("estimated_value_usd",),
-    "work_orders": ("priority",),
+    "tasks": ("status",),
     "sops": ("next_due",),
     "budgets": ("amount_usd",),
     "expenses": ("amount_usd",),
     "valuations": ("value_usd",),
-    "dispatches": ("status",),
     "service_records": ("serviced_on",),
     "policies": ("expires_on",),
 }
@@ -115,7 +116,7 @@ def light_row(kind: str, row: dict[str, Any]) -> dict[str, Any]:
     if "id" not in out and row.get("id"):
         out["id"] = row["id"]
     if "name" not in out:
-        out["name"] = row.get("name") or row.get("title") or row.get("task") or row.get("filename") or row.get("policy_number") or ""
+        out["name"] = row.get("name") or row.get("title") or row.get("filename") or row.get("policy_number") or ""
     office_id = str(row.get("office_id") or (row.get("id") if kind == "offices" else "") or "")
     record_id = str(row.get("id") or row.get("task_id") or "")
     stamped = stamp(kind if kind != "people" else "rolodex", {**row, "office_id": office_id, "id": record_id})
@@ -123,7 +124,7 @@ def light_row(kind: str, row: dict[str, Any]) -> dict[str, Any]:
         out["ref"] = stamped["ref"]
     elif office_id and record_id and kind not in {"commissions", "playbooks", "obligations"}:
         kind_name = _kind_name(kind)
-        if kind_name in {"office", "estate", "property", "zone", "asset", "staff", "vendor", "work_order", "dispatch", "sop", "sop_run", "budget", "expense", "person", "document", "service_record", "policy"}:
+        if kind_name in KIND_TABLE:
             out["ref"] = format_ref(kind_name, office_id, "" if kind == "offices" else record_id)
     out["kind"] = _kind_name(kind) if kind != "people" else "person"
     for key in _HEADLINE.get(kind, ()):

@@ -5,11 +5,12 @@ import { PageControls } from "@tollbooth-dpyc/web/react";
 import { EmptyState, FolioNotice } from "./FolioNotice.tsx";
 import { FolioGhost } from "./FolioGhost.tsx";
 import { CardActions } from "./CardActions.tsx";
-import { completeSop, deleteSop, listSops, type LiveSop } from "../lib/mcp.ts";
+import { deleteSop, listSops, type LiveSop, type LiveSopRun } from "../lib/mcp.ts";
 import { dueTone } from "../lib/money.ts";
 import { PAGE_CONTROLS, pageFromOffset } from "../lib/tableUi.ts";
 import { rememberSectionCount } from "../lib/folioCounts.ts";
 import { useFolioLoad } from "../lib/useFolioLoad.ts";
+import { CompleteRunDialog, UndoRunDialog } from "./SopRunDialogs.tsx";
 import { SopEditor, type SubjectOption } from "./SopEditor.tsx";
 import { sopHref } from "../lib/folioLinks.ts";
 
@@ -41,6 +42,9 @@ export function SopsPanel({
   const navigate = useNavigate();
   const [adding, setAdding] = useState(false);
   const [fault, setFault] = useState("");
+  const [asking, setAsking] = useState<{ sop: LiveSop; withTask: boolean } | null>(null);
+  const [done, setDone] = useState<{ sop: LiveSop; said: string; run?: LiveSopRun } | null>(null);
+  const [undoing, setUndoing] = useState(false);
   const [offset, setOffset] = useState(0);
   const load = useFolioLoad(Boolean(officeId) && officeId !== "all", `${officeId}:${offset}`, async () => {
     const page = await listSops(officeId, { limit: PAGE_SIZE, offset });
@@ -58,14 +62,9 @@ export function SopsPanel({
     return (ref: string) => map.get(ref) || ref;
   }, [subjects]);
 
-  async function complete(row: LiveSop, withOrder: boolean) {
-    setFault("");
-    try {
-      await completeSop({ sop_id: row.id, create_work_order: withOrder });
-      load.retry();
-    } catch {
-      setFault("The SOP run could not be saved.");
-    }
+  function saved(sop: LiveSop, said: string, run?: LiveSopRun) {
+    setDone({ sop, said, run });
+    load.retry();
   }
 
   async function archive(row: LiveSop) {
@@ -108,6 +107,23 @@ export function SopsPanel({
         />
       ) : null}
       {fault ? <p className="muted" role="alert">{fault}</p> : null}
+      {done ? (
+        <p role="status" className="sop-said">
+          <span>{done.sop.title}: {done.said}</span>
+          {done.run ? <button type="button" className="chip" onClick={() => setUndoing(true)}>Undo</button> : null}
+        </p>
+      ) : null}
+      {asking ? (
+        <CompleteRunDialog
+          sop={asking.sop}
+          withTask={asking.withTask}
+          onSaved={(said, run) => saved(asking.sop, said, run)}
+          onClose={() => setAsking(null)}
+        />
+      ) : null}
+      {undoing && done?.run ? (
+        <UndoRunDialog sop={done.sop} run={done.run} onSaved={(said) => saved(done.sop, said)} onClose={() => setUndoing(false)} />
+      ) : null}
       {load.failed ? <FolioGhost lens="steward" banner={<FolioNotice fault={load.fault} onRetry={load.retry} />} /> : null}
       {!load.failed && rows.length === 0 && load.data ? (
         <EmptyState scene="oak" title="No SOPs on this folio yet." />
@@ -129,8 +145,8 @@ export function SopsPanel({
                   <>
                     {row.written === false ? null : (
                       <>
-                        <button type="button" className="chip chip-accent" onClick={() => void complete(row, false)}>Complete run</button>
-                        <button type="button" className="chip" onClick={() => void complete(row, true)}>Complete + order</button>
+                        <button type="button" className="chip chip-accent" onClick={() => setAsking({ sop: row, withTask: false })}>Complete run</button>
+                        <button type="button" className="chip" onClick={() => setAsking({ sop: row, withTask: true })}>Complete + Task</button>
                       </>
                     )}
                     <button type="button" className="chip" onClick={() => void archive(row)}>Archive</button>

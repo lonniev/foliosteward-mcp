@@ -14,8 +14,7 @@ vi.mock("./lib/mcp.ts", async (importOriginal) => {
     listOffices: vi.fn(),
     listAssets: vi.fn(),
     listStaff: vi.fn(),
-    listDispatches: vi.fn(),
-    listWorkOrders: vi.fn(),
+    listTasks: vi.fn(),
     listProperties: vi.fn(),
     listPeople: vi.fn(),
     listOfficeMembers: vi.fn(),
@@ -61,14 +60,13 @@ import {
   listTeams,
   listTeamMembers,
   listAssets,
-  listDispatches,
   listOfficeMembers,
   listOffices,
   listPendingOfficeInvites,
   listPeople,
   listProperties,
   listStaff,
-  listWorkOrders,
+  listTasks,
   listSops,
   listBudgets,
   listExpenses,
@@ -131,8 +129,7 @@ beforeEach(() => {
   vi.mocked(listOffices).mockResolvedValue(office() as never);
   vi.mocked(listAssets).mockResolvedValue(emptyPage() as never);
   vi.mocked(listStaff).mockResolvedValue(emptyPage() as never);
-  vi.mocked(listDispatches).mockResolvedValue(emptyPage() as never);
-  vi.mocked(listWorkOrders).mockResolvedValue(emptyPage() as never);
+  vi.mocked(listTasks).mockResolvedValue(emptyPage() as never);
   vi.mocked(listProperties).mockResolvedValue(emptyPage() as never);
   vi.mocked(listPeople).mockResolvedValue(emptyPage() as never);
   vi.mocked(listSops).mockResolvedValue(emptyPage() as never);
@@ -443,7 +440,7 @@ describe("property geolocation and HomeData", () => {
 });
 
 describe("steward labels", () => {
-  it("calls the workbench Tasks, separates the Steward's Crew from Family Members, and says assignments", async () => {
+  it("calls the workbench Tasks, separates the Steward's Crew from Family Members, in one list", async () => {
     signInForTest();
     window.history.pushState({}, "", "/?lens=steward");
     render(<App />);
@@ -451,9 +448,9 @@ describe("steward labels", () => {
     expect(screen.getByRole("button", { name: "Steward" })).toHaveAttribute("aria-pressed", "true");
     expect(document.body.textContent).not.toMatch(/seneschal|sensechal/i);
     expect(screen.queryByRole("dialog", { name: "Add asset" })).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole("link", { name: /Assignments/ }));
-    expect(await screen.findByRole("heading", { level: 1, name: "Assignments" })).toBeInTheDocument();
-    expect(document.body.textContent).not.toMatch(/dispatch/i);
+    await userEvent.click(screen.getByRole("link", { name: /Tasks/ }));
+    expect(await screen.findByRole("heading", { level: 1, name: "Tasks" })).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/dispatch|work order|assignment/i);
     await userEvent.click(screen.getByRole("link", { name: /Assets/ }));
     await userEvent.click(await screen.findByRole("button", { name: "Add asset" }));
     expect(await screen.findByRole("dialog", { name: "Add asset" })).toBeInTheDocument();

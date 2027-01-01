@@ -13,8 +13,7 @@ vi.mock("./lib/mcp.ts", async (importOriginal) => {
     listPeople: vi.fn(),
     listDecisions: vi.fn(),
     listStaff: vi.fn(),
-    listDispatches: vi.fn(),
-    listWorkOrders: vi.fn(),
+    listTasks: vi.fn(),
     listProperties: vi.fn(),
     listPlaybooks: vi.fn(),
     listOfficeMembers: vi.fn(),
@@ -28,7 +27,6 @@ vi.mock("./lib/mcp.ts", async (importOriginal) => {
 import {
   listAssets,
   listDecisions,
-  listDispatches,
   listOfficeMembers,
   listOffices,
   listPendingOfficeInvites,
@@ -39,7 +37,7 @@ import {
   listBudgets,
   listBookings,
   listStaff,
-  listWorkOrders,
+  listTasks,
 } from "./lib/mcp.ts";
 
 const empty = { success: true, total: 0, limit: 20, offset: 0, rows: [] };
@@ -57,8 +55,7 @@ beforeEach(() => {
   vi.mocked(listPeople).mockResolvedValue(empty);
   vi.mocked(listDecisions).mockResolvedValue(empty);
   vi.mocked(listStaff).mockResolvedValue(empty);
-  vi.mocked(listDispatches).mockResolvedValue(empty);
-  vi.mocked(listWorkOrders).mockResolvedValue(empty);
+  vi.mocked(listTasks).mockResolvedValue(empty);
   vi.mocked(listProperties).mockResolvedValue(empty);
   vi.mocked(listPlaybooks).mockResolvedValue(empty);
   vi.mocked(listSops).mockResolvedValue(empty);
@@ -73,13 +70,12 @@ const PAGES = [
   ["/folio", "Assets"],
   ["/folio/properties", "Assets"],
   ["/folio/schedule", "Schedule"],
-  ["/folio/work-orders", "Work orders"],
+  ["/folio/tasks", "Tasks"],
   ["/folio/sops", "SOPs"],
   ["/folio/budgets", "Budgets"],
   ["/folio/renewals", "Renewals"],
   ["/folio/commissions", "Commissions"],
   ["/folio/purser", "Purser"],
-  ["/folio/assignments", "Assignments"],
   ["/steward", "Assets"],
   ["/people", "People"],
   ["/decisions", "Decisions"],

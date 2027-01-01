@@ -49,7 +49,7 @@ export function folderForRecord(kind: string, name: string, year = new Date().ge
   if (kind === "property") return `/Properties/${label}`;
   if (kind === "asset") return `/Assets/${label}`;
   if (kind === "person" || kind === "vendor" || kind === "staff") return `/Vendors/${label}`;
-  if (kind === "work_order") return `/Work orders/${label}`;
+  if (kind === "task") return `/Tasks/${label}`;
   if (kind === "budget" || kind === "expense") return `/Budgets/${year}`;
   return "/Unfiled";
 }

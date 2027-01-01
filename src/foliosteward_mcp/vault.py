@@ -46,7 +46,7 @@ DOCUMENT_SUBJECT_KINDS = (
     "person",
     "vendor",
     "staff",
-    "work_order",
+    "task",
     "budget",
     "expense",
 )
@@ -280,8 +280,8 @@ def folder_for_subject(kind: str, name: str, *, year: int | None = None) -> str:
         return normalize_folder_path(f"/Assets/{label}")
     if kind in {"person", "vendor", "staff"}:
         return normalize_folder_path(f"/Vendors/{label}")
-    if kind == "work_order":
-        return normalize_folder_path(f"/Work orders/{label}")
+    if kind == "task":
+        return normalize_folder_path(f"/Tasks/{label}")
     if kind in {"budget", "expense"}:
         stamp = year or datetime.now(UTC).year
         return normalize_folder_path(f"/Budgets/{stamp}")
@@ -547,7 +547,7 @@ async def require_document_subject(
     parsed = parse_ref(subject_ref)
     if parsed["kind"] not in DOCUMENT_SUBJECT_KINDS:
         raise FolioError(
-            "subject_ref must point to a property, asset, person, vendor, work order, budget, or expense"
+            "subject_ref must point to a property, asset, person, vendor, staff member, task, budget, or expense"
         )
     if parsed["office_id"] != office_id:
         raise FolioError("subject_ref must belong to this office")

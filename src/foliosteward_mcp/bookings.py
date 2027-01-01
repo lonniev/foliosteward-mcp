@@ -173,14 +173,6 @@ def _covers_day(starts_on: str, ends_on: str, day: str) -> bool:
     return bool(start and end and day and start <= day <= end)
 
 
-def _asset_matches(order_asset: str, subject_ref: str, subject_id: str, subject_name: str) -> bool:
-    text = (order_asset or "").strip()
-    if not text:
-        return False
-    names = {subject_ref, subject_id, subject_name, subject_name.lower()}
-    return text in names or text.lower() == subject_name.lower()
-
-
 async def _office_rows(store: FolioStore, kind: str, steward: str, office_id: str) -> list[dict[str, Any]]:
     found: list[dict[str, Any]] = []
     offset = 0
@@ -198,7 +190,7 @@ async def find_maintenance_conflict(
     office_id: str,
     candidate: dict[str, Any],
 ) -> dict[str, Any] | None:
-    """A work-order due day or SOP next_due on the same subject inside the booking."""
+    """A Task due day or SOP next_due on the same subject inside the booking."""
     subject_ref = str(candidate.get("subject_ref") or "")
     parsed = parse_ref(subject_ref)
     try:
@@ -206,20 +198,19 @@ async def find_maintenance_conflict(
     except NotFound:
         return None
     subject_name = str(subject.get("name") or "")
-    subject_id = str(subject.get("id") or "")
-    for order in await _office_rows(store, "work_orders", steward, office_id):
-        if str(order.get("status") or "") == "done":
+    for task in await _office_rows(store, "tasks", steward, office_id):
+        if str(task.get("status") or "") == "done":
             continue
-        due = _day(str(order.get("due") or ""))
+        due = _day(str(task.get("due") or ""))
         if not due or not _covers_day(str(candidate.get("starts_on") or ""), str(candidate.get("ends_on") or ""), due):
             continue
-        if _asset_matches(str(order.get("asset") or ""), subject_ref, subject_id, subject_name):
+        if str(task.get("subject_ref") or "") == parsed["ref"]:
             return {
-                "kind": "work_order",
-                "id": order.get("id"),
-                "title": order.get("task") or "Work order",
+                "kind": "task",
+                "id": task.get("id"),
+                "title": task.get("title") or "Task",
                 "due": due,
-                "asset": order.get("asset") or "",
+                "asset": subject_name,
             }
     for sop in await _office_rows(store, "sops", steward, office_id):
         if sop.get("archived"):

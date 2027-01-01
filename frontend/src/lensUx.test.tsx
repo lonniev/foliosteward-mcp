@@ -14,8 +14,7 @@ vi.mock("./lib/mcp.ts", async (importOriginal) => {
     listAssets: vi.fn(),
     listProperties: vi.fn(),
     listStaff: vi.fn(),
-    listDispatches: vi.fn(),
-    listWorkOrders: vi.fn(),
+    listTasks: vi.fn(),
     listSops: vi.fn(),
     listBudgets: vi.fn(),
     listExpenses: vi.fn(),
@@ -49,7 +48,6 @@ import {
   listBookings,
   listBudgets,
   listCommissions,
-  listDispatches,
   listDocuments,
   listExpenses,
   listOfficeMembers,
@@ -63,7 +61,7 @@ import {
   listTeamMembers,
   listTeams,
   listValuations,
-  listWorkOrders,
+  listTasks,
   propertyHomeStatus,
   propertySite,
   propertyWeather,
@@ -117,8 +115,7 @@ beforeEach(() => {
   vi.mocked(listAssets).mockResolvedValue({ ...empty, total: 1, rows: [launch] } as never);
   vi.mocked(listProperties).mockResolvedValue({ ...empty, total: 1, rows: [manor] } as never);
   vi.mocked(listStaff).mockResolvedValue(empty as never);
-  vi.mocked(listDispatches).mockResolvedValue(empty as never);
-  vi.mocked(listWorkOrders).mockResolvedValue(empty as never);
+  vi.mocked(listTasks).mockResolvedValue(empty as never);
   vi.mocked(listSops).mockResolvedValue(empty as never);
   vi.mocked(listBudgets).mockResolvedValue(empty as never);
   vi.mocked(listExpenses).mockResolvedValue(empty as never);
@@ -229,8 +226,7 @@ describe("out of credits preview", () => {
     vi.mocked(listAssets).mockRejectedValue(unfunded);
     vi.mocked(listProperties).mockRejectedValue(unfunded);
     vi.mocked(listStaff).mockRejectedValue(unfunded);
-    vi.mocked(listDispatches).mockRejectedValue(unfunded);
-    vi.mocked(listWorkOrders).mockRejectedValue(unfunded);
+    vi.mocked(listTasks).mockRejectedValue(unfunded);
     render(<App />);
     expect(await screen.findByText(/Not enough credits for this folio call/)).toBeInTheDocument();
     const ghost = document.querySelector(".folio-ghost");

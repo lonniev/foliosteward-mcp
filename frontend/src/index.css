@@ -4579,3 +4579,20 @@ main:has(> .folio-page[data-lens="principal"]) {
 @page sop {
   margin: 18mm;
 }
+
+.confirm-dialog {
+  width: min(28rem, calc(100vw - 2rem));
+  margin: auto;
+  padding: 1.1rem;
+  color: inherit;
+}
+.confirm-dialog::backdrop { background: rgb(0 0 0 / 0.45); }
+.confirm-dialog h2 { font-size: 1.15rem; margin: 0 0 0.6rem; }
+.confirm-dialog p { margin: 0 0 0.5rem; }
+.confirm-dialog .card-actions { justify-content: flex-end; margin-top: 0.9rem; }
+.sop-said { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; }
+.sop-runs { padding: 0.9rem; }
+.sop-runs h3 { font-size: 1.05rem; margin: 0 0 0.5rem; }
+.sop-runs ul { list-style: none; margin: 0; padding: 0; }
+.sop-runs li { display: flex; align-items: center; justify-content: space-between; gap: 0.8rem; padding: 0.4rem 0; }
+.sop-runs p { margin: 0.2rem 0 0; }

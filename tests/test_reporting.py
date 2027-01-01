@@ -174,8 +174,8 @@ async def folio(store, steward):
         store, npub, office_id=office_id, name="Lee", role="house", staff_npub=npub,
         custom_fields=[{"key": "wages", "value": "18000"}, {"key": "work_location", "value": "VT"}],
     )
-    await domain.save_work_order(
-        store, npub, office_id=office_id, task="Gutter repair", asset=prop["property"]["id"],
+    await domain.save_task(
+        store, npub, office_id=office_id, title="Gutter repair", subject=prop["property"]["id"],
         due="2026-03-12", status="done",
     )
     await domain.save_asset(
@@ -269,7 +269,7 @@ async def test_empty_expense_register_still_returns_package_columns(store, stewa
     )
     assert report["total"] == 0
     assert report["columns"] == [
-        "work_order_id", "entity", "property", "task", "status", "due", "amount", "repair_or_improvement",
+        "task_id", "entity", "property", "task", "status", "due", "amount", "repair_or_improvement",
     ]
     assert report["sections"][0]["columns"] == report["columns"]
     assert report["rows"] == []

@@ -13,8 +13,7 @@ vi.mock("./lib/mcp.ts", async (importOriginal) => {
     listOffices: vi.fn(),
     listAssets: vi.fn(),
     listStaff: vi.fn(),
-    listDispatches: vi.fn(),
-    listWorkOrders: vi.fn(),
+    listTasks: vi.fn(),
     listProperties: vi.fn(),
     listOfficeMembers: vi.fn(),
     listPendingOfficeInvites: vi.fn(),
@@ -34,7 +33,6 @@ vi.mock("./lib/mcp.ts", async (importOriginal) => {
 import {
   listAssets,
   listCommissions,
-  listDispatches,
   listMyHomes,
   listOfficeMembers,
   listOffices,
@@ -43,7 +41,7 @@ import {
   listStaff,
   listTeamMembers,
   listTeams,
-  listWorkOrders,
+  listTasks,
   memberPurser,
   propertyHomeStatus,
   propertySite,
@@ -68,8 +66,7 @@ beforeEach(() => {
   );
   vi.mocked(listAssets).mockResolvedValue(page([]) as never);
   vi.mocked(listStaff).mockResolvedValue(page([{ id: "st1", office_id: "of1", name: "Lee", role: "House", npub: CREW_NPUB, status: "available" }]) as never);
-  vi.mocked(listDispatches).mockResolvedValue(page([]) as never);
-  vi.mocked(listWorkOrders).mockResolvedValue(page([]) as never);
+  vi.mocked(listTasks).mockResolvedValue(page([]) as never);
   vi.mocked(listProperties).mockResolvedValue(
     page([{ id: "prp-1", office_id: "of1", name: "Farmhouse", parcel_id: "SPAN-1", acreage: 12.5 }]) as never,
   );

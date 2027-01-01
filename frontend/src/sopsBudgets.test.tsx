@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { generateSecretKey, getPublicKey, nip19 } from "nostr-tools";
 import { setSessionNsec, setStoredNpub } from "@tollbooth-dpyc/web";
@@ -14,11 +14,11 @@ vi.mock("./lib/mcp.ts", async (importOriginal) => {
     listAssets: vi.fn(),
     listProperties: vi.fn(),
     listStaff: vi.fn(),
-    listDispatches: vi.fn(),
-    listWorkOrders: vi.fn(),
+    listTasks: vi.fn(),
     listSops: vi.fn(),
     saveSop: vi.fn(),
     completeSop: vi.fn(),
+    undoSopRun: vi.fn(),
     deleteSop: vi.fn(),
     listBudgets: vi.fn(),
     listExpenses: vi.fn(),
@@ -51,10 +51,10 @@ import {
   listProperties,
   listSops,
   listStaff,
-  listDispatches,
-  listWorkOrders,
+  listTasks,
   saveSop,
   completeSop,
+  undoSopRun,
   listOfficeMembers,
   listPendingOfficeInvites,
   getOfficeServices,
@@ -98,8 +98,7 @@ beforeEach(() => {
     rows: [{ id: "prp-1", office_id: "off-1", name: "Manor", address: "12 Town Hill Rd" }],
   });
   vi.mocked(listStaff).mockResolvedValue(empty);
-  vi.mocked(listDispatches).mockResolvedValue(empty);
-  vi.mocked(listWorkOrders).mockResolvedValue(empty);
+  vi.mocked(listTasks).mockResolvedValue(empty);
   vi.mocked(listSops).mockResolvedValue(empty);
   vi.mocked(listBudgets).mockResolvedValue(empty);
   vi.mocked(listExpenses).mockResolvedValue(empty);
@@ -137,8 +136,13 @@ beforeEach(() => {
     success: true,
     sop: { id: "sop-1", office_id: "off-1", subject_ref: "folio://office/off-1/property/prp-1", title: "Boiler", category: "maintenance", cadence: "monthly" },
   });
+  vi.mocked(undoSopRun).mockResolvedValue({
+    success: true, next_due_restored: true,
+    sop: { id: "sop-1", office_id: "off-1", subject_ref: "folio://office/off-1/property/prp-1", title: "Boiler", category: "maintenance", cadence: "monthly", next_due: "2026-03-01" },
+  });
   vi.mocked(completeSop).mockResolvedValue({
     success: true,
+    run: { id: "run-1", completed_at: "2026-02-27T10:00:00Z" },
     sop: { id: "sop-1", office_id: "off-1", subject_ref: "folio://office/off-1/property/prp-1", title: "Boiler", category: "maintenance", cadence: "monthly" },
   });
 });
@@ -183,7 +187,21 @@ describe("SOPs and budgets on the Folio", () => {
     expect(screen.getAllByText("2026-03-01").length).toBeGreaterThan(0);
     expect(screen.getByRole("link", { name: "Boiler service" })).toHaveAttribute("href", "/folio/sops?sop=off-1%2Fsop-1");
     await user.click(screen.getAllByRole("button", { name: "Complete run" })[0]);
-    expect(completeSop).toHaveBeenCalled();
+    expect(completeSop).not.toHaveBeenCalled();
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(completeSop).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: "Complete + Task" }));
+    expect(screen.getByText("It also files a finished Task.")).toBeInTheDocument();
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Complete run" }));
+    expect(completeSop).toHaveBeenCalledWith({ sop_id: "sop-1", create_task: true });
+
+    await user.click(await screen.findByRole("button", { name: "Undo" }));
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Undo run" }));
+    expect(undoSopRun).toHaveBeenCalledWith("sop-1", "run-1");
+    expect(await screen.findByText(/Run undone/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Undo" })).not.toBeInTheDocument();
   });
 
   it("keeps Add budget and Add expense collapsed, and right-aligns money columns", async () => {

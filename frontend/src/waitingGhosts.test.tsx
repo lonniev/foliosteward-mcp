@@ -14,8 +14,7 @@ vi.mock("./lib/mcp.ts", async (importOriginal) => {
     listAssets: vi.fn(),
     listProperties: vi.fn(),
     listStaff: vi.fn(),
-    listDispatches: vi.fn(),
-    listWorkOrders: vi.fn(),
+    listTasks: vi.fn(),
     listSops: vi.fn(),
     listBudgets: vi.fn(),
     listExpenses: vi.fn(),
@@ -37,7 +36,6 @@ import {
   listAssets,
   listBudgets,
   listDecisions,
-  listDispatches,
   listDocuments,
   listExpenses,
   listOfficeMembers,
@@ -48,7 +46,7 @@ import {
   listRolodex,
   listSops,
   listStaff,
-  listWorkOrders,
+  listTasks,
   runReport,
 } from "./lib/mcp.ts";
 
@@ -59,9 +57,8 @@ const PRICED = [
   "list_family_offices",
   "list_properties",
   "list_assets",
-  "list_work_orders",
+  "list_tasks",
   "list_staff",
-  "list_dispatches",
   "list_sops",
   "list_budgets",
   "list_expenses",
@@ -109,8 +106,7 @@ beforeEach(() => {
   vi.mocked(listProperties).mockResolvedValue({ ...empty, total: 1, rows: [{ id: "prp-1", office_id: "of1", name: "North pasture barn" }] } as never);
   vi.mocked(listAssets).mockResolvedValue(empty as never);
   vi.mocked(listStaff).mockResolvedValue({ ...empty, total: 1, rows: [{ id: "st1", office_id: "of1", name: "Ada Keeper", status: "available" }] } as never);
-  vi.mocked(listDispatches).mockResolvedValue(empty as never);
-  vi.mocked(listWorkOrders).mockResolvedValue(empty as never);
+  vi.mocked(listTasks).mockResolvedValue(empty as never);
   vi.mocked(listSops).mockResolvedValue(empty as never);
   vi.mocked(listBudgets).mockResolvedValue(empty as never);
   vi.mocked(listExpenses).mockResolvedValue(empty as never);
@@ -131,12 +127,11 @@ beforeEach(() => {
 const SECTIONS: { path: string; action: string; photos?: boolean; people?: boolean }[] = [
   { path: "/?lens=principal", action: "Load properties", photos: true },
   { path: "/folio/properties?lens=steward", action: "Load properties" },
-  { path: "/folio/work-orders?lens=steward", action: "Load work orders" },
+  { path: "/folio/tasks?lens=steward", action: "Load Tasks" },
   { path: "/folio/sops?lens=steward", action: "Load SOPs" },
   { path: "/folio/budgets?lens=steward", action: "Load budgets" },
   { path: "/folio/commissions?lens=steward", action: "Load commissions" },
   { path: "/folio/purser?lens=steward", action: "Load crew" },
-  { path: "/folio/assignments?lens=steward", action: "Load assignments" },
   { path: "/people?lens=principal", action: "Load people", people: true },
   { path: "/people?lens=steward", action: "Load people" },
   { path: "/decisions", action: "Load decisions" },
@@ -151,9 +146,8 @@ describe("waiting views keep a ghost of the real layout", () => {
     vi.mocked(listOffices).mockReturnValue(hang() as never);
     vi.mocked(listProperties).mockReturnValue(hang() as never);
     vi.mocked(listAssets).mockReturnValue(hang() as never);
-    vi.mocked(listWorkOrders).mockReturnValue(hang() as never);
+    vi.mocked(listTasks).mockReturnValue(hang() as never);
     vi.mocked(listStaff).mockReturnValue(hang() as never);
-    vi.mocked(listDispatches).mockReturnValue(hang() as never);
     vi.mocked(listSops).mockReturnValue(hang() as never);
     vi.mocked(listBudgets).mockReturnValue(hang() as never);
     vi.mocked(listPeople).mockReturnValue(hang() as never);
@@ -202,9 +196,8 @@ describe("waiting views keep a ghost of the real layout", () => {
       vi.mocked(listOffices).mockRejectedValue(refused);
       vi.mocked(listProperties).mockRejectedValue(refused);
       vi.mocked(listAssets).mockRejectedValue(refused);
-      vi.mocked(listWorkOrders).mockRejectedValue(refused);
+      vi.mocked(listTasks).mockRejectedValue(refused);
       vi.mocked(listStaff).mockRejectedValue(refused);
-      vi.mocked(listDispatches).mockRejectedValue(refused);
       vi.mocked(listSops).mockRejectedValue(refused);
       vi.mocked(listBudgets).mockRejectedValue(refused);
       vi.mocked(listExpenses).mockRejectedValue(refused);

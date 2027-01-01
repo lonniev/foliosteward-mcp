@@ -33,17 +33,17 @@ const expensePackage = {
   total: 0,
   limit: 50,
   offset: 0,
-  columns: ["work_order_id", "entity", "property", "task", "status", "due", "amount", "repair_or_improvement"],
+  columns: ["task_id", "entity", "property", "task", "status", "due", "amount", "repair_or_improvement"],
   rows: [],
   sections: [{
     id: "expense_register",
     title: "Monthly expense register",
-    columns: ["work_order_id", "entity", "property", "task", "status", "due", "amount", "repair_or_improvement"],
+    columns: ["task_id", "entity", "property", "task", "status", "due", "amount", "repair_or_improvement"],
     rows: [],
     total: 0,
   }],
   gaps: [],
-    missing: [{ code: "expense.no_orders", text: "No work orders in this month.", href: "/?lens=steward", link: "Folio" }],
+    missing: [{ code: "expense.no_tasks", text: "No Tasks in this month.", href: "/?lens=steward", link: "Folio" }],
   questions: [],
 };
 
@@ -190,14 +190,14 @@ describe("reporting pages", () => {
     expect(screen.queryByText(/Prepare inputs for your CPA/)).not.toBeInTheDocument();
     expect(await screen.findByText("Choose one family office to prepare a report.")).toBeInTheDocument();
     await user.selectOptions(screen.getByLabelText("Principal / Family Office"), "off-1");
-    expect(await screen.findByRole("columnheader", { name: "Work order" })).toBeInTheDocument();
+    expect(await screen.findByRole("columnheader", { name: "Task ID" })).toBeInTheDocument();
     expect(screen.getByRole("columnheader", { name: "Amount" }).className).toMatch(/num/);
     expect(screen.getAllByRole("columnheader", { name: "Due" }).every((header) => header.className.match(/date/))).toBe(true);
     expect(screen.getByRole("heading", { name: "Deadlines" })).toBeInTheDocument();
     expect(await screen.findByText("Quarterly unemployment wage report")).toBeInTheDocument();
     expect(screen.queryByText("No report yet.")).not.toBeInTheDocument();
     expect(screen.queryByText("Nothing on the folio for this report.")).not.toBeInTheDocument();
-    expect(screen.getByText(/No work orders in this month/)).toBeInTheDocument();
+    expect(screen.getByText(/No Tasks in this month/)).toBeInTheDocument();
     expect(screen.getAllByRole("link", { name: "Folio" }).some((link) => link.getAttribute("href") === "/?lens=steward" && !link.className.includes("chip"))).toBe(true);
     await user.selectOptions(screen.getByLabelText("Property"), "prp-1");
     expect(await screen.findByText("Prompt for your Agents")).toBeInTheDocument();

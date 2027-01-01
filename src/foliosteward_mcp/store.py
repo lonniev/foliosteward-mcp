@@ -29,8 +29,7 @@ TABLES = {
     "governance": "foliosteward_governance",
     "decisions": "foliosteward_decisions",
     "staff": "foliosteward_staff",
-    "dispatches": "foliosteward_dispatches",
-    "work_orders": "foliosteward_work_orders",
+    "tasks": "foliosteward_tasks",
     "vendors": "foliosteward_vendors",
     "vendor_payments": "foliosteward_vendor_payments",
     "office_services": "foliosteward_office_services",
@@ -48,6 +47,9 @@ TABLES = {
     "call_log": "foliosteward_call_log",
     "parcel_candidates": "foliosteward_parcel_candidates",
 }
+
+# Where Tasks were kept before they were one record. Read once by _TASK_MOVES, never written to again.
+RETIRED_TABLES = ("foliosteward_dispatches", "foliosteward_work_orders")
 
 PARCEL_CANDIDATE_TTL_SECONDS = 24 * 60 * 60
 
@@ -121,6 +123,12 @@ _DDL = [
         notes TEXT, custom_fields JSONB, created_at TIMESTAMPTZ DEFAULT NOW(),
         updated_at TIMESTAMPTZ DEFAULT NOW(),
         PRIMARY KEY (steward_npub, id))""",
+    """CREATE TABLE IF NOT EXISTS foliosteward_tasks (
+        id TEXT NOT NULL, steward_npub TEXT NOT NULL, office_id TEXT NOT NULL,
+        title TEXT NOT NULL, subject_ref TEXT, subject TEXT, assignee_ref TEXT, assignee TEXT,
+        priority TEXT, status TEXT NOT NULL, due TEXT, completed_on TEXT, sop_id TEXT,
+        created_at TIMESTAMPTZ DEFAULT NOW(), updated_at TIMESTAMPTZ DEFAULT NOW(),
+        PRIMARY KEY (steward_npub, id))""",
     """CREATE TABLE IF NOT EXISTS foliosteward_dispatches (
         id TEXT NOT NULL, steward_npub TEXT NOT NULL, office_id TEXT NOT NULL,
         title TEXT NOT NULL, estate TEXT, staff_id TEXT NOT NULL, status TEXT NOT NULL,
@@ -193,7 +201,7 @@ _DDL = [
     """CREATE TABLE IF NOT EXISTS foliosteward_sop_runs (
         id TEXT NOT NULL, steward_npub TEXT NOT NULL, office_id TEXT NOT NULL,
         sop_id TEXT NOT NULL, completed_at TEXT NOT NULL, completed_by TEXT,
-        notes TEXT, work_order_id TEXT,
+        notes TEXT, task_id TEXT,
         created_at TIMESTAMPTZ DEFAULT NOW(), updated_at TIMESTAMPTZ DEFAULT NOW(),
         PRIMARY KEY (steward_npub, id))""",
     """CREATE TABLE IF NOT EXISTS foliosteward_budgets (
@@ -253,6 +261,8 @@ _INDEXES = [
     "CREATE INDEX IF NOT EXISTS fs_rolodex_office_idx ON foliosteward_rolodex (steward_npub, office_id, category)",
     "CREATE INDEX IF NOT EXISTS fs_decisions_office_idx ON foliosteward_decisions (steward_npub, office_id, status)",
     "CREATE INDEX IF NOT EXISTS fs_staff_office_idx ON foliosteward_staff (steward_npub, office_id)",
+    "CREATE INDEX IF NOT EXISTS fs_tasks_office_idx ON foliosteward_tasks (steward_npub, office_id, status)",
+    "CREATE INDEX IF NOT EXISTS fs_tasks_subject_idx ON foliosteward_tasks (steward_npub, office_id, subject_ref)",
     "CREATE INDEX IF NOT EXISTS fs_call_log_npub_idx ON foliosteward_call_log (steward_npub, created_at)",
     "CREATE INDEX IF NOT EXISTS fs_vendor_payments_office_idx ON foliosteward_vendor_payments (steward_npub, office_id, vendor_id)",
     "CREATE UNIQUE INDEX IF NOT EXISTS fs_vendor_payments_hash_idx ON foliosteward_vendor_payments (steward_npub, office_id, payment_hash)",
@@ -365,8 +375,84 @@ _PROPERTY_COLUMNS = [
     "ALTER TABLE foliosteward_bookings ADD COLUMN IF NOT EXISTS created_by TEXT",
     "ALTER TABLE foliosteward_bookings ADD COLUMN IF NOT EXISTS booked_for_npub TEXT",
     "ALTER TABLE foliosteward_sops ADD COLUMN IF NOT EXISTS body TEXT",
+    "ALTER TABLE foliosteward_sop_runs ADD COLUMN IF NOT EXISTS next_due TEXT",
+    "ALTER TABLE foliosteward_sop_runs ADD COLUMN IF NOT EXISTS prior_next_due TEXT",
+    "ALTER TABLE foliosteward_sop_runs ADD COLUMN IF NOT EXISTS prior_completed_at TEXT",
     "ALTER TABLE foliosteward_dispatches ADD COLUMN IF NOT EXISTS sop_id TEXT",
     "ALTER TABLE foliosteward_work_orders ADD COLUMN IF NOT EXISTS sop_id TEXT",
+    "ALTER TABLE foliosteward_dispatches ADD COLUMN IF NOT EXISTS moved_at TIMESTAMPTZ",
+    "ALTER TABLE foliosteward_work_orders ADD COLUMN IF NOT EXISTS moved_at TIMESTAMPTZ",
+    "ALTER TABLE foliosteward_sop_runs ADD COLUMN IF NOT EXISTS work_order_id TEXT",
+    "ALTER TABLE foliosteward_sop_runs ADD COLUMN IF NOT EXISTS task_id TEXT",
+]
+
+# The records an old free-text field may have named.
+_SUBJECTS = """
+    SELECT steward_npub, office_id, id, name, 'folio://office/' || office_id || '/property/' || id AS ref FROM foliosteward_properties
+    UNION ALL SELECT steward_npub, office_id, id, name, 'folio://office/' || office_id || '/asset/' || id FROM foliosteward_assets
+    UNION ALL SELECT steward_npub, office_id, id, name, 'folio://office/' || office_id || '/zone/' || id FROM foliosteward_zones
+    UNION ALL SELECT steward_npub, office_id, id, name, 'folio://office/' || office_id || '/estate/' || id FROM foliosteward_estates"""
+_ASSIGNEES = """
+    SELECT steward_npub, office_id, id, name, 'folio://office/' || office_id || '/staff/' || id AS ref, 1 AS rank,
+        COALESCE(NULLIF(npub, ''), 'staff/' || id) AS who FROM foliosteward_staff
+    UNION ALL SELECT steward_npub, office_id, id, name, 'folio://office/' || office_id || '/person/' || id, 2,
+        COALESCE(NULLIF(npub, ''), 'person/' || id) FROM foliosteward_rolodex
+    UNION ALL SELECT steward_npub, office_id, id, name, 'folio://office/' || office_id || '/vendor/' || id, 3,
+        COALESCE(NULLIF(npub, ''), 'vendor/' || id) FROM foliosteward_vendors"""
+
+
+def _task_move(table: str, *, title: str, subject: str, assignee: str, assignee_id: str, priority: str) -> str:
+    """One statement that copies a retired table's rows into Tasks and marks them moved.
+
+    Text becomes a link only when it names exactly one record. Otherwise the text is kept and
+    the link is left empty. ``moved_at`` keeps a Task deleted later from coming back.
+    """
+    return f"""WITH old AS (
+        UPDATE {table} SET moved_at = NOW() WHERE moved_at IS NULL RETURNING *
+    ), subjects AS ({_SUBJECTS}
+    ), assignees AS ({_ASSIGNEES}
+    ), linked AS (
+        SELECT old.*,
+            CASE WHEN s.n = 1 THEN s.ref ELSE '' END AS s_ref,
+            CASE WHEN s.n = 1 THEN s.name ELSE COALESCE({subject}, '') END AS s_text,
+            COALESCE(CASE WHEN a.n = 1 THEN a.ref END, '') AS a_ref,
+            COALESCE(NULLIF({assignee}, ''), a.name, {assignee_id}, '') AS a_text
+        FROM old
+        LEFT JOIN LATERAL (
+            SELECT COUNT(*) AS n, MIN(ref) AS ref, MIN(name) AS name FROM subjects
+            WHERE subjects.steward_npub = old.steward_npub AND subjects.office_id = old.office_id
+                AND (subjects.id = {subject} OR subjects.ref = {subject} OR LOWER(TRIM(subjects.name)) = LOWER(TRIM({subject})))
+        ) s ON TRUE
+        LEFT JOIN LATERAL (
+            SELECT COUNT(DISTINCT who) AS n, (ARRAY_AGG(ref ORDER BY rank))[1] AS ref,
+                (ARRAY_AGG(name ORDER BY rank))[1] AS name FROM assignees
+            WHERE assignees.steward_npub = old.steward_npub AND assignees.office_id = old.office_id
+                AND CASE WHEN COALESCE({assignee_id}, '') <> '' THEN assignees.id = {assignee_id}
+                    ELSE LOWER(TRIM(assignees.name)) = LOWER(TRIM({assignee})) END
+        ) a ON TRUE
+    )
+    INSERT INTO foliosteward_tasks (
+        id, steward_npub, office_id, title, subject_ref, subject, assignee_ref, assignee,
+        priority, status, due, completed_on, sop_id, created_at, updated_at)
+    SELECT id, steward_npub, office_id, {title}, s_ref, s_text, a_ref, a_text, {priority},
+        CASE WHEN status IN ('in_progress', 'waiting', 'done') THEN status
+            WHEN status IN ('booked', 'dispatched') OR a_text <> '' THEN 'assigned' ELSE 'open' END,
+        due, '', sop_id, created_at, updated_at
+    FROM linked ON CONFLICT (steward_npub, id) DO NOTHING"""
+
+
+_TASK_MOVES = [
+    _task_move(
+        "foliosteward_work_orders", title="task", subject="old.asset", assignee="old.assignee",
+        assignee_id="old.vendor_id", priority="COALESCE(NULLIF(priority, ''), 'medium')",
+    ),
+    _task_move(
+        "foliosteward_dispatches", title="title", subject="old.estate", assignee="NULL",
+        assignee_id="old.staff_id", priority="'medium'",
+    ),
+    "UPDATE foliosteward_sop_runs SET task_id = work_order_id WHERE task_id IS NULL AND work_order_id <> ''",
+    """UPDATE foliosteward_documents SET subject_ref = REGEXP_REPLACE(subject_ref, '/(work_order|dispatch)/', '/task/')
+        WHERE subject_ref ~ '/(work_order|dispatch)/'""",
 ]
 
 
@@ -374,7 +460,7 @@ _PROPERTY_COLUMNS = [
 FILTERS = {
     "category", "status", "property_id", "estate_id", "staff_id", "priority",
     "jurisdiction_code", "obligation_type", "review", "vendor_id",
-    "subject_ref", "kind", "role", "archived", "cadence", "sop_id",
+    "subject_ref", "assignee_ref", "kind", "role", "archived", "cadence", "sop_id",
     "fiscal_year", "budget_id", "folder_path", "reference", "policy_number",
 }
 
@@ -586,9 +672,9 @@ class NeonStore:
         if self._schema_done:
             return
         ok = True
-        for stmt in (*_DDL, *_INDEXES, *_PROPERTY_COLUMNS):
+        for stmt in (*_DDL, *_INDEXES, *_PROPERTY_COLUMNS, *_TASK_MOVES):
             qualified = stmt
-            for table in TABLES.values():
+            for table in (*TABLES.values(), *RETIRED_TABLES):
                 qualified = qualified.replace(table, self._t(table))
             try:
                 await self._execute(qualified)

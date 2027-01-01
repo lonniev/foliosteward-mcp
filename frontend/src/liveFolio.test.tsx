@@ -17,8 +17,7 @@ vi.mock("./lib/mcp.ts", async (importOriginal) => {
     listPeople: vi.fn(),
     listDecisions: vi.fn(),
     listStaff: vi.fn(),
-    listDispatches: vi.fn(),
-    listWorkOrders: vi.fn(),
+    listTasks: vi.fn(),
     listProperties: vi.fn(),
     listPlaybooks: vi.fn(),
     propertyWeather: vi.fn(),
@@ -49,14 +48,13 @@ vi.mock("./lib/mcp.ts", async (importOriginal) => {
 import {
   listAssets,
   listDecisions,
-  listDispatches,
   listOffices,
   listPlaybooks,
   listProperties,
   listRolodex,
   listPeople,
   listStaff,
-  listWorkOrders,
+  listTasks,
   listOfficeMembers,
   listPendingOfficeInvites,
   propertyHomeStatus,
@@ -96,8 +94,8 @@ function failAll(error: Error) {
     listPeople,
     listDecisions,
     listStaff,
-    listDispatches,
-    listWorkOrders,
+   
+    listTasks,
     listProperties,
     listPlaybooks,
     propertyWeather,
@@ -120,8 +118,7 @@ function emptyAll() {
   vi.mocked(listPeople).mockResolvedValue(emptyPage());
   vi.mocked(listDecisions).mockResolvedValue(emptyPage());
   vi.mocked(listStaff).mockResolvedValue(emptyPage());
-  vi.mocked(listDispatches).mockResolvedValue(emptyPage());
-  vi.mocked(listWorkOrders).mockResolvedValue(emptyPage());
+  vi.mocked(listTasks).mockResolvedValue(emptyPage());
   vi.mocked(listProperties).mockResolvedValue(emptyPage());
   vi.mocked(listPlaybooks).mockResolvedValue(emptyPage());
   vi.mocked(propertySite).mockResolvedValue({
@@ -191,12 +188,12 @@ describe("signed-in folio truth", () => {
 
     await user.click(screen.getByRole("button", { name: "Steward" }));
     expect(await screen.findByText("No assets yet.")).toBeInTheDocument();
-    expect(screen.queryByText("No work orders on this folio yet.")).not.toBeInTheDocument();
+    expect(screen.queryByText("No Tasks on this folio yet.")).not.toBeInTheDocument();
     expectDecorativeScene("/images/houses.jpg");
     expect(document.body.textContent).not.toMatch(SAMPLE);
 
-    await user.click(screen.getByRole("link", { name: /Work orders/ }));
-    expect(await screen.findByText("No work orders on this folio yet.")).toBeInTheDocument();
+    await user.click(screen.getByRole("link", { name: /Tasks/ }));
+    expect(await screen.findByText("No Tasks on this folio yet.")).toBeInTheDocument();
     expect(screen.queryByText("No assets yet.")).not.toBeInTheDocument();
     expectDecorativeScene("/images/golf.jpg");
     expect(document.body.textContent).not.toMatch(SAMPLE);

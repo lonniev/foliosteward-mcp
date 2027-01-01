@@ -85,7 +85,6 @@ export interface Decision {
 }
 
 export type StaffStatus = "Available" | "Dispatched" | "Off-duty";
-export type DispatchStatus = "Queued" | "Dispatched" | "In Progress" | "Done";
 
 export interface StaffMember {
   id: string;
@@ -96,18 +95,6 @@ export interface StaffMember {
   status: StaffStatus;
   notes?: string;
   customFields: CustomField[];
-}
-
-export interface Dispatch {
-  id: string;
-  officeId: OfficeId;
-  title: string;
-  estate: string;
-  staffId: string;
-  status: DispatchStatus;
-  due: string;
-  /** The SOP to follow, or empty. */
-  sopId: string;
 }
 
 export interface Playbook {

@@ -15,7 +15,7 @@ export interface CommissionTarget {
 const listStyle = { listStyle: "none", margin: 0, padding: 0 } as const;
 const rowStyle = { display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: "0.4rem", padding: "0.35rem 0" } as const;
 
-/** The CommissionMarket card: one "Commission for this asset" link per asset, property, or work item. */
+/** The CommissionMarket card: one "Commission for this asset" link per asset, property, or Task. */
 export function CommissionMarketCard({
   targets,
   loaded,
@@ -32,7 +32,7 @@ export function CommissionMarketCard({
           CommissionMarket
           <InfoTip
             label="About commissioning"
-            text="Opens a new CommissionMarket commission for this asset, property, or work item. It carries the folio record as its source, and you pick the CommissionMarket Project it is filed in."
+            text="Opens a new CommissionMarket commission for this asset, property, or Task. It carries the folio record as its source, and you pick the CommissionMarket Project it is filed in."
           />
         </h2>
       )}
@@ -41,7 +41,7 @@ export function CommissionMarketCard({
         {hideHeading ? (
           <InfoTip
             label="About commissioning"
-            text="Opens a new CommissionMarket commission for this asset, property, or work item. It carries the folio record as its source, and you pick the CommissionMarket Project it is filed in."
+            text="Opens a new CommissionMarket commission for this asset, property, or Task. It carries the folio record as its source, and you pick the CommissionMarket Project it is filed in."
           />
         ) : null}
       </p>

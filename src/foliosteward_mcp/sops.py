@@ -8,7 +8,7 @@ import re
 from datetime import UTC, date, datetime
 from typing import Any
 
-from foliosteward_mcp.domain import _all_kind_rows, save_work_order
+from foliosteward_mcp.domain import _all_kind_rows, save_task
 from foliosteward_mcp.errors import FolioError, NotFound
 from foliosteward_mcp.refs import format_ref, parse_ref
 from foliosteward_mcp.store import FolioStore, new_id, now_iso
@@ -119,7 +119,7 @@ async def citations(store: FolioStore, steward: str, office_id: str, body: str) 
             raise FolioError(refusal) from exc
         if parsed["kind"] != "office" and str(row.get("office_id") or "") != office_id:
             raise FolioError(refusal)
-        name = row.get("name") or row.get("title") or row.get("task") or row.get("filename") or row.get("policy_number") or ""
+        name = row.get("name") or row.get("title") or row.get("filename") or row.get("policy_number") or ""
         found[parsed["ref"]] = {"ref": parsed["ref"], "kind": parsed["kind"], "name": str(name)}
     return list(found.values())
 
@@ -260,12 +260,54 @@ async def delete_sop(store: FolioStore, steward: str, sop_id: str, *, archive: b
     return {"success": deleted, "sop_id": sop_id, "archived": False}
 
 
-async def recent_runs(store: FolioStore, steward: str, office_id: str, sop_id: str, *, limit: int = 10) -> list[dict[str, Any]]:
-    """The last times an SOP was completed, newest first."""
+def _saved_last(rows: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """The run saved most recently, which a backdated completed_at does not decide."""
+    return max(reversed(rows), key=lambda row: str(row.get("created_at") or ""), default=None)
+
+
+async def undo_run(store: FolioStore, steward: str, *, sop_id: str, run_id: str) -> dict[str, Any]:
+    """Take back the last completed run: its record, its due date, and the Task it filed."""
+    sop_id = require_id(sop_id, field="sop_id")
+    run_id = require_id(run_id, field="undo_run_id")
+    sop = await store.get_row("sops", steward, sop_id)
+    office_id = str(sop.get("office_id") or "")
     rows = await _all_kind_rows(store, "sop_runs", steward, office_id=office_id, filters={"sop_id": sop_id})
+    run = next((row for row in rows if row["id"] == run_id), None)
+    if run is None:
+        raise NotFound("That run is not on this SOP. It may already be undone.")
+    if run is not _saved_last(rows):
+        raise FolioError("Only the last run can be undone. Undo the later ones first.")
+    # A run saved before prior_next_due was kept cannot say what the date was.
+    known = run.get("prior_next_due") is not None
+    # A date the steward has changed since the run is theirs, so it stays.
+    restores = known and str(sop.get("next_due") or "") == str(run.get("next_due") or "")
+    if restores:
+        sop["next_due"] = str(run["prior_next_due"])
+    if known:
+        sop["last_completed_at"] = str(run.get("prior_completed_at") or "")
+    else:
+        sop["last_completed_at"] = max((str(row.get("completed_at") or "") for row in rows if row is not run), default="")
+    saved = await store.upsert("sops", steward, sop)
+    task_id = str(run.get("task_id") or "")
+    if task_id:
+        await store.delete("tasks", steward, task_id)
+    await store.delete("sop_runs", steward, run_id)
+    return {
+        "success": True, "sop": present(saved), "undone_run_id": run_id,
+        "next_due_restored": restores, "removed_task_id": task_id,
+    }
+
+
+async def recent_runs(store: FolioStore, steward: str, office_id: str, sop_id: str, *, limit: int = 10) -> list[dict[str, Any]]:
+    """The last times an SOP was completed, newest first. ``can_undo`` marks the one saved last."""
+    rows = await _all_kind_rows(store, "sop_runs", steward, office_id=office_id, filters={"sop_id": sop_id})
+    last = _saved_last(rows)
     rows.sort(key=lambda row: str(row.get("completed_at") or ""), reverse=True)
     return [
-        {key: str(row.get(key) or "") for key in ("id", "completed_at", "completed_by", "notes", "work_order_id")}
+        {
+            **{key: str(row.get(key) or "") for key in ("id", "completed_at", "completed_by", "notes", "task_id")},
+            "can_undo": row is last,
+        }
         for row in rows[:limit]
     ]
 
@@ -286,24 +328,24 @@ async def complete_sop(store: FolioStore, steward: str, **fields: Any) -> dict[s
         next_due = require_iso_date(str(explicit_due), field="next_due")
     else:
         next_due = advance_due(str(sop.get("cadence") or "on_demand"), str(sop.get("next_due") or ""), completed_on=completed_on)
-    work_order = None
-    work_order_id = ""
-    create_work_order = fields.get("create_work_order")
-    if create_work_order in (True, "true", "True", "1", 1, "yes"):
-        saved_order = await save_work_order(
+    task = None
+    task_id = ""
+    if _flag(fields.get("create_task")):
+        # The SOP's assignee may be text, or an npub: only the Task's own rules decide if it links.
+        saved_task = await save_task(
             store,
             steward,
             office_id=office_id,
-            task=str(sop.get("title") or "SOP run"),
-            asset=str(sop.get("zone") or sop.get("subject_ref") or ""),
+            title=str(sop.get("title") or "SOP run"),
+            subject_ref=str(sop.get("subject_ref") or ""),
             assignee=str(sop.get("assignee") or ""),
             due=str(sop.get("next_due") or completed_on),
             status="done",
-            priority="medium",
+            completed_on=completed_on,
             sop_id=sop_id,
         )
-        work_order = saved_order["work_order"]
-        work_order_id = str(work_order.get("id") or "")
+        task = saved_task["task"]
+        task_id = str(task.get("id") or "")
     run = {
         "id": new_id("run"),
         "office_id": office_id,
@@ -311,14 +353,17 @@ async def complete_sop(store: FolioStore, steward: str, **fields: Any) -> dict[s
         "completed_at": completed_at,
         "completed_by": completed_by,
         "notes": notes,
-        "work_order_id": work_order_id,
+        "task_id": task_id,
+        "next_due": next_due,
+        "prior_next_due": str(sop.get("next_due") or ""),
+        "prior_completed_at": str(sop.get("last_completed_at") or ""),
     }
     saved_run = await store.upsert("sop_runs", steward, run)
     sop["last_completed_at"] = completed_at
     sop["next_due"] = next_due
     saved_sop = await store.upsert("sops", steward, sop)
     payload: dict[str, Any] = {"success": True, "sop": present(saved_sop), "run": saved_run}
-    if work_order is not None:
-        payload["work_order"] = work_order
-        payload["work_order_ref"] = format_ref("work_order", office_id, work_order_id)
+    if task is not None:
+        payload["task"] = task
+        payload["task_ref"] = format_ref("task", office_id, task_id)
     return payload

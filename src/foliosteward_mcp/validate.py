@@ -62,8 +62,7 @@ ISO_WHEN = re.compile(
 )
 DECISION_STATUSES = ("pending", "approved", "declined", "deferred", "withdrawn")
 STAFF_STATUSES = ("available", "dispatched", "off_duty")
-DISPATCH_STATUSES = ("queued", "dispatched", "in_progress", "done")
-WORK_STATUSES = ("open", "booked", "waiting", "done")
+TASK_STATUSES = ("open", "assigned", "in_progress", "waiting", "done")
 PRIORITIES = ("high", "medium", "low")
 SOP_CATEGORIES = (
     "maintenance",

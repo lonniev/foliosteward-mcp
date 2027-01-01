@@ -103,12 +103,12 @@ describe("reporting helpers", () => {
       total: 0,
       limit: 20,
       offset: 0,
-      columns: ["work_order_id", "task", "amount"],
+      columns: ["task_id", "task", "amount"],
       rows: [],
       gaps: [],
       questions: [],
     } as ReportResult;
-    expect(packageSections(result)[0]?.columns).toEqual(["work_order_id", "task", "amount"]);
+    expect(packageSections(result)[0]?.columns).toEqual(["task_id", "task", "amount"]);
   });
 
   it("maps the deadlines query onto the deadline calendar chip", () => {

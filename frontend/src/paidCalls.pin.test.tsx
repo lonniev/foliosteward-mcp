@@ -15,8 +15,7 @@ vi.mock("./lib/mcp.ts", async (importOriginal) => {
     listAssets: vi.fn(),
     listProperties: vi.fn(),
     listStaff: vi.fn(),
-    listDispatches: vi.fn(),
-    listWorkOrders: vi.fn(),
+    listTasks: vi.fn(),
     listSops: vi.fn(),
     listBudgets: vi.fn(),
     listOfficeMembers: vi.fn(),
@@ -50,7 +49,6 @@ import {
   listBookings,
   listBudgets,
   listCommissions,
-  listDispatches,
   listDocuments,
   listMyHomes,
   listOffices,
@@ -60,7 +58,7 @@ import {
   listStaff,
   listStakeholders,
   listValuations,
-  listWorkOrders,
+  listTasks,
   propertyHomeStatus,
   propertySite,
   propertyWeather,
@@ -106,8 +104,7 @@ const PAID = {
   listAssets,
   listProperties,
   listStaff,
-  listDispatches,
-  listWorkOrders,
+  listTasks,
   listSops,
   listBudgets,
   listPendingOfficeInvites,
@@ -148,9 +145,8 @@ beforeEach(() => {
       "list_family_offices",
       "list_properties",
       "list_assets",
-      "list_work_orders",
+      "list_tasks",
       "list_staff",
-      "list_dispatches",
       "get_office_services",
       "get_property",
       "property_weather",
@@ -192,8 +188,7 @@ beforeEach(() => {
     }],
   } as never);
   vi.mocked(listStaff).mockResolvedValue(emptyPage() as never);
-  vi.mocked(listDispatches).mockResolvedValue(emptyPage() as never);
-  vi.mocked(listWorkOrders).mockResolvedValue(emptyPage() as never);
+  vi.mocked(listTasks).mockResolvedValue(emptyPage() as never);
   vi.mocked(listSops).mockResolvedValue(emptyPage() as never);
   vi.mocked(listBudgets).mockResolvedValue(emptyPage() as never);
   vi.mocked(listPendingOfficeInvites).mockResolvedValue(emptyPage() as never);
@@ -289,7 +284,7 @@ describe("paid folio calls after the fetch cleanup", () => {
     expect(breakdown.listOffices).toBe(1);
     expect(breakdown.listProperties).toBe(1);
     expect(breakdown.listAssets).toBe(1);
-    expect(breakdown.listWorkOrders).toBeUndefined();
+    expect(breakdown.listTasks).toBeUndefined();
     expect(breakdown.listSops).toBeUndefined();
     expect(breakdown.listBudgets).toBeUndefined();
     expect(paidCallCount()).toBe(3);
@@ -307,7 +302,7 @@ describe("paid folio calls after the fetch cleanup", () => {
     expect(breakdown.listOffices).toBe(1);
     expect(breakdown.listProperties).toBe(1);
     expect(breakdown.listAssets).toBe(1);
-    expect(breakdown.listWorkOrders).toBe(1);
+    expect(breakdown.listTasks).toBe(1);
     expect(breakdown.getOfficeServices).toBeUndefined();
     expect(breakdown.checkOfficeServices).toBeUndefined();
     expect(paidCallCount()).toBe(4);

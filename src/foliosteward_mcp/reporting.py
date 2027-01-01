@@ -17,7 +17,7 @@ from foliosteward_mcp.errors import FolioError
 from foliosteward_mcp.identifiers import identifiers_text
 from foliosteward_mcp.obligations.catalog import ADVISOR_PRINCIPLE, calendar_for
 from foliosteward_mcp.payments import all_payments, payments_for_vendor
-from foliosteward_mcp.refs import format_ref
+from foliosteward_mcp.refs import format_ref, parse_ref
 from foliosteward_mcp.store import FolioStore
 from foliosteward_mcp.validate import MAX_PAGE, clip, page_bounds, require_id
 
@@ -218,46 +218,48 @@ async def expense_register(
 ) -> dict[str, Any]:
     if month < 1 or month > 12:
         raise FolioError("month must be between 1 and 12")
-    orders = await _all_rows(store, "work_orders", steward, office_id)
+    tasks = await _all_rows(store, "tasks", steward, office_id)
     properties = {row["id"]: row for row in await _all_rows(store, "properties", steward, office_id)}
     rows = []
-    for order in orders:
-        if not _in_period(order, year, month):
+    for task in tasks:
+        if not _in_period(task, year, month):
             continue
-        asset = str(order.get("asset") or "")
-        prop = properties.get(asset) or {}
-        if property_id and property_id not in {prop.get("id"), prop.get("name"), asset}:
+        ref = str(task.get("subject_ref") or "")
+        subject = parse_ref(ref) if ref else {}
+        prop = properties.get(subject.get("id") or "") or {}
+        name = prop.get("name") or task.get("subject") or ""
+        if property_id and property_id not in {prop.get("id"), name}:
             continue
-        amount = _money(str(order.get("amount") or ""))
+        amount = _money(str(task.get("amount") or ""))
         rows.append({
-            "work_order_id": order["id"],
-            "entity": order.get("office_id") or office_id,
-            "property": prop.get("name") or asset,
-            "task": order.get("task") or "",
-            "status": order.get("status") or "",
-            "due": order.get("due") or "",
+            "task_id": task["id"],
+            "entity": task.get("office_id") or office_id,
+            "property": name,
+            "task": task.get("title") or "",
+            "status": task.get("status") or "",
+            "due": task.get("due") or "",
             "amount": amount,
             "repair_or_improvement": "",
         })
     gaps = [
-        "The folio does not store a coded expense ledger. This register lists work orders in the month.",
+        "The folio does not store a coded expense ledger. This register lists Tasks in the month.",
         "Amounts, payer entity, and repair versus improvement are blank unless a later record supplies them.",
     ]
     missing = []
     if not rows:
         missing.append(_missing(
-            "expense.no_orders",
-            "No work orders in this month.",
+            "expense.no_tasks",
+            "No Tasks in this month.",
             "/?lens=steward", "Folio",
         ))
     elif any(row["amount"] is None for row in rows):
         missing.append(_missing(
             "expense.no_amount",
-            "One or more work orders have no amount.",
+            "One or more Tasks have no amount.",
             "/?lens=steward", "Folio",
         ))
-    questions = ["Which work orders should the CPA treat as repairs, and which as improvements?"]
-    columns = ["work_order_id", "entity", "property", "task", "status", "due", "amount", "repair_or_improvement"]
+    questions = ["Which Tasks should the CPA treat as repairs, and which as improvements?"]
+    columns = ["task_id", "entity", "property", "task", "status", "due", "amount", "repair_or_improvement"]
     return _finish(
         report="expense_register", title="Monthly expense register", rows=rows,
         columns=columns, gaps=gaps, questions=questions, fmt=fmt, limit=limit, offset=offset,

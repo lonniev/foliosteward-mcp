@@ -20,7 +20,7 @@ vi.mock("./lib/mcp.ts", async (importOriginal) => {
     cancelBooking: vi.fn(),
     listOfficeMembers: vi.fn(),
     listPendingOfficeInvites: vi.fn(),
-    listWorkOrders: vi.fn(),
+    listTasks: vi.fn(),
     listSops: vi.fn(),
     listDocuments: vi.fn(),
   };
@@ -44,7 +44,7 @@ import {
   listProperties,
   listDocuments,
   listSops,
-  listWorkOrders,
+  listTasks,
   requestBooking,
 } from "./lib/mcp.ts";
 
@@ -86,7 +86,7 @@ beforeEach(() => {
   } as never);
   vi.mocked(listOfficeMembers).mockResolvedValue({ success: true, members: [], total: 0, limit: 20, offset: 0 } as never);
   vi.mocked(listPendingOfficeInvites).mockResolvedValue(empty as never);
-  vi.mocked(listWorkOrders).mockResolvedValue(empty as never);
+  vi.mocked(listTasks).mockResolvedValue(empty as never);
   vi.mocked(listSops).mockResolvedValue(empty as never);
   vi.mocked(listDocuments).mockResolvedValue({ ...empty, vault_ready: true, folders: [] } as never);
   vi.mocked(requestBooking).mockReset();
@@ -149,7 +149,7 @@ describe("Schedule", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Conflicts with Pat");
   });
 
-  it("shows the steward maintenance calendar and flags a booking that overlaps a work order", async () => {
+  it("shows the steward maintenance calendar and flags a booking that overlaps a Task", async () => {
     signInForTest();
     localStorage.setItem("foliosteward:lens", "steward");
     window.history.pushState({}, "", "/folio/schedule?lens=steward");
@@ -160,10 +160,10 @@ describe("Schedule", () => {
       offset: 0,
       rows: [{ id: "of1", name: "Hill House", short: "Hill", principal: "Pat", place: "Vermont", your_roles: ["steward"] }],
     } as never);
-    vi.mocked(listWorkOrders).mockResolvedValue({
+    vi.mocked(listTasks).mockResolvedValue({
       ...empty,
       total: 1,
-      rows: [{ id: "wo1", office_id: "of1", task: "Yard service", asset: "Land Rover", due: "2026-12-31", status: "open" }],
+      rows: [{ id: "wo1", office_id: "of1", title: "Yard service", subject: "Land Rover", subject_ref: "folio://office/of1/asset/as1", due: "2026-12-31", status: "open" }],
     } as never);
     vi.mocked(listBookings).mockResolvedValue({
       ...empty,

@@ -121,14 +121,14 @@ async def test_creating_an_office_makes_the_creator_principal(store, groups):
     assert member["status"] == "active"
 
 
-async def test_staff_can_read_work_orders_and_cannot_write(store, groups):
+async def test_staff_can_read_tasks_and_cannot_write(store, groups):
     owner = _npub()
     staff = _npub()
     saved = await access.save_office(server.runtime, store, owner, name="Ashcombe")
     office_id = saved["office"]["id"]
-    await domain.save_work_order(store, owner, office_id=office_id, task="Slate ridge")
+    await domain.save_task(store, owner, office_id=office_id, title="Slate ridge")
     await _join(owner, staff, office_id, "staff")
-    page = await access.list_collection(server.runtime, store, "work_orders", staff, office_id=office_id)
+    page = await access.list_collection(server.runtime, store, "tasks", staff, office_id=office_id)
     assert page["total"] == 1
     assert page["your_roles"] == ["staff"]
     assert page["rows"][0]["your_roles"] == ["staff"]
@@ -138,7 +138,7 @@ async def test_staff_can_read_work_orders_and_cannot_write(store, groups):
         await access.list_collection(server.runtime, store, "rolodex", staff, office_id=office_id)
 
 
-async def test_advisor_reads_rolodex_and_not_work_orders(store, groups):
+async def test_advisor_reads_rolodex_and_not_tasks(store, groups):
     owner = _npub()
     advisor = _npub()
     saved = await access.save_office(server.runtime, store, owner, name="Ashcombe")
@@ -151,7 +151,7 @@ async def test_advisor_reads_rolodex_and_not_work_orders(store, groups):
     assert page["total"] == 1
     assert page["your_roles"] == ["advisor"]
     with pytest.raises(FolioError, match="principal, steward, staff"):
-        await access.list_collection(server.runtime, store, "work_orders", advisor, office_id=office_id)
+        await access.list_collection(server.runtime, store, "tasks", advisor, office_id=office_id)
 
 
 async def test_pending_invite_is_listed_for_the_invitee(store, groups):
@@ -203,16 +203,16 @@ async def test_cross_office_collection_pages_past_one_hundred_rows(store, groups
     saved = await access.save_office(server.runtime, store, owner, name="Ashcombe")
     office_id = saved["office"]["id"]
     for index in range(101):
-        await domain.save_work_order(store, owner, office_id=office_id, task=f"Task {index}")
+        await domain.save_task(store, owner, office_id=office_id, title=f"Task {index}")
     first = await access.list_collection(
-        server.runtime, store, "work_orders", owner, office_id="all", limit=100, offset=0,
+        server.runtime, store, "tasks", owner, office_id="all", limit=100, offset=0,
     )
     rest = await access.list_collection(
-        server.runtime, store, "work_orders", owner, office_id="all", limit=100, offset=100,
+        server.runtime, store, "tasks", owner, office_id="all", limit=100, offset=100,
     )
     assert first["total"] == 101
     assert len(first["rows"]) == 100
     assert rest["total"] == 101
     assert len(rest["rows"]) == 1
-    tasks = {row["task"] for row in first["rows"]} | {row["task"] for row in rest["rows"]}
+    tasks = {row["title"] for row in first["rows"]} | {row["title"] for row in rest["rows"]}
     assert tasks == {f"Task {index}" for index in range(101)}
