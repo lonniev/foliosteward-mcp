@@ -91,4 +91,4 @@ Hours, fuel, and bilge level are in the run's notes.
 - Fuel vapor, shore power, and carbon monoxide are the killers aboard. Keep those checks in every trip page.
 - The captain of the day decides whether to go. No schedule here overrides the weather.
 - The sample and the table show what other households do. They are not advice about this one. Never save the sample as it stands.
-- FolioSteward has no daily or weekly cadence. Save such a job as `on_demand`, and put its days and times in the SOP.
+- Give a daily or weekly SOP a `next_due`, so that it starts. Put its time of day in the SOP. Morning and evening are two SOPs.

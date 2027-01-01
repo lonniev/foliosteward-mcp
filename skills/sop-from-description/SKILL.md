@@ -53,7 +53,7 @@ The steward tells you how the job is done. You turn that into a page the crew ca
 14. Call `foliosteward_save_sop` with `office_id`, `title`, `subject_ref` (the main asset or property), `category`, `cadence`, `assignee`, and `body`. To change an SOP, add its `sop_id` and only what changed. Everything you omit stays as it is, and `body` is replaced whole, so read it first with `foliosteward_get_by_ref`.
 15. The save refuses a link that is not a record in this office. Fix the link. Do not remove it to get the save through. Check `citations` in the answer: each name should be the thing you meant.
 16. If the other direction of the job is its own procedure, such as putting the equipment back in autumn, link the two both ways.
-17. If the job has a season, follow the `date-for-seasonal-task` playbook to choose `next_due`.
+17. A job done every day or every week has `cadence` "daily" or "weekly", and a `next_due` for its first day. If the job has a season, follow the `date-for-seasonal-task` playbook to choose `next_due`.
 18. Show the steward the finished SOP, and say what you linked, what you left as a title, and what you need them to confirm.
 
 To give the work to someone, cite the SOP: pass `sop_id` to `foliosteward_save_task`. The Task then links to the page.

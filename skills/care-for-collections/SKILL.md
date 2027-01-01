@@ -85,4 +85,4 @@ The card and the chest agree. If not, tell the butler tonight, and keep the rubb
 - Some old pieces hold ivory, tortoiseshell, feathers, or relics. Selling or moving them may be against the law, so ask counsel first.
 - Old is not the same as dirty. Ask a conservator before anyone polishes, glues, or refinishes.
 - The sample and the table show what other households do. They are not advice about this one. Never save the sample as it stands.
-- FolioSteward has no daily or weekly cadence. Save such a job as `on_demand`, and put its days and times in the SOP.
+- Give a daily or weekly SOP a `next_due`, so that it starts. Put its time of day in the SOP. Morning and evening are two SOPs.

@@ -88,4 +88,4 @@ The readings are on the run's notes, and someone checks the buds two days later.
 - Spraying, water use, and labor have legal rules. Ask the manager which apply, and do not supply them from memory.
 - The CPA decides how the farm is taxed.
 - The sample and the table show what other households do. They are not advice about this one. Never save the sample as it stands.
-- FolioSteward has no daily or weekly cadence. Save such a job as `on_demand`, and put its days and times in the SOP.
+- Give a daily or weekly SOP a `next_due`, so that it starts. Put its time of day in the SOP. Morning and evening are two SOPs.

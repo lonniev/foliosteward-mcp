@@ -87,4 +87,4 @@ Lines are white, the net is right, and the drag is back on its hook.
 - A range, a ski run, and a helipad need a trained person in charge. Name them in the SOP.
 - Ask the insurer before outside players, a club, or an event use the ground.
 - The sample and the table show what other households do. They are not advice about this one. Never save the sample as it stands.
-- FolioSteward has no daily or weekly cadence. Save such a job as `on_demand`, and put its days and times in the SOP.
+- Give a daily or weekly SOP a `next_due`, so that it starts. Put its time of day in the SOP. Morning and evening are two SOPs.

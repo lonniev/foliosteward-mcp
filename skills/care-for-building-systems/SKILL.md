@@ -88,4 +88,4 @@ The unit is back in automatic. Any warning has gone to the service company.
 - Never write an alarm code, gate code, camera login, or network password anywhere in FolioSteward. Write who holds it.
 - Gas, high voltage, refrigerant, and lift repairs belong to a licensed trade.
 - The sample and the table show what other households do. They are not advice about this one. Never save the sample as it stands.
-- FolioSteward has no daily or weekly cadence. Save such a job as `on_demand`, and put its days and times in the SOP.
+- Give a daily or weekly SOP a `next_due`, so that it starts. Put its time of day in the SOP. Morning and evening are two SOPs.

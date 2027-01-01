@@ -83,4 +83,4 @@ Each name has a new end date, and two people know who holds the sign-in.
 - Never ask for, read, or save a password, a PIN, a private key, or a seed phrase. If someone gives you one, do not repeat it. Tell them to treat it as exposed, and to change it or move the funds.
 - Counsel decides how a digital holding passes to heirs.
 - The sample and the table show what other households do. They are not advice about this one. Never save the sample as it stands.
-- FolioSteward has no daily or weekly cadence. Save such a job as `on_demand`, and put its days and times in the SOP.
+- Give a daily or weekly SOP a `next_due`, so that it starts. Put its time of day in the SOP. Morning and evening are two SOPs.

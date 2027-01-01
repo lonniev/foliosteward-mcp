@@ -2748,6 +2748,10 @@ async def save_sop(
     With ``sop_id``, only the fields you pass change, and "" clears one. A title with no
     body is kept as an SOP nobody has written yet, so other SOPs can already link to it.
     ``steps`` is the older form, a plain list, and is stored as numbered markdown.
+
+    ``cadence`` is daily, weekly, monthly, quarterly, annual, seasonal, or on_demand. Two
+    rounds in one day, such as morning and evening, are two SOPs. A daily or weekly one
+    does not stop anyone booking the place.
     """
     store = await _ready(npub, "save_sop", office_id)
     owner = await access.owner_for_save(runtime, store, npub, office_id, "sops", sop_id, subject_ref=subject_ref or None)
@@ -2784,7 +2788,8 @@ async def complete_sop(
     """Log a completed SOP run, update last_completed_at, and advance next_due.
 
     Anyone who may use the SOP can complete it, under their own npub. Setting next_due,
-    filing a Task, and undoing a run need manage.
+    filing a Task, and undoing a run need manage. Give completed_at as the day it was done
+    where the work is: without it, the day is read in UTC.
 
     To take a run back, pass ``undo_run_id`` with the ``sop_id`` and nothing else. It
     removes the run and the Task the run filed, and puts back the earlier due date

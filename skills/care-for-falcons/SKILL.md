@@ -35,8 +35,8 @@ One or two at a time. Stop when you have enough to save something.
 
 | Job | When | `cadence` | `category` |
 | --- | --- | --- | --- |
-| Weigh and feed | every day at one time | `on_demand` | `general` |
-| Clean the mews | as the falconer sets | `on_demand` | `housekeeping` |
+| Weigh and feed | every day at one time | `daily` | `general` |
+| Clean the mews | as the falconer sets | `weekly` | `housekeeping` |
 | Renew permits and file reports | well before the date | `annual` | `general` |
 | Vet check | before the flying season | `annual` | `vendor_protocol` |
 | Check jesses, swivels, bells, and telemetry | in the season | `monthly` | `maintenance` |
@@ -45,7 +45,7 @@ One or two at a time. Stop when you have enough to save something.
 
 ## A sample SOP
 
-Title "Weigh and feed", `cadence` `on_demand`, `category` `general`. The details are invented.
+Title "Weigh and feed", `cadence` `daily`, `category` `general`. The details are invented.
 
 ```markdown
 Weigh each bird, feed it, and notice any change. Only the falconer or the named relief handler does this.
@@ -88,4 +88,4 @@ Weights are in the diary and both doors are shut.
 - Keeping a raptor is closely regulated in most places. The permit holder answers for who may handle, move, or sell a bird.
 - Never supply a weight, a ration, or a medicine yourself. They come from the falconer and the vet.
 - The sample and the table show what other households do. They are not advice about this one. Never save the sample as it stands.
-- FolioSteward has no daily or weekly cadence. Save such a job as `on_demand`, and put its days and times in the SOP.
+- Give a daily or weekly SOP a `next_due`, so that it starts. Put its time of day in the SOP. Morning and evening are two SOPs.

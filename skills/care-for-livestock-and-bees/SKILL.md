@@ -35,7 +35,7 @@ One or two at a time. Stop when you have enough to save something.
 
 | Job | When | `cadence` | `category` |
 | --- | --- | --- | --- |
-| Look over the herd | every day | `on_demand` | `general` |
+| Look over the herd | every day | `daily` | `general` |
 | Check fences and water | any fixed day | `monthly` | `maintenance` |
 | Vaccinate and treat for worms | as the vet plans | `annual` | `vendor_protocol` |
 | Shear | late spring | `annual` | `vendor_protocol` |
@@ -87,4 +87,4 @@ Each hive has one line of notes: queen, brood, stores, and worries.
 - The vet sets medicines, doses, and how long to wait before milk or meat is used.
 - A bull, a stag, and a mother with young are dangerous. Say so in the SOP, and say who may go in.
 - The sample and the table show what other households do. They are not advice about this one. Never save the sample as it stands.
-- FolioSteward has no daily or weekly cadence. Save such a job as `on_demand`, and put its days and times in the SOP.
+- Give a daily or weekly SOP a `next_due`, so that it starts. Put its time of day in the SOP. Morning and evening are two SOPs.

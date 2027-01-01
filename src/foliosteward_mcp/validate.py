@@ -71,7 +71,7 @@ SOP_CATEGORIES = (
     "vendor_protocol",
     "general",
 )
-SOP_CADENCES = ("monthly", "quarterly", "annual", "seasonal", "on_demand")
+SOP_CADENCES = ("daily", "weekly", "monthly", "quarterly", "annual", "seasonal", "on_demand")
 BUDGET_CATEGORIES = (
     "grounds_landscaping",
     "preventive_maintenance",

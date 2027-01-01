@@ -82,4 +82,4 @@ Lid and keys are closed afterward, and the technician's notes are on the run.
 - Some old instruments and bows hold ivory, tortoiseshell, or protected wood. Ask before they cross a border.
 - A sudden crack or an open seam is for the luthier. Loosen nothing and glue nothing.
 - The sample and the table show what other households do. They are not advice about this one. Never save the sample as it stands.
-- FolioSteward has no daily or weekly cadence. Save such a job as `on_demand`, and put its days and times in the SOP.
+- Give a daily or weekly SOP a `next_due`, so that it starts. Put its time of day in the SOP. Morning and evening are two SOPs.

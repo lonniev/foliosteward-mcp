@@ -85,4 +85,4 @@ The captain has confirmed everyone is aboard.
 - The captain has the last word on safety, the flag state on the law, and the manager on certificates.
 - Keep passports, crew medical papers, and her live position out of FolioSteward.
 - The sample and the table show what other households do. They are not advice about this one. Never save the sample as it stands.
-- FolioSteward has no daily or weekly cadence. Save such a job as `on_demand`, and put its days and times in the SOP.
+- Give a daily or weekly SOP a `next_due`, so that it starts. Put its time of day in the SOP. Morning and evening are two SOPs.

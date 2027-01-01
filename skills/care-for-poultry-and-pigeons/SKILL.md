@@ -35,8 +35,8 @@ One or two at a time. Stop when you have enough to save something.
 
 | Job | When | `cadence` | `category` |
 | --- | --- | --- | --- |
-| Let out and feed | every morning | `on_demand` | `general` |
-| Shut up for the night | every dusk | `on_demand` | `general` |
+| Let out and feed | every morning | `daily` | `general` |
+| Shut up for the night | every dusk | `daily` | `general` |
 | Clean out the coop or loft | any fixed day | `monthly` | `housekeeping` |
 | Check for mites, lice, and bumblefoot | any fixed day | `monthly` | `maintenance` |
 | Vaccinate the racing team | as the vet plans, before the season | `annual` | `vendor_protocol` |
@@ -45,7 +45,7 @@ One or two at a time. Stop when you have enough to save something.
 
 ## A sample SOP
 
-Title "Shut up the coop for the night", `cadence` `on_demand`, `category` `general`. The details are invented.
+Title "Shut up the coop for the night", `cadence` `daily`, `category` `general`. The details are invented.
 
 ```markdown
 Get every bird in and safe at dusk. Takes ten minutes.
@@ -85,4 +85,4 @@ The count is right, both latches are tested, and your boots are scrubbed.
 - Wash hands and change boots between flocks. Keep poultry boots away from falcons and wild birds.
 - Local rules may limit roosters, numbers, and sales. Ask before adding birds.
 - The sample and the table show what other households do. They are not advice about this one. Never save the sample as it stands.
-- FolioSteward has no daily or weekly cadence. Save such a job as `on_demand`, and put its days and times in the SOP.
+- Give a daily or weekly SOP a `next_due`, so that it starts. Put its time of day in the SOP. Morning and evening are two SOPs.

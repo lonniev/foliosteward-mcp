@@ -94,4 +94,4 @@ The water is off, the photos are sent, and the next walk-through has a date.
 - In a historic or listed house, ask before any change to windows, stone, plaster, or paint. It may need consent.
 - Work on gas, mains wiring, or a roof belongs to a licensed trade.
 - The sample and the table show what other households do. They are not advice about this one. Never save the sample as it stands.
-- FolioSteward has no daily or weekly cadence. Save such a job as `on_demand`, and put its days and times in the SOP.
+- Give a daily or weekly SOP a `next_due`, so that it starts. Put its time of day in the SOP. Morning and evening are two SOPs.

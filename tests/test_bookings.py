@@ -314,6 +314,15 @@ async def test_maintenance_window_blocks_a_booking_until_principal_overrides(sto
             store, owner, office_id=office, created_by=member, subject_ref=ref,
             starts_on="2027-07-04", ends_on="2027-07-04", holder_name="Member",
         )
+    for cadence in ("daily", "weekly"):
+        await sops.save_sop(
+            store, owner, office_id=office, subject_ref=ref, title=f"{cadence} round", cadence=cadence, next_due="2027-08-04",
+        )
+    lived_around = await bookings.request_booking(
+        store, owner, office_id=office, created_by=member, subject_ref=ref,
+        starts_on="2027-08-04", ends_on="2027-08-04", holder_name="Member",
+    )
+    assert lived_around["success"]
 
 
 async def test_save_booking_is_absent_and_new_tools_keep_stable_ids():

@@ -35,7 +35,7 @@ One or two at a time. Stop when you have enough to save something.
 
 | Job | When | `cadence` | `category` |
 | --- | --- | --- | --- |
-| Caretaker check-in | the agreed days | `on_demand` | `general` |
+| Caretaker check-in | the agreed days | `weekly` | `general` |
 | Order the season's fuel and stores | before the route closes | `seasonal` | `general` |
 | Open the camp | when the route opens | `seasonal` | `seasonal` |
 | Close the camp | before the route closes | `seasonal` | `seasonal` |
@@ -45,7 +45,7 @@ One or two at a time. Stop when you have enough to save something.
 
 ## A sample SOP
 
-Title "Caretaker check-in", `cadence` `on_demand`, `category` `general`. The details are invented.
+Title "Caretaker check-in", `cadence` `weekly`, `category` `general`. The details are invented.
 
 ```markdown
 Know that the people and the place are all right. Use the days and time agreed with the caretaker.
@@ -83,4 +83,4 @@ Each need has its own Task, and the next call has a date.
 - Never record when the family is away or due in a place that others can read. FolioSteward keeps bookings for that, with access rules.
 - Medical evacuation needs a plan before the trip. Ask who arranges it.
 - The sample and the table show what other households do. They are not advice about this one. Never save the sample as it stands.
-- FolioSteward has no daily or weekly cadence. Save such a job as `on_demand`, and put its days and times in the SOP.
+- Give a daily or weekly SOP a `next_due`, so that it starts. Put its time of day in the SOP. Morning and evening are two SOPs.

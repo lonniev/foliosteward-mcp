@@ -1445,6 +1445,8 @@ export async function completeSop(args: {
   sop_id: string;
   notes?: string;
   create_task?: boolean;
+  /** The day it was done, in the patron's time zone. */
+  completed_at?: string;
   next_due?: string;
 }): Promise<{ success: boolean; sop: LiveSop; run?: LiveSopRun }> {
   const saved = await refuse(await callTool<{ success: boolean; sop: LiveSop; run?: LiveSopRun }>("complete_sop", args), "complete_sop");

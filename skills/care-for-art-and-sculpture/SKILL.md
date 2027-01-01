@@ -84,4 +84,4 @@ The work has a dated set of photos, and the conservator has seen anything new.
 - Only a conservator cleans or repairs. Housekeepers need to know which pieces are not theirs to dust.
 - Keep a work's location and value out of outside searches and messages. The CPA and counsel decide on gifts, loans, and taxes.
 - The sample and the table show what other households do. They are not advice about this one. Never save the sample as it stands.
-- FolioSteward has no daily or weekly cadence. Save such a job as `on_demand`, and put its days and times in the SOP.
+- Give a daily or weekly SOP a `next_due`, so that it starts. Put its time of day in the SOP. Morning and evening are two SOPs.

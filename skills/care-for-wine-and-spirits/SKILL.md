@@ -84,4 +84,4 @@ The list matches the racks, and unopened bottles are back in their places.
 - Selling or shipping alcohol is regulated. Ask the merchant.
 - A failed cooling unit is urgent in summer. Name the person to call at night.
 - The sample and the table show what other households do. They are not advice about this one. Never save the sample as it stands.
-- FolioSteward has no daily or weekly cadence. Save such a job as `on_demand`, and put its days and times in the SOP.
+- Give a daily or weekly SOP a `next_due`, so that it starts. Put its time of day in the SOP. Morning and evening are two SOPs.

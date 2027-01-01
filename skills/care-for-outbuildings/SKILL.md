@@ -39,7 +39,7 @@ One or two at a time. Stop when you have enough to save something.
 | Service the big doors and their openers | before winter | `annual` | `maintenance` |
 | Inspect the hoist or lift | by a qualified inspector | `annual` | `maintenance` |
 | Check roof, gutters, and footings | after the thaw | `annual` | `maintenance` |
-| Shut for the night | every evening | `on_demand` | `general` |
+| Shut for the night | every evening | `daily` | `general` |
 | Clear out and sweep | spring | `seasonal` | `housekeeping` |
 | Check extinguishers | gauge, pin, and date | `monthly` | `maintenance` |
 
@@ -85,4 +85,4 @@ Each problem has its own Task, and the steward knows about anything urgent.
 - A hoist, lift, or overhead door can kill. A qualified person does the repair.
 - Ask about asbestos and lead paint before anyone drills or sands an old building.
 - The sample and the table show what other households do. They are not advice about this one. Never save the sample as it stands.
-- FolioSteward has no daily or weekly cadence. Save such a job as `on_demand`, and put its days and times in the SOP.
+- Give a daily or weekly SOP a `next_due`, so that it starts. Put its time of day in the SOP. Morning and evening are two SOPs.

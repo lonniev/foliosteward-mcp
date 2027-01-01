@@ -25,7 +25,7 @@ Someone is about to do the job, often with their hands full. Read the steps to t
 ## Record it
 
 10. Ask whether the whole job is done. If it is not, leave the SOP alone and say what is left. A half-finished job is not a run.
-11. When it is done, call `foliosteward_complete_sop` with `sop_id`, `completed_at` (YYYY-MM-DD), `completed_by` (the person's name), and your `notes`. It moves the next due date on. Pass `next_due` only when the steward wants a different date.
+11. When it is done, call `foliosteward_complete_sop` with `sop_id`, `completed_at` (YYYY-MM-DD, the day where the work was done), `completed_by` (the person's name), and your `notes`. It moves the next due date on. Pass `next_due` only when the steward wants a different date.
     If it was recorded by mistake, call it again with `sop_id` and `undo_run_id`, the id of the run in `recent_runs` that has `can_undo`. Ask first. That puts the earlier due date back and removes the Task the run filed. It does not reopen any other Task.
 12. Close the Task that cited it, so the job is not still on a list. Find it with `foliosteward_list_tasks`, then call `foliosteward_save_task` with `office_id`, `task_id`, `status` "done", and `completed_on`.
 13. Use `create_task` true in step 11 only when no Task exists and the steward wants one on file. It adds a second one otherwise.

@@ -84,4 +84,4 @@ The arrival is confirmed, and the crew's hours and fuel receipt are filed.
 - Only the pilot and a certified mechanic judge airworthiness. Never answer that question from a due date here.
 - Keep passenger names and travel times out of SOPs and titles.
 - The sample and the table show what other households do. They are not advice about this one. Never save the sample as it stands.
-- FolioSteward has no daily or weekly cadence. Save such a job as `on_demand`, and put its days and times in the SOP.
+- Give a daily or weekly SOP a `next_due`, so that it starts. Put its time of day in the SOP. Morning and evening are two SOPs.

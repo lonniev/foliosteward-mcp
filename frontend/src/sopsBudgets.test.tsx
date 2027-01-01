@@ -195,7 +195,7 @@ describe("SOPs and budgets on the Folio", () => {
     await user.click(screen.getByRole("button", { name: "Complete + Task" }));
     expect(screen.getByText("It also files a finished Task.")).toBeInTheDocument();
     await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Complete run" }));
-    expect(completeSop).toHaveBeenCalledWith({ sop_id: "sop-1", create_task: true });
+    expect(completeSop).toHaveBeenCalledWith({ sop_id: "sop-1", create_task: true, completed_at: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) });
 
     await user.click(await screen.findByRole("button", { name: "Undo" }));
     await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Undo run" }));

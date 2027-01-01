@@ -37,7 +37,7 @@ One or two at a time. Stop when you have enough to save something.
 | --- | --- | --- | --- |
 | Open the pool | before the first swim | `seasonal` | `seasonal` |
 | Close the pool | after the last swim | `seasonal` | `seasonal` |
-| Test and balance the water | as often as the pool company says | `on_demand` | `maintenance` |
+| Test and balance the water | as often as the pool company says | `weekly` | `maintenance` |
 | Drain the fountain | before the first freezing night | `seasonal` | `seasonal` |
 | Check the fence, gate latch, and alarm | in season | `monthly` | `maintenance` |
 | Check drain covers and safety gear | at opening | `annual` | `maintenance` |
@@ -87,4 +87,4 @@ The water test is in the Vault, and the steward has told the family.
 - Drowning is quick and quiet. Put the fence, latch, and cover ahead of every other job.
 - Local law often sets fence and drain-cover rules. Ask the pool company what applies.
 - The sample and the table show what other households do. They are not advice about this one. Never save the sample as it stands.
-- FolioSteward has no daily or weekly cadence. Save such a job as `on_demand`, and put its days and times in the SOP.
+- Give a daily or weekly SOP a `next_due`, so that it starts. Put its time of day in the SOP. Morning and evening are two SOPs.

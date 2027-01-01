@@ -5,7 +5,7 @@ from __future__ import annotations
 import calendar
 import json
 import re
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 from foliosteward_mcp.domain import _all_kind_rows, save_task
@@ -28,6 +28,10 @@ SOP_SUBJECT_KINDS = ("property", "zone", "asset")
 MAX_BODY = 20_000
 # A citation is an ordinary markdown link whose address is a folio ref.
 _CITATION = re.compile(r"folio://[^\s)>\]\"']+")
+CADENCE_DAYS = {
+    "daily": 1,
+    "weekly": 7,
+}
 CADENCE_MONTHS = {
     "monthly": 1,
     "quarterly": 3,
@@ -52,10 +56,17 @@ def add_months(iso_day: str, months: int) -> str:
 def advance_due(cadence: str, current_due: str, *, completed_on: str) -> str:
     if cadence == "on_demand":
         return ""
+    base = current_due or completed_on
+    if cadence in CADENCE_DAYS:
+        # A day's round recorded twice must not skip tomorrow's.
+        if cadence == "daily" and base > completed_on:
+            return base
+        due, done, step = date.fromisoformat(base), date.fromisoformat(completed_on), CADENCE_DAYS[cadence]
+        missed = max((done - due).days // step, 0)
+        return (due + timedelta(days=step * (missed + 1))).isoformat()
     months = CADENCE_MONTHS.get(cadence)
     if not months:
         raise FolioError(f"cadence must be one of {', '.join(SOP_CADENCES)}")
-    base = current_due or completed_on
     nxt = add_months(base, months)
     while nxt <= completed_on:
         nxt = add_months(nxt, months)

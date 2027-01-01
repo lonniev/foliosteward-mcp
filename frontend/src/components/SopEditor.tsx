@@ -8,7 +8,7 @@ import { ActionButton } from "./ActionButton.tsx";
 
 export const SOP_BODY_LIMIT = 20_000;
 const CATEGORIES = ["maintenance", "housekeeping", "storm_readiness", "seasonal", "vendor_protocol", "general"] as const;
-const CADENCES = ["monthly", "quarterly", "annual", "seasonal", "on_demand"] as const;
+const CADENCES = ["daily", "weekly", "monthly", "quarterly", "annual", "seasonal", "on_demand"] as const;
 const TOOLS: { tool: MarkdownTool; icon: typeof Bold; name: string }[] = [
   { tool: "heading", icon: Heading2, name: "Heading" },
   { tool: "bold", icon: Bold, name: "Bold" },

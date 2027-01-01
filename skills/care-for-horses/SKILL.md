@@ -35,8 +35,8 @@ One or two at a time. Stop when you have enough to save something.
 
 | Job | When | `cadence` | `category` |
 | --- | --- | --- | --- |
-| Morning round | every morning | `on_demand` | `general` |
-| Evening round | every evening | `on_demand` | `general` |
+| Morning round | every morning | `daily` | `general` |
+| Evening round | every evening | `daily` | `general` |
 | Farrier visit | the interval the farrier sets | `on_demand` | `vendor_protocol` |
 | Vaccinations and blood tests | spring, as the vet plans | `annual` | `vendor_protocol` |
 | Check teeth | by the vet or dentist | `annual` | `vendor_protocol` |
@@ -45,7 +45,7 @@ One or two at a time. Stop when you have enough to save something.
 
 ## A sample SOP
 
-Title "Morning round", `cadence` `on_demand`, `category` `general`. The details are invented.
+Title "Morning round", `cadence` `daily`, `category` `general`. The details are invented.
 
 ```markdown
 Feed, water, and look at every horse. Starts at 7:00, every day of the year.
@@ -87,4 +87,4 @@ Every horse is ticked, and anything odd is on the whiteboard and told to the bar
 - The vet sets every medicine and dose. Copy it from the label or the vet's note, and never supply one.
 - Some papers must be dated within months of travel. Ask the vet or the show.
 - The sample and the table show what other households do. They are not advice about this one. Never save the sample as it stands.
-- FolioSteward has no daily or weekly cadence. Save such a job as `on_demand`, and put its days and times in the SOP.
+- Give a daily or weekly SOP a `next_due`, so that it starts. Put its time of day in the SOP. Morning and evening are two SOPs.
