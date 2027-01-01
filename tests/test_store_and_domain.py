@@ -31,8 +31,8 @@ async def test_cross_office_assets_and_single_office_filter(store, steward):
     _, npub = steward
     ash = await _office(store, npub, "Ashcombe")
     san = await _office(store, npub, "San Mateo")
-    await domain.save_asset(store, npub, office_id=ash, category="house", name="Bibury Stone Manor", image_ref="/images/houses.jpg")
-    await domain.save_asset(store, npub, office_id=san, category="house", name="Rancho San Mateo", image_ref="/images/houses.jpg")
+    await domain.save_asset(store, npub, office_id=ash, tags="House", name="Bibury Stone Manor", image_ref="/images/houses.jpg")
+    await domain.save_asset(store, npub, office_id=san, tags="House", name="Rancho San Mateo", image_ref="/images/houses.jpg")
     all_rows = await domain.list_collection(store, "assets", npub, office_id="all", limit=20, offset=0)
     one = await domain.list_collection(store, "assets", npub, office_id=ash, limit=20, offset=0)
     assert all_rows["total"] == 2
@@ -93,7 +93,7 @@ async def test_a_task_links_who_does_it_to_what_it_is_on(store, steward):
     named = (await domain.save_task(store, npub, office_id=office, title="Gutters", subject="manor", assignee="A. Mason"))["task"]
     assert (named["subject_ref"], named["subject"]) == (place_ref, "Manor")
     assert (named["assignee_ref"], named["assignee"], named["status"]) == ("", "A. Mason", "assigned")
-    await domain.save_asset(store, npub, office_id=office, category="house", name="Manor")
+    await domain.save_asset(store, npub, office_id=office, tags="House", name="Manor")
     unsure = (await domain.save_task(store, npub, office_id=office, title="Roof", subject="Manor"))["task"]
     assert (unsure["subject_ref"], unsure["subject"]) == ("", "Manor")
 

@@ -179,7 +179,7 @@ async def folio(store, steward):
         due="2026-03-12", status="done",
     )
     await domain.save_asset(
-        store, npub, office_id=office_id, category="house", name="Manor",
+        store, npub, office_id=office_id, tags="House", name="Manor",
         property_id=prop["property"]["id"],
         payload={"insurance_carrier": "Sample Mutual", "named_insured": "Hill Trust", "renewal": "2026-11-01"},
     )

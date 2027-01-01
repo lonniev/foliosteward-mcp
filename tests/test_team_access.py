@@ -26,7 +26,7 @@ async def home(store, groups):  # noqa: F811
         made = await domain.save_property(store, owner, office_id=office, name=name)
         found[name] = format_ref("property", office, made["property"]["id"])
     for name in ("porsche", "volvo"):
-        made = await domain.save_asset(store, owner, office_id=office, name=name, category="auto")
+        made = await domain.save_asset(store, owner, office_id=office, name=name, tags="Auto")
         found[name] = format_ref("asset", office, made["asset"]["id"])
     for name in ("garden", "barn"):
         made = await _call("save_sop", office_id=office, subject_ref=found[name], title=f"{name} SOP", cadence="monthly", npub=owner)

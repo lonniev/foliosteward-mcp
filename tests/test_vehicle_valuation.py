@@ -14,7 +14,7 @@ from foliosteward_mcp.refs import format_ref
 async def test_a_market_estimate_keeps_its_basis(store, steward):
     _, npub = steward
     office = (await domain.save_office(store, npub, name="Ashcombe", short="Ash", principal="P", place="Cotswolds"))["office"]["id"]
-    asset = (await domain.save_asset(store, npub, office_id=office, name="Field jeep", category="auto"))["asset"]
+    asset = (await domain.save_asset(store, npub, office_id=office, name="Field jeep", tags="Auto"))["asset"]
     base = {"office_id": office, "subject_ref": format_ref("asset", office, asset["id"]), "value_usd": 9000, "kind": "market_estimate"}
     await domain.record_valuation(
         store, npub, **base, source="Guide, private party", as_of="2027-01-01", condition="Very Good",

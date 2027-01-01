@@ -990,25 +990,21 @@ async def save_zone(office_id: str, property_id: str, name: str, zone_id: str = 
 @tool
 @runtime.paid_tool(LIST_ASSETS_UUID)
 async def list_assets(
-    office_id: str = "all", category: str = "", tags: str = "", match: str = "all",
+    office_id: str = "all", tags: str = "", match: str = "all",
     limit: int = 20, offset: int = 0, cursor: str = "", npub: PatronNpub = "",
 ) -> dict[str, Any]:
     """Light asset descriptors. Open one with get_asset. Filter by tags with match all (default) or any.
 
-    ``tags`` is a comma-separated list or a JSON array. Legacy ``category``
-    still filters, mapped onto a tag such as yacht → Yacht. Each row carries
-    ``tags``. The page also returns ``tags_in_use`` with counts.
+    ``tags`` is a comma-separated list or a JSON array. Each row carries ``tags``. The page
+    also returns ``tags_in_use`` with counts.
     """
     store = await _ready(npub, "list_assets", office_id)
     filters: dict[str, Any] = {}
-    if category:
-        filters["category"] = category
     if tags:
         filters["tags"] = tags
-    if match and match != "all":
-        filters["match"] = match
-    elif tags or category:
         filters["match"] = match or "all"
+    elif match and match != "all":
+        filters["match"] = match
     return _listed("assets", await access.list_collection(
         runtime, store, "assets", npub, office_id=office_id, limit=limit, offset=offset, cursor=cursor,
         filters=filters or None,
@@ -1018,7 +1014,7 @@ async def list_assets(
 @tool
 @runtime.paid_tool(SAVE_ASSET_UUID)
 async def save_asset(
-    office_id: str, name: str, category: str = "", tags: str | None = None, property_id: str = "",
+    office_id: str, name: str, tags: str | None = None, property_id: str = "",
     image_ref: str = "", asset_id: str = "", estimated_value_usd: float | None = None,
     valuation_source: str = "", valuation_as_of: str = "", monthly_income_usd: float | None = None,
     monthly_carrying_cost_usd: float | None = None, identifiers: list[dict[str, str]] | str | None = None,
@@ -1028,10 +1024,9 @@ async def save_asset(
 ) -> dict[str, Any]:
     """Create or update an asset. image_ref is a still photo reference.
 
-    tags is a comma-separated list or JSON array of free-form labels. Legacy
-    category (house, yacht, plane, auto, golf, falconry, fine_art, boat,
-    real_estate) still works and maps onto a tag. Optional economics stay
-    unchanged when omitted on update.
+    tags is a comma-separated list or JSON array of free-form labels that say what
+    it is, such as Yacht, Auto, or Fine art. Give them on a new asset. Optional
+    economics stay unchanged when omitted on update.
 
     identifiers is what tells this asset from every other: a list of
     {"kind", "value"}, where kind is vin, hin, tail_number, imo_number,
@@ -1068,7 +1063,7 @@ async def save_asset(
         }.items() if value is not None
     })
     saved = await domain.save_asset(
-        store, owner, office_id=office_id, category=category, name=name,
+        store, owner, office_id=office_id, name=name,
         property_id=property_id, image_ref=image_ref, asset_id=asset_id, **extra,
     )
     return await access.with_roles(runtime, npub, office_id, saved)
@@ -2858,7 +2853,6 @@ async def save_sop(
     category: str | None = None,
     cadence: str | None = None,
     next_due: str | None = None,
-    steps: list[str] | str = "",
     zone: str | None = None,
     assignee: str | None = None,
     notes: str | None = None,
@@ -2877,7 +2871,6 @@ async def save_sop(
 
     With ``sop_id``, only the fields you pass change, and "" clears one. A title with no
     body is kept as an SOP nobody has written yet, so other SOPs can already link to it.
-    ``steps`` is the older form, a plain list, and is stored as numbered markdown.
 
     ``cadence`` is daily, weekly, monthly, quarterly, annual, seasonal, or on_demand. Two
     rounds in one day, such as morning and evening, are two SOPs. A daily or weekly one
@@ -2887,7 +2880,7 @@ async def save_sop(
     owner = await access.owner_for_save(runtime, store, npub, office_id, "sops", sop_id, subject_ref=subject_ref or None)
     saved = await sops.save_sop(
         store, owner, office_id=office_id, subject_ref=subject_ref, title=title, body=body, category=category,
-        cadence=cadence, next_due=next_due, steps=steps, zone=zone, assignee=assignee, notes=notes,
+        cadence=cadence, next_due=next_due, zone=zone, assignee=assignee, notes=notes,
         archived=archived, sop_id=sop_id,
     )
     return await access.with_roles(runtime, npub, office_id, saved)

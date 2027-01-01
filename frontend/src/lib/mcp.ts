@@ -419,7 +419,7 @@ export async function saveFamilyOffice(args: {
 
 export async function listAssets(
   officeId = "all",
-  opts: { limit?: number; offset?: number; category?: string; tags?: string; match?: string } = {},
+  opts: { limit?: number; offset?: number; tags?: string; match?: string } = {},
 ): Promise<Page<LiveAsset>> {
   return page<LiveAsset>("list_assets", { office_id: officeId, ...opts });
 }
@@ -436,7 +436,6 @@ export async function getAsset(assetId: string): Promise<LiveAsset> {
 
 export async function saveAsset(args: {
   office_id: string;
-  category?: string;
   tags?: string;
   name: string;
   property_id?: string;

@@ -15,7 +15,7 @@ from foliosteward_mcp.refs import format_ref, parse_ref
 async def shop(store, steward):
     _, npub = steward
     office = (await domain.save_office(store, npub, name="Ashcombe", short="Ash", principal="P", place="Cotswolds"))["office"]["id"]
-    asset = (await domain.save_asset(store, npub, office_id=office, name="Field jeep", category="auto"))["asset"]
+    asset = (await domain.save_asset(store, npub, office_id=office, name="Field jeep", tags="Auto"))["asset"]
     vendor = (await domain.save_vendor(store, npub, office_id=office, name="Village Garage"))["vendor"]
     return npub, office, format_ref("asset", office, asset["id"]), vendor["id"], asset
 

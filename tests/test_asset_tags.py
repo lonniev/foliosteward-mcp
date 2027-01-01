@@ -43,7 +43,7 @@ def test_match_all_and_any():
 async def test_save_maps_legacy_category_and_keeps_the_field(store, steward):
     _, npub = steward
     office = await _office(store, npub)
-    yacht = (await domain.save_asset(store, npub, office_id=office, category="yacht", name="Harbor launch"))["asset"]
+    yacht = (await domain.save_asset(store, npub, office_id=office, tags="Yacht", name="Harbor launch"))["asset"]
     assert yacht["category"] == "yacht"
     assert yacht["tags"] == ["Yacht"]
     tagged = (
@@ -99,7 +99,7 @@ async def test_tag_filter_all_any_and_pagination(store, steward):
     await domain.save_asset(store, npub, office_id=office, name="Chase boat", tags="Yacht, Vehicle")
     await domain.save_asset(store, npub, office_id=office, name="Tender", tags="Boat, Vehicle")
     await domain.save_asset(store, npub, office_id=office, name="Jeep", tags="Auto, Vehicle")
-    await domain.save_asset(store, npub, office_id=office, category="yacht", name="Legacy yacht")
+    await store.upsert("assets", npub, {"id": "ast-old", "office_id": office, "category": "yacht", "name": "Legacy yacht"})
     all_vehicle_yacht = await domain.list_collection(
         store, "assets", npub, office_id=office, limit=1, offset=0,
         filters={"tags": "Vehicle, Yacht", "match": "all"},
@@ -118,12 +118,21 @@ async def test_tag_filter_all_any_and_pagination(store, steward):
     )
     assert {row["name"] for row in any_boat_auto["rows"]} == {"Tender", "Jeep"}
     legacy = await domain.list_collection(
-        store, "assets", npub, office_id=office, limit=20, offset=0, filters={"category": "yacht"},
+        store, "assets", npub, office_id=office, limit=20, offset=0, filters={"tags": "Yacht"},
     )
     assert {row["name"] for row in legacy["rows"]} == {"Launch", "Chase boat", "Legacy yacht"}
     counts = {item["tag"]: item["count"] for item in legacy["tags_in_use"]}
     assert counts["Vehicle"] == 4
     assert counts["Yacht"] == 3
+
+
+async def test_a_new_asset_may_have_no_tags_but_must_say_so(store, steward):
+    _, npub = steward
+    office = await _office(store, npub)
+    bare = (await domain.save_asset(store, npub, office_id=office, name="Crate", tags=""))["asset"]
+    assert (bare["tags"], bare["category"]) == ([], "asset")
+    with pytest.raises(FolioError, match="tags"):
+        await domain.save_asset(store, npub, office_id=office, name="Crate")
 
 
 async def test_property_tag_filter_includes_legacy_property_kind(store, steward):

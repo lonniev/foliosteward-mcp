@@ -1,4 +1,4 @@
-"""Free-form holding tags. Legacy asset categories map onto tags."""
+"""Free-form holding tags. A record saved before tags had only a category, which is read as one."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ import re
 from typing import Any
 
 from foliosteward_mcp.errors import FolioError
-from foliosteward_mcp.validate import ASSET_CATEGORIES, clip
+from foliosteward_mcp.validate import ASSET_CATEGORIES
 
 MAX_TAGS = 20
 MAX_TAG = 40
@@ -156,11 +156,7 @@ def tags_in_use(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return sorted(counts.values(), key=lambda item: (-int(item["count"]), str(item["tag"]).casefold()))
 
 
-def category_from_tags(tags: list[str], given: str = "", existing: str = "") -> str:
-    given_text = clip(given, field="category", limit=40) if given else ""
-    if given_text:
-        slug = given_text.lower().replace("-", "_").replace(" ", "_")
-        return slug
+def category_from_tags(tags: list[str], existing: str = "") -> str:
     for tag in tags:
         slug = tag_key(tag).replace(" ", "_")
         if slug in ASSET_CATEGORIES:
@@ -172,12 +168,3 @@ def category_from_tags(tags: list[str], given: str = "", existing: str = "") -> 
     if tags:
         return tag_key(tags[0]).replace(" ", "_")[:40]
     return existing or "asset"
-
-
-def legacy_wanted_tags(*, tags: Any = "", category: str = "") -> list[str]:
-    wanted = parse_tags(tags) if tags not in (None, "") else []
-    if category:
-        mapped = category_tag(category)
-        if mapped and tag_key(mapped) not in {tag_key(tag) for tag in wanted}:
-            wanted.append(mapped)
-    return wanted

@@ -103,11 +103,11 @@ async def test_list_rows_carry_stored_renewal_and_expiry_dates(store, steward, g
     _, npub = steward
     office = (await access.save_office(server.runtime, store, npub, name="VanZandt Family Estate"))["office"]["id"]
     asset = (await domain.save_asset(
-        store, npub, office_id=office, category="auto", name="Land Rover",
+        store, npub, office_id=office, tags="Auto", name="Land Rover",
         payload={"insurance_carrier": "Sample Mutual", "renewal": "2026-12-31"},
     ))["asset"]
     bare = (await domain.save_asset(
-        store, npub, office_id=office, category="auto", name="Skiff",
+        store, npub, office_id=office, tags="Auto", name="Skiff",
         payload={"renewal": "next spring"},
     ))["asset"]
     listed = await _body("list_assets", office_id=office, limit=20, offset=0, npub=npub)
