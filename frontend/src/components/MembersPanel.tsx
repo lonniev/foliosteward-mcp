@@ -11,13 +11,13 @@ import {
   inviteOfficeMember,
   listOfficeMembers,
   listPendingOfficeInvites,
-  removeOfficeMember,
   type OfficeMember,
   type PendingInvite,
 } from "../lib/mcp.ts";
 import { useFolioLoad } from "../lib/useFolioLoad.ts";
 import { canManageMembers, roleLabel, useOffice } from "../office.tsx";
 import { ActionButton } from "./ActionButton.tsx";
+import { RemoveMemberDialog } from "./RemoveMemberDialog.tsx";
 
 const INVITE_ROLES = ["steward", "staff", "advisor"] as const;
 
@@ -34,6 +34,7 @@ export function MembersPanel() {
   const [acceptOffice, setAcceptOffice] = useState("");
   const [offset, setOffset] = useState(0);
   const [note, setNote] = useState("");
+  const [removing, setRemoving] = useState<OfficeMember | null>(null);
 
   const members = useFolioLoad(session.signedIn && Boolean(officeId) && manage, `${officeId}:${offset}`, async () => {
     return listOfficeMembers(officeId, "active", offset);
@@ -51,20 +52,6 @@ export function MembersPanel() {
       members.retry();
     } catch (err) {
       setNote(err instanceof Error ? err.message : "The invite could not be sent.");
-    }
-  }
-
-  async function remove(member: OfficeMember) {
-    setNote("");
-    try {
-      const answer = await removeOfficeMember(officeId, member.member_npub);
-      if (answer.status === "step_up_required" || answer.nonce) {
-        setNote("Confirm the removal in the message, then remove again.");
-        return;
-      }
-      members.retry();
-    } catch (err) {
-      setNote(err instanceof Error ? err.message : "The member could not be removed.");
     }
   }
 
@@ -166,7 +153,7 @@ export function MembersPanel() {
               <div className="meta-row">
                 <div className="kicker">{roleLabel(member.role)}</div>
                 {member.role !== "principal" ? (
-                  <ActionButton action="delete" label="Remove" onClick={() => void remove(member)} />
+                  <ActionButton action="delete" label="Remove" onClick={() => { setNote(""); setRemoving(member); }} />
                 ) : null}
               </div>
               <div className="mono" style={{ fontSize: "0.75rem", overflowWrap: "anywhere" }}>
@@ -190,6 +177,15 @@ export function MembersPanel() {
         <p className="muted" role="status">
           {note}
         </p>
+      ) : null}
+      {removing ? (
+        <RemoveMemberDialog
+          officeId={officeId}
+          member={removing}
+          role={roleLabel(removing.role)}
+          onRemoved={() => { setNote("Member removed."); members.retry(); }}
+          onClose={() => setRemoving(null)}
+        />
       ) : null}
     </section>
   );

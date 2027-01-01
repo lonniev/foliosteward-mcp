@@ -278,10 +278,13 @@ export async function removeOfficeMember(officeId: string, memberNpub: string, s
   nonce?: string;
   message?: string;
 }> {
-  return refuse(
-    await callTool("remove_group_member", { group_id: officeId, member_npub: memberNpub, step_up_nonce: stepUpNonce }),
+  const answer = await callTool<{ success: boolean; status?: string; nonce?: string; message?: string }>(
     "remove_group_member",
+    { group_id: officeId, member_npub: memberNpub, step_up_nonce: stepUpNonce },
   );
+  // Both are steps on the way to a removal, not refusals, though success is false.
+  if (answer.status === "step_up_required" || answer.status === "pending") return answer;
+  return refuse(answer, "remove_group_member");
 }
 
 export async function listPendingOfficeInvites(offset = 0): Promise<Page<PendingInvite>> {

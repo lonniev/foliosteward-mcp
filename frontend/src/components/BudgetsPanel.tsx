@@ -23,6 +23,7 @@ import { folioRecordRef } from "../lib/mcp.ts";
 import { TableShell } from "@tollbooth-dpyc/web/react";
 import { TABLE_SHELL_COMPACT } from "../lib/tableUi.ts";
 import { ActionButton } from "./ActionButton.tsx";
+import { DeleteDialog } from "./DeleteDialog.tsx";
 
 const CATEGORIES = [
   "grounds_landscaping",
@@ -32,6 +33,10 @@ const CATEGORIES = [
   "capital_projects",
   "utilities",
 ] as const;
+
+function budgetName(row: { name?: string; category: string }): string {
+  return row.name || row.category.replaceAll("_", " ");
+}
 
 export function BudgetsPanel({
   officeId,
@@ -47,6 +52,7 @@ export function BudgetsPanel({
   const [addingBudget, setAddingBudget] = useState(false);
   const [addingExpense, setAddingExpense] = useState(false);
   const [fault, setFault] = useState("");
+  const [deleting, setDeleting] = useState<{ noun: string; name: string; run: () => Promise<unknown> } | null>(null);
   const [budgetDraft, setBudgetDraft] = useState({ category: "household_operations", name: "", budgeted_usd: "", notes: "" });
   const [expenseDraft, setExpenseDraft] = useState({
     description: "",
@@ -240,7 +246,7 @@ export function BudgetsPanel({
                   {canWrite ? (
                     <td>
                       <CardActions>
-                        <ActionButton action="delete" label="Delete" onClick={() => void deleteExpense(row.id).then(() => load.retry())} />
+                        <ActionButton action="delete" label="Delete" aria-label={`Delete ${row.description}`} onClick={() => setDeleting({ noun: "expense", name: row.description, run: () => deleteExpense(row.id) })} />
                       </CardActions>
                     </td>
                   ) : null}
@@ -270,11 +276,19 @@ export function BudgetsPanel({
       {canWrite && budgets.length ? (
         <div className="card-actions" style={{ marginTop: "0.7rem" }}>
           {budgets.map((row) => (
-            <ActionButton action="delete" key={row.id} onClick={() => void deleteBudget(row.id).then(() => load.retry())}>
-              Delete {row.name || row.category.replaceAll("_", " ")}
+            <ActionButton action="delete" key={row.id} onClick={() => setDeleting({ noun: "budget", name: budgetName(row), run: () => deleteBudget(row.id) })}>
+              Delete {budgetName(row)}
             </ActionButton>
           ))}
         </div>
+      ) : null}
+      {deleting ? (
+        <DeleteDialog
+          noun={deleting.noun}
+          name={deleting.name}
+          onDelete={async () => { await deleting.run(); load.retry(); }}
+          onClose={() => setDeleting(null)}
+        />
       ) : null}
     </section>
   );

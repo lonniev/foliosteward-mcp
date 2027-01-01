@@ -63,6 +63,7 @@ import {
   sortRows,
 } from "../lib/tableUi.ts";
 import { ActionButton } from "../components/ActionButton.tsx";
+import { DeleteDialog } from "../components/DeleteDialog.tsx";
 
 const PAGE_SIZE = 20;
 type HoldingRow = {
@@ -146,6 +147,7 @@ export default function Steward({ hideHeader = false, section = "properties" }: 
   const { lens } = useLens();
   const [adding, setAdding] = useState(false);
   const [editingProperty, setEditingProperty] = useState<SavedParcelProperty | null>(null);
+  const [deletingProperty, setDeletingProperty] = useState<SavedParcelProperty | null>(null);
   const [viewingProperty, setViewingProperty] = useState<SavedParcelProperty | null>(null);
   const [openingRecord, setOpeningRecord] = useState(false);
   const [editingAsset, setEditingAsset] = useState<LiveAsset | null>(null);
@@ -616,8 +618,19 @@ export default function Steward({ hideHeader = false, section = "properties" }: 
             setEditingProperty(null);
             setSavedNote(`Saved ${row.name}.`);
           }}
-          onDelete={() => void removeProperty(editingProperty)}
+          onDelete={() => setDeletingProperty(editingProperty)}
         />
+      ) : null}
+
+      {deletingProperty ? (
+        <DeleteDialog
+          noun="property"
+          name={deletingProperty.name}
+          onDelete={() => removeProperty(deletingProperty)}
+          onClose={() => setDeletingProperty(null)}
+        >
+          Its zones, SOPs, budgets, expenses, bookings, valuations, service records and files go with it. Its assets stay. This can’t be undone.
+        </DeleteDialog>
       ) : null}
 
       {editingAsset ? (
