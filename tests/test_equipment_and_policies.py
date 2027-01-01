@@ -101,7 +101,7 @@ async def test_a_policy_refuses_what_it_cannot_keep(store, farm, bad):
         await policies.save_policy(store, npub, **{**_policy(office, format_ref("asset", office, tractor["id"])), **bad})
 
 
-@pytest.mark.parametrize("playbook", ["equipment-from-sales-agreement", "policy-from-declarations", "renewal-audit"])
+@pytest.mark.parametrize("playbook", ["equipment-from-sales-agreement", "equipment-valuation", "policy-from-declarations", "renewal-audit"])
 async def test_the_playbooks_name_only_real_tools(playbook):
     named = set(re.findall(r"`(foliosteward_[a-z_]+)`", catalog.get_playbook(playbook)["body"]))
     assert named and named <= {tool.name for tool in await server.mcp.list_tools()}
