@@ -1,60 +1,45 @@
 import { Link } from "react-router-dom";
-import { useAppShell } from "@tollbooth-dpyc/web/react";
+import { LanguageChooser, useAppShell, useT } from "@tollbooth-dpyc/web/react";
 import { PageHeader } from "../components/PageHeader.tsx";
+import { FOLIO_NS } from "../i18n/register.ts";
 import { ESTATE_SCENES } from "../lib/estateScenes.ts";
 
 const PHOTO = { width: 1152, height: 864 } as const;
 
 const SHOWCASE = [
-  { src: ESTATE_SCENES.yacht, label: "Yachts", alt: "Yacht at anchor", position: "62% 48%" },
-  { src: ESTATE_SCENES.jet, label: "Planes", alt: "Private jet on a country strip", position: "50% 52%" },
-  { src: ESTATE_SCENES.coach, label: "Autos", alt: "Classic coupe on a gravel drive", position: "48% 64%" },
-  { src: ESTATE_SCENES.oak, label: "Golf", alt: "Golf green in morning mist", position: "54% 46%" },
-  { src: ESTATE_SCENES.falconer, label: "Falconry", alt: "Falcon on a gloved hand", position: "36% 40%" },
+  { src: ESTATE_SCENES.yacht, key: "yachts", position: "62% 48%" },
+  { src: ESTATE_SCENES.jet, key: "planes", position: "50% 52%" },
+  { src: ESTATE_SCENES.coach, key: "autos", position: "48% 64%" },
+  { src: ESTATE_SCENES.oak, key: "golf", position: "54% 46%" },
+  { src: ESTATE_SCENES.falconer, key: "falconry", position: "36% 40%" },
 ] as const;
 
-const CARDS = [
-  {
-    title: "Principal gallery",
-    says: "Houses, yachts, planes, autos, golf, and falconry, scoped by family office.",
-  },
-  {
-    title: "Steward workbench",
-    says: "Tasks, renewals, the crew, and public parcel records.",
-  },
-  {
-    title: "People and decisions",
-    says: "Contacts, team seats, steward requests, and signed npub responses.",
-  },
-  {
-    title: "Bring-your-own AI",
-    says: "One playbook catalog any harness can follow. Your estate. Your AI. Your keys.",
-  },
-] as const;
+const CARDS = ["gallery", "workbench", "people", "ai"] as const;
 
 export default function Welcome() {
   const { session } = useAppShell();
+  const t = useT(FOLIO_NS);
   return (
     <div className="page stack welcome-page">
+      <LanguageChooser />
       <section className="card welcome-hero">
         <div className="welcome-hero-copy">
-          <PageHeader title="Welcome" />
+          <PageHeader title={t("welcome.title")} />
           <p className="muted welcome-lede">
-            Sovereign estate operations for a principal and the steward who keeps the folio. Sign in with
-            your Nostr identity when you are ready to open the live record.
+            {t("welcome.lede")}
           </p>
           <div className="nav-row wrap-row welcome-actions">
             {session.signedIn ? (
               <Link to="/" className="chip chip-accent">
-                Open the folio
+                {t("welcome.open")}
               </Link>
             ) : (
               <Link to="/signin" className="chip chip-accent">
-                Sign in
+                {t("welcome.signIn")}
               </Link>
             )}
             <Link to="/harness" className="chip">
-              Playbooks
+              {t("welcome.playbooks")}
             </Link>
           </div>
         </div>
@@ -62,39 +47,39 @@ export default function Welcome() {
           <img
             className="welcome-hero-photo"
             src={ESTATE_SCENES.manor}
-            alt="Manor house and garden"
+            alt={t("welcome.houses.alt")}
             width={PHOTO.width}
             height={PHOTO.height}
             loading="eager"
             fetchPriority="high"
             decoding="async"
           />
-          <figcaption>Houses</figcaption>
+          <figcaption>{t("welcome.houses")}</figcaption>
         </figure>
       </section>
 
-      <section className="welcome-showcase" aria-label="Estate photographs">
+      <section className="welcome-showcase" aria-label={t("welcome.photos")}>
         {SHOWCASE.map((shot) => (
-          <figure key={shot.label} className="welcome-shot">
+          <figure key={shot.key} className="welcome-shot">
             <img
               src={shot.src}
-              alt={shot.alt}
+              alt={t(`welcome.${shot.key}.alt`)}
               width={PHOTO.width}
               height={PHOTO.height}
               loading="lazy"
               decoding="async"
               style={{ objectPosition: shot.position }}
             />
-            <figcaption>{shot.label}</figcaption>
+            <figcaption>{t(`welcome.${shot.key}`)}</figcaption>
           </figure>
         ))}
       </section>
 
-      <section className="welcome-grid" aria-label="What FolioSteward keeps">
+      <section className="welcome-grid" aria-label={t("welcome.keeps")}>
         {CARDS.map((card) => (
-          <article key={card.title} className="card welcome-card">
-            <h2 className="display">{card.title}</h2>
-            <p className="muted">{card.says}</p>
+          <article key={card} className="card welcome-card">
+            <h2 className="display">{t(`welcome.${card}`)}</h2>
+            <p className="muted">{t(`welcome.${card}.says`)}</p>
           </article>
         ))}
       </section>
