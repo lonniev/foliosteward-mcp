@@ -1,0 +1,1 @@
+- Deleting a file asks first, in a record's Files section and in the Vault.

@@ -9,10 +9,10 @@ import {
   downloadVaultFile,
   folderForRecord,
   isPreviewable,
-  removeVaultFile,
   uploadVaultFile,
 } from "../lib/vault.ts";
 import { useFolioLoad } from "../lib/useFolioLoad.ts";
+import { DeleteFileDialog } from "./DeleteFileDialog.tsx";
 import { ActionButton } from "./ActionButton.tsx";
 
 export function AttachmentsPanel({
@@ -34,6 +34,7 @@ export function AttachmentsPanel({
 }) {
   const [adding, setAdding] = useState(false);
   const [fault, setFault] = useState("");
+  const [deleting, setDeleting] = useState<LiveDocument | null>(null);
   const [preview, setPreview] = useState<{ title: string; url: string; mime: string } | null>(null);
   const [draft, setDraft] = useState({
     title: "",
@@ -156,7 +157,7 @@ export function AttachmentsPanel({
                   <ActionButton action="view" label="Open" onClick={() => void openPreview(doc)} />
                 ) : null}
                 {canWrite ? (
-                  <ActionButton action="delete" label="Delete" onClick={() => void removeVaultFile(doc).then(() => load.retry())} />
+                  <ActionButton action="delete" label="Delete" onClick={() => setDeleting(doc)} />
                 ) : null}
               </CardActions>
             </li>
@@ -167,6 +168,9 @@ export function AttachmentsPanel({
         <CardActions>
           <ActionButton action="add" onClick={() => { setAdding(true); setFault(""); }}>Add file</ActionButton>
         </CardActions>
+      ) : null}
+      {deleting ? (
+        <DeleteFileDialog file={deleting} onDeleted={load.retry} onClose={() => setDeleting(null)} />
       ) : null}
       {preview ? (
         <div className="vault-preview" aria-label="Preview">

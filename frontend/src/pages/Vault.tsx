@@ -13,7 +13,6 @@ import {
   VAULT_UNREADY,
   downloadVaultFile,
   isPreviewable,
-  removeVaultFile,
   sha256Hex,
   uploadVaultFile,
   vaultDateRange,
@@ -35,6 +34,7 @@ import {
   pageFromOffset,
   sortRows,
 } from "../lib/tableUi.ts";
+import { DeleteFileDialog } from "../components/DeleteFileDialog.tsx";
 import { ActionButton } from "../components/ActionButton.tsx";
 
 const PAGE_SIZE = 20;
@@ -96,6 +96,7 @@ export default function Vault() {
   const [sortDir, setSortDir] = useState<SortDir>("asc");
   const [adding, setAdding] = useState(false);
   const [fault, setFault] = useState("");
+  const [deleting, setDeleting] = useState<LiveDocument | null>(null);
   const [preview, setPreview] = useState<{ title: string; url: string; mime: string } | null>(null);
   const [moving, setMoving] = useState<LiveDocument | null>(null);
   const [movePath, setMovePath] = useState("");
@@ -504,7 +505,7 @@ export default function Vault() {
                             {canWrite ? (
                               <>
                                 <ActionButton action="move" label="Move" onClick={() => { setMoving(doc); setMovePath(doc.folder_path); }} />
-                                <ActionButton action="delete" label="Delete" onClick={() => void removeVaultFile(doc).then(() => load.retry())} />
+                                <ActionButton action="delete" label="Delete" onClick={() => setDeleting(doc)} />
                               </>
                             ) : null}
                           </CardActions>
@@ -584,6 +585,9 @@ export default function Vault() {
                 </div>
               ) : null}
             </div>
+          ) : null}
+          {deleting ? (
+            <DeleteFileDialog file={deleting} onDeleted={load.retry} onClose={() => setDeleting(null)} />
           ) : null}
           {preview ? (
             <div className="vault-preview" aria-label="Preview">
