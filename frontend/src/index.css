@@ -3640,8 +3640,43 @@ th.num .table-sort {
   letter-spacing: 0.04em;
 }
 
-.office-services .nav-row {
-  justify-content: flex-end;
+.office-services article {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.8rem;
+  padding: 1.1rem 1.2rem;
+}
+
+.office-services :is(h2, p) {
+  margin: 0;
+}
+
+.office-services h2 {
+  font-size: 1.25rem;
+}
+
+.office-services :is(.meta-row, .nav-row) {
+  flex-wrap: wrap;
+}
+
+.office-services .meta-row h2 {
+  white-space: nowrap;
+}
+
+.office-services form {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.service-in-use {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: 0.6rem 1rem;
+  margin-top: auto;
+  overflow-wrap: anywhere;
 }
 
 /* One row: the title, the dates, the filters, then the view. */
