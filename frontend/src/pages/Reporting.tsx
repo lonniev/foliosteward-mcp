@@ -95,7 +95,9 @@ export default function Reporting() {
   const budgetsView = params.get("report") === "budgets";
   const [year, setYear] = useState(now.getFullYear());
   const [month, setMonth] = useState(now.getMonth() + 1);
-  const [propertyId, setPropertyId] = useState("");
+  // A property belongs to one office, so a choice made in another office does not count here.
+  const [chosenProperty, setChosenProperty] = useState({ officeId: "", id: "" });
+  const propertyId = chosenProperty.officeId === officeId ? chosenProperty.id : "";
   const [exportFault, setExportFault] = useState(false);
   const [copied, setCopied] = useState(false);
   const properties = useFolioLoad(session.signedIn && Boolean(officeId), `report-properties:${officeId}`, async () => {
@@ -264,7 +266,7 @@ export default function Reporting() {
               ) : null}
               <label>
                 {t("field.property")}
-                <select value={propertyId} onChange={(event) => setPropertyId(event.target.value)}>
+                <select value={propertyId} onChange={(event) => setChosenProperty({ officeId, id: event.target.value })}>
                   <option value="">{t("property.all")}</option>
                   {propertyRows.map((row) => (
                     <option key={row.id} value={row.id}>

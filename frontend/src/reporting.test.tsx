@@ -226,4 +226,24 @@ describe("reporting pages", () => {
     expect(screen.queryByText("No report yet.")).not.toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/\{"success"/);
   });
+
+  it("drops the chosen property when the family office changes", async () => {
+    signInForTest();
+    const hill = { id: "off-1", name: "Hill House", short: "Hill", principal: "Pat", place: "Vermont" };
+    vi.mocked(listOffices).mockResolvedValue({
+      success: true, total: 2, limit: 20, offset: 0, rows: [hill, { ...hill, id: "off-2", name: "Lake House", short: "Lake" }],
+    });
+    window.history.pushState({}, "", "/reporting");
+    render(<App />);
+    await screen.findByText("Choose one family office to prepare a report.");
+    await userEvent.selectOptions(screen.getByLabelText("Principal / Family Office"), "off-1");
+    await screen.findByRole("option", { name: /Middlebury/ });
+    await userEvent.selectOptions(screen.getByLabelText("Property"), "prp-1");
+    await waitFor(() => expect(runReport).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ office_id: "off-1", property_id: "prp-1" })));
+    await userEvent.selectOptions(screen.getByLabelText("Principal / Family Office"), "off-2");
+    await waitFor(() => expect(runReport).toHaveBeenCalledWith("report_expense_register", expect.objectContaining({ office_id: "off-2" })));
+    expect(screen.getByLabelText("Property")).toHaveValue("");
+    const lakeReads = vi.mocked(runReport).mock.calls.filter(([, args]) => args.office_id === "off-2");
+    for (const [, args] of lakeReads) expect(args.property_id || "").toBe("");
+  });
 });
