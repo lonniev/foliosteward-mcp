@@ -260,6 +260,16 @@ async def delete_sop(store: FolioStore, steward: str, sop_id: str, *, archive: b
     return {"success": deleted, "sop_id": sop_id, "archived": False}
 
 
+async def recent_runs(store: FolioStore, steward: str, office_id: str, sop_id: str, *, limit: int = 10) -> list[dict[str, Any]]:
+    """The last times an SOP was completed, newest first."""
+    rows = await _all_kind_rows(store, "sop_runs", steward, office_id=office_id, filters={"sop_id": sop_id})
+    rows.sort(key=lambda row: str(row.get("completed_at") or ""), reverse=True)
+    return [
+        {key: str(row.get(key) or "") for key in ("id", "completed_at", "completed_by", "notes", "work_order_id")}
+        for row in rows[:limit]
+    ]
+
+
 async def complete_sop(store: FolioStore, steward: str, **fields: Any) -> dict[str, Any]:
     sop_id = require_id(str(fields.get("sop_id") or ""), field="sop_id")
     sop = await store.get_row("sops", steward, sop_id)

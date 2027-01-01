@@ -350,3 +350,51 @@ def test_advance_due_handles_month_end_and_seasonal():
     assert sops.advance_due("annual", "2026-06-01", completed_on="2026-06-01") == "2027-06-01"
     assert sops.advance_due("seasonal", "2026-03-01", completed_on="2026-03-01") == "2026-06-01"
     assert sops.advance_due("on_demand", "2026-03-01", completed_on="2026-03-01") == ""
+
+
+async def test_an_update_keeps_what_it_leaves_out(store, steward):
+    _, npub = steward
+    office = (await domain.save_office(store, npub, name="Hill Office"))["office"]["id"]
+    staff = (await domain.save_staff(store, npub, office_id=office, name="Pat", staff_npub=npub, role="Grounds", notes="Mornings"))["staff"]
+    order = (await domain.save_work_order(
+        store, npub, office_id=office, task="Mend the gate", asset="Gate", priority="high", assignee="Pat", due="2027-04-19",
+    ))["work_order"]
+    done = (await domain.save_work_order(store, npub, office_id=office, work_order_id=order["id"], status="done"))["work_order"]
+    for field in ("task", "asset", "priority", "assignee", "due"):
+        assert done[field] == order[field]
+    assert done["status"] == "done"
+    cleared = (await domain.save_work_order(store, npub, office_id=office, work_order_id=order["id"], due=""))["work_order"]
+    assert (cleared["due"], cleared["status"]) == ("", "done")
+
+    job = (await domain.save_dispatch(store, npub, office_id=office, title="Rake", staff_id=staff["id"], due="2027-04-19", status="in_progress"))["dispatch"]
+    moved = (await domain.save_dispatch(store, npub, office_id=office, dispatch_id=job["id"], due="2027-04-20"))["dispatch"]
+    assert (moved["title"], moved["staff_id"], moved["status"], moved["due"]) == ("Rake", staff["id"], "in_progress", "2027-04-20")
+
+    free = (await domain.save_staff(store, npub, office_id=office, staff_id=staff["id"], name="Pat", staff_npub=npub, status="available"))["staff"]
+    assert (free["role"], free["notes"], free["status"]) == ("Grounds", "Mornings", "available")
+
+
+async def test_recent_runs_are_newest_first(store, steward):
+    _, npub = steward
+    office = (await domain.save_office(store, npub, name="Hill Office"))["office"]["id"]
+    place = (await domain.save_property(store, npub, office_id=office, name="Cottage"))["property"]
+    sop = (await sops.save_sop(store, npub, office_id=office, subject_ref=f"folio://office/{office}/property/{place['id']}", title="Open up"))["sop"]
+    for day in ("2025-04-12", "2026-04-17"):
+        await sops.complete_sop(store, npub, sop_id=sop["id"], completed_at=day, completed_by="Pat", notes=f"Done {day}")
+    runs = await sops.recent_runs(store, npub, office, sop["id"])
+    assert [run["completed_at"] for run in runs] == ["2026-04-17", "2025-04-12"]
+    assert runs[0]["notes"] == "Done 2026-04-17"
+
+
+async def test_save_tools_do_not_send_a_blank_for_a_field_left_out():
+    """A default of "" would clear a stored value on every update that left the field out."""
+    tools = {tool.name: tool.parameters["properties"] for tool in await server.mcp.list_tools()}
+    for tool, fields in {
+        "save_work_order": ("asset", "priority", "assignee", "due", "status", "vendor_id", "sop_id"),
+        "save_dispatch": ("estate", "due", "status", "sop_id"),
+        "save_staff": ("role", "status", "notes", "custom_fields"),
+        "save_budget": ("subject_ref", "name", "notes"),
+        "save_expense": ("budget_id", "subject_ref", "vendor", "due_date", "paid_date", "receipt_ref", "notes", "fiscal_year"),
+    }.items():
+        for field in fields:
+            assert tools[f"foliosteward_{tool}"][field]["default"] is None, (tool, field)

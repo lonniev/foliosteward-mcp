@@ -420,6 +420,8 @@ async def get_by_ref(runtime: Any, folio: FolioStore, npub: str, ref: str) -> di
     found = await get_record(runtime, folio, parsed["table"], npub, parsed["id"])
     if parsed["kind"] == "sop" and isinstance(found.get("row"), dict):
         found["row"] = sops.present(found["row"])
+        owner = await office_owner(runtime, folio, office_id, npub)
+        found["row"]["recent_runs"] = await sops.recent_runs(folio, owner, office_id, parsed["id"])
     found["ref"] = parsed["ref"]
     found["kind"] = parsed["kind"]
     return found

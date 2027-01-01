@@ -556,7 +556,7 @@ async def _ready(npub: str, tool_name: str, office_id: str = "") -> Any:
     return store
 
 
-@mcp.prompt(name="onboard_estate", title="Onboard a New Estate", description="Capture the folio, seats, and first care calendar.")
+@mcp.prompt(name="onboard_estate", title="Onboard a New Estate", description="Set up a family office: its places, people, belongings, papers, and first year of recurring jobs.")
 def onboard_estate_prompt() -> str:
     return catalog.get_playbook("onboard-estate")["body"]
 
@@ -579,6 +579,36 @@ def sop_from_description_prompt() -> str:
 @mcp.prompt(name="date_for_seasonal_task", title="Date for a Seasonal Task", description="Suggest a good date for a job that waits on the season, then put it on the schedule.")
 def date_for_seasonal_task_prompt() -> str:
     return catalog.get_playbook("date-for-seasonal-task")["body"]
+
+
+@mcp.prompt(name="carry_out_sop", title="Carry Out an SOP", description="Walk someone through an SOP one step at a time, then record the run.")
+def carry_out_sop_prompt() -> str:
+    return catalog.get_playbook("carry-out-sop")["body"]
+
+
+@mcp.prompt(name="assign_crew_work", title="Assign Crew Work", description="Give a job to a member of the crew with a due date and the SOP to follow.")
+def assign_crew_work_prompt() -> str:
+    return catalog.get_playbook("assign-crew-work")["body"]
+
+
+@mcp.prompt(name="steward_week_ahead", title="The Steward's Week Ahead", description="Brief the steward on what is late, due, booked, and waiting this week.")
+def steward_week_ahead_prompt() -> str:
+    return catalog.get_playbook("steward-week-ahead")["body"]
+
+
+@mcp.prompt(name="expense_from_receipt", title="Expense from Receipt", description="Read a bill or receipt, then record the expense against its budget and file the paper.")
+def expense_from_receipt_prompt() -> str:
+    return catalog.get_playbook("expense-from-receipt")["body"]
+
+
+@mcp.prompt(name="paper_into_vault", title="Paper into the Vault", description="File a manual, warranty, deed, or photo with the thing it belongs to and its end date.")
+def paper_into_vault_prompt() -> str:
+    return catalog.get_playbook("paper-into-vault")["body"]
+
+
+@mcp.prompt(name="prepare_for_a_stay", title="Prepare for a Stay", description="Book a family stay or a guest, and assign the jobs that open and close the house.")
+def prepare_for_a_stay_prompt() -> str:
+    return catalog.get_playbook("prepare-for-a-stay")["body"]
 
 
 @mcp.prompt(name="vehicle_valuation", title="Vehicle Valuation", description="Look up what a vehicle is worth from its VIN, mileage, and condition, then record it.")
@@ -611,7 +641,7 @@ def renewal_audit_prompt() -> str:
     return catalog.get_playbook("renewal-audit")["body"]
 
 
-@mcp.prompt(name="grounds_walkthrough", title="Seasonal Grounds Walkthrough", description="Walk manor, links, and mews against the season card.")
+@mcp.prompt(name="grounds_walkthrough", title="Seasonal Grounds Walkthrough", description="Walk a property at the turn of a season and turn the findings into assigned work.")
 def grounds_walkthrough_prompt() -> str:
     return catalog.get_playbook("grounds-walkthrough")["body"]
 
@@ -727,7 +757,8 @@ async def get_by_ref(ref: str, npub: PatronNpub = "") -> dict[str, Any]:
     Grammar: ``folio://office/<office_id>`` or
     ``folio://office/<office_id>/<kind>/<id>`` where kind is estate, property,
     zone, asset, staff, vendor, work_order, dispatch, sop, sop_run, budget, expense, person, document, service_record, or policy. Permission checks
-    match the record's own get path.
+    match the record's own get path. An SOP also carries ``recent_runs``, the last ten
+    times it was completed, newest first.
     """
     store = await _ready(npub, "get_by_ref")
     return await access.get_by_ref(runtime, store, npub, ref)
@@ -1347,10 +1378,10 @@ async def list_staff(office_id: str = "all", limit: int = 20, offset: int = 0, c
 @tool
 @runtime.paid_tool(SAVE_STAFF_UUID)
 async def save_staff(
-    office_id: str, name: str, staff_npub: str, role: str = "", status: str = "available",
-    notes: str = "", custom_fields: str = "", staff_id: str = "", npub: PatronNpub = "",
+    office_id: str, name: str, staff_npub: str, role: str | None = None, status: str | None = None,
+    notes: str | None = None, custom_fields: str | None = None, staff_id: str = "", npub: PatronNpub = "",
 ) -> dict[str, Any]:
-    """Create or update a staff member."""
+    """Create or update a staff member. With staff_id, a role, status, notes, or custom_fields you omit keeps what is stored."""
     store = await _ready(npub, "save_staff", office_id)
     owner = await access.owner_for_office_write(runtime, store, npub, office_id)
     crew_id = teams.team_id(office_id, "crew")
@@ -1388,12 +1419,13 @@ async def list_dispatches(
 @tool
 @runtime.paid_tool(SAVE_DISPATCH_UUID)
 async def save_dispatch(
-    office_id: str, title: str, staff_id: str, estate: str = "", status: str = "queued",
-    due: str = "", dispatch_id: str = "", sop_id: str | None = None, npub: PatronNpub = "",
+    office_id: str, title: str = "", staff_id: str = "", estate: str | None = None, status: str | None = None,
+    due: str | None = None, dispatch_id: str = "", sop_id: str | None = None, npub: PatronNpub = "",
 ) -> dict[str, Any]:
     """Create or update a dispatch: one task for one member of the crew.
 
-    ``sop_id`` cites the SOP to follow. Leave it out to keep the one on file, or pass "" to remove it.
+    A new one needs title and staff_id, and starts queued. With dispatch_id, a field you
+    omit keeps what is stored, and "" clears it. ``sop_id`` cites the SOP to follow.
     """
     store = await _ready(npub, "save_dispatch", office_id)
     owner = await access.owner_for_office_write(runtime, store, npub, office_id)
@@ -1427,13 +1459,16 @@ async def list_work_orders(
 @tool
 @runtime.paid_tool(SAVE_WORK_ORDER_UUID)
 async def save_work_order(
-    office_id: str, task: str, asset: str = "", priority: str = "medium", assignee: str = "",
-    due: str = "", status: str = "open", vendor_id: str = "", work_order_id: str = "",
+    office_id: str, task: str = "", asset: str | None = None, priority: str | None = None,
+    assignee: str | None = None, due: str | None = None, status: str | None = None,
+    vendor_id: str | None = None, work_order_id: str = "",
     sop_id: str | None = None, npub: PatronNpub = "",
 ) -> dict[str, Any]:
     """Create or update a maintenance work order.
 
-    ``sop_id`` cites the SOP to follow. Leave it out to keep the one on file, or pass "" to remove it.
+    A new one needs task, and starts open at medium priority. status is open, booked,
+    waiting, or done. With work_order_id, a field you omit keeps what is stored, and ""
+    clears it. ``sop_id`` cites the SOP to follow.
     """
     store = await _ready(npub, "save_work_order", office_id)
     owner = await access.owner_for_office_write(runtime, store, npub, office_id)
@@ -2642,9 +2677,9 @@ async def save_budget(
     fiscal_year: int,
     category: str,
     budgeted_usd: float,
-    subject_ref: str = "",
-    name: str = "",
-    notes: str = "",
+    subject_ref: str | None = None,
+    name: str | None = None,
+    notes: str | None = None,
     budget_id: str = "",
     npub: PatronNpub = "",
 ) -> dict[str, Any]:
@@ -2698,27 +2733,33 @@ async def list_expenses(
 @runtime.paid_tool(SAVE_EXPENSE_UUID)
 async def save_expense(
     office_id: str,
-    description: str,
-    amount_usd: float,
+    description: str = "",
+    amount_usd: float | None = None,
     category: str = "",
-    fiscal_year: int = 0,
-    budget_id: str = "",
-    subject_ref: str = "",
-    vendor: str = "",
-    due_date: str = "",
-    paid_date: str = "",
-    status: str = "planned",
-    receipt_ref: str = "",
-    notes: str = "",
+    fiscal_year: int | None = None,
+    budget_id: str | None = None,
+    subject_ref: str | None = None,
+    vendor: str | None = None,
+    due_date: str | None = None,
+    paid_date: str | None = None,
+    status: str = "",
+    receipt_ref: str | None = None,
+    notes: str | None = None,
     expense_id: str = "",
     npub: PatronNpub = "",
 ) -> dict[str, Any]:
-    """Create or update a bill or actual against a budget."""
+    """Create or update a bill or actual against a budget.
+
+    A new one needs description, amount_usd, category, and fiscal_year, and starts planned;
+    a budget_id supplies the last two. With expense_id, a field you omit keeps what is stored,
+    and "" clears budget_id, subject_ref, vendor, due_date, paid_date, receipt_ref, or notes.
+    status is planned, pending, or paid. receipt_ref is the Vault document's ref.
+    """
     store = await _ready(npub, "save_expense", office_id)
     owner = await access.owner_for_office_write(runtime, store, npub, office_id)
     saved = await budgets.save_expense(
         store, owner, office_id=office_id, description=description, amount_usd=amount_usd,
-        category=category, fiscal_year=fiscal_year, budget_id=budget_id, subject_ref=subject_ref,
+        category=category, fiscal_year=fiscal_year or None, budget_id=budget_id, subject_ref=subject_ref,
         vendor=vendor, due_date=due_date, paid_date=paid_date, status=status,
         receipt_ref=receipt_ref, notes=notes, expense_id=expense_id,
     )
