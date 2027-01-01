@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import { generateSecretKey, getPublicKey, nip19 } from "nostr-tools";
 import { setSessionNsec, setStoredNpub } from "@tollbooth-dpyc/web";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -174,4 +174,23 @@ describe("waiting views keep a ghost of the real layout", () => {
       expect(screen.queryByText(/time to pay/i)).not.toBeInTheDocument();
     },
   );
+
+  it.each(SECTIONS)("keeps one Buy credits link on $path when the offices answer last", async ({ path }) => {
+    signInForTest();
+    const refused = unfunded();
+    for (const read of [listProperties, listAssets, listTasks, listStaff, listSops, listBudgets, listExpenses, budgetSummary, listPeople, listDecisions, listRolodex, listDocuments]) {
+      vi.mocked(read).mockRejectedValue(refused);
+    }
+    let refuseOffices: () => void = () => undefined;
+    vi.mocked(listOffices).mockReturnValue(new Promise<never>((_, reject) => { refuseOffices = () => reject(refused); }));
+    window.history.pushState({}, "", path);
+    render(<App />);
+    // Every other read has been refused and drawn by now.
+    await act(() => new Promise((done) => setTimeout(done, 50)));
+    const early = screen.queryAllByRole("link", { name: "Buy credits" });
+    refuseOffices();
+    await act(() => new Promise((done) => setTimeout(done, 50)));
+    expect(screen.getAllByRole("link", { name: "Buy credits" })).toHaveLength(1);
+    for (const link of early) expect(link).toBeInTheDocument();
+  });
 });

@@ -199,6 +199,7 @@ describe("reporting pages", () => {
     expect(screen.queryByText("Nothing on the folio for this report.")).not.toBeInTheDocument();
     expect(screen.getByText(/No Tasks in this month/)).toBeInTheDocument();
     expect(screen.getAllByRole("link", { name: "Folio" }).some((link) => link.getAttribute("href") === "/?lens=steward" && !link.className.includes("chip"))).toBe(true);
+    await screen.findByRole("option", { name: /Middlebury/ });
     await user.selectOptions(screen.getByLabelText("Property"), "prp-1");
     expect(await screen.findByText("Prompt for your Agents")).toBeInTheDocument();
     const prompt = await screen.findByText(/Expense Report for Middlebury/);
