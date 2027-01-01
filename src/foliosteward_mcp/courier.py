@@ -20,13 +20,15 @@ logger = logging.getLogger(__name__)
 
 REQUEST_KIND = "approval"
 RESPONSE_KIND = "approval"
+# The event a decider signs to answer in the web app.
+DECISION_ANSWER_KIND = 24244
 GIFT_WRAP_OUTER_TAGS = [["t", APPROVAL_GIFT_WRAP_TAG]]
 _EXPIRES_IN = 86400
 
 
 class CourierTransport(Protocol):
     async def dispatch(self, decider_npub: str, payload: dict[str, Any]) -> dict[str, Any]: ...
-    async def collect(self, decider_npub: str, request_id: str) -> dict[str, Any] | None: ...
+    async def collect(self, decider_npub: str, request_id: str, options: list[str]) -> dict[str, Any] | None: ...
 
 
 class SdkCourierTransport:
@@ -40,7 +42,9 @@ class SdkCourierTransport:
         body = json.dumps(payload, separators=(",", ":"), sort_keys=True)
         greeting = (
             f"FolioSteward asks you to decide: {payload.get('title')}. "
-            f"Reply with one of: {', '.join(payload.get('options') or [])}."
+            f"{payload.get('question')} "
+            f"Reply with one of: {', '.join(payload.get('options') or [])}. "
+            f"Include this code in your reply: {payload['request_id']}"
         )
         try:
             landed = await asyncio.to_thread(
@@ -57,7 +61,7 @@ class SdkCourierTransport:
             raise FolioError("Secure Courier gift wrap was refused by the relays")
         return {"delivered": True, "request_id": payload["request_id"]}
 
-    async def collect(self, decider_npub: str, request_id: str) -> dict[str, Any] | None:
+    async def collect(self, decider_npub: str, request_id: str, options: list[str]) -> dict[str, Any] | None:
         from tollbooth.npub import npub_to_hex
 
         exchange = await self._exchange()
@@ -69,12 +73,10 @@ class SdkCourierTransport:
             except Exception:
                 logger.debug("skipping undecryptable courier DM", exc_info=True)
                 continue
-            payload = _extract_json(plaintext) or _plain_choice(plaintext)
-            if payload is None:
-                continue
-            if payload.get("request_id") not in (None, "", request_id) and payload.get("request_id") != request_id:
-                continue
-            if payload.get("request_id") in (None, "") and payload.get("choice") and request_id not in (plaintext or ""):
+            payload = _extract_json(plaintext) or {}
+            if not (payload.get("choice") or payload.get("decision")):
+                payload = _plain_choice(plaintext, request_id, options) or {}
+            if (payload.get("request_id") or "") != request_id and (payload.get("request_id") or request_id not in plaintext):
                 continue
             signer_event = candidate.get("_sender_event") or {}
             signer_hex = signer_event.get("pubkey") or candidate.get("pubkey") or ""
@@ -109,7 +111,7 @@ class MemoryCourier:
         self.sent.append((decider_npub, payload))
         return {"delivered": True, "request_id": payload["request_id"]}
 
-    async def collect(self, decider_npub: str, request_id: str) -> dict[str, Any] | None:
+    async def collect(self, decider_npub: str, request_id: str, options: list[str]) -> dict[str, Any] | None:
         return self.replies.get((decider_npub, request_id))
 
     def put_reply(self, decider_npub: str, request_id: str, reply: dict[str, Any]) -> None:
@@ -163,21 +165,53 @@ def verify_signed_reply(reply: dict[str, Any], decider_npub: str) -> dict[str, A
     }
 
 
-def status_for_choice(choice: str) -> str:
+_STATUS_FOR = {
+    "approve": "approved",
+    "approved": "approved",
+    "decline": "declined",
+    "declined": "declined",
+    "deny": "declined",
+    "denied": "declined",
+    "defer": "deferred",
+    "deferred": "deferred",
+}
+
+
+def settle_choice(choice: str, options: list[str]) -> tuple[str, str]:
+    """The option an answer picks, and the status it gives the decision.
+
+    "Approved" picks "Approve". An option of the office's own, such as a bid, gives "answered".
+    """
     text = choice.strip().lower()
-    mapping = {
-        "approve": "approved",
-        "approved": "approved",
-        "decline": "declined",
-        "declined": "declined",
-        "deny": "declined",
-        "denied": "declined",
-        "defer": "deferred",
-        "deferred": "deferred",
-    }
-    if text not in mapping:
-        raise FolioError("choice must be Approve, Decline, or Defer")
-    return mapping[text]
+    status = _STATUS_FOR.get(text, "answered")
+    for option in options:
+        if option.strip().lower() == text:
+            return option, status
+    for option in options:
+        if status != "answered" and _STATUS_FOR.get(option.strip().lower()) == status:
+            return option, status
+    raise FolioError(f"the answer must be one of: {', '.join(options)}")
+
+
+def answer_from_event(signed_event: Any, decision: dict[str, Any]) -> dict[str, Any]:
+    """An answer the decider signed in the web app, shaped like a Secure Courier reply.
+
+    The signed text names the decision and repeats its question, so it can answer nothing else.
+    """
+    event = signed_event
+    if isinstance(event, str):
+        event = _extract_json(event)
+    if not isinstance(event, dict) or event.get("kind") != DECISION_ANSWER_KIND:
+        raise FolioError("signed_event is not a signed decision answer")
+    payload = _extract_json(str(event.get("content") or "")) or {}
+    if payload.get("request_id") != decision["id"] or payload.get("question") != decision["question"]:
+        raise FolioError("the signed answer is for another question")
+    signer = str(event.get("pubkey") or "")
+    try:
+        signer_npub = _hex_to_npub(signer)
+    except Exception as exc:
+        raise FolioError("the signed answer names no signer") from exc
+    return {"payload": payload, "signer_npub": signer_npub, "event": event, "event_id": str(event.get("id") or "")}
 
 
 def _extract_json(plaintext: str) -> dict[str, Any] | None:
@@ -193,16 +227,18 @@ def _extract_json(plaintext: str) -> dict[str, Any] | None:
     return data if isinstance(data, dict) else None
 
 
-def _plain_choice(plaintext: str) -> dict[str, Any] | None:
-    text = (plaintext or "").strip()
-    if not text:
+def _plain_choice(plaintext: str, request_id: str, options: list[str]) -> dict[str, Any] | None:
+    """A reply typed as words: one option and the decision's code, in any order. Other lines are the note."""
+    if request_id not in (plaintext or ""):
         return None
-    first = text.splitlines()[0].strip()
-    try:
-        status_for_choice(first)
-    except FolioError:
-        return None
-    return {"choice": first, "note": "\n".join(text.splitlines()[1:]).strip()}
+    lines = [line.replace(request_id, "").strip(" \t.,:;()\"'") for line in plaintext.splitlines()]
+    for index, line in enumerate(lines):
+        try:
+            settle_choice(line, options)
+        except FolioError:
+            continue
+        return {"request_id": request_id, "choice": line, "note": "\n".join(lines[:index] + lines[index + 1:]).strip()}
+    return None
 
 
 def _hex_to_npub(pubkey_hex: str) -> str:

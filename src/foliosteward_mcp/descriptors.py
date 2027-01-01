@@ -29,7 +29,10 @@ _LIGHT: dict[str, tuple[str, ...]] = {
     "rolodex": ("id", "office_id", "name", "category", "role", "your_roles"),
     "people": ("id", "office_id", "name", "role", "teams", "category", "rolodex_id", "staff_id"),
     "governance": ("id", "office_id", "name", "role", "your_roles"),
-    "decisions": ("id", "office_id", "title", "status", "your_roles"),
+    "decisions": (
+        "id", "office_id", "title", "status", "urgency", "due", "requested_at", "requested_by",
+        "decider_id", "decider_npub", "your_roles",
+    ),
     "valuations": (
         "id", "office_id", "subject_ref", "kind", "value_usd", "low_usd", "high_usd", "source", "as_of",
         "condition", "usage_reading", "usage_unit", "your_roles",

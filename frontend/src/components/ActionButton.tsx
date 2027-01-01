@@ -1,6 +1,7 @@
 import type { ButtonHTMLAttributes, ReactNode } from "react";
 import {
   Archive,
+  Ban,
   Copy,
   Download,
   Eye,
@@ -10,7 +11,9 @@ import {
   Minimize2,
   Pencil,
   Plus,
+  RefreshCw,
   Save,
+  Send,
   Trash2,
   Undo2,
   X,
@@ -29,9 +32,12 @@ const ICONS = {
   expand: Maximize2,
   move: FolderInput,
   restore: Minimize2,
+  refresh: RefreshCw,
   save: Save,
+  send: Send,
   undo: Undo2,
   view: Eye,
+  withdraw: Ban,
 } as const;
 
 export type FolioAction = keyof typeof ICONS;

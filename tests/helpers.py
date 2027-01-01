@@ -16,6 +16,12 @@ def sign_event(key: PrivateKey, content: str, *, kind: int = 1) -> dict[str, Any
     return event.to_dict()
 
 
+def signed_decision_answer(key: PrivateKey, decision: dict[str, Any], choice: str, note: str = "", **changes: Any) -> dict[str, Any]:
+    """What the web app signs when the decider answers in the page."""
+    content = {"request_id": decision["id"], "question": decision["question"], "choice": choice, "note": note, **changes}
+    return sign_event(key, json.dumps(content), kind=24244)
+
+
 def signed_decision_reply(key: PrivateKey, request_id: str, choice: str, note: str = "") -> dict[str, Any]:
     payload = {"kind": "approval", "request_id": request_id, "choice": choice, "note": note}
     event = sign_event(key, json.dumps(payload))

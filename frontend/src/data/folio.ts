@@ -59,31 +59,6 @@ export interface RolodexEntry {
   customFields: CustomField[];
 }
 
-export type DecisionStatus = "Pending" | "Approved" | "Declined" | "Deferred" | "Withdrawn";
-export type DeliveryPath = "Secure Courier" | "Pricing Studio Watch";
-
-export interface Decision {
-  id: string;
-  officeId: OfficeId;
-  title: string;
-  matter: string;
-  question: string;
-  options: string[];
-  deciderId: string;
-  requesterNpub: string;
-  urgency: "High" | "Medium" | "Low";
-  due: string;
-  budgetGbp?: number;
-  satsImpact?: number;
-  delivery: DeliveryPath;
-  status: DecisionStatus;
-  requestedAt: string;
-  respondedAt?: string;
-  responseChoice?: string;
-  responseNote?: string;
-  signedByNpub?: string;
-}
-
 export type StaffStatus = "Available" | "Dispatched" | "Off-duty";
 
 export interface StaffMember {
