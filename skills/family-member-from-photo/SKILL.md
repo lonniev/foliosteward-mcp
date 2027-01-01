@@ -10,7 +10,7 @@ The steward says who is in the photo. Never work out who someone is from their f
 ## Find them first
 
 1. Call `foliosteward_list_family_offices` and keep the `office_id`.
-2. Call `foliosteward_list_people` with `office_id`, and read every page. Look for the same npub, then the same alias, then the same name. Ask when a name is close but not the same.
+2. Call `foliosteward_list_people` with `office_id`, and read every page. Look for the same npub, then the same alias, then the same name. Ask when a name is close but not the same. A name taken from a deed or a county record may be in capitals with the surname first.
    - A row with a `ref` is on file. The last part of the `ref` is their `entry_id`. Open it with `foliosteward_get_by_ref` to see what it holds.
    - A row with an npub and no `ref` is a seat in the office with no entry yet. The principal often looks like this. Save them as new, with that npub, and the two become one person.
 
@@ -19,7 +19,7 @@ The steward says who is in the photo. Never work out who someone is from their f
 3. Call `foliosteward_save_person` with `office_id` and:
    - `entry_id` when they are on file. What you leave out stays as it is, so pass only what changes.
    - `name` as the steward gave it
-   - `category` "family"
+   - `category` "family" for someone new. Leave it out for someone who already shows under Family, such as an "owner" from a parcel record.
    - `role` only when the steward says it, such as "Daughter". Leave it out for the principal, because the office already knows who that is.
    - `nip05` with their alias, such as `ada@ash.example`, and the same alias as `contact_npub`. FolioSteward looks the npub up from the alias. If you were also given an npub, compare it with the one that comes back, and tell the steward when they differ.
    - no `contact_npub` for someone without a Nostr key, such as a young child. They are still listed under Family, and cannot sign in.
