@@ -18,6 +18,7 @@ import { FolioGhost } from "../components/FolioGhost.tsx";
 import { usePriceSignals } from "../lib/usePriceSignals.ts";
 import { useLens } from "../lens.tsx";
 import { ActionButton } from "../components/ActionButton.tsx";
+import { DeleteDialog } from "../components/DeleteDialog.tsx";
 
 const STATUSES: Array<DecisionStatus | "All"> = ["All", "Pending", "Approved", "Declined", "Deferred", "Withdrawn"];
 const DELIVERIES: DeliveryPath[] = ["Secure Courier", "Pricing Studio Watch"];
@@ -104,6 +105,7 @@ export default function Decisions() {
   const [deciderId, setDeciderId] = useState("All");
   const [requester, setRequester] = useState("All");
   const [draft, setDraft] = useState<Decision | null>(null);
+  const [deleting, setDeleting] = useState<Decision | null>(null);
   const [inspectId, setInspectId] = useState<string | null>(null);
   const [responseNote, setResponseNote] = useState("");
 
@@ -457,9 +459,14 @@ export default function Decisions() {
                 Withdraw
               </button>
             ) : null}
-            <ActionButton action="delete" label="Delete" onClick={() => remove(inspect.id)} />
+            <ActionButton action="delete" label="Delete" onClick={() => setDeleting(inspect)} />
           </div>
         </section>
+      ) : null}
+      {deleting ? (
+        <DeleteDialog noun="decision" name={deleting.title} onDelete={async () => remove(deleting.id)} onClose={() => setDeleting(null)}>
+          For now that is only on this screen: it comes back when the page reloads.
+        </DeleteDialog>
       ) : null}
     </div>
   );

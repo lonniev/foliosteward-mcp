@@ -9,10 +9,11 @@ import {
   downloadVaultFile,
   folderForRecord,
   isPreviewable,
+  removeVaultFile,
   uploadVaultFile,
 } from "../lib/vault.ts";
 import { useFolioLoad } from "../lib/useFolioLoad.ts";
-import { DeleteFileDialog } from "./DeleteFileDialog.tsx";
+import { DeleteDialog } from "./DeleteDialog.tsx";
 import { ActionButton } from "./ActionButton.tsx";
 
 export function AttachmentsPanel({
@@ -170,7 +171,12 @@ export function AttachmentsPanel({
         </CardActions>
       ) : null}
       {deleting ? (
-        <DeleteFileDialog file={deleting} onDeleted={load.retry} onClose={() => setDeleting(null)} />
+        <DeleteDialog
+          noun="file"
+          name={deleting.title || deleting.filename}
+          onDelete={async () => { await removeVaultFile(deleting); load.retry(); }}
+          onClose={() => setDeleting(null)}
+        />
       ) : null}
       {preview ? (
         <div className="vault-preview" aria-label="Preview">

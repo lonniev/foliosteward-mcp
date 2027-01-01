@@ -35,6 +35,7 @@ vi.mock("./lib/mcp.ts", async (importOriginal) => {
     listValuations: vi.fn(),
     listDocuments: vi.fn(),
     saveProperty: vi.fn(),
+    deleteProperty: vi.fn(),
     saveAsset: vi.fn(),
     listPeople: vi.fn(),
   };
@@ -67,6 +68,7 @@ import {
   propertyWeather,
   residenceStatus,
   saveAsset,
+  deleteProperty,
   saveProperty,
 } from "./lib/mcp.ts";
 
@@ -305,5 +307,13 @@ describe("steward holdings table", () => {
     await user.click(within(lodgeRow).getByRole("button", { name: "Edit" }));
     // Edit reads the full record before it opens.
     expect(await screen.findByRole("dialog", { name: "Edit property" })).toBeInTheDocument();
+
+    // Deleting a property takes its records too, so it asks first.
+    await user.click(screen.getByRole("button", { name: "Delete" }));
+    expect(screen.getByRole("dialog", { name: "Delete this property?" })).toHaveTextContent("budgets, expenses");
+    expect(deleteProperty).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Delete property" }));
+    expect(deleteProperty).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("dialog", { name: "Edit property" })).not.toBeInTheDocument();
   });
 });

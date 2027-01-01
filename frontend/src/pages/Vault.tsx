@@ -14,6 +14,7 @@ import {
   downloadVaultFile,
   isPreviewable,
   sha256Hex,
+  removeVaultFile,
   uploadVaultFile,
   vaultDateRange,
   type VaultDatePreset,
@@ -34,7 +35,7 @@ import {
   pageFromOffset,
   sortRows,
 } from "../lib/tableUi.ts";
-import { DeleteFileDialog } from "../components/DeleteFileDialog.tsx";
+import { DeleteDialog } from "../components/DeleteDialog.tsx";
 import { ActionButton } from "../components/ActionButton.tsx";
 
 const PAGE_SIZE = 20;
@@ -587,7 +588,12 @@ export default function Vault() {
             </div>
           ) : null}
           {deleting ? (
-            <DeleteFileDialog file={deleting} onDeleted={load.retry} onClose={() => setDeleting(null)} />
+            <DeleteDialog
+              noun="file"
+              name={deleting.title || deleting.filename}
+              onDelete={async () => { await removeVaultFile(deleting); load.retry(); }}
+              onClose={() => setDeleting(null)}
+            />
           ) : null}
           {preview ? (
             <div className="vault-preview" aria-label="Preview">
