@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@tollbooth-dpyc/web", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@tollbooth-dpyc/web")>()),
@@ -56,6 +56,101 @@ describe("the shared cache of folio answers", () => {
     await requestVaultTicket({ office_id: "of1", doc_id: "doc-1", method: "GET" });
     await listTasks("of1", WHOLE_LIST);
     expect(sent("list_tasks")).toBe(1);
+  });
+
+  describe("with the service's change stamp", () => {
+    let stamps: Record<string, string>;
+
+    beforeEach(() => {
+      vi.useFakeTimers({ now: new Date("2027-01-01T12:00:00Z") });
+      stamps = { tasks: "aaaa", assets: "bbbb", person_locations: "cccc" };
+      send.mockImplementation(async (tool: string) => (
+        tool === "office_changes" ? { success: true, office_id: "of1", stamps: { ...stamps } }
+          : { success: true, total: 0, limit: 100, offset: 0, rows: [] }
+      ));
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it("asks nothing at all for half a minute", async () => {
+      await listTasks("of1", WHOLE_LIST);
+      vi.advanceTimersByTime(20_000);
+      await listTasks("of1", WHOLE_LIST);
+      expect(sent("list_tasks")).toBe(1);
+      expect(sent("office_changes")).toBe(1);
+    });
+
+    it("keeps an answer for as long as the office has not changed", async () => {
+      await listTasks("of1", WHOLE_LIST);
+      for (let minute = 0; minute < 40; minute += 1) {
+        vi.advanceTimersByTime(60_000);
+        await listTasks("of1", WHOLE_LIST);
+      }
+      expect(sent("list_tasks")).toBe(1);
+      expect(sent("office_changes")).toBe(41);
+    });
+
+    it("reads again once the office has changed", async () => {
+      await listTasks("of1", WHOLE_LIST);
+      vi.advanceTimersByTime(60_000);
+      stamps.tasks = "zzzz";
+      await listTasks("of1", WHOLE_LIST);
+      vi.advanceTimersByTime(60_000);
+      await listTasks("of1", WHOLE_LIST);
+      expect(sent("list_tasks")).toBe(2);
+    });
+
+    it("does not read again because someone moved", async () => {
+      await listTasks("of1", WHOLE_LIST);
+      vi.advanceTimersByTime(60_000);
+      stamps.person_locations = "zzzz";
+      await listTasks("of1", WHOLE_LIST);
+      expect(sent("list_tasks")).toBe(1);
+    });
+
+    it("reads again after an hour even when nothing seems to have changed", async () => {
+      await listTasks("of1", WHOLE_LIST);
+      vi.advanceTimersByTime(61 * 60_000);
+      await listTasks("of1", WHOLE_LIST);
+      expect(sent("list_tasks")).toBe(2);
+    });
+
+    it("shares one check among the reads of a page", async () => {
+      await Promise.all([listTasks("of1", WHOLE_LIST), listAssets("of1", WHOLE_LIST)]);
+      vi.advanceTimersByTime(60_000);
+      await Promise.all([listTasks("of1", WHOLE_LIST), listAssets("of1", WHOLE_LIST)]);
+      expect(sent("office_changes")).toBe(2);
+      expect(sent("list_tasks") + sent("list_assets")).toBe(2);
+    });
+
+    it("goes by the clock for what the stamp cannot vouch for", async () => {
+      await listPeople("of1", "", WHOLE_LIST);
+      vi.advanceTimersByTime(4 * 60_000);
+      await listPeople("of1", "", WHOLE_LIST);
+      expect(sent("list_people")).toBe(1);
+      vi.advanceTimersByTime(2 * 60_000);
+      await listPeople("of1", "", WHOLE_LIST);
+      expect(sent("list_people")).toBe(2);
+      expect(sent("office_changes")).toBe(0);
+    });
+  });
+
+  it("goes by the clock when the service has no stamp to give", async () => {
+    vi.useFakeTimers({ now: new Date("2027-01-01T12:00:00Z") });
+    try {
+      await listTasks("of1", WHOLE_LIST);
+      vi.advanceTimersByTime(4 * 60_000);
+      await listTasks("of1", WHOLE_LIST);
+      expect(sent("list_tasks")).toBe(1);
+      vi.advanceTimersByTime(2 * 60_000);
+      await listTasks("of1", WHOLE_LIST);
+      expect(sent("list_tasks")).toBe(2);
+      expect(sent("office_changes")).toBe(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("never keeps a refusal or a failure", async () => {

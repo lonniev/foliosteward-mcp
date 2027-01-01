@@ -5,7 +5,7 @@
 
 import type { SavedParcelProperty } from "../data/parcels.ts";
 import { callTool as send, isNetworkError, isTransportFailure, ProofRequiredError, redact } from "@tollbooth-dpyc/web";
-import { markFolioChanged, queryClient, toolKey } from "./folioQuery.ts";
+import { CHECK_MS, FRESH_MS, STAMP_MS, TRUST_MS, markFolioChanged, queryClient, stampKey, stampRest, toolKey } from "./folioQuery.ts";
 
 export interface Page<T> {
   success: boolean;
@@ -186,6 +186,12 @@ const QUIET_WRITES = new Set(["request_vault_ticket"]);
 /** Writes that change one list only. */
 const NARROW_WRITES: Record<string, string> = { share_my_location: "list_people" };
 
+/**
+ * Reads whose answer comes only from the office's own records. The free `office_changes`
+ * stamp says whether such an answer is still current, so it is paid for again only after a change.
+ */
+const STAMPED = /^(list_(assets|properties|zones|estates|rolodex|governance|decisions|tasks|vendors|valuations|stakeholders|bookings|sops|budgets|expenses|documents|service_records|policies|access)|budget_summary|get_office_services|get_family_office|get_by_ref)$/;
+
 /** A refusal is handed back to the caller and never kept. */
 class Refusal {
   answer: unknown;
@@ -195,9 +201,74 @@ class Refusal {
   }
 }
 
+/** An answer, the office's stamp when it was read, and when that was. */
+interface Held<T> {
+  answer: T;
+  stamp: string | null;
+  readAt: number;
+}
+
 const refused = (answer: unknown) => (answer as { success?: boolean } | null)?.success === false;
 
-/** Every folio call. A read is shared and kept while fresh; a save marks what is held as out of date. */
+function stampedOffice(tool: string, args: Record<string, unknown>): string {
+  if (!STAMPED.test(tool)) return "";
+  const named = tool === "get_by_ref" ? /^folio:\/\/office\/([^/]+)/.exec(String(args.ref ?? ""))?.[1] : args.office_id;
+  return typeof named === "string" && named !== "all" ? named : "";
+}
+
+/** The office's stamp, or nothing when the service cannot say. Every read on a page shares one check. */
+async function officeStamp(officeId: string): Promise<string | null> {
+  if (Date.now() < stampRest.until) return null;
+  try {
+    const stamps = await queryClient.fetchQuery({
+      queryKey: stampKey(officeId),
+      staleTime: STAMP_MS,
+      queryFn: async () => {
+        const answer = await send<{ success?: boolean; stamps?: Record<string, string> }>("office_changes", { office_id: officeId });
+        if (refused(answer) || !answer?.stamps) throw new Refusal(answer);
+        return answer.stamps;
+      },
+    });
+    // Where someone is changes often and only the people list shows it, which is not read by stamp.
+    return Object.keys(stamps).filter((kind) => kind !== "person_locations").sort().map((kind) => stamps[kind]).join("");
+  } catch {
+    // A service without the stamp is asked again later, and answers are kept by the clock until then.
+    stampRest.until = Date.now() + FRESH_MS;
+    return null;
+  }
+}
+
+/** A read, shared by everything that asks the same question and kept while it is current. */
+async function read<T>(tool: string, args: Record<string, unknown>): Promise<T> {
+  const key = toolKey(tool, args);
+  const officeId = stampedOffice(tool, args);
+  const state = queryClient.getQueryState<Held<T>>(key);
+  const held = state?.status === "success" && !state.isInvalidated ? state.data : undefined;
+  if (held) {
+    const age = Date.now() - state!.dataUpdatedAt;
+    if (age < CHECK_MS) return held.answer;
+    if (held.stamp == null || !officeId) {
+      if (Date.now() - held.readAt < FRESH_MS) return held.answer;
+    } else if (Date.now() - held.readAt < TRUST_MS && (await officeStamp(officeId)) === held.stamp) {
+      queryClient.setQueryData<Held<T>>(key, { ...held });
+      return held.answer;
+    }
+  }
+  const fresh = await queryClient.fetchQuery<Held<T>>({
+    queryKey: key,
+    staleTime: 0,
+    queryFn: async () => {
+      // The stamp is read first, so a change that lands during the read is caught at the next check.
+      const stamp = officeId ? await officeStamp(officeId) : null;
+      const answer = await send<T>(tool, args);
+      if (refused(answer)) throw new Refusal(answer);
+      return { answer, stamp, readAt: Date.now() };
+    },
+  });
+  return fresh.answer;
+}
+
+/** Every folio call. A save marks what is held as out of date. */
 async function callTool<T = unknown>(tool: string, args: Record<string, unknown> = {}): Promise<T> {
   if (!READS.test(tool)) {
     const answer = await send<T>(tool, args);
@@ -205,14 +276,7 @@ async function callTool<T = unknown>(tool: string, args: Record<string, unknown>
     return answer;
   }
   try {
-    return await queryClient.fetchQuery({
-      queryKey: toolKey(tool, args),
-      queryFn: async () => {
-        const answer = await send<T>(tool, args);
-        if (refused(answer)) throw new Refusal(answer);
-        return answer;
-      },
-    });
+    return await read<T>(tool, args);
   } catch (err) {
     if (err instanceof Refusal) return err.answer as T;
     throw err;

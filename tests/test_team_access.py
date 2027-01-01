@@ -208,3 +208,22 @@ async def test_totals_and_related_records_leave_out_what_a_person_may_not_see(ho
     assert summary["total"]["budgeted"] == 100
     with pytest.raises(FolioError):
         await _call("get_property", property_id=home["barn"].rsplit("/", 1)[1], npub=pat)
+
+
+async def test_office_changes_tells_a_member_which_kind_of_record_changed(home):
+    before = (await _call("office_changes", office_id=home["office"], npub=home["owner"]))["stamps"]
+    assert before == (await _call("office_changes", office_id=home["office"], npub=home["owner"]))["stamps"]
+
+    made = await _call("save_task", office_id=home["office"], title="Sweep the barn", npub=home["owner"])
+    added = (await _call("office_changes", office_id=home["office"], npub=home["owner"]))["stamps"]
+    assert added["tasks"] != before["tasks"]
+    assert {kind for kind in added if added[kind] != before[kind]} == {"tasks"}
+
+    await home["store"].delete("tasks", home["owner"], made["task"]["id"])
+    removed = (await _call("office_changes", office_id=home["office"], npub=home["owner"]))["stamps"]
+    assert removed["tasks"] != added["tasks"]
+
+
+async def test_office_changes_is_for_members_only(home):
+    with pytest.raises((FolioError, NotFound)):
+        await _call("office_changes", office_id=home["office"], npub=_npub())

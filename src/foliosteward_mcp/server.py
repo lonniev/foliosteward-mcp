@@ -245,6 +245,7 @@ SAVE_POLICY_UUID = "ed551820-5b9a-527f-b6dc-aa2552108c44"
 DELETE_POLICY_UUID = "4e655218-c88c-502c-816a-db7567c5e71c"
 LIST_ACCESS_UUID = "e861dc64-f94c-4e6f-a8dc-a4174e536b5d"
 SET_ACCESS_UUID = "76d11163-d4ba-4a12-8324-a126a15655ae"
+OFFICE_CHANGES_UUID = "81c72a45-991e-44f5-97a8-34f8eb8c35e9"
 
 
 def _listed(kind: str, page: dict[str, Any]) -> dict[str, Any]:
@@ -362,6 +363,7 @@ _DOMAIN_TOOLS = [
     _identity(LIST_POLICIES_UUID, "list_policies", "read", "List insurance policies", READS, "Insurance policies in force, soonest to expire first"),
     _identity(SAVE_POLICY_UUID, "save_policy", "write", "Save insurance policy", WRITES, "Record one term of an insurance policy and what it covers"),
     _identity(DELETE_POLICY_UUID, "delete_policy", "write", "Delete insurance policy", DELETES, "Delete one term of an insurance policy"),
+    _identity(OFFICE_CHANGES_UUID, "office_changes", "free", "Office changes", READS, "A stamp per kind of record, to tell whether an office changed since it was last read"),
     _identity(LIST_ACCESS_UUID, "list_access", "read", "List access", READS, "Who may reach what in an office, and the rule that says so"),
     _identity(SET_ACCESS_UUID, "set_access", "write", "Set access", WRITES, "Set or clear how far a team, a role, or one person reaches"),
     _identity(LIST_SOPS_UUID, "list_sops", "read", "List SOPs", READS, "Paginated household manuals and preventive maintenance SOPs"),
@@ -2346,6 +2348,20 @@ async def list_access(
         runtime, store, npub, office_id=office_id, person=person, ref=ref, limit=limit, offset=offset, cursor=cursor,
     )
     return await access.with_roles(runtime, npub, office_id, found)
+
+
+@tool
+@runtime.paid_tool(OFFICE_CHANGES_UUID)
+async def office_changes(office_id: str, npub: PatronNpub = "") -> dict[str, Any]:
+    """Whether anything in an office changed since you last read it. Free.
+
+    stamps has one short word per kind of record (tasks, assets, bookings, and so on).
+    A word changes when a record of that kind is added, changed, or removed, and says
+    nothing else about the records. Keep the words beside what you read; while a word
+    is the same, the list you hold is still current and need not be read again.
+    """
+    store = await get_store(runtime)
+    return await access.office_changes(runtime, store, npub, office_id)
 
 
 @tool
