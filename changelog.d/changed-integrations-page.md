@@ -1,0 +1,1 @@
+- GoodEarth and HomeData settings move from People to a new Integrations page, in the account menu. It says what each gives your assets and what is in use, and asks for an address only when you choose a different service.

@@ -1,7 +1,7 @@
-import { useEffect, useState } from "react";
-import { InfoTip } from "@tollbooth-dpyc/web/react";
+import { useEffect, useRef, useState } from "react";
 import {
   checkOfficeServices,
+  folioFailureMessage,
   getOfficeServices,
   saveOfficeServices,
   type OfficeServices,
@@ -20,21 +20,26 @@ const SERVICES = [
     peer: "goodearth",
     name: "GoodEarth",
     mark: "🌱",
-    tip: "The GoodEarth operator that looks up parcels, places properties on the map, and holds this office's plots. Enter its NIP-05 alias, or its npub. Leave it blank to use the public GoodEarth.",
-    placeholder: "goodearth@tollbooth-dpyc.org",
+    gives: "Parcels, soil, terrain and forecasts for your properties.",
+    usual: "The public GoodEarth",
+    change: "Use a different one",
+    restore: "Use the public GoodEarth",
+    tip: "Only for an office that runs its own GoodEarth.",
   },
   {
     key: "homedata_agent",
     peer: "homedata",
     name: "HomeData",
     mark: "🏡",
-    tip: "The HomeData agent that publishes this office's home snapshots. Enter its NIP-05 alias, or its npub. Its property lights up while the agent is publishing.",
-    placeholder: "home-data-agent@tollbooth-dpyc.org",
+    gives: "Sensors, devices and alerts for your homes.",
+    usual: "The home linked on each property",
+    change: "Add an office agent",
+    restore: "Remove the office agent",
+    tip: "Only for an office whose own HomeData agent reports on its homes.",
   },
 ] as const;
 
 type ServiceKey = (typeof SERVICES)[number]["key"];
-type Draft = Record<ServiceKey | "homedata_property_id", string>;
 type Tone = "ok" | "warn" | "bad" | "off";
 
 /** One service's light: green when it answers and you are connected, amber when you still need to connect. */
@@ -63,170 +68,163 @@ export function serviceIdentityProblem(value: string): string {
   return "Use a NIP-05 alias like name@domain, or an npub.";
 }
 
-function linksOf(services: OfficeServices | null): Draft {
-  return {
-    goodearth_service: services?.goodearth_service ?? "",
-    homedata_agent: services?.homedata_agent ?? "",
-    homedata_property_id: services?.homedata_property_id ?? "",
-  };
-}
-
 function short(npub: string): string {
   return npub.length > 24 ? `${npub.slice(0, 12)}…${npub.slice(-6)}` : npub;
 }
 
-/** Per-office links to the GoodEarth and HomeData services, for the principal or steward. */
+/** What GoodEarth and HomeData tell an office about its assets, and which of each it uses. */
 export function ConnectedServices() {
-  const { scope, crossOffice, officeRole, officeName } = useOffice();
+  const { scope, crossOffice, officeRole } = useOffice();
   const officeId = crossOffice ? "" : scope;
   const manage = canManageMembers(officeId ? officeRole(officeId) : "");
   const [saved, setSaved] = useState<OfficeServices | null>(null);
-  const [draft, setDraft] = useState<Draft>(linksOf(null));
+  const [changing, setChanging] = useState<{ key: ServiceKey; text: string } | null>(null);
   const [check, setCheck] = useState<ServicesCheck | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [checking, setChecking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
   const [problem, setProblem] = useState("");
-  const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "error">("idle");
+  // An answer for the office just left is dropped.
+  const current = useRef(officeId);
+  current.current = officeId;
 
-  function recheck() {
+  async function recheck() {
     setCheck(null);
-    checkOfficeServices(officeId)
-      .then(setCheck)
-      .catch((err: unknown) => setProblem(err instanceof Error ? err.message : "The connected services could not be checked."));
+    setProblem("");
+    setChecking(true);
+    try {
+      const answer = await checkOfficeServices(officeId);
+      if (current.current === officeId) setCheck(answer);
+    } catch (err) {
+      if (current.current === officeId) setProblem(folioFailureMessage(err, "The services could not be checked."));
+    } finally {
+      if (current.current === officeId) setChecking(false);
+    }
   }
 
-  function loadServices() {
-    if (!officeId || !manage) return;
-    setNote("");
+  function load() {
     setProblem("");
-    setCheck(null);
-    setLoading(true);
     getOfficeServices(officeId)
-      .then((answer) => {
-        setSaved(answer.services);
-        setDraft(linksOf(answer.services));
-      })
-      .catch((err: unknown) => {
-        setProblem(err instanceof Error ? err.message : "The connected services could not be read.");
-      })
-      .finally(() => setLoading(false));
+      .then((answer) => { if (current.current === officeId) setSaved(answer.services); })
+      .catch((err: unknown) => { if (current.current === officeId) setProblem(folioFailureMessage(err, "The services could not be read.")); });
   }
 
   useEffect(() => {
+    setSaved(null);
+    setChanging(null);
+    setCheck(null);
+    setChecking(false);
     setNote("");
     setProblem("");
-    setSaved(null);
-    setDraft(linksOf(null));
-    setSaveState("idle");
-    loadServices();
-    // The links are read whenever the office changes.
+    if (officeId && manage) load();
   }, [officeId, manage]);
 
-  async function save() {
+  async function save(key: ServiceKey, text: string) {
+    const issue = serviceIdentityProblem(text);
     setNote("");
-    setProblem("");
-    for (const service of SERVICES) {
-      const issue = serviceIdentityProblem(draft[service.key]);
-      if (issue) {
-        setProblem(`${service.name}: ${issue}`);
-        return;
-      }
-    }
+    setProblem(issue);
+    if (issue) return;
     setBusy(true);
-    setSaveState("saving");
     try {
-      const answer = await saveOfficeServices(officeId, {
-        goodearth_service: draft.goodearth_service.trim(),
-        homedata_agent: draft.homedata_agent.trim(),
-        homedata_property_id: draft.homedata_property_id,
-      });
+      const answer = await saveOfficeServices(officeId, { [key]: text.trim() });
+      if (current.current !== officeId) return;
       setSaved(answer.services);
-      setDraft(linksOf(answer.services));
-      setNote("Office links saved.");
-      setSaveState("saved");
+      setChanging(null);
+      setCheck(null);
+      setNote("Saved.");
     } catch (err) {
-      setProblem(err instanceof Error ? err.message : "The office links could not be saved.");
-      setSaveState("error");
+      setProblem(folioFailureMessage(err, "The service could not be saved."));
     } finally {
       setBusy(false);
     }
   }
 
-  const dirty = (Object.keys(draft) as (keyof Draft)[]).some((key) => draft[key].trim() !== (saved?.[key] ?? ""));
+  if (!officeId) return <p className="muted">Choose one family office to see its integrations.</p>;
+  if (!manage) return <p className="muted">The principal or steward looks after this office's integrations.</p>;
+  if (!saved) {
+    return problem ? (
+      <div className="nav-row">
+        <p role="alert" style={{ margin: 0 }}>{problem}</p>
+        <button type="button" className="chip" onClick={load}>Retry</button>
+      </div>
+    ) : <LoadingQuotes heading="Reading the integrations…" />;
+  }
 
   return (
-    <section className="card office-services" style={{ padding: "0.9rem" }} aria-labelledby="connected-services-heading">
-      <h2 id="connected-services-heading" className="display" style={{ fontSize: "1.15rem", margin: "0 0 0.7rem" }}>
-        Office services
-        <InfoTip label="About office services" text="Link this family office to the GoodEarth operator and HomeData agent it uses. Plot and home links live on each property." />
-      </h2>
-      {!officeId ? (
-        <p className="muted">Choose one family office to see its connected services.</p>
-      ) : !manage ? (
-        <p className="muted">The principal or steward links this office's services.</p>
-      ) : loading ? (
-        <LoadingQuotes heading="Reading the office services…" />
-      ) : (
-        <>
-          <div className="two">
-            {SERVICES.map((service) => {
-              const status = check?.[service.peer];
-              const light = loading ? { tone: "off" as Tone, text: "…" } : serviceLight(service.name, status);
-              return (
-                <article key={service.key} className="advisor" style={{ padding: "0.75rem 0.85rem" }}>
-                  <div className="meta-row">
-                    <strong>
-                      <span aria-hidden="true">{service.mark}</span> {service.name}
-                      <InfoTip label={`About the ${service.name} link`} text={service.tip} />
-                    </strong>
-                    <span className={`badge service-light service-${light.tone}`}>
-                      <span className="home-light" aria-hidden="true" />
-                      {light.text}
-                    </span>
-                  </div>
-                  <div className="kicker" style={{ marginTop: "0.4rem", display: "flex", alignItems: "center" }}>
-                    <label htmlFor={`service-${service.key}`}>NIP-05 or npub</label>
-                  </div>
+    <section className="office-services stack" aria-label="Services for your assets">
+      <div className="two">
+        {SERVICES.map((service) => {
+          const status = check?.[service.peer];
+          const light = status ? serviceLight(service.name, status) : null;
+          const own = saved[service.key];
+          const open = changing?.key === service.key ? changing : null;
+          const field = `service-${service.key}`;
+          return (
+            <article key={service.key} className="card" aria-labelledby={`${field}-name`}>
+              <div className="meta-row">
+                <h2 id={`${field}-name`} className="display"><span aria-hidden="true">{service.mark}</span> {service.name}</h2>
+                {light ? (
+                  <span className={`badge service-light service-${light.tone}`}>
+                    <span className="home-light" aria-hidden="true" />
+                    {light.text}
+                  </span>
+                ) : null}
+              </div>
+              <p>{service.gives}</p>
+              {open ? (
+                <form onSubmit={(event) => { event.preventDefault(); void save(service.key, open.text); }}>
+                  <label htmlFor={field}>Its NIP-05 alias or npub</label>
                   <input
-                    id={`service-${service.key}`}
+                    id={field}
                     className="field mono"
-                    value={draft[service.key]}
-                    placeholder="name@domain or npub1…"
-                    disabled={loading}
-                    onChange={(e) => setDraft((current) => ({ ...current, [service.key]: e.target.value }))}
+                    autoFocus
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    spellCheck={false}
+                    value={open.text}
+                    aria-describedby={`${field}-tip`}
+                    onChange={(event) => setChanging({ key: service.key, text: event.target.value })}
                   />
-                  {status?.npub || status?.endpoint ? (
-                    <p className="muted service-detail">
-                      {[status.npub && short(status.npub), status.endpoint && new URL(status.endpoint).host].filter(Boolean).map((part) => (
-                        <span key={String(part)} className="mono service-part">
-                          {part}
-                        </span>
-                      ))}
-                      {status.presence?.last_seen ? <span>Last seen {seenAt(status.presence.last_seen)}</span> : null}
-                    </p>
-                  ) : null}
-                  {(service.peer === "homedata" ? Boolean(status && !status.connected) : Boolean(status?.ok && !status.connected)) ? (
-                    <PeerConnect peer={service.peer} officeId={service.peer === "goodearth" ? officeId : ""} onConnected={recheck} />
-                  ) : null}
-                </article>
-              );
-            })}
-          </div>
-          <div className="nav-row" style={{ marginTop: "0.7rem" }}>
-            <button type="button" className="chip" onClick={recheck} disabled={loading}>
-              Check services
-            </button>
-            <span className="muted">{officeName(officeId)}</span>
-            <ActionButton action="save" accent onClick={() => void save()} disabled={busy || loading || !dirty}>
-              {saveState === "saving" ? "Saving…" : "Save links"}
-            </ActionButton>
-          </div>
-          {saveState === "saving" ? <p className="muted" role="status">Saving links…</p> : null}
-          {note ? <p className="muted" role="status">{note}</p> : null}
-          {problem ? <p role="alert">{problem}</p> : null}
-        </>
-      )}
+                  <p id={`${field}-tip`} className="muted">{service.tip}</p>
+                  {problem ? <p role="alert">{problem}</p> : null}
+                  <div className="nav-row">
+                    <ActionButton action="save" accent type="submit" disabled={busy || !open.text.trim() || open.text.trim() === own}>Save</ActionButton>
+                    <button type="button" className="chip" disabled={busy} onClick={() => { setChanging(null); setProblem(""); }}>Cancel</button>
+                    {own ? <button type="button" className="chip" disabled={busy} onClick={() => void save(service.key, "")}>{service.restore}</button> : null}
+                  </div>
+                </form>
+              ) : (
+                <div className="service-in-use">
+                  <p><span className="muted">In use</span><br /><span>{own || service.usual}</span></p>
+                  <button type="button" className="chip" aria-label={`${own ? "Change" : service.change}, ${service.name}`} onClick={() => { setNote(""); setProblem(""); setChanging({ key: service.key, text: own }); }}>
+                    {own ? "Change" : service.change}
+                  </button>
+                </div>
+              )}
+              {status?.npub || status?.endpoint ? (
+                <p className="muted service-detail">
+                  {[status.npub && short(status.npub), status.endpoint && new URL(status.endpoint).host].filter(Boolean).map((part) => (
+                    <span key={String(part)} className="mono service-part">
+                      {part}
+                    </span>
+                  ))}
+                  {status.presence?.last_seen ? <span>Last seen {seenAt(status.presence.last_seen)}</span> : null}
+                </p>
+              ) : null}
+              {status && !status.connected && (service.peer === "homedata" || status.ok) ? (
+                <PeerConnect peer={service.peer} officeId={service.peer === "goodearth" ? officeId : ""} onConnected={() => void recheck()} />
+              ) : null}
+            </article>
+          );
+        })}
+      </div>
+      <div className="nav-row">
+        <button type="button" className="chip" onClick={() => void recheck()} disabled={checking}>
+          {checking ? "Checking…" : "Check connections"}
+        </button>
+        {note ? <span className="muted" role="status">{note}</span> : null}
+      </div>
+      {problem && !changing ? <p role="alert">{problem}</p> : null}
     </section>
   );
 }
