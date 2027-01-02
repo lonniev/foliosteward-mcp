@@ -52,6 +52,8 @@ export interface SavedParcelProperty {
   field_sources: Record<string, { source_name: string; retrieved_at: string }>;
   goodearth_plot_id: string;
   location: PropertyLocation | null;
+  /** List rows only: whether the full record has a location. */
+  located?: boolean;
   homedata_home_id: string;
   homedata_homes?: { home_id: string; label?: string }[];
   estimated_value_usd?: number | null;

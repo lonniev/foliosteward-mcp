@@ -856,7 +856,8 @@ async def list_properties(
 
     Filter by tags with match all (default) or any. ``tags`` is a comma-separated
     list or a JSON array. Each row carries id, ref, name, tags, a photo ref, town,
-    and one headline figure. Parcel, boundary, notes, and geometry stay on the get.
+    one headline figure, and ``located``: whether it has a point on the map.
+    Parcel, boundary, notes, location, and geometry stay on the get.
     Pass cursor from nextCursor, or limit and offset.
     """
     store = await _ready(npub, "list_properties", office_id)

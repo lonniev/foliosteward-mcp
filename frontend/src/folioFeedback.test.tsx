@@ -399,6 +399,21 @@ describe("property geolocation and HomeData", () => {
     expect(residenceStatus).toHaveBeenCalledWith({ property_id: "prp-1" });
   });
 
+  it("flags only the property its list row says is off the map", async () => {
+    const listRow = (id: string, name: string, located?: boolean) => ({ id, office_id: "of1", name, town: "PANTON", tags: ["Property"], located });
+    vi.mocked(listProperties).mockResolvedValue({
+      ...emptyPage(), total: 3, rows: [listRow("prp-1", "Cottage", true), listRow("prp-2", "Woodlot", false), listRow("prp-3", "Orchard")],
+    } as never);
+    await openPropertyTab();
+    const row = async (name: string) => (await screen.findByRole("button", { name })).closest("tr") as HTMLElement;
+    expect(within(await row("Woodlot")).getByText("Not on the map")).toBeInTheDocument();
+    expect(within(await row("Cottage")).queryByText("Not on the map")).not.toBeInTheDocument();
+    expect(within(await row("Orchard")).queryByText("Not on the map")).not.toBeInTheDocument();
+    expect(within(await row("Cottage")).getByRole("cell", { name: "Panton" })).toBeInTheDocument();
+    const strip = screen.getByRole("list", { name: "Attention" });
+    expect(within(strip).getAllByRole("listitem").map((item) => item.textContent)).toEqual(["WoodlotNot on the map"]);
+  });
+
   it("tells a patron who is not a HomeData owner how to read the sensors", async () => {
     vi.mocked(listProperties).mockResolvedValue({ ...emptyPage(), total: 1, rows: [savedProperty().property] } as never);
     vi.mocked(propertyHomeStatus).mockResolvedValue(
