@@ -98,6 +98,14 @@ export function siteSummary(site: {
   return [...terrainFacts(site.terrain), ...soilFacts(site.soil), ...climateFacts(site.climate)];
 }
 
+/** Why the Land figure has nothing from GoodEarth, and what would bring it. */
+export function siteGap(site: { site_note?: string; site_code?: string; errors?: Record<string, string> } | null): string {
+  if (site?.site_code === "insufficient_balance") return "Add GoodEarth credits to read the soil and terrain";
+  if (site?.site_code === "goodearth_connect") return "Connect GoodEarth to read the soil and terrain";
+  if (site?.errors?.terrain || site?.errors?.soil) return "GoodEarth did not answer. Try later.";
+  return site?.site_note || "GoodEarth has no soil or terrain for this ground";
+}
+
 export function isStatusWord(value: string): boolean {
   return STATUS_WORDS.has(value.trim().toLowerCase());
 }

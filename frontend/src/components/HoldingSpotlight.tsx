@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { AssetSpread } from "./AssetSpread.tsx";
+import { AssetTasks } from "./AssetTasks.tsx";
 import { AttachmentsPanel } from "./AttachmentsPanel.tsx";
 import { CommissionsPanel } from "./CommissionsPanel.tsx";
 import { HomeDataBadge } from "./HomeDataBadge.tsx";
@@ -36,6 +37,7 @@ export function AssetRecord({ asset }: { asset: LiveAsset }) {
           monthly_carrying_cost_usd: asset.monthly_carrying_cost_usd,
         }}
       />
+      <AssetTasks heading officeId={asset.office_id} kind="asset" id={asset.id} name={asset.name} canWrite={false} />
       <PropertyWeather propertyId={asset.id} propertyName={asset.name} />
       {asset.category === "house" || tagsFromRecord(asset, "asset").some((tag) => tagKey(tag) === "house") ? (
         <ResidenceCard assetId={asset.id} canLink={false} />
