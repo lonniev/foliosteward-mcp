@@ -4,6 +4,7 @@ import { generateSecretKey, getPublicKey, nip19 } from "nostr-tools";
 import { setSessionNsec, setStoredNpub } from "@tollbooth-dpyc/web";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App.tsx";
+import { toolName } from "./pages/Profile.tsx";
 import { serviceIdentityProblem } from "./components/ConnectedServices.tsx";
 import type { ParcelCandidate } from "./data/parcels.ts";
 
@@ -394,9 +395,24 @@ describe("property geolocation and HomeData", () => {
     expect(within(records).getByText("44.00333, -73.12346")).toBeInTheDocument();
     await userEvent.click(within(records).getByRole("button", { name: "Close" }));
     await userEvent.click(document.querySelector('[data-tile="home"]') as HTMLElement);
-    expect((await screen.findAllByText(/Last snapshot|Last seen/)).length).toBeGreaterThan(0);
-    expect(screen.getAllByText(/reachable/).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText(/^Heard /)).length).toBeGreaterThan(0);
+    expect(screen.getByText("Online")).toBeInTheDocument();
     expect(residenceStatus).toHaveBeenCalledWith({ property_id: "prp-1" });
+  });
+
+  it("flags only the property its list row says is off the map", async () => {
+    const listRow = (id: string, name: string, located?: boolean) => ({ id, office_id: "of1", name, town: "PANTON", tags: ["Property"], located });
+    vi.mocked(listProperties).mockResolvedValue({
+      ...emptyPage(), total: 3, rows: [listRow("prp-1", "Cottage", true), listRow("prp-2", "Woodlot", false), listRow("prp-3", "Orchard")],
+    } as never);
+    await openPropertyTab();
+    const row = async (name: string) => (await screen.findByRole("button", { name })).closest("tr") as HTMLElement;
+    expect(within(await row("Woodlot")).getByText("Not on the map")).toBeInTheDocument();
+    expect(within(await row("Cottage")).queryByText("Not on the map")).not.toBeInTheDocument();
+    expect(within(await row("Orchard")).queryByText("Not on the map")).not.toBeInTheDocument();
+    expect(within(await row("Cottage")).getByRole("cell", { name: "Panton" })).toBeInTheDocument();
+    const strip = screen.getByRole("list", { name: "Attention" });
+    expect(within(strip).getAllByRole("listitem").map((item) => item.textContent)).toEqual(["WoodlotNot on the map"]);
   });
 
   it("tells a patron who is not a HomeData owner how to read the sensors", async () => {
@@ -477,7 +493,7 @@ describe("steward labels", () => {
     expect(screen.queryByRole("heading", { name: /Connected services/ })).not.toBeInTheDocument();
   });
 
-  it("lays out Profile with the SDK AccountPage masonry and padded cards", async () => {
+  it("lays out Profile with the SDK AccountPage masonry and the app's own preferences", async () => {
     signInForTest();
     window.history.pushState({}, "", "/profile");
     render(<App />);
@@ -485,7 +501,25 @@ describe("steward labels", () => {
     const bodies = document.querySelectorAll("[data-masonry]");
     expect(bodies.length).toBeGreaterThan(0);
     for (const body of bodies) expect(body.className).toBe("");
-    expect(document.querySelectorAll(".account-card").length).toBeGreaterThan(2);
+    for (const name of ["Theme", "Text size"]) expect(screen.getByRole("radiogroup", { name })).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "Time zone" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Sponsorship" })).toBeInTheDocument();
     expect(within(document.body).getByRole("button", { name: "Sign out" })).toBeInTheDocument();
+  });
+
+  it("sets About as a colophon: named links and no bare dash", async () => {
+    signInForTest();
+    window.history.pushState({}, "", "/profile");
+    render(<App />);
+    const about = (await screen.findByText("About")).closest("details")!;
+    expect(about).toHaveTextContent("Not reported");
+    expect(within(about).getByRole("link", { name: "foliosteward-mcp" })).toHaveAttribute("href", "https://github.com/lonniev/foliosteward-mcp");
+    expect(within(about).getByRole("link", { name: "Apache 2.0" })).toBeInTheDocument();
+    expect(within(about).getByRole("link", { name: /64\/045,999/ })).toBeInTheDocument();
+    expect(document.querySelectorAll('[data-account-group="about"]')).toHaveLength(1);
+  });
+
+  it("names a tool in words on the Profile statement", () => {
+    expect(toolName("foliosteward_list_family_offices")).toBe("List family offices");
   });
 });

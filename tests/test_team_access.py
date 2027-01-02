@@ -151,7 +151,7 @@ async def test_crew_complete_an_sop_as_themselves_and_move_only_their_own_task(h
     mine = (await _call("save_task", office_id=office, title="Weed", assignee_ref=format_ref("staff", office, staff["staff"]["id"]), npub=owner))["task"]["id"]
     other = (await _call("save_task", office_id=office, title="Mow", npub=owner))["task"]["id"]
     assert (await _call("save_task", office_id=office, task_id=mine, status="done", npub=al))["task"]["status"] == "done"
-    for change in ({"task_id": mine, "title": "Rest"}, {"task_id": mine, "due": "2099-01-01"}, {"task_id": other, "status": "done"}, {"title": "New"}):
+    for change in ({"task_id": mine, "title": "Rest"}, {"task_id": mine, "due": "2099-01-01"}, {"task_id": mine, "estimated_hours": 9}, {"task_id": mine, "description": "Rest"}, {"task_id": other, "status": "done"}, {"title": "New"}):
         with pytest.raises(FolioError):
             await _call("save_task", office_id=office, npub=al, **change)
     await _call("delete_staff", staff_id=staff["staff"]["id"], npub=owner)

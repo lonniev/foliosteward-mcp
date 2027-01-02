@@ -47,6 +47,7 @@ import { BudgetsPanel } from "../components/BudgetsPanel.tsx";
 import { TasksPanel } from "../components/TasksPanel.tsx";
 import { AttachmentsPanel } from "../components/AttachmentsPanel.tsx";
 import { folioRecordRef, WHOLE_LIST, type Page } from "../lib/mcp.ts";
+import { placeText } from "../lib/places.ts";
 import { assetTrophy, usd } from "../lib/trophy.ts";
 import { mergeTagCounts, serializeTags, tagsFromRecord, tagsInUse, type TagMatch } from "../lib/tags.ts";
 import { TagPicker } from "../components/TagPicker.tsx";
@@ -80,6 +81,9 @@ type HoldingRow = {
 
 const SUBJECT_PAGE = WHOLE_LIST;
 
+/** A list row leaves the location out, so only its own word that there is none counts. */
+const OFF_THE_MAP = "Not on the map";
+
 type AttentionItem = { id: string; name: string; reason: string };
 
 function todayIso(): string {
@@ -105,10 +109,7 @@ function attentionItems(
     }
   }
   for (const row of properties) {
-    if (!row.location) items.push({ id: `loc-${row.id}`, name: row.name, reason: "Not located" });
-    if (tagsFromRecord(row, "property").some((tag) => tag.toLowerCase() === "property") && !row.goodearth_plot_id) {
-      items.push({ id: `plot-${row.id}`, name: row.name, reason: "No plot" });
-    }
+    if (row.located === false) items.push({ id: `loc-${row.id}`, name: row.name, reason: OFF_THE_MAP });
   }
   void assets;
   return items;
@@ -120,7 +121,7 @@ function rowAttention(row: HoldingRow, tasks: LiveTask[]): string {
   const hits = tasks.filter((task) => task.status !== "done" && task.subject_ref === ref);
   if (hits.some((task) => task.due && task.due.slice(0, 10) < today)) return "Overdue";
   if (hits.some((task) => task.status === "open")) return "Open work";
-  if (row.property && !row.property.location) return "Not located";
+  if (row.property?.located === false) return OFF_THE_MAP;
   return "—";
 }
 
@@ -252,7 +253,7 @@ export default function Steward({ hideHeader = false, section = "properties" }: 
         kind: "property" as const,
         name: row.name,
         tags: tagsFromRecord(row, "property"),
-        place: row.town || row.address || "—",
+        place: placeText(row.town || row.address) || "—",
         value: row.estimated_value_usd ?? row.assessed_total ?? null,
         spec: row.acreage == null ? "—" : String(row.acreage),
         property: row,

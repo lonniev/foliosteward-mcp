@@ -1,8 +1,9 @@
 import { useState } from "react";
-import { PageControls, useAppShell, useUnits } from "@tollbooth-dpyc/web/react";
-import { clampPage, formatHumidity, formatTemperatureRange } from "@tollbooth-dpyc/web";
+import { PageControls, useAppShell } from "@tollbooth-dpyc/web/react";
+import { clampPage } from "@tollbooth-dpyc/web";
 import { PAGE_CONTROLS, pageFromOffset } from "../lib/tableUi.ts";
 import { EmptyState } from "./FolioNotice.tsx";
+import { HomeBoard } from "./HomeBoard.tsx";
 import { LoadingQuotes } from "./LoadingQuotes.tsx";
 import { PeerConnect } from "./PeerConnect.tsx";
 import {
@@ -17,7 +18,6 @@ import {
   type ResidenceStatus,
 } from "../lib/mcp.ts";
 import { useFolioLoad } from "../lib/useFolioLoad.ts";
-import { seenAt } from "../lib/places.ts";
 
 const PAGE = 20;
 
@@ -51,15 +51,18 @@ export function ResidenceCard({
   homeId,
   canLink,
   preloaded,
+  onRetry,
 }: {
   propertyId?: string;
   assetId?: string;
   homeId?: string;
   canLink: boolean;
+  /** The page's own answer, so nothing is read twice. */
   preloaded?: ResidenceStatus | null;
+  /** Reads the page's own answer again. Goes with `preloaded`. */
+  onRetry?: () => void;
 }) {
   const { session } = useAppShell();
-  const units = useUnits();
   const key = propertyId || assetId || "";
   const [offset, setOffset] = useState(0);
   const fetched = useFolioLoad(session.signedIn && Boolean(key) && preloaded === undefined, `residence:${key}:${homeId || ""}`, async () => {
@@ -73,7 +76,7 @@ export function ResidenceCard({
     }
   }, "HomeData could not be read.");
   const load = preloaded !== undefined
-    ? { data: preloaded, failed: false, fault: null, message: "", loading: false, retry: fetched.retry }
+    ? { data: preloaded, failed: false, fault: null, message: "", loading: false, retry: onRetry ?? fetched.retry }
     : fetched;
   const homes = useFolioLoad(session.signedIn && canLink, `homes:${key}:${offset}`, () => listMyHomes(PAGE, offset));
   const [note, setNote] = useState("");
@@ -140,24 +143,30 @@ export function ResidenceCard({
   if (status.error_code === "homedata_connect") {
     return <PeerConnect peer="homedata" onConnected={load.retry} />;
   }
+  const linkedHomes = status.homes?.length ? status.homes : [status];
+  const linkedIds = new Set(status.linked ? linkedHomes.map((home) => home.home_id) : [homeId]);
+  const choices = homeRows.filter((home) => !linkedIds.has(home.home_id));
+  const more = choices.length > 0 || total > PAGE;
+  const unconnected = homes.failed && /connect homedata/i.test(homes.message);
+  // Once a home is linked, choosing one only adds another, so it shows only when there is another to add.
   const picker = canLink ? (
     <>
-      {homeRows.length === 0 && homes.data ? (
-        <p className="muted">No HomeData homes with a home.id for this npub yet.</p>
-      ) : (
-        <label>
-          Home
-          <select className="field" defaultValue="" onChange={(e) => e.target.value && void link(e.target.value)}>
+      {unconnected ? <PeerConnect peer="homedata" onConnected={homes.retry} /> : null}
+      {more ? (
+        <label className="hm-link">
+          {status.linked ? "Add another home" : "Home"}
+          <select className="field" value="" onChange={(e) => e.target.value && void link(e.target.value)}>
             <option value="">Choose a home</option>
-            {homeRows.map((home) => (
+            {choices.map((home) => (
               <option key={home.home_id} value={home.home_id}>
-                {home.label || home.home || home.home_id}
-                {home.role ? ` · ${home.role}` : ""}
+                {home.label || home.home || "Unnamed home"}
               </option>
             ))}
           </select>
         </label>
-      )}
+      ) : !status.linked && homes.data ? (
+        <p className="muted">HomeData has no homes for you to link yet.</p>
+      ) : null}
       {total > PAGE ? (
         <PageControls
           page={clampPage(pageFromOffset(offset, PAGE), total, PAGE)}
@@ -187,7 +196,6 @@ export function ResidenceCard({
       </section>
     );
   }
-  const linkedHomes = status.homes?.length ? status.homes : [status];
   return (
     <section aria-label="Residence" className="stack" style={{ marginTop: "0.7rem" }}>
       {linkedHomes.map((item) => {
@@ -199,78 +207,7 @@ export function ResidenceCard({
             </div>
           );
         }
-        const summary = item.summary;
-        const attention = item.role === "owner" ? summary?.attention ?? [] : [];
-        return (
-          <div key={item.home_id || item.home} className="stack">
-            <div className="meta-row">
-              <div className="kicker">{item.label || item.home || "Residence"}</div>
-              <span className={item.publishing === "live" ? "badge badge-ok" : "badge badge-warn"}>
-                {item.publishing_label || (item.publishing === "late" ? "Stale" : item.publishing === "live" ? "Live" : "Silent")}
-              </span>
-            </div>
-            <p className="muted">
-              {item.last_snapshot_at ? `Last snapshot ${seenAt(item.last_snapshot_at)}` : "No snapshot yet."}
-              {item.role ? ` · ${item.role}` : ""}
-            </p>
-            {summary ? (
-              <p className="home-counts">
-                <span className="num">{summary.devices}</span> devices · <span className="num">{summary.reachable}</span> reachable
-                {summary.unreachable ? (
-                  <>
-                    {" "}
-                    · <span className="num">{summary.unreachable}</span> offline
-                  </>
-                ) : null}
-                {summary.battery_low ? (
-                  <>
-                    {" "}
-                    · <span className="num">{summary.battery_low}</span> low battery
-                  </>
-                ) : null}
-              </p>
-            ) : null}
-            {summary?.ranges
-              ? Object.entries(summary.ranges).map(([kind, range]) => (
-                  <div key={kind} className="meta-row">
-                    <span className="muted">{kind}</span>
-                    <span className="num">
-                      {kind.toLowerCase().includes("temp")
-                        ? formatTemperatureRange(range.min, range.max, range.unit || "C", units)
-                        : kind.toLowerCase().includes("humid")
-                          ? `${formatHumidity(range.min)}–${formatHumidity(range.max)}`
-                          : `${Math.round(range.min * 10) / 10}–${Math.round(range.max * 10) / 10}${range.unit ? ` ${range.unit}` : ""}`}
-                    </span>
-                  </div>
-                ))
-              : null}
-            {summary?.rooms?.length ? (
-              <div className="home-rooms">
-                {summary.rooms.map((room) => (
-                  <section key={room.name} className="home-room">
-                    <div className="kicker">{room.name}</div>
-                    <ul className="home-device-list">
-                      {room.devices.map((device) => (
-                        <li key={`${room.name}-${device.name}`} className={device.reachable ? "" : "home-device-offline"}>
-                          {device.name}
-                          {device.reachable ? "" : " · Offline"}
-                        </li>
-                      ))}
-                    </ul>
-                  </section>
-                ))}
-              </div>
-            ) : attention.length ? (
-              <ul className="home-device-list">
-                {attention.map((row) => (
-                  <li key={`${row.room}-${row.accessory}`} className="home-device-offline">
-                    {row.accessory} · {row.room} · Offline
-                  </li>
-                ))}
-              </ul>
-            ) : null}
-          </div>
-        );
+        return <HomeBoard key={item.home_id || item.home} home={item} />;
       })}
       {picker}
       {note ? <p className="muted">{note}</p> : null}

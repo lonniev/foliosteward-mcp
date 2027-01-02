@@ -200,8 +200,10 @@ describe("signed-in folio truth", () => {
 
     await user.click(screen.getByRole("link", { name: "People" }));
     expect(await screen.findByText("No people on this folio yet.")).toBeInTheDocument();
-    expectDecorativeScene("/images/falconry.jpg");
-    expect(document.querySelector(".empty-state.compact img.estate-scene")).toHaveAttribute("src", "/images/falconry.jpg");
+    const portrait = document.querySelector(".empty-state img.empty-portrait");
+    expect(portrait).toHaveAttribute("src", "/images/person-principal.jpg");
+    expect(portrait).toHaveAttribute("alt", "");
+    expect(portrait).toHaveAttribute("aria-hidden", "true");
     expect(document.body.textContent).not.toMatch(SAMPLE);
 
     await user.click(screen.getByRole("link", { name: "Decisions" }));

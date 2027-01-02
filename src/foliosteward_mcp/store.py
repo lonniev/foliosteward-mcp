@@ -147,6 +147,7 @@ _DDL = [
         id TEXT NOT NULL, steward_npub TEXT NOT NULL, office_id TEXT NOT NULL,
         title TEXT NOT NULL, subject_ref TEXT, subject TEXT, assignee_ref TEXT, assignee TEXT,
         priority TEXT, status TEXT NOT NULL, due TEXT, completed_on TEXT, sop_id TEXT,
+        description TEXT, crew TEXT, estimated_hours DOUBLE PRECISION,
         created_at TIMESTAMPTZ DEFAULT NOW(), updated_at TIMESTAMPTZ DEFAULT NOW(),
         PRIMARY KEY (steward_npub, id))""",
     """CREATE TABLE IF NOT EXISTS foliosteward_commissions (
@@ -417,6 +418,9 @@ _PROPERTY_COLUMNS = [
     "ALTER TABLE foliosteward_work_orders ADD COLUMN IF NOT EXISTS moved_at TIMESTAMPTZ",
     "ALTER TABLE foliosteward_sop_runs ADD COLUMN IF NOT EXISTS work_order_id TEXT",
     "ALTER TABLE foliosteward_sop_runs ADD COLUMN IF NOT EXISTS task_id TEXT",
+    "ALTER TABLE foliosteward_tasks ADD COLUMN IF NOT EXISTS description TEXT",
+    "ALTER TABLE foliosteward_tasks ADD COLUMN IF NOT EXISTS crew TEXT",
+    "ALTER TABLE foliosteward_tasks ADD COLUMN IF NOT EXISTS estimated_hours DOUBLE PRECISION",
 ]
 
 # The records an old free-text field may have named.
@@ -493,7 +497,7 @@ _TASK_MOVES = [
 FILTERS = {
     "category", "status", "property_id", "estate_id", "staff_id", "priority",
     "jurisdiction_code", "obligation_type", "review", "vendor_id",
-    "subject_ref", "assignee_ref", "kind", "role", "archived", "cadence", "sop_id",
+    "subject_ref", "assignee_ref", "crew", "kind", "role", "archived", "cadence", "sop_id",
     "fiscal_year", "budget_id", "folder_path", "reference", "policy_number",
 }
 

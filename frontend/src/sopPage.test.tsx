@@ -336,6 +336,14 @@ describe("Tasks", () => {
     vi.mocked(saveTask).mockResolvedValue({ success: true, task: TASK });
   });
 
+  it("offers one New Task button when there are no Tasks", async () => {
+    vi.mocked(listTasks).mockResolvedValue(empty);
+    signInForTest();
+    render(<App />);
+    expect(await screen.findByText("No Tasks on this folio yet.")).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "New Task" })).toHaveLength(1);
+  });
+
   it("saves a new Task with its place, who does it, and the SOP it follows", async () => {
     signInForTest();
     const user = userEvent.setup();
@@ -365,6 +373,39 @@ describe("Tasks", () => {
     await user.click(await form.findByRole("option", { name: /Pat/ }));
     await user.click(form.getByRole("button", { name: "Save" }));
     expect(saveTask).toHaveBeenCalledWith({ office_id: "off-1", task_id: "tsk-1", assignee_ref: "folio://office/off-1/staff/stf-1" });
+  });
+
+  it("shows a Task's crew, estimate, and instructions, and sends only what changed in them", async () => {
+    signInForTest();
+    const full = { ...TASK, crew: "Grounds Crew", estimated_hours: 1, description: "Stack it by the path." };
+    folioHolds({ "folio://office/off-1/task/tsk-1": full });
+    vi.mocked(listTasks).mockResolvedValue({ ...empty, total: 1, rows: [{ ...TASK, crew: full.crew, estimated_hours: full.estimated_hours }] });
+    const user = userEvent.setup();
+    render(<App />);
+    const row = within((await screen.findByText("Change the tractor over")).closest("tr")!);
+    expect(row.getByText("Grounds Crew")).toBeVisible();
+    expect(row.getByText("1 hour")).toBeVisible();
+    await user.click(row.getByRole("button", { name: "Edit Change the tractor over" }));
+    const form = within(await screen.findByRole("dialog", { name: "Edit Task" }));
+    await waitFor(() => expect(form.getByLabelText("Instructions")).toHaveValue("Stack it by the path."));
+    await user.clear(form.getByLabelText("Estimated hours"));
+    await user.type(form.getByLabelText("Instructions"), " Cover it.");
+    await user.click(form.getByRole("button", { name: "Save" }));
+    expect(saveTask).toHaveBeenCalledWith({ office_id: "off-1", task_id: "tsk-1", estimated_hours: 0, description: "Stack it by the path. Cover it." });
+  });
+
+  it("never clears instructions it could not read", async () => {
+    signInForTest();
+    folioHolds({});
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(await screen.findByRole("button", { name: "Edit Change the tractor over" }));
+    const form = within(await screen.findByRole("dialog", { name: "Edit Task" }));
+    expect(await form.findByRole("alert")).toBeVisible();
+    expect(form.getByLabelText("Instructions")).toBeDisabled();
+    await user.type(form.getByLabelText("Crew"), "Grounds Crew");
+    await user.click(form.getByRole("button", { name: "Save" }));
+    expect(saveTask).toHaveBeenCalledWith({ office_id: "off-1", task_id: "tsk-1", crew: "Grounds Crew" });
   });
 
   it("links the SOP, and puts a status back when it could not be saved", async () => {
