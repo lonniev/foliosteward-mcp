@@ -394,8 +394,8 @@ describe("property geolocation and HomeData", () => {
     expect(within(records).getByText("44.00333, -73.12346")).toBeInTheDocument();
     await userEvent.click(within(records).getByRole("button", { name: "Close" }));
     await userEvent.click(document.querySelector('[data-tile="home"]') as HTMLElement);
-    expect((await screen.findAllByText(/Last snapshot|Last seen/)).length).toBeGreaterThan(0);
-    expect(screen.getAllByText(/reachable/).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText(/^Heard /)).length).toBeGreaterThan(0);
+    expect(screen.getByText("Online")).toBeInTheDocument();
     expect(residenceStatus).toHaveBeenCalledWith({ property_id: "prp-1" });
   });
 

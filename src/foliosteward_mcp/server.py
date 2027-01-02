@@ -2567,7 +2567,7 @@ async def link_residence_home(
 @tool
 @runtime.paid_tool(RESIDENCE_STATUS_UUID)
 async def residence_status(property_id: str = "", asset_id: str = "", npub: PatronNpub = "") -> dict[str, Any]:
-    """Latest HomeData snapshot for a linked residence: rooms, devices, and taken_at."""
+    """Latest HomeData snapshot for a linked residence: rooms, devices, what each device reads, and taken_at."""
     store = await _ready(npub, "residence_status")
     try:
         kind = "properties" if property_id else "assets"

@@ -218,3 +218,29 @@ async def test_peer_finish_requires_a_valid_proof(monkeypatch):
     answers["receive_npub_proof"] = {"success": False, "error": "No reply found on the pinned relay (wss://relay.tollbooth-dpyc.org)."}
     with pytest.raises(Exception, match="not confirmed"):
         await client.finish_connect(_npub(), "live-yarn-28")
+
+
+def test_an_owner_sees_what_each_device_reads():
+    from foliosteward_mcp.homedata import residence_view
+
+    def reading(characteristic, value, service="8A", unit=None):
+        return {"characteristic_type": f"{characteristic:0>8}-0000-1000-8000-0026BB765291",
+                "service_type": f"{service:0>8}-0000-1000-8000-0026BB765291", "value": value, "unit": unit}
+
+    view = residence_view({"home": "Farmhouse", "devices": [
+        {"accessory": "OfficeTado", "room": "Office", "readings": [
+            reading("11", 20.5, "4A", "°C"), reading("35", 21, "4A", "°C"), reading("F", 1, "4A"), reading("23", "OfficeTado")]},
+        {"accessory": "Power strip", "room": "Office", "readings": [reading("25", False, "47"), reading("25", True, "47")]},
+        {"accessory": "tado Bridge", "room": "Office", "readings": []},
+        {"accessory": "Front Door Lock", "room": "Hall", "readings": [reading("1D", 1, "45")]},
+    ]})
+    tado, strip, bridge = view["devices"]
+    assert tado["type"] == "thermostat"
+    assert tado["readings"] == [
+        {"kind": "temperature", "value": 20.5, "unit": "°C"},
+        {"kind": "target_temperature", "value": 21.0, "unit": "°C"},
+        {"kind": "heating", "value": 1.0, "unit": ""},
+    ]
+    assert (strip["type"], strip["readings"]) == ("outlet", [{"kind": "power", "value": 1, "unit": ""}])
+    assert (bridge["type"], bridge["readings"]) == ("", [])
+    assert view["rooms"][0]["devices"][0] == tado
