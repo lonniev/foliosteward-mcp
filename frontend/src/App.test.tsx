@@ -174,7 +174,7 @@ describe("harness", () => {
     const user = userEvent.setup();
     render(<App />);
     await user.click(screen.getByRole("link", { name: "Harness" }));
-    expect(screen.getByText("Bring the AI you already use.")).toBeInTheDocument();
+    expect(screen.getByText(/^With FolioSteward™, you and your asset manager steward/)).toBeInTheDocument();
     const journey = screen.getByRole("figure", { name: "How one request travels" });
     const steps = within(journey).getAllByRole("listitem").map((step) => step.textContent);
     expect(steps).toHaveLength(6);
@@ -189,7 +189,7 @@ describe("harness", () => {
   it("tells a guest honestly, with a Retry, when the playbooks cannot be read", async () => {
     window.history.pushState({}, "", "/harness");
     render(<App />);
-    expect(screen.getByText("Bring the AI you already use.")).toBeInTheDocument();
+    expect(screen.getByText(/^With FolioSteward™, you and your asset manager steward/)).toBeInTheDocument();
     expect(await screen.findByRole("button", { name: "Retry" })).toBeInTheDocument();
     expect(screen.queryByLabelText("Playbook")).not.toBeInTheDocument();
   });
