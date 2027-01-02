@@ -1,0 +1,3 @@
+- The Renewals section is gone. The policy's paper is a Vault file, and the yearly job of renewing it is an SOP. An old `/folio/renewals` link opens SOPs.
+- An insurance file in the Vault now shows its insurer, cover, policy number, premium, and who to call.
+- An asset whose insurance has run out with no later term now says so on its page, where the line used to disappear.

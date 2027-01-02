@@ -1656,6 +1656,8 @@ export interface LivePolicy {
   premium_usd?: number | null;
   covers?: { subject_ref: string; label?: string; limit_usd?: number | null }[];
   vendor_name?: string;
+  /** The declarations page in the Vault. */
+  document_id?: string;
 }
 
 export async function listPolicies(

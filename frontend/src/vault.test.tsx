@@ -37,6 +37,7 @@ vi.mock("./lib/mcp.ts", async (importOriginal) => {
     listStaff: vi.fn(),
     listTasks: vi.fn(),
     listSops: vi.fn(),
+    listPolicies: vi.fn(),
     listBudgets: vi.fn(),
     listExpenses: vi.fn(),
     budgetSummary: vi.fn(),
@@ -55,6 +56,7 @@ import {
   listOffices,
   listPendingOfficeInvites,
   listPeople,
+  listPolicies,
   listProperties,
   listSops,
   listStaff,
@@ -399,6 +401,18 @@ describe("assets that cite a file", () => {
     expect(cites).toHaveTextContent("Forks · insurance policy");
     expect(within(cites).getByRole("link", { name: "Barn" })).toHaveAttribute("href", "/folio/properties?open=property%2Fprp-1");
     expect(screen.getByRole("navigation", { name: "Pages" })).toHaveTextContent("Page 1 of 1");
+  });
+
+  it.each(["steward", "principal"])("tells in the %s lens what the policy on its paper says", async (lens) => {
+    const policy = { office_id: "off-1", coverage: "physical_damage", effective_on: "2026-01-27", expires_on: "2027-01-27" };
+    vi.mocked(listPolicies).mockResolvedValue({ ...empty, total: 2, rows: [
+      { ...policy, id: "pol-1", policy_number: "P-1", carrier: "Sample Mutual", premium_usd: 250, vendor_name: "Sample Agency", document_id: vaultRows[0].id },
+      { ...policy, id: "pol-2", policy_number: "P-2", carrier: "Other Mutual" },
+    ] });
+    const user = await openVault(lens, [cite("asset", "ast-1", "Tractor")]);
+    if (lens === "steward") await user.click(screen.getByRole("button", { name: vaultRows[0].title }));
+    expect((await screen.findByText("Sample Mutual")).closest("dl")).toHaveTextContent(/Physical damage.*P-1.*\$250.*Sample Agency/);
+    expect(screen.queryByText("Other Mutual")).not.toBeInTheDocument();
   });
 
   it.each([["steward", "dialog", "Edit asset"], ["principal", "heading", "Tractor"]])("opens the asset in the %s lens", async (lens, role, name) => {

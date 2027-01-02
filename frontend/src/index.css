@@ -4904,7 +4904,8 @@ main:has(> :is(.folio-page, .people-page, .vault-page)[data-lens="principal"]) {
 
 .file-words dl {
   display: grid;
-  gap: 0.9rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+  gap: 0.9rem 1.5rem;
 }
 
 .file-words dt {

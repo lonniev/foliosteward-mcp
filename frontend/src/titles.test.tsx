@@ -73,7 +73,6 @@ const PAGES = [
   ["/folio/tasks", "Tasks"],
   ["/folio/sops", "SOPs"],
   ["/folio/budgets", "Budgets"],
-  ["/folio/renewals", "Renewals"],
   ["/folio/commissions", "Commissions"],
   ["/folio/purser", "Purser"],
   ["/steward", "Assets"],
