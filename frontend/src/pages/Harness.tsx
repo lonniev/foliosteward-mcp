@@ -32,10 +32,8 @@ export default function Harness() {
       <div>
         <PageHeader title={t("link.harness")} />
         <div className="harness-lead">
-          <p className="display">{t("harness.lead")}</p>
-          <p>
-            {t("harness.intro")}
-          </p>
+          <p>{t("harness.lead")}</p>
+          <p>{t("harness.intro")}</p>
         </div>
       </div>
 
