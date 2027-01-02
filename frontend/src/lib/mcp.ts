@@ -1333,6 +1333,16 @@ export async function linkResidenceHome(args: {
   return saved;
 }
 
+export interface HomeDevice {
+  name: string;
+  room: string;
+  reachable: boolean;
+  low_battery?: boolean;
+  /** thermostat, light, fan, shade, outlet or switch. Blank for a plain sensor or a bridge. */
+  type?: string;
+  readings?: { kind: string; value: number; unit: string }[];
+}
+
 export interface ResidenceStatus {
   success: boolean;
   linked: boolean;
@@ -1354,8 +1364,8 @@ export interface ResidenceStatus {
     ranges?: Record<string, { min: number; max: number; unit: string; sensors: number }>;
     states?: Record<string, { active: number; sensors: number }>;
     attention?: { accessory: string; room: string; flags: string[] }[];
-    rooms?: { name: string; devices: { name: string; room: string; reachable: boolean; low_battery?: boolean }[] }[];
-    device_rows?: { name: string; room: string; reachable: boolean; low_battery?: boolean }[];
+    rooms?: { name: string; devices: HomeDevice[] }[];
+    device_rows?: HomeDevice[];
   };
   error?: string;
   error_code?: string;

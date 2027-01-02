@@ -3190,23 +3190,6 @@ th.num .table-sort {
   margin: 0.2rem 0;
 }
 
-.home-rooms {
-  display: grid;
-  gap: 0.45rem;
-}
-
-.home-device-list {
-  list-style: none;
-  margin: 0.2rem 0 0;
-  padding: 0;
-  display: grid;
-  gap: 0.15rem;
-}
-
-.home-device-offline {
-  color: var(--warn, #8a5a00);
-}
-
 .attention-strip {
   list-style: none;
   margin: 0;
@@ -6123,6 +6106,172 @@ main:has(> :is(.folio-page, .people-page, .vault-page)[data-lens="principal"]) {
   flex-wrap: wrap;
   align-items: center;
   gap: 0.6rem;
+}
+
+/* The Home dashboard shares the weather board's head and tiles. */
+.hm-heard {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.3rem;
+}
+
+/* One or two even rows; a row a tile short stretches to fill its width. */
+.hm-tiles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  margin: 0;
+}
+
+.hm-tiles > .wx-tile {
+  flex: 1 1 calc(50% - 0.6rem);
+}
+
+@container (min-width: 36rem) {
+  .hm-tiles > .wx-tile {
+    flex-basis: calc(100% / var(--across) - 0.6rem);
+  }
+}
+
+.wx-tile.is-alert {
+  border-color: var(--bad);
+}
+
+.is-alert .wx-value,
+.hm-room .is-alert {
+  color: var(--bad);
+}
+
+.hm-silent {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.35rem 1rem;
+  padding: 0.65rem 0.8rem;
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--warn);
+  border-radius: 0.5rem;
+  background: var(--card-2);
+}
+
+.hm-silent h4,
+.hm-room h4 {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+.hm-silent svg {
+  display: inline;
+  color: var(--warn);
+  vertical-align: -0.15em;
+}
+
+.hm-silent ul,
+.hm-room ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hm-silent ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2rem 1rem;
+}
+
+/* Columns, not a grid: rooms differ in height and should pack without gaps. */
+.hm-rooms {
+  columns: 15rem;
+  column-gap: 0.6rem;
+}
+
+.hm-room {
+  margin-bottom: 0.6rem;
+  padding: 0.75rem 0.85rem;
+  border: 1px solid var(--line);
+  border-radius: 0.6rem;
+  background: var(--card-2);
+  break-inside: avoid;
+}
+
+.hm-room-head {
+  display: flex;
+  align-items: baseline;
+  gap: 0.6rem;
+}
+
+.hm-room-temp {
+  font-size: 1.2rem;
+}
+
+.hm-climate {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.1rem 0.8rem;
+  margin: 0.1rem 0 0;
+  font-size: 0.8rem;
+}
+
+.hm-climate > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.hm-climate .is-heating {
+  color: var(--warn);
+}
+
+.hm-room ul {
+  display: grid;
+  gap: 0.35rem;
+  margin-top: 0.5rem;
+}
+
+.hm-room li {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.9rem;
+}
+
+.hm-room li > svg {
+  flex: none;
+  color: var(--muted);
+}
+
+.hm-room li.is-active > svg:first-child {
+  color: var(--bronze);
+}
+
+.hm-room li.is-alert > svg:first-child {
+  color: var(--bad);
+}
+
+.hm-device {
+  overflow-wrap: anywhere;
+}
+
+.hm-room li > .hm-battery {
+  color: var(--warn);
+}
+
+.hm-state {
+  flex: none;
+  color: var(--muted);
+}
+
+.is-active > .hm-state {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.is-alert > .hm-state {
+  color: var(--bad);
+  font-weight: 600;
 }
 
 .welcome-page > .tb-lang {
