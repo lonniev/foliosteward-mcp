@@ -198,6 +198,20 @@ describe("People layouts by lens", () => {
     expect(await screen.findByRole("dialog", { name: "Edit person" })).toBeInTheDocument();
   });
 
+  it("shows an empty team as one portrait and a single Add control", async () => {
+    signInForTest();
+    localStorage.setItem("foliosteward:office", "off-ash");
+    vi.mocked(listPeople).mockResolvedValue(some());
+    window.history.pushState({}, "", "/people?lens=steward&team=advisors");
+    render(<App />);
+    expect(await screen.findByText("No advisors on this folio yet.")).toBeInTheDocument();
+    expect(document.querySelector(".empty-state img")).toHaveAttribute("src", "/images/person-counsel.jpg");
+    expect(screen.getAllByRole("button", { name: /^Add/ })).toHaveLength(1);
+
+    await userEvent.setup().click(screen.getByRole("button", { name: "Add" }));
+    expect(await screen.findByRole("dialog", { name: "Add person" })).toBeInTheDocument();
+  });
+
   it("ghosts the Principal People page as a six-portrait trophy gallery with no live names", async () => {
     signInForTest();
     localStorage.setItem("foliosteward:office", "off-ash");

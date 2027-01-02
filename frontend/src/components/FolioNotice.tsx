@@ -1,6 +1,7 @@
 import { Link } from "react-router-dom";
 import { ESTATE_SCENES, type EstateScene } from "../lib/estateScenes.ts";
 import { folioFaultCopy, type FolioFault } from "../lib/mcp.ts";
+import { PEOPLE_PORTRAIT_SIZE } from "../lib/peoplePortraits.ts";
 
 export type FolioKind = "live" | "empty" | "loading" | "demo" | "unavailable";
 
@@ -70,15 +71,27 @@ export function EmptyState({
   title,
   action,
   scene,
+  portrait,
 }: {
   title: string;
   action?: { label: string; to?: string; onClick?: () => void };
-  scene: EstateScene;
   scale?: "hero" | "panel";
-}) {
+} & ({ scene: EstateScene; portrait?: never } | { scene?: never; portrait: string })) {
   return (
-    <div className="empty-state has-scene compact">
-      <EstateScenePhoto scene={scene} />
+    <div className={portrait ? "empty-state has-scene compact has-portrait" : "empty-state has-scene compact"}>
+      {portrait ? (
+        <img
+          className="empty-portrait"
+          src={portrait}
+          alt=""
+          aria-hidden="true"
+          loading="lazy"
+          width={PEOPLE_PORTRAIT_SIZE}
+          height={PEOPLE_PORTRAIT_SIZE}
+        />
+      ) : (
+        <EstateScenePhoto scene={scene!} />
+      )}
       <div className="empty-copy">
         <p>{title}</p>
         {action?.to ? (

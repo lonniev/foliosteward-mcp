@@ -1,0 +1,1 @@
+- An empty People page shows a portrait that suits the chosen team, in place of the falcon, and has one Add button instead of two.
