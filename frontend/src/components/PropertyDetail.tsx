@@ -1,10 +1,10 @@
 import { useState, type ReactNode } from "react";
-import { Coins, FolderOpen, Hammer, House, ListChecks, MapPin, Mountain, PiggyBank, ScrollText, Users, type LucideIcon } from "lucide-react";
+import { Coins, ExternalLink, FolderOpen, Hammer, House, ListChecks, MapPin, Mountain, PiggyBank, ScrollText, Users, type LucideIcon } from "lucide-react";
 import { formatArea, formatTemperature } from "@tollbooth-dpyc/web";
 import { TableShell, useAppShell, useUnits } from "@tollbooth-dpyc/web/react";
 import type { SavedParcelProperty } from "../data/parcels.ts";
 import { parseBoundary } from "../lib/boundary.ts";
-import { goodEarthPlotUrl } from "../lib/goodearth.ts";
+import { GOODEARTH_ACCOUNT_URL, goodEarthPlotUrl } from "../lib/goodearth.ts";
 import {
   FolioError,
   budgetSummary,
@@ -21,7 +21,7 @@ import {
 import { usd, usdExact } from "../lib/money.ts";
 import { personText } from "../lib/personName.ts";
 import { locatedLabel, placeText, polygonRings } from "../lib/places.ts";
-import { siteSummary } from "../lib/siteFacts.ts";
+import { siteGap, siteSummary } from "../lib/siteFacts.ts";
 import { TABLE_SHELL_COMPACT } from "../lib/tableUi.ts";
 import { formatTag, tagsFromRecord } from "../lib/tags.ts";
 import { useFolioLoad } from "../lib/useFolioLoad.ts";
@@ -29,6 +29,7 @@ import { markFolioChanged } from "../lib/folioQuery.ts";
 import { almanacOf } from "../lib/weatherBoard.ts";
 import { weatherFacts } from "../lib/weatherFacts.ts";
 import { useLens, type FolioLens } from "../lens.tsx";
+import { AssetTasks, AssetTasksBand } from "./AssetTasks.tsx";
 import { AttachmentsPanel } from "./AttachmentsPanel.tsx";
 import { CommissionsPanel } from "./CommissionsPanel.tsx";
 import { FolioDialog } from "./FolioDialog.tsx";
@@ -169,7 +170,7 @@ export function PropertyDetail({
   const units = useUnits();
   const { session } = useAppShell();
   const live = session.signedIn;
-  const [open, setOpen] = useState<GlanceId | ShelfId | "">("");
+  const [open, setOpen] = useState<GlanceId | ShelfId | "tasks" | "">("");
   const [locateNote, setLocateNote] = useState("");
   const [connect, setConnect] = useState(false);
   const [locating, setLocating] = useState(false);
@@ -201,6 +202,9 @@ export function PropertyDetail({
   // One notice speaks for every reading that ran out of credits.
   const unfunded = [weatherLoad, siteLoad, homeLoad].filter((load) => load.fault === "unfunded");
 
+  /** Reads GoodEarth again, past the answer already held. */
+  const rereadSite = () => void markFolioChanged("property_site").then(siteLoad.retry);
+
   const weather = weatherFacts(weatherLoad.data?.readings, units);
   const sky = weather.find((fact) => fact.key === "temperature") ?? weather[0];
   const today = almanacOf(siteLoad.data?.climate)?.conditions;
@@ -223,7 +227,7 @@ export function PropertyDetail({
     return load.fault === "unfunded" || load.fault === "proof" ? folioFaultCopy(load.fault) : `${peer} is not available. Try later.`;
   }
 
-  function detail(id: GlanceId | ShelfId): ReactNode {
+  function detail(id: GlanceId | ShelfId | "tasks"): ReactNode {
     switch (id) {
       case "valuation":
         return <ValueBoard row={row} canWrite={canWrite} />;
@@ -236,7 +240,7 @@ export function PropertyDetail({
             plotId={row.goodearth_plot_id}
             canWrite={canWrite}
             preloaded={weatherLoad}
-            site={{ ...siteLoad, retry: () => void markFolioChanged("property_site").then(siteLoad.retry) }}
+            site={{ ...siteLoad, retry: rereadSite }}
           />
         );
       case "home":
@@ -257,13 +261,24 @@ export function PropertyDetail({
                 Open the plot in GoodEarth
               </a>
             ) : null}
+            {siteLoad.data?.site_code === "insufficient_balance" ? (
+              <div className="wx-gap" role="status">
+                <p className="muted">Terrain, soil and climate come from GoodEarth. Your GoodEarth account needs more credits to read them.</p>
+                <a className="chip" href={GOODEARTH_ACCOUNT_URL} target="_blank" rel="noopener noreferrer">
+                  Add GoodEarth credits <ExternalLink size={14} aria-hidden="true" />
+                </a>
+                <button type="button" className="chip" onClick={rereadSite}>Retry</button>
+              </div>
+            ) : null}
             {siteLoad.failed
               ? <FolioNotice fault={siteLoad.fault} message={missing(siteLoad, "GoodEarth")} onRetry={siteLoad.retry} />
-              : <PropertySite propertyId={row.id} officeId={row.officeId} plotId={row.goodearth_plot_id} preloaded={siteLoad.data} onRetry={siteLoad.retry} />}
+              : <PropertySite propertyId={row.id} officeId={row.officeId} plotId={row.goodearth_plot_id} preloaded={siteLoad.data} onRetry={rereadSite} />}
             {row.boundary_description ? <PropertyBoundary text={row.boundary_description} /> : null}
             {canWrite && /connect goodearth/i.test(siteLoad.message) ? <PeerConnect peer="goodearth" officeId={row.officeId} onConnected={siteLoad.retry} /> : null}
           </div>
         );
+      case "tasks":
+        return <AssetTasks officeId={row.officeId} kind="property" id={row.id} name={row.name} canWrite={canWrite} />;
       case "people":
         return <PropertyPeople officeId={row.officeId} propertyId={row.id} name={row.name} owner={row.owner_name} />;
       case "files":
@@ -330,10 +345,10 @@ export function PropertyDetail({
       loading: siteLoad.loading,
       art: outlined ? <ParcelOutline geometry={row.geometry} label="" /> : <Mountain size={30} strokeWidth={1.4} />,
       figure: row.acreage != null ? <span className="num">{formatArea(row.acreage, units)}</span> : "Ground",
-      note: siteLoad.failed ? missing(siteLoad, "GoodEarth") : ground?.value || siteLoad.data?.site_note || "No site data yet",
+      note: siteLoad.failed ? missing(siteLoad, "GoodEarth") : ground?.value || siteGap(siteLoad.data),
     },
   ];
-  const title = open ? TITLES[open as GlanceId] ?? SHELVES.find((shelf) => shelf.id === open)?.label ?? "" : "";
+  const title = open ? open === "tasks" ? "Tasks" : TITLES[open as GlanceId] ?? SHELVES.find((shelf) => shelf.id === open)?.label ?? "" : "";
 
   return (
     <section className="property-detail" aria-label={row.name} data-lens={lens}>
@@ -362,6 +377,7 @@ export function PropertyDetail({
       {connect ? <PeerConnect peer="goodearth" officeId={row.officeId} onConnected={() => { setConnect(false); void locate(); }} /> : null}
       {locateNote ? <p className="muted property-note" role="status">{locateNote}</p> : null}
       {unfunded.length ? <FolioNotice fault="unfunded" onRetry={() => unfunded.forEach((load) => load.retry())} /> : null}
+      <AssetTasksBand officeId={row.officeId} kind="property" id={row.id} onOpen={() => setOpen("tasks")} />
       <div className="chiclet-shelf">
         <div className="chiclet-row" role="group" aria-label={`Kept with ${row.name}`}>
           {SHELVES.map((shelf) => (
@@ -374,8 +390,8 @@ export function PropertyDetail({
           title={title}
           onClose={() => setOpen("")}
           wide={open === "weather" || open === "home"}
-          fit={open === "valuation"}
-          storageKey={`foliosteward:dialog-rect:property-${open === "weather" || open === "home" || open === "valuation" ? open : "tile"}`}
+          fit={open === "valuation" || open === "tasks"}
+          storageKey={`foliosteward:dialog-rect:property-${open === "weather" || open === "home" || open === "valuation" || open === "tasks" ? open : "tile"}`}
         >
           {detail(open)}
         </FolioDialog>

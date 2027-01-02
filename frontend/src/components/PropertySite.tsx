@@ -99,11 +99,6 @@ export function PropertySite({
         {!soilFacts(site.soil).length ? <div><dt>Soil</dt><dd>{site.errors?.soil || "No soil data yet"}</dd></div> : null}
         {!climateFacts(site.climate).length ? <div><dt>Climate</dt><dd>{site.errors?.climate || "No climate data yet"}</dd></div> : null}
       </dl>
-      {(site.site_code || site.error_code) === "insufficient_balance" ? (
-        <p className="muted" role="alert">
-          Not enough credits for this folio call.
-        </p>
-      ) : null}
       {site.errors?.parcel ? <p className="muted">{site.errors.parcel}</p> : null}
     </section>
   );

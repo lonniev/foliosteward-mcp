@@ -45,6 +45,7 @@ import { SopReader } from "../components/SopReader.tsx";
 import { SopsPanel } from "../components/SopsPanel.tsx";
 import { BudgetsPanel } from "../components/BudgetsPanel.tsx";
 import { TasksPanel } from "../components/TasksPanel.tsx";
+import { AssetTasks } from "../components/AssetTasks.tsx";
 import { AttachmentsPanel } from "../components/AttachmentsPanel.tsx";
 import { folioRecordRef, WHOLE_LIST, type Page } from "../lib/mcp.ts";
 import { placeText } from "../lib/places.ts";
@@ -622,6 +623,14 @@ export default function Steward({ hideHeader = false, section = "properties" }: 
               setEditingAsset(row);
               setSavedNote(`Saved ${row.name}.`);
             }}
+          />
+          <AssetTasks
+            heading
+            officeId={editingAsset.office_id}
+            kind="asset"
+            id={editingAsset.id}
+            name={editingAsset.name}
+            canWrite={canManageMembers(officeRole(editingAsset.office_id))}
           />
           <AttachmentsPanel
             officeId={editingAsset.office_id}

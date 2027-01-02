@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router-dom";
@@ -14,6 +14,8 @@ vi.mock("./lib/mcp.ts", async (importOriginal) => {
     listBookings: vi.fn(),
     listValuations: vi.fn(),
     listSops: vi.fn(),
+    listTasks: vi.fn(),
+    listZones: vi.fn(),
     budgetSummary: vi.fn(),
     listDocuments: vi.fn(),
     listCommissions: vi.fn(),
@@ -25,6 +27,10 @@ vi.mock("./lib/mcp.ts", async (importOriginal) => {
   };
 });
 
+vi.mock("./office.tsx", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./office.tsx")>()),
+  useOffice: () => ({ officeRole: () => "steward", offices: [], scope: "of1", crossOffice: false }),
+}));
 vi.mock("./components/LocationMap.tsx", () => ({ LocationMap: () => <div>Property map</div> }));
 vi.mock("./components/ParcelOutline.tsx", () => ({ ParcelOutline: () => <div>Parcel outline</div> }));
 
@@ -44,7 +50,9 @@ import {
   listDocuments,
   listSops,
   listStakeholders,
+  listTasks,
   listValuations,
+  listZones,
   propertyHomeStatus,
   propertySite,
   propertyWeather,
@@ -93,6 +101,7 @@ beforeEach(() => {
   vi.mocked(listBookings).mockResolvedValue(emptyPage() as never);
   vi.mocked(listValuations).mockResolvedValue(emptyPage() as never);
   vi.mocked(listSops).mockResolvedValue(emptyPage() as never);
+  vi.mocked(listTasks).mockResolvedValue(emptyPage() as never);
   vi.mocked(budgetSummary).mockResolvedValue({
     success: true, office_id: "of1", fiscal_year: 2026, rows: [],
     total: { category: "total", budgeted: 0, paid: 0, pending: 0, planned: 0, remaining: 0, variance_usd: 0, variance_pct: null },
@@ -200,6 +209,47 @@ describe("property detail layout", () => {
     const dialog = await screen.findByRole("dialog", { name: "Weather" });
     expect(within(dialog).getByRole("region", { name: "Forecast" })).toBeInTheDocument();
     expect(within(dialog).getByRole("link", { name: /Open in GoodEarth/ })).toBeInTheDocument();
+  });
+
+  it("names the next Task, lists this property's and its zones', and starts a new one on it", async () => {
+    const task = (id: string, title: string, subject_ref: string, extra = {}) =>
+      ({ id, office_id: "of2", title, subject_ref, status: "open", ...extra });
+    const at = (kind: string, id: string) => `folio://office/of2/${kind}/${id}`;
+    const rows = [
+      task("t1", "Oil the gate", at("property", "prp-primary")),
+      task("t2", "Clear the fallen tree", at("property", "prp-primary"), { due: "2020-01-03", assignee: "Lonnie" }),
+      task("t3", "Prune the orchard", at("zone", "z1"), { subject: "Orchard", due: "2097-03-01" }),
+      task("t4", "Wax the car", at("asset", "car")),
+      task("t5", "Rake the far field", at("zone", "z2")),
+      task("t6", "Sweep the flue", at("property", "prp-primary"), { status: "done", completed_on: "2026-11-02" }),
+    ];
+    vi.mocked(listTasks).mockResolvedValue({ ...emptyPage(), total: rows.length, rows } as never);
+    vi.mocked(listZones).mockResolvedValue({ ...emptyPage(), total: 2, rows: [
+      { id: "z1", office_id: "of2", property_id: "prp-primary", name: "Orchard" },
+      { id: "z2", office_id: "of2", property_id: "prp-other", name: "Far field" },
+    ] } as never);
+    render(<MemoryRouter><PropertyCard row={residence({ officeId: "of2" })} canLocate onChange={() => undefined} /></MemoryRouter>);
+    await userEvent.click(await screen.findByRole("button", { name: /^Tasks.*Clear the fallen tree, was due.*3 to do/ }));
+    const dialog = await screen.findByRole("dialog", { name: "Tasks" });
+    const titles = within(dialog).getAllByRole("listitem").map((row) => within(row).getByRole("button").textContent);
+    expect(titles).toEqual(["Clear the fallen tree", "Prune the orchard", "Oil the gate", "Sweep the flue"]);
+    await userEvent.click(within(dialog).getByRole("button", { name: "New Task" }));
+    expect((await screen.findAllByText("Primary Residence", { selector: "[role=dialog] *" })).length).toBeGreaterThan(0);
+  });
+
+  it("says the Land figure is waiting on GoodEarth credits, and where to add them", async () => {
+    vi.mocked(propertySite).mockResolvedValue({
+      success: true, property_id: "prp-dry", ref: "", parcel: null, terrain: null, soil: null, climate: null,
+      plot_id: "map-mtgjwprp", linked: true, site_code: "insufficient_balance",
+      errors: { terrain: "Needs funding.", soil: "Needs funding.", climate: "Needs funding." },
+    });
+    render(<MemoryRouter><PropertyCard row={residence({ id: "prp-dry" })} canLocate onChange={() => undefined} /></MemoryRouter>);
+    await userEvent.click(await screen.findByRole("button", { name: /^Land.*Add GoodEarth credits/ }));
+    const dialog = await screen.findByRole("dialog", { name: "Land" });
+    expect(within(dialog).getByRole("link", { name: /Add GoodEarth credits/ })).toHaveAttribute("href", expect.stringContaining("goodearth"));
+    const before = vi.mocked(propertySite).mock.calls.length;
+    await userEvent.click(within(dialog).getByRole("button", { name: "Retry" }));
+    await waitFor(() => expect(vi.mocked(propertySite).mock.calls.length).toBe(before + 1));
   });
 
   it("asks only for this property's SOPs", async () => {
