@@ -3021,6 +3021,56 @@ th.num .table-sort {
   stroke: var(--ok);
 }
 
+/* The work on a property, across the full width, so the rows above and below it stay even. */
+.tasks-band {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  min-width: 0;
+  padding: 0.55rem 0.85rem;
+  text-align: left;
+  color: inherit;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 0.8rem;
+  cursor: pointer;
+}
+
+.tasks-band:hover {
+  border-color: var(--bronze);
+}
+
+.tasks-band > svg {
+  flex: none;
+}
+
+.tasks-band-icon {
+  display: grid;
+  flex: none;
+  color: var(--sage);
+}
+
+[data-theme="dark"] .tasks-band-icon {
+  color: var(--bronze);
+}
+
+.tasks-band-first {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tasks-band-count {
+  flex: none;
+  font-weight: 600;
+}
+
+.tasks-band > svg:last-child {
+  margin-left: auto;
+}
+
 /* Six to a row, or three, or two: never a short last row. */
 .chiclet-shelf {
   container: chiclet-shelf / inline-size;
