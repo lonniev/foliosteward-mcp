@@ -6,10 +6,11 @@ from datetime import date
 
 import pytest
 
-from foliosteward_mcp import domain, reporting
+from foliosteward_mcp import budgets, domain, reporting
 from foliosteward_mcp.obligations import catalog
 from foliosteward_mcp.obligations.seed import seed_obligations
 from foliosteward_mcp.payments import record_vendor_payment
+from foliosteward_mcp.refs import format_ref
 
 
 def _seed() -> dict[str, dict]:
@@ -206,17 +207,33 @@ async def test_payroll_summary_flags_missing_wages(store, steward):
     assert any("wages" in gap for gap in report["gaps"])
 
 
-async def test_expense_register_lists_the_month_and_names_the_ledger_gap(store, folio):
-    npub, office_id, property_id = folio
-    march = await reporting.expense_register(
-        store, npub, office_id=office_id, year=2026, month=3, property_id=property_id, fmt="markdown",
+async def _spend(store, npub: str, office_id: str, description: str, amount: float, **fields) -> None:
+    await budgets.save_expense(
+        store, npub, office_id=office_id, description=description, amount_usd=amount,
+        category="preventive_maintenance", fiscal_year=2026, **fields,
     )
-    assert march["total"] == 1
-    assert march["rows"][0]["task"] == "Gutter repair"
-    assert "Gutter repair" in march["rendered"]
-    assert any("expense ledger" in gap for gap in march["gaps"])
-    april = await reporting.expense_register(store, npub, office_id=office_id, year=2026, month=4)
-    assert april["total"] == 0
+
+
+async def test_expense_register_lists_recorded_expenses_and_not_tasks(store, folio):
+    npub, office_id, property_id = folio
+    manor = (await store.list_rows("assets", npub, office_id=office_id, limit=10, offset=0))["rows"][0]
+    await _spend(store, npub, office_id, "Gutter bill", 420, status="paid", paid_date="2026-03-20", due_date="2026-02-28",
+                 subject_ref=format_ref("property", office_id, property_id))
+    await _spend(store, npub, office_id, "Chimney sweep", 180.5, status="pending", due_date="2026-03-02",
+                 subject_ref=format_ref("asset", office_id, manor["id"]))
+    await _spend(store, npub, office_id, "Office software", 30, status="paid", paid_date="2026-03-05")
+    await _spend(store, npub, office_id, "New roof", 9000, status="planned")
+    march = await reporting.expense_register(store, npub, office_id=office_id, year=2026, month=3, fmt="markdown")
+    assert [row["description"] for row in march["rows"]] == ["Chimney sweep", "Office software", "Gutter bill"]
+    assert march["rows"][0]["subject"] == "Manor"
+    assert march["totals"] == {"paid": 450.0, "pending": 180.5, "planned": 0.0}
+    assert "Gutter bill" in march["rendered"]
+    assert "Gutter repair" not in march["rendered"]
+    assert {item["code"] for item in march["missing"]} == {"expense.no_date"}
+    here = await reporting.expense_register(store, npub, office_id=office_id, year=2026, month=3, property_id=property_id)
+    assert [row["description"] for row in here["rows"]] == ["Chimney sweep", "Gutter bill"]
+    february = await reporting.expense_register(store, npub, office_id=office_id, year=2026, month=2)
+    assert february["total"] == 0
 
 
 async def test_asset_inventory_and_insurance_use_stored_owner_and_carrier(store, folio):
@@ -269,11 +286,11 @@ async def test_empty_expense_register_still_returns_package_columns(store, stewa
     )
     assert report["total"] == 0
     assert report["columns"] == [
-        "task_id", "entity", "property", "task", "status", "due", "amount", "repair_or_improvement",
+        "expense_id", "date", "description", "vendor", "category", "subject", "status", "amount_usd", "receipt_ref",
     ]
     assert report["sections"][0]["columns"] == report["columns"]
     assert report["rows"] == []
-    assert any(item["href"] == "/?lens=steward" for item in report["missing"])
+    assert any(item["href"] == "/folio/budgets?lens=steward" for item in report["missing"])
     assert all("Sample" not in item["text"] for item in report["missing"])
 
 
@@ -284,6 +301,8 @@ async def test_preview_package_reuses_prepare_and_accepts_period_and_address(sto
         address="14 Main Street", town="Middlebury", state="VT", county="Addison",
         parcel_id="VT-1", owner_name="Hill Trust", deed_book="12", deed_page="4",
     )
+    await _spend(store, npub, office_id, "Gutter bill", 420, status="paid", paid_date="2026-03-20",
+                 subject_ref=format_ref("property", office_id, property_id))
     prepared = await reporting.expense_register(
         store, npub, office_id=office_id, year=2026, month=3, property_id=property_id,
     )
@@ -292,7 +311,7 @@ async def test_preview_package_reuses_prepare_and_accepts_period_and_address(sto
     )
     assert preview["columns"] == prepared["columns"]
     assert preview["rows"] == prepared["rows"]
-    assert preview["rows"][0]["task"] == "Gutter repair"
+    assert preview["rows"][0]["description"] == "Gutter bill"
     tax = await reporting.preview_package(
         store, npub, report="Tax package", office_id=office_id, period="12/26", address="14 Main Street, Middlebury, VT",
     )

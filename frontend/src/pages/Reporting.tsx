@@ -1,38 +1,61 @@
-import { useEffect, useMemo, useState } from "react";
+import { CalendarClock, ChartColumn, Check, Copy, Download, FileText, House, Receipt, ShieldCheck, Store, Users } from "lucide-react";
+import { useMemo, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { TableShell, useAppShell, useT } from "@tollbooth-dpyc/web/react";
-import { TABLE_SHELL_COMPACT } from "../lib/tableUi.ts";
+import { InfoTip, TableShell, useAppShell, useT } from "@tollbooth-dpyc/web/react";
+import { BudgetSummaryTable } from "../components/BudgetSummaryTable.tsx";
+import { FolioGhost } from "../components/FolioGhost.tsx";
 import { EmptyState, FolioNotice } from "../components/FolioNotice.tsx";
-import { CardActions } from "../components/CardActions.tsx";
 import { PageHeader } from "../components/PageHeader.tsx";
 import { FOLIO_NS } from "../i18n/register.ts";
-import { budgetSummary, WHOLE_LIST, listProperties, runReport, type BudgetSummary, type ReportResult, type ReportSection } from "../lib/mcp.ts";
-import { BudgetSummaryTable } from "../components/BudgetSummaryTable.tsx";
+import { useLens } from "../lens.tsx";
+import { budgetSummary, WHOLE_LIST, listProperties, runReport, type ReportMissing, type ReportSection } from "../lib/mcp.ts";
+import { usdExact } from "../lib/money.ts";
 import {
+  BUDGETS,
   DEADLINE_REPORT,
+  MONTHS,
   REPORTS,
-  UPCOMING_DEADLINE_COLUMNS,
   agentPrompt,
+  budgetSection,
   columnClass,
   columnLabel,
+  deadlineSections,
   packageSections,
   propertyPlace,
   queryForReport,
+  readWholeReport,
+  readableColumns,
   reportArgs,
   reportFromQuery,
   sectionTitle,
+  sectionsCsv,
   showCell,
-  upcomingDeadlineRows,
-  type ReportId,
+  type PageReportId,
 } from "../lib/reporting.ts";
+import { TABLE_SHELL_COMPACT } from "../lib/tableUi.ts";
 import { useFolioLoad } from "../lib/useFolioLoad.ts";
+import { useMedia } from "../lib/useMedia.ts";
 import { useOffice } from "../office.tsx";
-import { FolioGhost } from "../components/FolioGhost.tsx";
-import { useLens } from "../lens.tsx";
 
-function download(name: string, text: string, type: string) {
-  const blob = new Blob([text], { type });
-  const url = URL.createObjectURL(blob);
+type Translate = (key: string, vars?: Record<string, string | number>) => string;
+
+const byId = (id: string) => REPORTS.find((item) => item.id === id) ?? REPORTS[0];
+
+/** Every report, with the question it answers. */
+const CATALOG = [
+  { ...byId("report_expense_register"), icon: Receipt, says: "says.expenses" },
+  { ...BUDGETS, icon: ChartColumn, says: "says.budgets" },
+  { ...byId("report_deadline_calendar"), icon: CalendarClock, says: "says.deadlines" },
+  { ...byId("report_tax_package"), icon: FileText, says: "says.tax" },
+  { ...byId("report_vendor_roster"), icon: Store, says: "says.vendors" },
+  { ...byId("report_payroll_summary"), icon: Users, says: "says.payroll" },
+  { ...byId("report_asset_inventory"), icon: House, says: "says.assets" },
+  { ...byId("report_insurance_schedule"), icon: ShieldCheck, says: "says.insurance" },
+];
+
+function download(name: string, text: string) {
+  // The mark at the front is what makes Excel read the file as UTF-8.
+  const url = URL.createObjectURL(new Blob(["\ufeff", text], { type: "text/csv;charset=utf-8" }));
   const link = document.createElement("a");
   link.href = url;
   link.download = name;
@@ -40,138 +63,43 @@ function download(name: string, text: string, type: string) {
   URL.revokeObjectURL(url);
 }
 
-function PackageTable({
-  section,
-  t,
-  id,
-}: {
-  section: ReportSection;
-  t: (key: string, vars?: Record<string, string | number>) => string;
-  id?: string;
-}) {
-  const columns = section.columns;
-  const rows = section.rows.length ? section.rows : [Object.fromEntries(columns.map((column) => [column, ""]))];
+function ReportTable({ section, title, empty, narrow, t }: { section: ReportSection; title?: string; empty: ReactNode; narrow: boolean; t: Translate }) {
+  const columns = readableColumns(section, narrow);
   return (
-    <section className="report-section" id={id}>
-      <h2 className="display report-section-title">{sectionTitle(section, t)}</h2>
+    <section className="report-section">
+      {title ? <h3 className="display report-section-title">{title}</h3> : null}
       <TableShell classNames={TABLE_SHELL_COMPACT}>
         <thead>
           <tr>
             {columns.map((column) => (
-              <th key={column} className={columnClass(column)}>
-                {columnLabel(column, t)}
-              </th>
+              <th key={column} className={columnClass(column)}>{columnLabel(column, t)}</th>
             ))}
           </tr>
         </thead>
         <tbody>
-          {rows.map((row, index) => (
-            <tr key={String(row.id ?? row.task_id ?? row.vendor_id ?? row.staff_id ?? row.asset_id ?? index)}>
+          {section.rows.map((row, index) => (
+            <tr key={index}>
               {columns.map((column) => (
                 <td key={column} className={columnClass(column)}>
-                  {showCell(row[column])}
+                  {showCell(column, row[column], t) || <span className="muted" aria-hidden="true">—</span>}
                 </td>
               ))}
             </tr>
           ))}
+          {section.rows.length ? null : (
+            <tr><td className="report-empty" colSpan={columns.length}>{empty}</td></tr>
+          )}
         </tbody>
       </TableShell>
-      <p className="muted report-count">
-        {t("count.of", { shown: section.rows.length, total: section.total })}
-      </p>
     </section>
   );
 }
 
-export default function Reporting() {
-  const t = useT(FOLIO_NS);
-  const { session } = useAppShell();
-  const { scope, crossOffice, offices, officesFailed, officesFault, officesReady, retryOffices } = useOffice();
-  const { lens } = useLens();
-  const officeId = crossOffice ? "" : scope;
-  const now = new Date();
-  const [params, setParams] = useSearchParams();
-  const report = reportFromQuery(params.get("report"));
-  const budgetsView = params.get("report") === "budgets";
-  const [year, setYear] = useState(now.getFullYear());
-  const [month, setMonth] = useState(now.getMonth() + 1);
-  // A property belongs to one office, so a choice made in another office does not count here.
-  const [chosenProperty, setChosenProperty] = useState({ officeId: "", id: "" });
-  const propertyId = chosenProperty.officeId === officeId ? chosenProperty.id : "";
-  const [exportFault, setExportFault] = useState(false);
+function PromptCard({ prompt, t }: { prompt: string; t: Translate }) {
   const [copied, setCopied] = useState(false);
-  const properties = useFolioLoad(session.signedIn && Boolean(officeId), `report-properties:${officeId}`, async () => {
-    const page = await listProperties(officeId, WHOLE_LIST);
-    return page.rows;
-  });
-  const propertyRows = properties.data ?? [];
+  const Icon = copied ? Check : Copy;
 
-  const chosen = REPORTS.find((item) => item.id === report) ?? REPORTS[0];
-  const previewKey = `${officeId}:${report}:${year}:${month}:${propertyId}`;
-  const preview = useFolioLoad(session.signedIn && Boolean(officeId) && !budgetsView, `report:${previewKey}`, async () => {
-    return runReport(report, reportArgs({ officeId, report, year, month, propertyId }));
-  });
-  const budgetPreview = useFolioLoad(session.signedIn && Boolean(officeId) && budgetsView, `report-budgets:${officeId}:${year}:${propertyId}`, async () => {
-    const selected = propertyRows.find((row) => row.id === propertyId);
-    const subject = selected ? `folio://office/${officeId}/property/${selected.id}` : "";
-    return budgetSummary(officeId, { fiscal_year: year, subject_ref: subject || undefined });
-  });
-
-  const calendarNeeded = !budgetsView && report !== DEADLINE_REPORT;
-  const calendarKey = `${officeId}:deadlines:${year}:${propertyId}`;
-  const calendar = useFolioLoad(session.signedIn && Boolean(officeId) && calendarNeeded, `report:${calendarKey}`, async () => {
-    return runReport(DEADLINE_REPORT, reportArgs({ officeId, report: DEADLINE_REPORT, year, month, propertyId }));
-  });
-
-  const office = offices.find((row) => row.id === officeId);
-  const prompt = agentPrompt({
-    report,
-    officeName: office?.name || office?.short || "this family office",
-    properties: propertyRows,
-    propertyId,
-    year,
-    month,
-  });
-  const result: ReportResult | null = preview.data;
-  const sections = useMemo(() => packageSections(result), [result]);
-  const calendarResult: ReportResult | null = calendarNeeded ? calendar.data : preview.data;
-  const calendarRows = packageSections(calendarResult)[0]?.rows ?? [];
-  const upcomingRows = upcomingDeadlineRows(calendarRows);
-  const upcomingSection: ReportSection = {
-    id: "upcoming",
-    title: t("section.upcoming"),
-    columns: [...UPCOMING_DEADLINE_COLUMNS],
-    rows: upcomingRows,
-    total: upcomingRows.length,
-  };
-
-  useEffect(() => {
-    if (params.get("report") !== "deadlines") return;
-    document.getElementById("deadlines")?.scrollIntoView({ block: "start" });
-  }, [params, officeId, calendarResult]);
-
-  function chooseReport(id: ReportId | "budgets") {
-    if (id === "budgets") {
-      setParams({ report: "budgets" }, { replace: true });
-      return;
-    }
-    const query = queryForReport(id);
-    setParams(query ? { report: query } : {}, { replace: true });
-  }
-
-  async function generate(format: "json" | "csv" | "markdown") {
-    if (!officeId) return;
-    setExportFault(false);
-    try {
-      const answer = await runReport(report, reportArgs({ officeId, report, year, month, propertyId, format }));
-      if (format === "json") preview.retry();
-      else download(`${answer.report}.${format === "csv" ? "csv" : "md"}`, answer.rendered || "", "text/plain");
-    } catch {
-      setExportFault(true);
-    }
-  }
-
-  async function copyPrompt() {
+  async function copy() {
     try {
       await navigator.clipboard.writeText(prompt);
       setCopied(true);
@@ -181,183 +109,223 @@ export default function Reporting() {
     }
   }
 
-  function missingText(item: { code?: string; text: string }): string {
-    if (!item.code) return item.text;
-    const key = `missing.${item.code}`;
-    const translated = t(key);
-    return translated === key ? item.text : translated;
+  return (
+    <section className="card report-next" aria-labelledby="report-prompt-title">
+      <div className="report-next-head">
+        <h3 id="report-prompt-title" className="display report-section-title">{t("prompt.title")}</h3>
+        <button type="button" className="chip report-action" onClick={() => void copy()}>
+          <Icon aria-hidden size={16} strokeWidth={1.5} />
+          {copied ? t("action.copied") : t("action.copyPrompt")}
+        </button>
+      </div>
+      <p>{t("prompt.says")} <Link to="/harness">{t("prompt.connect")}</Link></p>
+      <details>
+        <summary>{t("prompt.read")}</summary>
+        <p className="report-prompt-text">{prompt}</p>
+      </details>
+    </section>
+  );
+}
+
+export default function Reporting() {
+  const t = useT(FOLIO_NS);
+  const { session } = useAppShell();
+  const { scope, crossOffice, offices, officesFailed, officesFault, officesReady, retryOffices } = useOffice();
+  const { lens } = useLens();
+  const narrow = useMedia("(max-width: 60rem)");
+  const officeId = crossOffice ? "" : scope;
+  const now = new Date();
+  const [params, setParams] = useSearchParams();
+  const report = reportFromQuery(params.get("report"));
+  const chosen = CATALOG.find((item) => item.id === report) ?? CATALOG[0];
+  const [year, setYear] = useState(now.getFullYear());
+  const [month, setMonth] = useState(now.getMonth() + 1);
+  // A property belongs to one office, so a choice made in another office does not count here.
+  const [chosenProperty, setChosenProperty] = useState({ officeId: "", id: "" });
+  const propertyId = chosen.byProperty && chosenProperty.officeId === officeId ? chosenProperty.id : "";
+  const open = session.signedIn && Boolean(officeId);
+  const properties = useFolioLoad(open, `report-properties:${officeId}`, async () => (await listProperties(officeId, WHOLE_LIST)).rows);
+  const propertyRows = properties.data ?? [];
+
+  const args = [officeId, report, chosen.needsYear ? year : "", chosen.needsMonth ? month : "", propertyId].join(":");
+  const packaged = useFolioLoad(open && report !== "budgets", `report:${args}`, async () =>
+    report === "budgets" ? null : readWholeReport((more) => runReport(report, more), reportArgs({ officeId, report, year, month, propertyId })));
+  const budgets = useFolioLoad(open && report === "budgets", `report-budgets:${args}`, () =>
+    budgetSummary(officeId, { fiscal_year: year, subject_ref: propertyId ? `folio://office/${officeId}/property/${propertyId}` : undefined }));
+  const read = report === "budgets" ? budgets : packaged;
+
+  const result = report === "budgets" ? null : packaged.data;
+  const sections = useMemo(() => {
+    if (report === "budgets") return budgets.data ? [budgetSection(budgets.data)] : [];
+    if (report === DEADLINE_REPORT && result) return deadlineSections(result.rows, t("property.all"));
+    return packageSections(result ?? null);
+  }, [report, budgets.data, result, t]);
+  const hasRows = sections.some((section) => section.rows.length > 0);
+
+  const notes: ReportMissing[] = report === "budgets" && budgets.data && !hasRows
+    ? [{ code: "budgets.none", text: "", href: "/folio/budgets?lens=steward", link: "Budgets" }]
+    : result?.missing ?? [];
+  // With nothing to list, the table itself says so; the rest are gaps in what it does list.
+  const nothing = hasRows ? undefined : notes[0];
+  const gaps = notes.filter((item) => item !== nothing);
+
+  const office = offices.find((row) => row.id === officeId);
+  const thisYear = now.getFullYear();
+  const totals = Object.entries(result?.totals ?? {}).filter(([, amount]) => amount > 0);
+
+  function choose(id: PageReportId) {
+    const query = queryForReport(id);
+    setParams(query ? { report: query } : {}, { replace: true });
   }
 
-  function missingLink(link: string): string {
-    const key = `link.${link.toLowerCase()}`;
-    const translated = t(key);
-    return translated === key ? link : translated;
+  function save() {
+    const when = [chosen.needsYear ? year : "", chosen.needsMonth ? String(month).padStart(2, "0") : ""].filter(Boolean);
+    download(`${[queryForReport(chosen.id) ?? "expenses", ...when].join("-")}.csv`, sectionsCsv(sections, t));
+  }
+
+  function say(prefix: string, key: string, fallback: string): string {
+    const translated = t(`${prefix}.${key}`);
+    return translated === `${prefix}.${key}` ? fallback : translated;
+  }
+
+  function note(item: ReportMissing): ReactNode {
+    return (
+      <>
+        {say("missing", item.code ?? "", item.text)}{" "}
+        {item.href
+          ? <Link to={item.href}>{say("link", item.link.toLowerCase(), item.link)}</Link>
+          : <InfoTip label={t("fix.title")} text={t("fix.ai")} />}
+      </>
+    );
+  }
+
+  if (officesFailed || (session.signedIn && !officesReady) || !officeId) {
+    return (
+      <div className="page folio-page stack" data-lens={lens}>
+        <PageHeader title={t("heading.reporting")} />
+        {officesFailed ? (
+          <FolioGhost lens={lens} banner={<FolioNotice fault={officesFault} onRetry={retryOffices} />} />
+        ) : (
+          <>
+            <FolioGhost lens={lens} />
+            {officesReady ? <EmptyState title={offices.length ? t("office.choose") : t("office.none")} scene="manor" /> : null}
+          </>
+        )}
+      </div>
+    );
   }
 
   return (
-    <div className="page stack" data-lens={lens}>
-      <div>
+    <div className="page folio-page stack" data-lens={lens}>
+      <div className="report-title">
         <PageHeader title={t("heading.reporting")} />
+        <InfoTip label={t("heading.reporting")} text={t("tip.reporting")} />
       </div>
+      <div className="report-layout">
+        {narrow ? (
+          <label className="report-pick">
+            {t("field.report")}
+            <select className="field" value={report} onChange={(event) => choose(event.target.value as PageReportId)}>
+              {CATALOG.map((item) => <option key={item.id} value={item.id}>{t(item.labelKey)}</option>)}
+            </select>
+            <span>{t(chosen.says)}</span>
+          </label>
+        ) : (
+          <nav className="report-list" aria-label={t("field.report")}>
+            {CATALOG.map(({ id, icon: Icon, labelKey, says }) => (
+              <button key={id} type="button" className="report-choice" aria-label={t(labelKey)} aria-current={id === report ? "page" : undefined} onClick={() => choose(id)}>
+                <Icon aria-hidden size={20} strokeWidth={1.5} />
+                <span><strong>{t(labelKey)}</strong><small>{t(says)}</small></span>
+              </button>
+            ))}
+          </nav>
+        )}
 
-      {officesFailed ? (
-        <FolioGhost lens={lens} banner={<FolioNotice fault={officesFault} onRetry={retryOffices} />} />
-      ) : null}
-      {session.signedIn && !officesFailed && (!officesReady || !officeId) ? (
-        <FolioGhost lens={lens} />
-      ) : null}
-      {!officesFailed && officesReady && !officeId ? (
-        <EmptyState
-          title={offices.length ? t("office.choose") : t("office.none")}
-          scene="manor"
-        />
-      ) : null}
-      {/* The offices answer first, so a refusal is drawn once and stays where it is. */}
-      {!officesFailed && officesReady && officeId ? (
-        <>
-          <section className="card report-controls">
-            <div className="nav-row" role="group" aria-label="Report">
-              {REPORTS.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  className={!budgetsView && report === item.id ? "chip chip-on" : "chip"}
-                  onClick={() => chooseReport(item.id)}
-                >
-                  {t(item.labelKey)}
-                </button>
-              ))}
-              <button
-                type="button"
-                className={budgetsView ? "chip chip-on" : "chip"}
-                onClick={() => chooseReport("budgets")}
-              >
-                Budgets
+        <div className="report-main">
+          <section className="card report-sheet" aria-labelledby="report-name">
+            <div className="report-bar">
+              <h2 id="report-name" className="display">{t(chosen.labelKey)}</h2>
+              {chosen.needsMonth ? (
+                <select className="field" aria-label={t("field.month")} value={month} onChange={(event) => setMonth(Number(event.target.value))}>
+                  {MONTHS.map((name, index) => <option key={name} value={index + 1}>{name}</option>)}
+                </select>
+              ) : null}
+              {chosen.needsYear ? (
+                <select className="field" aria-label={t("field.year")} value={year} onChange={(event) => setYear(Number(event.target.value))}>
+                  {Array.from({ length: 9 }, (_, index) => thisYear + 1 - index).map((value) => <option key={value} value={value}>{value}</option>)}
+                </select>
+              ) : null}
+              {chosen.byProperty ? (
+                <select className="field report-property" aria-label={t("field.property")} value={propertyId} onChange={(event) => setChosenProperty({ officeId, id: event.target.value })}>
+                  <option value="">{t("property.all")}</option>
+                  {propertyRows.map((row) => <option key={row.id} value={row.id}>{row.name || propertyPlace(row)}</option>)}
+                </select>
+              ) : null}
+              <button type="button" className="chip report-action" onClick={save} disabled={!hasRows}>
+                <Download aria-hidden size={16} strokeWidth={1.5} />
+                {t("action.download")}
               </button>
             </div>
-            <PackageTable section={upcomingSection} t={t} id="deadlines" />
-            {calendarNeeded && calendar.failed ? <FolioNotice fault={calendar.fault} onRetry={calendar.retry} /> : null}
-            <div className="report-fields">
-              {chosen.needsYear ? (
-                <label>
-                  {t("field.year")}
-                  <input
-                    className="num"
-                    type="number"
-                    min={2000}
-                    max={2100}
-                    value={year}
-                    onChange={(event) => setYear(Number(event.target.value))}
-                  />
-                </label>
-              ) : null}
-              {chosen.needsMonth ? (
-                <label>
-                  {t("field.month")}
-                  <input
-                    className="num"
-                    type="number"
-                    min={1}
-                    max={12}
-                    value={month}
-                    onChange={(event) => setMonth(Number(event.target.value))}
-                  />
-                </label>
-              ) : null}
-              <label>
-                {t("field.property")}
-                <select value={propertyId} onChange={(event) => setChosenProperty({ officeId, id: event.target.value })}>
-                  <option value="">{t("property.all")}</option>
-                  {propertyRows.map((row) => (
-                    <option key={row.id} value={row.id}>
-                      {propertyPlace(row, row.name)}
-                    </option>
+
+            {properties.failed && !read.failed ? <FolioNotice fault={properties.fault} onRetry={properties.retry} /> : null}
+            {read.failed ? <FolioGhost lens="steward" banner={<FolioNotice fault={read.fault} onRetry={read.retry} />} /> : null}
+            {!read.failed && !read.data ? <FolioGhost lens="steward" /> : null}
+
+            {!read.failed && read.data ? (
+              <>
+                {totals.length ? (
+                  <dl className="report-totals">
+                    {totals.map(([status, amount]) => (
+                      <div key={status}><dt>{t(`total.${status}`)}</dt><dd className="num">{usdExact(amount)}</dd></div>
+                    ))}
+                  </dl>
+                ) : null}
+                {gaps.length ? (
+                  <div className="report-gaps">
+                    <h3 className="kicker">{t("fix.title")}</h3>
+                    <ul>{gaps.map((item) => <li key={item.code ?? item.text}>{note(item)}</li>)}</ul>
+                  </div>
+                ) : null}
+                {report === "budgets" && hasRows && budgets.data
+                  ? <BudgetSummaryTable summary={budgets.data} />
+                  : sections.map((section) => (
+                    <ReportTable
+                      key={section.id}
+                      section={section}
+                      title={sections.length > 1 ? sectionTitle(section, t) : undefined}
+                      empty={nothing ? note(nothing) : t("nothing")}
+                      narrow={narrow}
+                      t={t}
+                    />
                   ))}
-                </select>
-              </label>
-              <CardActions>
-                <button type="button" className="chip chip-accent" onClick={() => preview.retry()} disabled={preview.loading}>
-                  {t("action.prepare")}
-                </button>
-              </CardActions>
-            </div>
+              </>
+            ) : null}
           </section>
 
-          {budgetsView ? (
-            <>
-              {budgetPreview.failed ? <FolioNotice fault={budgetPreview.fault} onRetry={budgetPreview.retry} /> : null}
-              {!budgetPreview.failed && budgetPreview.data && budgetPreview.data.rows.length === 0 ? (
-                <EmptyState scene="manor" title="No budgets on this folio yet." />
-              ) : null}
-              {!budgetPreview.failed && budgetPreview.data && budgetPreview.data.rows.length ? (
-                <section className="card">
-                  <h2 className="display report-section-title">Budget vs actual</h2>
-                  <BudgetSummaryTable summary={budgetPreview.data as BudgetSummary} />
+          {report !== "budgets" && result ? (
+            <div className="report-after">
+              <PromptCard
+                t={t}
+                prompt={agentPrompt({
+                  report,
+                  officeName: office?.name || office?.short || "this family office",
+                  properties: propertyRows,
+                  propertyId,
+                  year,
+                  month,
+                })}
+              />
+              {result.questions?.length ? (
+                <section className="card report-next">
+                  <h3 className="display report-section-title">{t("questions")}</h3>
+                  <ul>{result.questions.map((question) => <li key={question}>{question}</li>)}</ul>
+                  <p className="muted">{t("note.advice")}</p>
                 </section>
               ) : null}
-            </>
-          ) : (
-          <>
-          <section className="card report-prompt">
-            <div className="report-prompt-row">
-              <span className="kicker">{t("prompt.label")}</span>
-              <button type="button" className="chip" onClick={() => void copyPrompt()}>
-                {copied ? t("action.copied") : t("action.copy")}
-              </button>
             </div>
-            <p className="report-prompt-text">{prompt}</p>
-          </section>
-
-          {preview.loading || budgetPreview.loading ? <FolioGhost lens={lens} /> : null}
-          {properties.failed ? (
-            <FolioGhost lens={lens} banner={<FolioNotice fault={properties.fault} onRetry={properties.retry} />} />
           ) : null}
-          {preview.failed ? (
-            <FolioGhost lens={lens} banner={<FolioNotice fault={preview.fault} onRetry={preview.retry} />} />
-          ) : null}
-          {exportFault ? <FolioNotice fault="unreachable" onRetry={() => generate("csv")} /> : null}
-
-          {result?.missing?.length ? (
-            <ul className="report-notes">
-              {result.missing.map((item) => (
-                <li key={item.code ?? item.text}>
-                  {missingText(item)} <Link to={item.href}>{missingLink(item.link)}</Link>
-                </li>
-              ))}
-            </ul>
-          ) : null}
-
-          {result
-            ? sections.map((section) => <PackageTable key={section.id} section={section} t={t} />)
-            : null}
-
-          {result ? (
-            <CardActions>
-              <button type="button" className="chip" onClick={() => generate("csv")}>
-                {t("action.csv")}
-              </button>
-              <button type="button" className="chip" onClick={() => generate("markdown")}>
-                {t("action.markdown")}
-              </button>
-            </CardActions>
-          ) : null}
-
-          {result?.questions?.length ? (
-            <section className="card report-questions">
-              <h2 className="display report-section-title">{t("questions")}</h2>
-              <ul className="report-notes">
-                {result.questions.map((question) => (
-                  <li key={question}>{question}</li>
-                ))}
-              </ul>
-            </section>
-          ) : null}
-
-          <p className="muted report-note">{t("note.advice")}</p>
-          </>
-          )}
-        </>
-      ) : null}
+        </div>
+      </div>
     </div>
   );
 }
