@@ -1,0 +1,1 @@
+- The Harness page says "you and your steward", and its text runs the full width of its space.

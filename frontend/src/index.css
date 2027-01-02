@@ -5558,7 +5558,6 @@ main:has(> :is(.folio-page, .people-page, .vault-page)[data-lens="principal"]) {
 /* Harness. The journey is drawn like an estate ledger: green leather, brass, and cream.
    Its colours are its own in both themes. */
 .harness-lead {
-  max-width: 44rem;
   margin-top: 0.6rem;
 }
 
@@ -5638,7 +5637,6 @@ main:has(> :is(.folio-page, .people-page, .vault-page)[data-lens="principal"]) {
   justify-items: center;
   align-content: start;
   justify-self: center;
-  max-width: 13rem;
   padding: 0 0.3rem 0.6rem;
 }
 
@@ -5723,7 +5721,6 @@ main:has(> :is(.folio-page, .people-page, .vault-page)[data-lens="principal"]) {
 }
 
 .journey-words p {
-  text-wrap: balance;
   margin: 0.25rem 0 0;
   color: var(--cream-quiet);
   font-size: 0.875rem;
