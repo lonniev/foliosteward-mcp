@@ -327,7 +327,7 @@ _DOMAIN_TOOLS = [
     _identity(PROPERTY_HOME_STATUS_UUID, "property_home_status", "read", "Property home status", READS_REMOTE, "HomeData presence and sensor summary for a property"),
     _identity(HOMEDATA_CONNECT_UUID, "homedata_connect", "write", "Connect HomeData", WRITES_REMOTE, "Start the HomeData npub proof"),
     _identity(HOMEDATA_CONNECT_FINISH_UUID, "homedata_connect_finish", "write", "Finish HomeData connect", WRITES_REMOTE, "Collect the HomeData npub proof reply"),
-    _identity(REPORT_EXPENSE_REGISTER_UUID, "report_expense_register", "read", "Expense register", READS, "Monthly Task register by office, period mm/yy, and property address"),
+    _identity(REPORT_EXPENSE_REGISTER_UUID, "report_expense_register", "read", "Expense register", READS, "Expenses paid or due in a month, by office, period mm/yy, and property address"),
     _identity(REPORT_TAX_PACKAGE_UUID, "report_tax_package", "read", "Tax package inputs", READS, "Year-end tax-package inputs from stored property records"),
     _identity(REPORT_VENDOR_ROSTER_UUID, "report_vendor_roster", "read", "Vendor roster", READS, "Vendor W-9 status and payment fields"),
     _identity(REPORT_PAYROLL_SUMMARY_UUID, "report_payroll_summary", "read", "Payroll summary", READS, "Household staff roster with stored wage and location fields"),
@@ -677,6 +677,11 @@ def prepare_for_a_stay_prompt() -> str:
     return catalog.get_playbook("prepare-for-a-stay")["body"]
 
 
+@mcp.prompt(name="property_valuation", title="Property Valuation", description="Estimate what a house or land would sell for from recorded sales nearby, then record it with the sales it rests on.")
+def property_valuation_prompt() -> str:
+    return catalog.get_playbook("property-valuation")["body"]
+
+
 @mcp.prompt(name="vehicle_valuation", title="Vehicle Valuation", description="Look up what a vehicle is worth from its VIN, mileage, and condition, then record it.")
 def vehicle_valuation_prompt() -> str:
     return catalog.get_playbook("vehicle-valuation")["body"]
@@ -856,7 +861,8 @@ async def list_properties(
 
     Filter by tags with match all (default) or any. ``tags`` is a comma-separated
     list or a JSON array. Each row carries id, ref, name, tags, a photo ref, town,
-    and one headline figure. Parcel, boundary, notes, and geometry stay on the get.
+    one headline figure, and ``located``: whether it has a point on the map.
+    Parcel, boundary, notes, location, and geometry stay on the get.
     Pass cursor from nextCursor, or limit and offset.
     """
     store = await _ready(npub, "list_properties", office_id)
@@ -1107,7 +1113,7 @@ async def record_valuation(
     office_id: str, subject_ref: str, value_usd: float, kind: str, source: str = "",
     as_of: str = "", notes: str = "", valuation_id: str = "", condition: str = "",
     usage_reading: float | None = None, usage_unit: str = "", low_usd: float | None = None,
-    high_usd: float | None = None, npub: PatronNpub = "",
+    high_usd: float | None = None, comparables: list[dict[str, Any]] | str | None = None, npub: PatronNpub = "",
 ) -> dict[str, Any]:
     """Record a valuation in the history of a property or asset.
 
@@ -1115,9 +1121,13 @@ async def record_valuation(
     purchase, or insured. condition is excellent, very_good, good, fair, or
     poor. usage_reading with usage_unit (miles, km, or hours) is the odometer
     or hour meter the value assumes. low_usd and high_usd bound the value.
+    comparables are up to 12 sales or listings the value rests on, each with
+    label, price_usd, and basis (sold, or asking for a listing that has not
+    sold), and when known on (YYYY-MM-DD), detail, source, and an https url.
     The value shown on the asset itself is estimated_value_usd on save_asset.
-    To value a vehicle, follow the vehicle-valuation playbook; for a tractor or
-    other equipment, follow equipment-valuation.
+    To value a house or land, follow the property-valuation playbook; for a
+    vehicle, vehicle-valuation; for a tractor or other equipment,
+    equipment-valuation.
     """
     store = await _ready(npub, "record_valuation", office_id)
     owner = await access.owner_for_save(runtime, store, npub, office_id, "valuations", valuation_id, subject_ref=subject_ref)
@@ -1125,6 +1135,7 @@ async def record_valuation(
         store, owner, office_id=office_id, subject_ref=subject_ref, value_usd=value_usd,
         kind=kind, source=source, as_of=as_of, notes=notes, valuation_id=valuation_id,
         condition=condition, usage_reading=usage_reading, usage_unit=usage_unit, low_usd=low_usd, high_usd=high_usd,
+        comparables=comparables,
     )
     return await access.with_roles(runtime, npub, office_id, saved)
 
@@ -2041,12 +2052,12 @@ async def report_expense_register(
     period: str = "", address: str = "",
     limit: int = 20, offset: int = 0, npub: PatronNpub = "",
 ) -> dict[str, Any]:
-    """Monthly register of Tasks by office and property.
+    """Monthly register of recorded expenses by office and property.
 
     Use this when a steward asks an agent: Generate for me the Expenses data for 12/26
     for <address>. Pass period as mm/yy and address as the property street address.
-    year and month may be given instead of period. The package lists Tasks on file
-    and flags missing amounts. format may be json, csv, or markdown.
+    year and month may be given instead of period. The package lists expenses paid in the
+    month, and unpaid ones due in it, with totals by status. format may be json, csv, or markdown.
     """
     store, owner = await _report_scope(npub, office_id, "report_expense_register")
     year, month, property_id = await _report_inputs(
@@ -2567,7 +2578,7 @@ async def link_residence_home(
 @tool
 @runtime.paid_tool(RESIDENCE_STATUS_UUID)
 async def residence_status(property_id: str = "", asset_id: str = "", npub: PatronNpub = "") -> dict[str, Any]:
-    """Latest HomeData snapshot for a linked residence: rooms, devices, and taken_at."""
+    """Latest HomeData snapshot for a linked residence: rooms, devices, what each device reads, and taken_at."""
     store = await _ready(npub, "residence_status")
     try:
         kind = "properties" if property_id else "assets"

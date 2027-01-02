@@ -6,7 +6,7 @@ export function TutorialSwitch() {
   const tutorial = useTourSwitch();
   const t = useT(FOLIO_NS);
   return (
-    <section className="card account-card" {...tourTarget("account.tutorial")}>
+    <section className="account-panel" {...tourTarget("account.tutorial")}>
       <h2 className="display">{t("tutorial.title")}</h2>
       <label className="tutorial-switch">
         <input type="checkbox" checked={tutorial.on} onChange={(event) => tutorial.setOn(event.target.checked)} />

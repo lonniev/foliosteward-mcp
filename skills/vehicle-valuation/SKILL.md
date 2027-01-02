@@ -27,7 +27,7 @@ Give a guide the VIN, mileage, condition, and ZIP code, and nothing else. Leave 
 
 ## Record it
 
-11. Call `foliosteward_record_valuation` with `office_id`, the asset's `ref` as `subject_ref`, `value_usd`, `kind` "market_estimate", `source` naming the guide and the figure, such as "Kelley Blue Book, private party", and `as_of` as YYYY-MM-DD. Add `condition`, `usage_reading` and `usage_unit` when the value assumes a known reading, and `low_usd` and `high_usd` for the range. Use `notes` only to explain an adjustment.
+11. Call `foliosteward_record_valuation` with `office_id`, the asset's `ref` as `subject_ref`, `value_usd`, `kind` "market_estimate", `source` naming the guide and the figure, such as "Kelley Blue Book, private party", and `as_of` as YYYY-MM-DD. Add `condition`, `usage_reading` and `usage_unit` when the value assumes a known reading, and `low_usd` and `high_usd` for the range. When you used listings, give each in `comparables`: `label` (year and trim), `price_usd`, `basis` ("sold" or "asking"), `on`, `detail` (mileage and place), `source`, and its `url`. Use `notes` only to explain an adjustment.
 12. Call `foliosteward_save_asset` with `office_id`, `asset_id`, the asset's current `name`, `estimated_value_usd`, `valuation_source`, and `valuation_as_of`, so the folio shows the new value. Everything you omit stays as it is.
 13. Tell the steward the value, the range, the guides, the mileage and condition they assume, and anything you could not confirm.
 

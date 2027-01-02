@@ -12,11 +12,12 @@ vi.mock("./lib/mcp.ts", async (importOriginal) => {
     listOffices: vi.fn(),
     listObligations: vi.fn(),
     listProperties: vi.fn(),
+    budgetSummary: vi.fn(),
     runReport: vi.fn(),
   };
 });
 
-import { listObligations, listOffices, listProperties, runReport } from "./lib/mcp.ts";
+import { budgetSummary, listObligations, listOffices, listProperties, runReport } from "./lib/mcp.ts";
 
 function signInForTest() {
   const secret = generateSecretKey();
@@ -33,17 +34,17 @@ const expensePackage = {
   total: 0,
   limit: 50,
   offset: 0,
-  columns: ["task_id", "entity", "property", "task", "status", "due", "amount", "repair_or_improvement"],
+  columns: ["expense_id", "date", "description", "vendor", "category", "subject", "status", "amount_usd", "receipt_ref"],
   rows: [],
   sections: [{
     id: "expense_register",
     title: "Monthly expense register",
-    columns: ["task_id", "entity", "property", "task", "status", "due", "amount", "repair_or_improvement"],
+    columns: ["expense_id", "date", "description", "vendor", "category", "subject", "status", "amount_usd", "receipt_ref"],
     rows: [],
     total: 0,
   }],
   gaps: [],
-    missing: [{ code: "expense.no_tasks", text: "No Tasks in this month.", href: "/?lens=steward", link: "Folio" }],
+    missing: [{ code: "expense.none", text: "No expenses are dated in this month.", href: "/folio/budgets?lens=steward", link: "Budgets" }],
   questions: [],
 };
 
@@ -178,53 +179,69 @@ describe("reporting pages", () => {
     expect(screen.queryByText("No family office yet.")).not.toBeInTheDocument();
   });
 
-  it("previews the Prepare package and a copyable agent prompt", async () => {
+  async function openReporting(path = "/reporting") {
     signInForTest();
-    const user = userEvent.setup();
-    const writeText = vi.fn().mockResolvedValue(undefined);
-    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
-    window.history.pushState({}, "", "/reporting");
+    window.history.pushState({}, "", path);
     render(<App />);
-    expect(await screen.findByRole("heading", { name: "Reporting" })).toBeInTheDocument();
-    expect(screen.queryByText("Ask your agent")).not.toBeInTheDocument();
-    expect(screen.queryByText(/Prepare inputs for your CPA/)).not.toBeInTheDocument();
-    expect(await screen.findByText("Choose one family office to prepare a report.")).toBeInTheDocument();
-    await user.selectOptions(screen.getByLabelText("Principal / Family Office"), "off-1");
-    expect(await screen.findByRole("columnheader", { name: "Task ID" })).toBeInTheDocument();
+    await screen.findByText("Choose one family office to see its reports.");
+    await userEvent.selectOptions(screen.getByLabelText("Principal / Family Office"), "off-1");
+  }
+
+  it("says an empty month is empty and where to add to it, with a prompt to copy", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    await openReporting();
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+    expect(await screen.findByRole("heading", { level: 2, name: "Expenses" })).toBeInTheDocument();
+    expect(await screen.findByText(/No expenses are dated in this month/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Budgets" })).toHaveAttribute("href", "/folio/budgets?lens=steward");
     expect(screen.getByRole("columnheader", { name: "Amount" }).className).toMatch(/num/);
-    expect(screen.getAllByRole("columnheader", { name: "Due" }).every((header) => header.className.match(/date/))).toBe(true);
-    expect(screen.getByRole("heading", { name: "Deadlines" })).toBeInTheDocument();
-    expect(await screen.findByText("Quarterly unemployment wage report")).toBeInTheDocument();
-    expect(screen.queryByText("No report yet.")).not.toBeInTheDocument();
-    expect(screen.queryByText("Nothing on the folio for this report.")).not.toBeInTheDocument();
-    expect(screen.getByText(/No Tasks in this month/)).toBeInTheDocument();
-    expect(screen.getAllByRole("link", { name: "Folio" }).some((link) => link.getAttribute("href") === "/?lens=steward" && !link.className.includes("chip"))).toBe(true);
+    expect(screen.getByRole("button", { name: "Save as spreadsheet" })).toBeDisabled();
+    expect(screen.queryByText("Quarterly unemployment wage report")).not.toBeInTheDocument();
     await screen.findByRole("option", { name: /Middlebury/ });
-    await user.selectOptions(screen.getByLabelText("Property"), "prp-1");
-    expect(await screen.findByText("Prompt for your Agents")).toBeInTheDocument();
-    const prompt = await screen.findByText(/Expense Report for Middlebury/);
-    expect(prompt.textContent).toContain("Vermont");
-    expect(prompt.textContent).toContain("foliosteward_report_expense_register");
-    await user.click(screen.getByRole("button", { name: "Copy" }));
+    await userEvent.selectOptions(screen.getByLabelText("Property"), "prp-1");
+    const prompt = await screen.findByText(/Prepare an expense report for Middlebury/);
+    await userEvent.click(screen.getByRole("button", { name: "Copy prompt" }));
     expect(writeText).toHaveBeenCalledWith(prompt.textContent);
-    expect(document.body.textContent).not.toMatch(/\{"success"/);
-    expect(document.body.textContent).not.toMatch(/NpubGate|Sample folio|Bibury/);
   });
 
-  it("redirects /deadlines to Reporting with the Deadlines chip selected", async () => {
-    signInForTest();
-    const user = userEvent.setup();
-    window.history.pushState({}, "", "/deadlines");
-    render(<App />);
-    expect(await screen.findByRole("heading", { name: "Reporting" })).toBeInTheDocument();
-    expect(screen.queryByRole("heading", { level: 1, name: "Deadlines" })).not.toBeInTheDocument();
-    expect(await screen.findByText("Choose one family office to prepare a report.")).toBeInTheDocument();
-    await user.selectOptions(screen.getByLabelText("Principal / Family Office"), "off-1");
-    expect(await screen.findByRole("button", { name: "Deadlines" })).toHaveClass("chip-on");
-    await user.click(screen.getAllByRole("button", { name: "Prepare" })[0]);
-    expect(await screen.findAllByText("Quarterly unemployment wage report")).not.toHaveLength(0);
-    expect(screen.queryByText("No report yet.")).not.toBeInTheDocument();
-    expect(document.body.textContent).not.toMatch(/\{"success"/);
+  it("lists what was spent, with totals, and no raw ids", async () => {
+    const rows = [{ expense_id: "exp-9f", date: "2027-01-05", description: "Chimney sweep", vendor: "Ash & Co", category: "preventive_maintenance", subject: "Manor", status: "paid", amount_usd: 180.5 }];
+    vi.mocked(runReport).mockResolvedValue({
+      ...expensePackage, total: 1, rows, sections: [{ ...expensePackage.sections[0], rows, total: 1 }], missing: [], totals: { paid: 180.5, pending: 0, planned: 0 },
+    });
+    await openReporting();
+    const row = await screen.findByRole("row", { name: /Chimney sweep/ });
+    expect(row).toHaveTextContent("Jan 5, 2027");
+    expect(row).toHaveTextContent("Preventive maintenance");
+    expect(screen.getAllByText("$180.50")).toHaveLength(2);
+    expect(document.body.textContent).not.toMatch(/exp-9f|off-1/);
+    expect(screen.getByRole("button", { name: "Save as spreadsheet" })).toBeEnabled();
+  });
+
+  it("opens the report that was picked, and offers only the choices it answers to", async () => {
+    vi.mocked(budgetSummary).mockResolvedValue({ success: true, office_id: "off-1", fiscal_year: 2027, rows: [], total: {} } as never);
+    await openReporting();
+    for (const [name, tool] of [
+      ["Tax package", "report_tax_package"], ["Vendors", "report_vendor_roster"], ["Payroll", "report_payroll_summary"],
+      ["Assets", "report_asset_inventory"], ["Insurance", "report_insurance_schedule"], ["Deadlines", "report_deadline_calendar"],
+    ]) {
+      await userEvent.click(screen.getByRole("button", { name }));
+      expect(screen.getByRole("heading", { level: 2, name })).toBeInTheDocument();
+      await waitFor(() => expect(runReport).toHaveBeenCalledWith(tool, expect.anything()));
+    }
+    expect(screen.queryByLabelText("Month")).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Vendors" }));
+    expect(screen.queryByLabelText("Property")).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Budgets" }));
+    expect(await screen.findByText(/No budgets are set for this year/)).toBeInTheDocument();
+    expect(screen.queryByLabelText("Month")).not.toBeInTheDocument();
+  });
+
+  it("redirects /deadlines to Reporting with Deadlines open", async () => {
+    await openReporting("/deadlines");
+    expect(await screen.findByRole("button", { name: "Deadlines" })).toHaveAttribute("aria-current", "page");
+    expect(await screen.findByText("Quarterly unemployment wage report")).toBeInTheDocument();
+    expect(screen.getByText("Vermont", { selector: "td" })).toBeInTheDocument();
   });
 
   it("drops the chosen property when the family office changes", async () => {
@@ -235,7 +252,7 @@ describe("reporting pages", () => {
     });
     window.history.pushState({}, "", "/reporting");
     render(<App />);
-    await screen.findByText("Choose one family office to prepare a report.");
+    await screen.findByText("Choose one family office to see its reports.");
     await userEvent.selectOptions(screen.getByLabelText("Principal / Family Office"), "off-1");
     await screen.findByRole("option", { name: /Middlebury/ });
     await userEvent.selectOptions(screen.getByLabelText("Property"), "prp-1");

@@ -26,6 +26,8 @@ vi.mock("./lib/mcp.ts", async (importOriginal) => {
     listSops: vi.fn(),
     listDocuments: vi.fn(),
     listZones: vi.fn(),
+    getByRef: vi.fn(),
+    saveTask: vi.fn(),
   };
 });
 
@@ -44,6 +46,8 @@ import {
   listTasks,
   listZones,
   requestBooking,
+  getByRef,
+  saveTask,
 } from "./lib/mcp.ts";
 
 const today = todayIso();
@@ -321,5 +325,42 @@ describe("Schedule", () => {
     expect(screen.getByRole("heading", { name: next })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Today" }));
     expect(screen.getByRole("heading", { name: monthLabel(at) })).toBeInTheDocument();
+  });
+
+  it("opens the picked day's Task to change it, and an SOP on its page", async () => {
+    signInForTest();
+    const user = userEvent.setup();
+    localStorage.setItem("foliosteward:lens", "steward");
+    window.history.pushState({}, "", "/folio/schedule?lens=steward");
+    const at = parseIsoDate(today);
+    const other = `${today.slice(0, 8)}${at.getDate() === 15 ? "16" : "15"}`;
+    const task = { id: "t1", office_id: "of1", title: "Buck the fallen tree", subject: "Land Rover", subject_ref: "folio://office/of1/asset/as1", assignee: "Sam", due: other, status: "open" };
+    vi.mocked(listTasks).mockResolvedValue({ ...empty, total: 1, rows: [task] } as never);
+    vi.mocked(listSops).mockResolvedValue({ ...empty, total: 1, rows: [{ id: "sop1", office_id: "of1", title: "Renew insurance", next_due: today }] } as never);
+    vi.mocked(getByRef).mockResolvedValue({ row: { description: "Keep the rounds." } } as never);
+    vi.mocked(saveTask).mockResolvedValue({} as never);
+    render(<App />);
+    const day = await screen.findByRole("region", { name: "Day" });
+
+    // From the calendar: the Task opens, and its day becomes the picked one.
+    await user.click(screen.getByRole("button", { name: "Open Buck the fallen tree" }));
+    await user.click(within(await screen.findByRole("dialog", { name: "Edit Task" })).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+    // From the picked day's list.
+    await user.click(within(day).getByRole("button", { name: "Buck the fallen tree" }));
+    const dialog = await screen.findByRole("dialog", { name: "Edit Task" });
+    expect(await within(dialog).findByDisplayValue("Keep the rounds.")).toBeInTheDocument();
+    await user.selectOptions(within(dialog).getByLabelText("Status"), "done");
+    const reads = vi.mocked(listTasks).mock.calls.length;
+    vi.mocked(listTasks).mockResolvedValue({ ...empty, total: 1, rows: [{ ...task, status: "done" }] } as never);
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    expect(saveTask).toHaveBeenCalledWith({ office_id: "of1", task_id: "t1", status: "done" });
+    await vi.waitFor(() => expect(screen.queryByText("Buck the fallen tree")).not.toBeInTheDocument());
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(vi.mocked(listTasks).mock.calls.length).toBeGreaterThan(reads);
+
+    await user.click(screen.getByRole("button", { name: "Open Renew insurance" }));
+    await vi.waitFor(() => expect(new URLSearchParams(window.location.search).get("sop")).toBe("of1/sop1"));
   });
 });

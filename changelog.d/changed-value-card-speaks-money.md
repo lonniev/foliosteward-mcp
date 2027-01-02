@@ -1,0 +1,2 @@
+- A property's Value opens on the figure itself, set large, with its range, the sales it rests on, and how land and buildings share it. A property with no comparable sales offers the line to give your agent.
+- A valuation keeps its `comparables`: up to 12 sales or listings, each with a price, a date, and a source. The `property-valuation` playbook teaches the calling agent to value a house from recorded sales; the vehicle and equipment playbooks save theirs the same way.

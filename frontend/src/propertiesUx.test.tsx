@@ -167,7 +167,7 @@ describe("properties toolbar and add", () => {
     const dialog = screen.getByRole("dialog", { name: "Add asset" });
     expect(within(dialog).queryByLabelText("Address")).not.toBeInTheDocument();
     expect(within(dialog).getByRole("button", { name: "Save asset" })).toBeInTheDocument();
-    await user.click(within(dialog).getByRole("button", { name: "#Property" }));
+    await user.type(within(dialog).getByRole("combobox", { name: "Tags" }), "prop{Enter}");
     expect(within(dialog).getByLabelText("Address")).toBeInTheDocument();
     expect(within(dialog).getByLabelText("Parcel id")).toBeInTheDocument();
     await user.type(within(dialog).getByLabelText("Name"), "North barn");
@@ -187,7 +187,7 @@ describe("properties toolbar and add", () => {
     await user.click(screen.getByRole("button", { name: "Add asset" }));
     const dialog = screen.getByRole("dialog", { name: "Add asset" });
     await user.type(within(dialog).getByLabelText("Name"), "Field jeep");
-    await user.click(within(dialog).getByRole("button", { name: "#Vehicle" }));
+    await user.type(within(dialog).getByRole("combobox", { name: "Tags" }), "veh{Enter}");
     await user.click(within(dialog).getByRole("button", { name: "Save asset" }));
     expect(saveAsset).toHaveBeenCalledWith(expect.objectContaining({ name: "Field jeep", tags: "Vehicle" }));
   });

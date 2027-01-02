@@ -8,8 +8,9 @@ import { VisibilityPicker, type AudiencePerson } from "./VaultAccess.tsx";
 import { FirstPage, useOpenFile } from "./VaultPreview.tsx";
 import { parseIsoDate } from "../lib/schedule.ts";
 import { audienceLabel, signDocumentAttestation, signatureBadge, truncateNpub } from "../lib/documentSign.ts";
-import { folioFailureMessage, getByRef, saveDocument, type DocumentCitation, type LiveDocument } from "../lib/mcp.ts";
+import { everyPage, folioFailureMessage, getByRef, listPolicies, saveDocument, type DocumentCitation, type LiveDocument } from "../lib/mcp.ts";
 import { holdingHref } from "../lib/openHolding.ts";
+import { policyFacts } from "../lib/policies.ts";
 import { useFileDrop } from "../lib/useFileDrop.ts";
 import { useFolioLoad } from "../lib/useFolioLoad.ts";
 import { isLinkOnly, replaceVaultFile } from "../lib/vault.ts";
@@ -40,6 +41,18 @@ export function FilePills({ doc }: { doc: LiveDocument }) {
 
 function folderWords(path = ""): string {
   return path.split("/").filter(Boolean).join(" / ") || "Unfiled";
+}
+
+/** What the insurance policies kept on this paper say. The office's policies are read once, and only when a file carries one. */
+function usePolicyFacts(doc: LiveDocument): [string, string][] {
+  const carriesOne = Boolean(doc.cited_by?.some((item) => item.via.includes("policy")));
+  const load = useFolioLoad(carriesOne, `${doc.office_id}:policies`, () =>
+    everyPage((offset) => listPolicies(doc.office_id, { include_expired: true, limit: 100, offset })));
+  if (!carriesOne) return [];
+  if (load.failed) return [["Insurer", "Could not be read"]];
+  return (load.data ?? [])
+    .filter((row) => row.document_id === doc.id)
+    .flatMap((row) => [["Insurer", row.carrier], ...policyFacts(row)] as [string, string][]);
 }
 
 /** Asks before a stored file is written over, since the earlier one is not kept. */
@@ -111,6 +124,7 @@ export function FileSpread({ doc, canWrite, onReplace, onRename, onManage }: Fil
   const canReplace = canWrite && !isLinkOnly(doc);
   const { over, dropProps } = useFileDrop(canReplace, (files) => onReplace(doc, files));
   const { pick, field } = usePicker((file) => onReplace(doc, [file]));
+  const policy = usePolicyFacts(doc);
   return (
     <article className="spread is-file" aria-label={doc.title}>
       <div className={over ? "file-plate is-over" : "file-plate"} {...dropProps}>
@@ -135,6 +149,7 @@ export function FileSpread({ doc, canWrite, onReplace, onRename, onManage }: Fil
             </div>
           ) : null}
           {doc.expires_at ? <div><dt>Expires</dt><dd>{parseIsoDate(doc.expires_at).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })}</dd></div> : null}
+          {policy.map(([label, value], index) => <div key={`${label}-${index}`}><dt>{label}</dt><dd>{value}</dd></div>)}
           <div><dt>Filed in</dt><dd>{folderWords(doc.folder_path)}</dd></div>
         </dl>
         <FilePills doc={doc} />
@@ -165,6 +180,7 @@ export function FileDetails({ doc, canWrite, audience, onReplace, onSaved, onMov
   const canReplace = canWrite && !isLinkOnly(doc);
   const { over, dropProps } = useFileDrop(canReplace, (files) => onReplace(doc, files));
   const { pick, field } = usePicker((file) => onReplace(doc, [file]));
+  const policy = usePolicyFacts(doc);
   const savedVisibility = doc.visibility === "selected" ? "selected" : "office";
   const savedAllowed = (doc.allowed_npubs ?? []).join(",");
   useEffect(() => {
@@ -225,6 +241,7 @@ export function FileDetails({ doc, canWrite, audience, onReplace, onSaved, onMov
         <div><dt>Folder</dt><dd>{folderWords(doc.folder_path)}</dd></div>
         <div><dt>Category</dt><dd>{doc.category}</dd></div>
         {doc.expires_at ? <div><dt>Expires</dt><dd className="num">{doc.expires_at}</dd></div> : null}
+        {policy.map(([label, value], index) => <div key={`${label}-${index}`}><dt>{label}</dt><dd>{value}</dd></div>)}
         {doc.cited_by?.length ? (
           <div>
             <dt>Assets</dt>

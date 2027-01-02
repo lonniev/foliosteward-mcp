@@ -49,8 +49,8 @@ export function CalendarStepper({ view, day, today, onDay }: {
   );
 }
 
-/** A month or a week of days. Pressing a day picks it. */
-export function FolioCalendar({ entries, view, day, today, busy, icon, onDay }: {
+/** A month or a week of days. Pressing a day picks it, and pressing work on it opens that work. */
+export function FolioCalendar({ entries, view, day, today, busy, icon, opens, onOpen, onDay }: {
   entries: ScheduleEntry[];
   view: ScheduleView;
   day: string;
@@ -58,6 +58,9 @@ export function FolioCalendar({ entries, view, day, today, busy, icon, onDay }: 
   /** The answer for these days is still on its way. */
   busy: boolean;
   icon: (entry: ScheduleEntry) => ReactNode;
+  /** Whether an entry has something to open. */
+  opens: (entry: ScheduleEntry) => boolean;
+  onOpen: (entry: ScheduleEntry) => void;
   onDay: (day: string) => void;
 }) {
   const month = day.slice(0, 7);
@@ -70,29 +73,31 @@ export function FolioCalendar({ entries, view, day, today, busy, icon, onDay }: 
         const shown = view === "week" || rows.length <= SHOWN_PER_DAY ? rows : rows.slice(0, SHOWN_PER_DAY - 1);
         const classes = ["schedule-day", view === "month" && key.slice(0, 7) !== month && "is-outside", key === today && "is-today"].filter(Boolean).join(" ");
         return (
-          <button
-            key={key}
-            type="button"
-            className={classes}
-            aria-pressed={key === day}
-            aria-current={key === today ? "date" : undefined}
-            aria-label={[longDay(key), ...rows.map((row) => `${row.title}${row.conflict ? ", conflict" : ""}`)].join("; ")}
-            onClick={() => onDay(key)}
-          >
-            <span className="schedule-day-num num">{date.getDate()}</span>
-            {shown.map((row) => (
-              <span
-                key={row.id}
-                className={row.status === "requested" ? "schedule-chip is-requested" : "schedule-chip"}
-                style={{ background: row.color }}
-                title={row.title}
-              >
-                {icon(row)}
-                <span>{row.title}</span>
-              </span>
-            ))}
+          // The whole square takes the press. The number is its button, for the keyboard and screen readers.
+          <div key={key} className={key === day ? `${classes} is-picked` : classes} onClick={() => onDay(key)}>
+            <button
+              type="button"
+              className="schedule-day-num num"
+              aria-pressed={key === day}
+              aria-current={key === today ? "date" : undefined}
+              aria-label={[longDay(key), ...rows.map((row) => `${row.title}${row.conflict ? ", conflict" : ""}`)].join("; ")}
+            >
+              {date.getDate()}
+            </button>
+            {shown.map((row) => {
+              const look = {
+                className: row.status === "requested" ? "schedule-chip is-requested" : "schedule-chip",
+                style: { background: row.color },
+                title: row.title,
+              };
+              const face = <>{icon(row)}<span>{row.title}</span></>;
+              // The press reaches the day too, so the day behind the open work is the picked one.
+              return opens(row)
+                ? <button key={row.id} type="button" {...look} aria-label={`Open ${row.title}`} onClick={() => onOpen(row)}>{face}</button>
+                : <span key={row.id} {...look}>{face}</span>;
+            })}
             {rows.length > shown.length ? <span className="schedule-more">+{rows.length - shown.length}<span> more</span></span> : null}
-          </button>
+          </div>
         );
       })}
     </div>

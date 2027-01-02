@@ -38,7 +38,7 @@ _LIGHT: dict[str, tuple[str, ...]] = {
     ),
     "valuations": (
         "id", "office_id", "subject_ref", "kind", "value_usd", "low_usd", "high_usd", "source", "as_of",
-        "condition", "usage_reading", "usage_unit", "your_roles",
+        "condition", "usage_reading", "usage_unit", "comparables", "your_roles",
     ),
     "stakeholders": ("id", "office_id", "subject_ref", "name", "role", "your_roles"),
     "bookings": (
@@ -148,6 +148,9 @@ def light_row(kind: str, row: dict[str, Any]) -> dict[str, Any]:
             break
     if kind == "properties" and "tags" not in out:
         out["tags"] = row.get("tags") or ["Property"]
+    if kind == "properties":
+        # The point itself stays on the get, so a list says whether there is one.
+        out["located"] = bool(row.get("location"))
     if kind == "assets":
         renewal = asset_renewal_day(row)
         if renewal:

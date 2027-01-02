@@ -636,6 +636,8 @@ export interface LiveProperty {
   field_sources?: Record<string, { source_name: string; retrieved_at: string }>;
   goodearth_plot_id?: string;
   location?: PropertyLocation | null;
+  /** List rows only: whether the full record has a location. */
+  located?: boolean;
   homedata_home_id?: string;
   homedata_homes?: { home_id: string; label?: string }[];
   estimated_value_usd?: number | null;
@@ -836,6 +838,7 @@ export function savedPropertyFromLive(prop: LiveProperty): SavedParcelProperty {
     field_sources: prop.field_sources ?? {},
     goodearth_plot_id: prop.goodearth_plot_id || "",
     location: prop.location ?? null,
+    located: prop.location ? true : prop.located,
     homedata_home_id: prop.homedata_home_id || prop.homedata_homes?.[0]?.home_id || "",
     homedata_homes: prop.homedata_homes?.length
       ? prop.homedata_homes
@@ -911,6 +914,20 @@ export interface LiveValuation {
   kind: string;
   source?: string;
   as_of?: string;
+  low_usd?: number | null;
+  high_usd?: number | null;
+  comparables?: LiveComparable[] | null;
+}
+
+/** One sale or listing that a valuation rests on. */
+export interface LiveComparable {
+  label: string;
+  price_usd: number;
+  basis: "sold" | "asking";
+  on?: string;
+  detail?: string;
+  source?: string;
+  url?: string;
 }
 
 export async function listStakeholders(officeId: string, subjectRef: string): Promise<Page<LiveStakeholder>> {
@@ -1191,6 +1208,8 @@ export interface ReportResult {
   gaps: string[];
   missing?: ReportMissing[];
   questions: string[];
+  /** What an expense register adds up to, by status. */
+  totals?: Record<string, number>;
   rendered?: string;
   flag?: string;
   error?: string;
@@ -1333,6 +1352,16 @@ export async function linkResidenceHome(args: {
   return saved;
 }
 
+export interface HomeDevice {
+  name: string;
+  room: string;
+  reachable: boolean;
+  low_battery?: boolean;
+  /** thermostat, light, fan, shade, outlet or switch. Blank for a plain sensor or a bridge. */
+  type?: string;
+  readings?: { kind: string; value: number; unit: string }[];
+}
+
 export interface ResidenceStatus {
   success: boolean;
   linked: boolean;
@@ -1354,8 +1383,8 @@ export interface ResidenceStatus {
     ranges?: Record<string, { min: number; max: number; unit: string; sensors: number }>;
     states?: Record<string, { active: number; sensors: number }>;
     attention?: { accessory: string; room: string; flags: string[] }[];
-    rooms?: { name: string; devices: { name: string; room: string; reachable: boolean; low_battery?: boolean }[] }[];
-    device_rows?: { name: string; room: string; reachable: boolean; low_battery?: boolean }[];
+    rooms?: { name: string; devices: HomeDevice[] }[];
+    device_rows?: HomeDevice[];
   };
   error?: string;
   error_code?: string;
@@ -1643,6 +1672,8 @@ export interface LivePolicy {
   premium_usd?: number | null;
   covers?: { subject_ref: string; label?: string; limit_usd?: number | null }[];
   vendor_name?: string;
+  /** The declarations page in the Vault. */
+  document_id?: string;
 }
 
 export async function listPolicies(

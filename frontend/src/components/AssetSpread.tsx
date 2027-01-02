@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { ArrowUpRight } from "lucide-react";
 import { formatHumidity, formatTemperatureRange } from "@tollbooth-dpyc/web";
 import { useAppShell, useUnits } from "@tollbooth-dpyc/web/react";
 import { AssetCalendar } from "./AssetCalendar.tsx";
@@ -36,29 +37,27 @@ import {
   folioSubjectRef,
   listDocuments,
   listPolicies,
+  listValuations,
   officeCalendar,
   propertyWeather,
   residenceStatus,
   type LiveDocument,
 } from "../lib/mcp.ts";
 import { usd } from "../lib/money.ts";
+import { inForce, openTerms, policyFacts } from "../lib/policies.ts";
 import { goodEarthPlotUrl } from "../lib/goodearth.ts";
 import { loadDisplayPhoto } from "../lib/propertyPhoto.ts";
 import { placeText } from "../lib/places.ts";
-import { localTimeZone, parseIsoDate } from "../lib/schedule.ts";
+import { localTimeZone } from "../lib/schedule.ts";
 import { tagKey } from "../lib/tags.ts";
 import type { TrophyItem } from "../lib/trophy.ts";
 import { useFolioLoad } from "../lib/useFolioLoad.ts";
 import { downloadVaultFile, isPreviewable } from "../lib/vault.ts";
+import { basisOf, ebaySoldUrl, monthYear } from "../lib/valueBoard.ts";
 import { weatherFacts } from "../lib/weatherFacts.ts";
+import { ComparableSales, PriceLine } from "./ValueBoard.tsx";
 
 type CardId = "health" | "outdoors" | "indoors" | "safety" | "devices" | "value" | "place" | "day" | "care" | "insurance";
-
-function asOfText(value: string | undefined): string {
-  if (!value) return "";
-  if (!/^\d{4}-\d{2}/.test(value)) return value;
-  return parseIsoDate(value.length === 7 ? `${value}-01` : value).toLocaleDateString("en-US", { month: "long", year: "numeric" });
-}
 
 function doneText(item: Upkeep, today: string): string {
   return item.recorded ? dayAndYear(item.day, today) : `Done, due ${dayAndYear(item.day, today)}`;
@@ -66,6 +65,24 @@ function doneText(item: Upkeep, today: string): string {
 
 function newestFirst(a: LiveDocument, b: LiveDocument): number {
   return (b.created_at || b.updated_at || "").localeCompare(a.created_at || a.updated_at || "");
+}
+
+/** The range and sales behind an estimate, and where a person can look for more. */
+function MarketView({ item, headline }: { item: TrophyItem; headline: number }) {
+  const ref = folioSubjectRef(item.officeId, item.kind, item.id);
+  const load = useFolioLoad(true, `values:${ref}`, () => listValuations(item.officeId, ref));
+  const basis = basisOf(load.data?.rows ?? [], headline);
+  return (
+    <div className="value-board">
+      {basis?.comparables?.length ? <div className="value-plate"><PriceLine basis={basis} /></div> : null}
+      {basis ? <ComparableSales basis={basis} /> : null}
+      {item.kind === "asset" ? (
+        <a className="value-look" href={ebaySoldUrl(item.name)} target="_blank" rel="noopener noreferrer">
+          See sold prices on eBay<ArrowUpRight size={15} strokeWidth={1.8} aria-hidden="true" />
+        </a>
+      ) : null}
+    </div>
+  );
 }
 
 /** The filed document behind the value, newest first. */
@@ -208,8 +225,8 @@ export function AssetSpread({
 
   // Insurance is its own read, so a failure there does not hide the calendar. The policies come soonest to end first.
   const policyLoad = useFolioLoad(mayRead, `${subjectRef}:policies`, () =>
-    everyPage((offset) => listPolicies(item.officeId, { subject_ref: subjectRef, limit: 100, offset })), "The insurance could not be read.");
-  const policies = policyLoad.data ?? [];
+    everyPage((offset) => listPolicies(item.officeId, { subject_ref: subjectRef, include_expired: true, limit: 100, offset })), "The insurance could not be read.");
+  const policies = openTerms(policyLoad.data ?? [], today);
 
   const subject = { ref: subjectRef };
   const care = [
@@ -238,7 +255,7 @@ export function AssetSpread({
 
   const listed = property ? property.estimated_value_usd ?? property.assessed_total : item.valueUsd;
   const estimated = property ? property.estimated_value_usd != null : true;
-  const asOf = asOfText(property ? property.valuation_as_of : item.asset?.valuation_as_of);
+  const asOf = monthYear(property ? property.valuation_as_of : item.asset?.valuation_as_of);
   const source = (property ? property.valuation_source : item.asset?.valuation_source) || "";
   const valueLine = estimated
     ? ["Estimated value", asOf].filter(Boolean).join(", ")
@@ -267,7 +284,7 @@ export function AssetSpread({
   }
 
   if (policyLoad.failed) rows.push({ id: "insurance", label: "Insurance", value: "Unknown" });
-  else if (policies.length) rows.push({ id: "insurance", label: "Insured until", value: dayAndYear(policies[0].expires_on, today) });
+  else if (policies.length) rows.push({ id: "insurance", label: inForce(policies[0], today) ? "Insured until" : "Insurance ran out", value: dayAndYear(policies[0].expires_on, today) });
 
   function eventRows(event: AssetEvent): [string, ReactNode][] {
     return [
@@ -398,11 +415,8 @@ export function AssetSpread({
             <h4>{row.carrier}</h4>
             <CardRows
               rows={[
-                ["Cover", sentence(row.coverage.replaceAll("_", " "))],
-                ["Policy", row.policy_number],
-                ["Ends", dayAndYear(row.expires_on, today)],
-                ...(row.premium_usd != null ? [["Premium", usd(row.premium_usd)] as [string, ReactNode]] : []),
-                ...(row.vendor_name ? [["Call", row.vendor_name] as [string, ReactNode]] : []),
+                [inForce(row, today) ? "Ends" : "Ran out", dayAndYear(row.expires_on, today)],
+                ...policyFacts(row),
               ]}
             />
           </section>
@@ -437,12 +451,15 @@ export function AssetSpread({
           ...(item.asset?.seller_name ? [["From", item.asset.seller_name] as [string, ReactNode]] : []),
         ],
         body: (
-          <FiledDocument
-            officeId={item.officeId}
-            recordRef={folioRecordRef(item.officeId, item.kind, item.id)}
-            category={property ? "tax" : "appraisal"}
-            empty={property ? "No tax document is filed on this residence yet." : "No appraisal is filed on this asset yet."}
-          />
+          <>
+            {estimated && listed != null ? <MarketView item={item} headline={listed} /> : null}
+            <FiledDocument
+              officeId={item.officeId}
+              recordRef={folioRecordRef(item.officeId, item.kind, item.id)}
+              category={property ? "tax" : "appraisal"}
+              empty={property ? "No tax document is filed on this residence yet." : "No appraisal is filed on this asset yet."}
+            />
+          </>
         ),
       };
     }

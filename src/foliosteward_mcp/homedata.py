@@ -76,10 +76,57 @@ _STATE = {
     "00000076": ("smoke", "Smoke", "smoke", 1),
     "00000069": ("carbon_monoxide", "Carbon monoxide", "detected", 1),
 }
+#: What one device says for itself on the owner's card, beyond the summarized kinds.
+_DEVICE_KINDS = {
+    **{code: row[0] for code, row in (_NUMERIC | _STATE).items()},
+    "00000035": "target_temperature",
+    "0000000F": "heating",  # 0 idle, 1 heating, 2 cooling
+    "00000033": "climate_mode",  # 0 off
+    "00000025": "power",
+    "000000B0": "active",
+    "00000008": "brightness",
+    "00000029": "fan_speed",
+    "0000006D": "position",  # blinds and shades, percent open
+    "00000093": "carbon_dioxide",
+    "00000095": "air_quality",  # 1 excellent to 5 poor
+}
+_ANY_ON = {"power", "active", *(row[0] for row in _STATE.values())}
+#: HAP services that say what a device is.
+_DEVICE_TYPES = {
+    "0000004A": "thermostat", "000000BC": "thermostat", "00000043": "light", "00000040": "fan", "000000B7": "fan",
+    "0000008C": "shade", "00000047": "outlet", "00000049": "switch",
+}
+
+
+def _hap(uuid: Any) -> str:
+    """The first block of a HAP UUID; the short form ("11") reads the same as the long one."""
+    return str(uuid or "").split("-")[0].upper().zfill(8)
 
 
 def _kind(reading: dict[str, Any]) -> str:
-    return str(reading.get("characteristic_type") or "")[:8].upper()
+    return _hap(reading.get("characteristic_type"))
+
+
+def device_readings(device: dict[str, Any]) -> list[dict[str, Any]]:
+    """One row per kind a device reports. A device with several outlets or sensors is on if any is."""
+    rows: dict[str, dict[str, Any]] = {}
+    for reading in device.get("readings") or []:
+        if not isinstance(reading, dict) or (kind := _DEVICE_KINDS.get(_kind(reading))) is None:
+            continue
+        value = reading.get("value")
+        value = int(value) if isinstance(value, bool) else _number(value)
+        if value is None:
+            continue
+        row = {"kind": kind, "value": value, "unit": str(reading.get("unit") or "")}
+        if kind not in rows or (kind in _ANY_ON and value > rows[kind]["value"]):
+            rows[kind] = row
+    return list(rows.values())
+
+
+def device_type(device: dict[str, Any]) -> str:
+    """What a device is, from the HAP services its readings came from. Blank for a plain sensor or bridge."""
+    services = {_hap(r.get("service_type")) for r in device.get("readings") or [] if isinstance(r, dict)}
+    return next((name for code, name in _DEVICE_TYPES.items() if code in services), "")
 
 
 def _number(value: Any) -> float | None:
@@ -94,7 +141,7 @@ def _blocked_device(device: dict[str, Any]) -> bool:
 
 
 def residence_view(snapshot: dict[str, Any]) -> dict[str, Any]:
-    """Rooms and devices from one snapshot, for a home owner. No cameras, locks, or alarm codes."""
+    """Rooms, devices and what each one reads, from one snapshot, for a home owner. No cameras, locks, or alarm codes."""
     devices = [d for d in snapshot.get("devices") or [] if isinstance(d, dict) and not _blocked_device(d)]
     rooms: dict[str, list[dict[str, Any]]] = {}
     shown = []
@@ -105,6 +152,8 @@ def residence_view(snapshot: dict[str, Any]) -> dict[str, Any]:
             "room": room,
             "reachable": device.get("reachable") is not False,
             "low_battery": bool(isinstance(device.get("battery"), dict) and device["battery"].get("low")),
+            "type": device_type(device),
+            "readings": device_readings(device),
         }
         rooms.setdefault(room, []).append(item)
         shown.append(item)

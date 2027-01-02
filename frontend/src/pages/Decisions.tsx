@@ -68,11 +68,7 @@ export default function Decisions() {
             ))}
           </div>
           {rows.length === 0 ? (
-            <EmptyState
-              scene="falconer"
-              title={filtered ? "No decisions match." : "No decisions on this folio yet."}
-              action={fileIn && !filtered ? { label: "New decision", onClick: () => setOpen("new") } : undefined}
-            />
+            <EmptyState scene="falconer" title={filtered ? "No decisions match." : "No decisions on this folio yet."} />
           ) : (
             <TableShell classNames={TABLE_SHELL}>
               <thead {...tourTarget("decisions.list")}>

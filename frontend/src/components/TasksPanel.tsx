@@ -121,11 +121,7 @@ export function TasksPanel({ tasks, total, offset, onOffset, status, onStatus, o
       </div>
       {fault ? <p role="alert" className="muted">{fault}</p> : null}
       {rows.length === 0 ? (
-        <EmptyState
-          scene="oak"
-          title={filtered ? "No Tasks match." : "No Tasks on this folio yet."}
-          action={canAdd && !filtered ? { label: "New Task", onClick: () => open(null) } : undefined}
-        />
+        <EmptyState scene="oak" title={filtered ? "No Tasks match." : "No Tasks on this folio yet."} />
       ) : (
         <TableShell classNames={TABLE_SHELL}>
           <thead {...tourTarget("tasks.list")}>

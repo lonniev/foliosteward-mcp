@@ -8,6 +8,12 @@ on:
       - "frontend/**"
       - ".github/workflows/deploy-frontend.yml"
 
+# One at a time, so an older build can never finish after a newer one and replace it.
+# A deploy under way is left to finish; of those waiting, only the newest runs.
+concurrency:
+  group: deploy-frontend
+  cancel-in-progress: false
+
 jobs:
   deploy:
     runs-on: ubuntu-latest

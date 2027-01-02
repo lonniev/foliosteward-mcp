@@ -34,11 +34,14 @@ export function PropertySite({
   officeId,
   plotId = "",
   preloaded,
+  onRetry,
 }: {
   propertyId: string;
   officeId: string;
   plotId?: string;
   preloaded?: Awaited<ReturnType<typeof propertySite>> | null;
+  /** Reads the page's own answer again. Goes with `preloaded`. */
+  onRetry?: () => void;
 }) {
   const { session } = useAppShell();
   const fetched = useFolioLoad(
@@ -48,7 +51,7 @@ export function PropertySite({
     "GoodEarth site could not be read.",
   );
   const load = preloaded !== undefined
-    ? { data: preloaded, failed: false, fault: null, message: "", loading: false, retry: () => undefined }
+    ? { data: preloaded, failed: false, fault: null, message: "", loading: false, retry: onRetry ?? fetched.retry }
     : fetched;
   if (load.loading) return <LoadingQuotes heading="Reading the site…" />;
   if (load.failed) {
@@ -96,11 +99,6 @@ export function PropertySite({
         {!soilFacts(site.soil).length ? <div><dt>Soil</dt><dd>{site.errors?.soil || "No soil data yet"}</dd></div> : null}
         {!climateFacts(site.climate).length ? <div><dt>Climate</dt><dd>{site.errors?.climate || "No climate data yet"}</dd></div> : null}
       </dl>
-      {(site.site_code || site.error_code) === "insufficient_balance" ? (
-        <p className="muted" role="alert">
-          Not enough credits for this folio call.
-        </p>
-      ) : null}
       {site.errors?.parcel ? <p className="muted">{site.errors.parcel}</p> : null}
     </section>
   );

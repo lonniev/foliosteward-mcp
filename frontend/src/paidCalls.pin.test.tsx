@@ -308,8 +308,11 @@ describe("paid folio calls after the fetch cleanup", () => {
     expect(breakdown.listSops).toBeUndefined();
     expect(breakdown.budgetSummary).toBeUndefined();
     expect(breakdown.listCommissions).toBeUndefined();
+    // The page behind asked for the same Tasks with the same arguments, so the shared cache answers this one.
+    expect(breakdown.listTasks).toBe(1);
+    expect(vi.mocked(PAID.listTasks).mock.calls[0]).toEqual(["of1", { limit: 100, offset: 0 }]);
     expect(paidCallCount()).toBe(Object.values(breakdown).reduce((sum, n) => sum + n, 0));
-    expect(paidCallCount()).toBe(4);
+    expect(paidCallCount()).toBe(5);
   });
 
   it("does not refetch site or weather when those tiles open", async () => {

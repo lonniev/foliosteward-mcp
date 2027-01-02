@@ -67,7 +67,9 @@ describe("Decisions", () => {
     window.history.pushState({}, "", "/decisions");
     render(<App />);
     const user = userEvent.setup();
-    await user.click((await screen.findAllByRole("button", { name: "New decision" }))[0]);
+    await screen.findByText("No decisions on this folio yet.");
+    // One control only: getByRole throws if the empty page repeats it.
+    await user.click(screen.getByRole("button", { name: "New decision" }));
     const box = await screen.findByRole("dialog", { name: "New decision" });
     await user.type(within(box).getByLabelText("Title"), "Roof");
     await user.type(within(box).getByLabelText("Question"), "Mend the roof?");

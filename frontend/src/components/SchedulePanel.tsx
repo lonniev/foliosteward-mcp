@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { CalendarCheck, CalendarX, FileClock, ListChecks, RefreshCw, Wrench, type LucideIcon } from "lucide-react";
 import { InfoTip, PageControls, TableShell, tourTarget } from "@tollbooth-dpyc/web/react";
+import { ActionButton } from "./ActionButton.tsx";
 import { BookAssetDialog, bookableFromAsset, type BookableAsset } from "./BookAssetDialog.tsx";
 import { CalendarStepper, FolioCalendar } from "./FolioCalendar.tsx";
 import { FilterSelect, type FilterOption } from "./FilterSelect.tsx";
@@ -8,6 +10,7 @@ import { FolioNotice } from "./FolioNotice.tsx";
 import { FolioGhost } from "./FolioGhost.tsx";
 import { PageHeader } from "./PageHeader.tsx";
 import { TagSelect } from "./TagSelect.tsx";
+import { TaskDialog, blankTask } from "./TaskDialog.tsx";
 import {
   cancelBooking,
   confirmBooking,
@@ -19,7 +22,9 @@ import {
   listSops,
   listTasks,
   listZones,
+  type LiveTask,
 } from "../lib/mcp.ts";
+import { sopHref } from "../lib/folioLinks.ts";
 import { longDay, todayIso } from "../lib/assetCalendar.ts";
 import { coversDay, localTimeZone, parseIsoDate, spanLabel, visibleRange, type ScheduleView } from "../lib/schedule.ts";
 import {
@@ -57,8 +62,17 @@ function EntryIcon({ entry, size = 12 }: { entry: ScheduleEntry; size?: number }
   return <Icon size={size} strokeWidth={1.9} aria-hidden="true" />;
 }
 
+/** A Task opens in its form, and an SOP on its page. */
+const opens = (entry: ScheduleEntry) => entry.kind === "task" || entry.kind === "sop";
+
 /** One entry in the lists under the calendar: what it is, then where, who and when beside it. */
-function EntryRow({ entry, dates = false }: { entry: ScheduleEntry; dates?: boolean }) {
+function EntryRow({ entry, dates = false, edits = false, onOpen }: {
+  entry: ScheduleEntry;
+  dates?: boolean;
+  /** Opening it is to change it, not only to read it. */
+  edits?: boolean;
+  onOpen?: () => void;
+}) {
   const facts = [
     dates ? spanLabel(entry.starts_on, entry.ends_on) : "",
     entry.place === entry.title ? "" : entry.place,
@@ -67,14 +81,18 @@ function EntryRow({ entry, dates = false }: { entry: ScheduleEntry; dates?: bool
     entry.conflict ? "Conflict" : "",
   ].filter(Boolean);
   return (
-    <li className={entry.conflict ? "schedule-entry is-conflict" : "schedule-entry"}>
+    <li
+      className={["schedule-entry", entry.conflict && "is-conflict", onOpen && "is-openable"].filter(Boolean).join(" ")}
+      onClick={onOpen}
+    >
       <span className="schedule-entry-icon" style={{ background: entry.color }} role="img" aria-label={KIND[entry.kind].word} title={KIND[entry.kind].word}>
         <EntryIcon entry={entry} size={14} />
       </span>
-      <span>
-        <strong>{entry.title}</strong> <OfficeBadge officeId={entry.officeId} />
+      <span className="schedule-entry-text">
+        {onOpen ? <button type="button" className="holding-open"><strong>{entry.title}</strong></button> : <strong>{entry.title}</strong>} <OfficeBadge officeId={entry.officeId} />
         {facts.length ? <span className="muted schedule-entry-facts">{facts.join(" · ")}</span> : null}
       </span>
+      {onOpen ? <ActionButton action={edits ? "edit" : "view"} label={`${edits ? "Edit" : "Open"} ${entry.title}`} /> : null}
     </li>
   );
 }
@@ -90,6 +108,7 @@ function choices(names: Map<string, string>, entries: ScheduleEntry[], of: (entr
 export function SchedulePanel() {
   const { scope, offices, officeRole, crossOffice } = useOffice();
   const { lens } = useLens();
+  const navigate = useNavigate();
   const principal = lens !== "steward";
   const today = todayIso();
   const [view, setView] = useState<ScheduleView>("month");
@@ -98,6 +117,7 @@ export function SchedulePanel() {
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
   const [match, setMatch] = useState<TagMatch>("all");
   const [booking, setBooking] = useState(false);
+  const [task, setTask] = useState<LiveTask | null>(null);
   const [pendingOffset, setPendingOffset] = useState(0);
   const [actionError, setActionError] = useState("");
   const [overrideId, setOverrideId] = useState("");
@@ -189,6 +209,11 @@ export function SchedulePanel() {
   const offered = bookable.filter((row) => tagged.has(row.id)
     && (!filters.places.length || filters.places.includes(row.id))
     && (!filters.offices.length || filters.offices.includes(row.officeId)));
+
+  function open(entry: ScheduleEntry) {
+    if (entry.kind === "task") setTask(upkeep.data?.tasks.find((row) => row.id === entry.recordId) ?? null);
+    if (entry.kind === "sop") navigate(sopHref(entry.officeId, entry.recordId));
+  }
 
   async function confirm(id: string, override = false) {
     setActionError("");
@@ -295,7 +320,7 @@ export function SchedulePanel() {
         </p>
       ) : null}
       {ready ? (
-        <FolioCalendar entries={shown} view={view} day={day} today={today} busy={busy} icon={(entry) => <EntryIcon entry={entry} />} onDay={setDay} />
+        <FolioCalendar entries={shown} view={view} day={day} today={today} busy={busy} icon={(entry) => <EntryIcon entry={entry} />} opens={opens} onOpen={open} onDay={setDay} />
       ) : (
         <div className="schedule-ghost schedule-ghost-grid" aria-hidden="true">
           {Array.from({ length: 14 }, (_, index) => <span key={index} />)}
@@ -306,7 +331,16 @@ export function SchedulePanel() {
           <section className="card panel stack" aria-label="Day" {...tourTarget("schedule.day")}>
             <h2 className="kicker">{longDay(day)}</h2>
             {onDay.length ? (
-              <ul className="fact-list">{onDay.map((row) => <EntryRow key={row.id} entry={row} />)}</ul>
+              <ul className="fact-list">
+                {onDay.map((row) => (
+                  <EntryRow
+                    key={row.id}
+                    entry={row}
+                    edits={row.kind === "task" && canManageMembers(officeRole(row.officeId))}
+                    onOpen={opens(row) ? () => open(row) : undefined}
+                  />
+                ))}
+              </ul>
             ) : <p className="muted">{nothing}</p>}
           </section>
           {principal ? (
@@ -371,6 +405,17 @@ export function SchedulePanel() {
             </section>
           )}
         </div>
+      ) : null}
+      {task ? (
+        <TaskDialog
+          key={task.id}
+          start={{ ...blankTask(task.office_id), ...task }}
+          held={task}
+          crews={[...new Set((upkeep.data?.tasks ?? []).map((row) => row.crew || "").filter(Boolean))].sort()}
+          sopTitle={task.sop_id ? upkeep.data?.sops.find((row) => row.id === task.sop_id)?.title || "SOP" : ""}
+          onSaved={() => { setTask(null); upkeep.retry(); }}
+          onClose={() => setTask(null)}
+        />
       ) : null}
       {booking && principal ? (
         <BookAssetDialog

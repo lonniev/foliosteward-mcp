@@ -18,7 +18,7 @@ Search by model, year, and hours. Leave out the serial number, the owner's name,
 ## Look it up
 
 4. Find at least three comparable listings for the machine, close in year and hours. For each, note the year, hours, price, place, and everything included. Open the listing: a mower deck, a backhoe, or a cab changes the price.
-5. Prefer a sold price to an asking price. Many auction pages hide the sold price, so never read a bid date as a sale.
+5. Prefer a sold price to an asking price. Many auction pages hide the sold price, so never read a bid date as a sale. eBay does not allow bots to read its pages without permission: ask the steward to look at eBay's sold listings and give you the prices.
 6. Dealer asking prices run above private sale prices. Take 10 to 15 percent off for a private sale, and say that you did. This is a rule of thumb.
 7. For an implement with few used listings, bound it: a new one sets the ceiling, and a used one of a similar model shows the discount. Say that no direct match was found.
 8. Do not use a value site that only depreciates the list price, or that gives no source for its figures.
@@ -31,7 +31,7 @@ Search by model, year, and hours. Leave out the serial number, the owner's name,
 
 ## Record it
 
-12. For each asset, call `foliosteward_record_valuation` with `office_id`, the asset's `ref` as `subject_ref`, `value_usd`, `low_usd`, `high_usd`, `kind` "market_estimate", `source` naming the kind of prices used, and `as_of` as YYYY-MM-DD. Put the comparables and every assumption in `notes`. Give `condition`, and `usage_reading` with `usage_unit` "hours", only when the steward or a service record supplied them.
+12. For each asset, call `foliosteward_record_valuation` with `office_id`, the asset's `ref` as `subject_ref`, `value_usd`, `low_usd`, `high_usd`, `kind` "market_estimate", `source` naming the kind of prices used, and `as_of` as YYYY-MM-DD. Give `comparables`, one entry for each listing: `label` (year and model), `price_usd`, `basis` ("sold" or "asking"), `on`, `detail` (hours, place, what is included), `source`, and its `url`. Put every assumption in `notes`. Give `condition`, and `usage_reading` with `usage_unit` "hours", only when the steward or a service record supplied them.
 13. Call `foliosteward_save_asset` with `office_id`, `asset_id`, the asset's current `name`, `estimated_value_usd`, `valuation_source`, and `valuation_as_of`, so the folio shows the new value. Everything you omit stays as it is.
 14. Tell the steward each value and range, the total, what you assumed, and which figure is the least certain.
 

@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { PropertyEditSheet } from "./components/PropertyEditSheet.tsx";
@@ -35,7 +35,7 @@ vi.mock("@tollbooth-dpyc/web/react", async (importOriginal) => {
   };
 });
 
-import { linkResidenceHome, listGoodEarthPlots, listMyHomes, residenceStatus, saveProperty } from "./lib/mcp.ts";
+import { FolioError, linkResidenceHome, listGoodEarthPlots, listMyHomes, residenceStatus, saveProperty, type HomeDevice } from "./lib/mcp.ts";
 
 const row: SavedParcelProperty = {
   id: "prp-6e2a8d9aff3044dc",
@@ -101,7 +101,53 @@ describe("HomeData many-to-many links", () => {
     expect(screen.getByText("Barn")).toBeInTheDocument();
     expect(screen.getByText("Live")).toBeInTheDocument();
     expect(screen.getByText("Stale")).toBeInTheDocument();
-    expect(screen.getByText("No HomeData homes with a home.id for this npub yet.")).toBeInTheDocument();
+    expect(screen.queryByText(/no homes for you/)).not.toBeInTheDocument();
+  });
+
+  it("offers only a home that is not linked yet, and never asks a connected patron to connect", async () => {
+    vi.mocked(listMyHomes).mockResolvedValue({
+      success: true, total: 3, limit: 20, offset: 0,
+      rows: [{ home_id: "home-main", home: "Main house" }, { home_id: "home-barn", home: "Barn" }, { home_id: "home-shop", home: "Shop" }],
+    });
+    render(<ResidenceCard propertyId="prp-three" homeId={row.homedata_home_id} canLink />);
+    const picker = await screen.findByLabelText("Add another home");
+    expect(within(picker).getAllByRole("option").map((option) => option.textContent)).toEqual(["Choose a home", "Shop"]);
+    expect(screen.queryByRole("button", { name: "Connect HomeData" })).not.toBeInTheDocument();
+  });
+
+  it("offers Connect where no home is linked and HomeData is not connected", async () => {
+    vi.mocked(residenceStatus).mockResolvedValue({ success: true, linked: false });
+    vi.mocked(listMyHomes).mockRejectedValue(new FolioError("homedata_connect", "Connect HomeData first."));
+    render(<ResidenceCard propertyId="prp-new" canLink />);
+    expect(await screen.findByRole("button", { name: "Connect HomeData" })).toBeInTheDocument();
+  });
+
+  it("shows each room with what its devices read, and a way into HomeData", async () => {
+    const device = (name: string, room: string, readings: HomeDevice["readings"], extra: Partial<HomeDevice> = {}): HomeDevice =>
+      ({ name, room, reachable: true, readings, ...extra });
+    vi.mocked(residenceStatus).mockResolvedValue({
+      success: true, linked: true, home: "Farmhouse", home_id: "home-main", role: "owner", publishing: "live", publishing_label: "Live",
+      summary: {
+        devices: 4, reachable: 3, unreachable: 1, battery_low: 0,
+        ranges: { temperature: { min: 20, max: 20, unit: "°C", sensors: 1 } }, states: { motion: { active: 1, sensors: 1 } },
+        rooms: [
+          { name: "Office", devices: [
+            device("OfficeTado", "Office", [{ kind: "temperature", value: 20, unit: "°C" }, { kind: "target_temperature", value: 21, unit: "°C" }, { kind: "heating", value: 1, unit: "" }], { type: "thermostat" }),
+            device("Ceiling Light", "Office", [{ kind: "power", value: 1, unit: "" }, { kind: "brightness", value: 60, unit: "%" }], { type: "light" }),
+            device("Motion Sensor", "Office", [{ kind: "motion", value: 1, unit: "" }]),
+          ] },
+          { name: "Greenhouse", devices: [device("Seed Trays", "Greenhouse", [], { reachable: false })] },
+        ],
+      },
+    });
+    render(<ResidenceCard propertyId="prp-rooms" homeId="home-main" canLink />);
+    const office = await screen.findByRole("region", { name: "Office" });
+    expect(office).toHaveTextContent(/Heating to (70|21)/);
+    expect(office).toHaveTextContent("On, 60%");
+    expect(office).toHaveTextContent("Motion SensorMotion");
+    expect(screen.queryByRole("region", { name: "Greenhouse" })).not.toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Not answering" })).toHaveTextContent("Seed Trays Greenhouse");
+    expect(screen.getByRole("link", { name: /Open in HomeData/ })).toHaveAttribute("href", "https://homedata.tollbooth-dpyc.com/home");
   });
 
   it("keeps a repeatable HomeData field in the edit dialog", async () => {
@@ -133,7 +179,6 @@ describe("HomeData many-to-many links", () => {
     window.innerWidth = width;
     render(<ResidenceCard propertyId={row.id} homeId={row.homedata_home_id} canLink />);
     expect(await screen.findByText("Main house")).toBeInTheDocument();
-    expect(screen.getByText("No HomeData homes with a home.id for this npub yet.")).toBeInTheDocument();
     const { container } = render(<PropertyEditSheet row={row} onClose={() => undefined} onSaved={() => undefined} />);
     expect(container.querySelector(".card-actions")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Add home" })).toBeInTheDocument();
