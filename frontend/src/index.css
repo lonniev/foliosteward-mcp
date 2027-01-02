@@ -1858,22 +1858,12 @@ textarea.field {
   content: " · ";
 }
 
+/* The filter and table card on Sources. */
 .report-controls {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 0.75rem;
   padding: 0.9rem;
-}
-
-.report-controls .nav-row {
-  flex-wrap: wrap;
-  width: 100%;
-  max-width: 100%;
-  min-width: 0;
-}
-
-.report-controls .report-section {
-  min-width: 0;
 }
 
 .report-controls table.data-compact {
@@ -1890,22 +1880,18 @@ textarea.field {
   white-space: nowrap;
 }
 
-.page.stack:has(.report-controls),
-.page.stack:has(.report-section) {
+.page.stack:has(.report-controls) {
   grid-template-columns: minmax(0, 1fr);
 }
 
-.report-controls label,
-.report-fields label {
+.report-controls label {
   display: grid;
   gap: 0.25rem;
   font-size: 0.8125rem;
   color: var(--muted);
 }
 
-.report-controls select,
-.report-fields input,
-.report-fields select {
+.report-controls select {
   font: inherit;
   color: var(--ink);
   background: var(--card);
@@ -1914,28 +1900,182 @@ textarea.field {
   padding: 0.4rem 0.55rem;
 }
 
-.report-fields {
+.report-note {
+  margin: 0;
+  font-size: 0.8125rem;
+}
+
+/* Reporting: what you can read on the left, the one you picked on the right. */
+.report-title {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.report-layout {
+  display: grid;
+  grid-template-columns: 17rem minmax(0, 1fr);
+  gap: 1rem 1.25rem;
+  align-items: start;
+}
+
+.report-list,
+.report-main {
+  display: grid;
+  min-width: 0;
+}
+
+.report-list {
+  gap: 0.3rem;
+}
+
+.report-main {
+  gap: 0.8rem;
+}
+
+.report-choice {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  padding: 0.55rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 0.7rem;
+  background: var(--card);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.report-choice svg {
+  flex: none;
+}
+
+.report-choice > span {
+  display: grid;
+}
+
+.report-choice strong {
+  font-weight: 600;
+}
+
+.report-choice small {
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.report-choice[aria-current] {
+  background: var(--sage);
+  border-color: var(--sage);
+  color: var(--on-sage);
+}
+
+.report-choice[aria-current] small {
+  color: inherit;
+}
+
+.report-pick {
+  display: grid;
+  gap: 0.25rem;
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.report-pick .field {
+  font-size: 1rem;
+}
+
+.report-sheet,
+.report-next {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 0.8rem;
+  padding: 0.9rem 1rem;
+}
+
+.report-bar {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.75rem;
-  align-items: end;
+  align-items: center;
+  gap: 0.5rem;
 }
 
-.report-fields .num,
-.report-count .num {
-  text-align: right;
-  font-variant-numeric: tabular-nums;
+.report-bar h2 {
+  margin: 0 0.5rem 0 0;
+  font-size: 1.25rem;
 }
 
-.report-notes {
+.report-bar .field {
+  width: auto;
+}
+
+.report-bar .report-property {
+  min-width: 0;
+  max-width: 16rem;
+}
+
+.report-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.report-bar .report-action {
+  margin-left: auto;
+}
+
+.report-action:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.report-totals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 1.6rem;
   margin: 0;
-  padding-left: 1.1rem;
+}
+
+.report-totals > div {
+  display: flex;
+  align-items: baseline;
+  gap: 0.45rem;
+}
+
+.report-totals dt {
   color: var(--muted);
 }
 
-.report-count {
+.report-totals dd {
   margin: 0;
-  text-align: right;
+  font-size: 1.15rem;
+  font-weight: 600;
+}
+
+.report-gaps {
+  padding: 0.6rem 0.8rem;
+  border-radius: 0.7rem;
+  background: var(--card-2);
+}
+
+.report-gaps h3,
+.report-next h3,
+.report-next p {
+  margin: 0;
+}
+
+.report-gaps ul,
+.report-next ul {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.report-gaps ul {
+  margin-top: 0.25rem;
 }
 
 .report-section {
@@ -1945,47 +2085,81 @@ textarea.field {
 }
 
 .report-section-title {
-  font-size: 1.05rem;
   margin: 0;
+  font-size: 1.05rem;
 }
 
-.report-prompt {
+.report-sheet table.data td {
+  white-space: normal;
+}
+
+.report-sheet table.data .date {
+  text-align: left;
+  white-space: nowrap;
+}
+
+.report-sheet table.data .num {
+  white-space: nowrap;
+}
+
+.report-sheet table.data td:first-child::first-letter {
+  text-transform: uppercase;
+}
+
+.report-sheet .report-empty {
+  padding-block: 1.1rem;
+  text-align: center;
+}
+
+.report-after {
   display: grid;
-  gap: 0.4rem;
-  padding: 0.7rem 0.9rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(20rem, 100%), 1fr));
+  gap: 0.8rem;
 }
 
-.report-prompt-row {
+.report-next {
+  gap: 0.5rem;
+}
+
+.report-next-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 0.75rem;
+  gap: 0.4rem 0.75rem;
+}
+
+.report-next summary {
+  width: fit-content;
+  color: var(--muted);
+  cursor: pointer;
 }
 
 .report-prompt-text {
-  margin: 0;
   font-size: 0.875rem;
   overflow-wrap: anywhere;
 }
 
-.report-questions {
-  padding: 0.7rem 0.9rem;
+@media (max-width: 60rem) {
+  .report-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
-.report-note {
-  margin: 0;
-  font-size: 0.8125rem;
-}
-
-@media (max-width: 48rem) {
-  .report-fields {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
+@media (max-width: 40rem) {
+  .report-bar h2 {
+    flex-basis: 100%;
   }
 
-  .report-fields label:last-of-type,
-  .report-fields .card-actions {
-    grid-column: 1 / -1;
+  .report-bar .field,
+  .report-bar .report-property {
+    flex: 1 1 6rem;
+    max-width: none;
+  }
+
+  .report-bar .report-action {
+    flex-basis: 100%;
+    justify-content: center;
   }
 }
 

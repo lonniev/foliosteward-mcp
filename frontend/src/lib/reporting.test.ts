@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { agentPrompt, jurisdictionPhrase, packageSections, periodLabel, propertyPlace, queryForReport, reportArgs, reportFromQuery, upcomingDeadlineRows } from "./reporting.ts";
-import type { LiveProperty, ReportResult } from "./mcp.ts";
+import { agentPrompt, jurisdictionPhrase, packageSections, periodLabel, propertyPlace, queryForReport, reportArgs, reportFromQuery, readWholeReport, readableColumns, sectionsCsv, showCell, deadlineSections, REPORTS } from "./reporting.ts";
+import type { LiveProperty, ReportResult, ReportSection } from "./mcp.ts";
 
 const vermont = {
   id: "prp-1",
@@ -24,11 +24,11 @@ describe("reporting helpers", () => {
       month: 12,
     });
     expect(prompt).toContain("steward of the assets of VanZandt Family Estate");
-    expect(prompt).toContain("Expense Report for Middlebury for the timeframe December 2026");
+    expect(prompt).toContain("Prepare an expense report for Middlebury for December 2026");
     expect(prompt).toContain("suitable for the expectations of Addison County, Vermont");
     expect(prompt).toContain("expense register by category and vendor");
     expect(prompt).toContain("Excel spreadsheet and a readable PDF");
-    expect(prompt).toContain("foliosteward_report_expense_register with period 12/26 and address 14 Main Street, Middlebury, VT");
+    expect(prompt).toContain("foliosteward_report_expense_register for that family office with period 12/26 and address 14 Main Street, Middlebury, VT");
     expect(prompt).not.toContain("New Mexico");
   });
 
@@ -69,6 +69,8 @@ describe("reporting helpers", () => {
     expect(prompt).toContain("tax year 2026");
     expect(prompt).toContain("not tax advice");
     expect(prompt).toContain("foliosteward_report_tax_package");
+    // The tool takes one street address, so "all properties" must not be offered as one.
+    expect(prompt).not.toContain("address");
   });
 
   it("uses the property address when the folio has one", () => {
@@ -118,11 +120,46 @@ describe("reporting helpers", () => {
     expect(queryForReport("report_expense_register")).toBeNull();
   });
 
-  it("keeps upcoming due dates in calendar order", () => {
-    expect(upcomingDeadlineRows([
-      { due: "2026-12-31", title: "Year-end" },
-      { due: "2026-04-30", title: "Quarterly" },
-      { due: "2025-01-15", title: "Past" },
-    ], "2026-04-01").map((row) => row.title)).toEqual(["Quarterly", "Year-end"]);
+  it("opens each report from its own link", () => {
+    for (const { id } of REPORTS) expect(reportFromQuery(queryForReport(id))).toBe(id);
+    expect(reportFromQuery(queryForReport("budgets"))).toBe("budgets");
+  });
+
+  it("puts coming dates first and says when one covers every property", () => {
+    const [ahead, past] = deadlineSections([
+      { due: "2026-12-31", title: "Year-end", jurisdiction: "US", property: "Hudson" },
+      { due: "2026-04-30", title: "Quarterly", jurisdiction: "US", property: "Hudson" },
+      { due: "2026-04-30", title: "Quarterly", jurisdiction: "US", property: "Middlebury" },
+      { due: "2025-01-15", title: "Past", jurisdiction: "US", property: "Hudson" },
+    ], "Everywhere", "2026-04-01");
+    expect(ahead.rows.map((row) => [row.title, row.property])).toEqual([["Quarterly", "Everywhere"], ["Year-end", "Hudson"]]);
+    expect(past.rows.map((row) => row.title)).toEqual(["Past"]);
+  });
+
+  it("writes values the way a person would and leaves ids out", () => {
+    expect(showCell("date", "2027-01-15")).toBe("Jan 15, 2027");
+    expect(showCell("amount_usd", 420)).toBe("$420.00");
+    expect(showCell("w9_status", "on_file")).toBe("On file");
+    expect(showCell("jurisdiction", "VT/Addison")).toBe("Addison, Vermont");
+    const section: ReportSection = {
+      id: "vendor_roster", title: "Vendors", total: 1,
+      columns: ["vendor_id", "name", "craft", "w9_status"],
+      rows: [{ vendor_id: "ven-1", name: "Oak, Arbor", craft: "", w9_status: "" }],
+    };
+    expect(readableColumns(section)).toEqual(["name", "w9_status"]);
+    expect(sectionsCsv([section])).toBe('name,craft,w9 status\r\n"Oak, Arbor",,\r\n');
+  });
+
+  it("reads every page of a long report", async () => {
+    const all = Array.from({ length: 230 }, (_, index) => ({ title: `Row ${index}` }));
+    const asked: unknown[] = [];
+    const whole = await readWholeReport(async (args) => {
+      const from = Number(args.offset ?? 0);
+      asked.push(from);
+      const rows = all.slice(from, from + 100);
+      return { total: 230, rows, sections: [{ id: "deadline_calendar", title: "", columns: [], rows, total: 230 }] } as unknown as ReportResult;
+    }, {});
+    expect(asked).toEqual([0, 100, 200]);
+    expect(whole.sections?.[0].rows).toHaveLength(230);
   });
 });
