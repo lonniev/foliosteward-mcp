@@ -7,6 +7,7 @@ import math
 from datetime import UTC, datetime
 from typing import Any
 
+from foliosteward_mcp.comparables import parse_comparables
 from foliosteward_mcp.courier import (
     REQUEST_KIND,
     answer_from_event,
@@ -2200,6 +2201,14 @@ async def record_valuation(store: FolioStore, steward: str, **fields: Any) -> di
         "usage_unit": one_of(unit, USAGE_UNITS, field="usage_unit") if unit else "",
         **amounts,
     }
+    # Left out of an update, the comparables already kept stay.
+    if fields.get("comparables") not in (None, ""):
+        row["comparables"] = parse_comparables(fields["comparables"])
+    elif fields.get("valuation_id"):
+        try:
+            row["comparables"] = (await store.get_row("valuations", steward, row["id"])).get("comparables") or []
+        except NotFound:
+            pass
     return {"success": True, "valuation": await store.upsert("valuations", steward, row)}
 
 

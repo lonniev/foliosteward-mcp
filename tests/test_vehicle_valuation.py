@@ -38,3 +38,27 @@ async def test_the_valuation_playbook_names_only_real_tools():
     live = {tool.name for tool in await server.mcp.list_tools()}
     assert {"foliosteward_record_valuation", "foliosteward_save_asset"} <= named <= live
     assert catalog.get_playbook("asset-from-title")
+
+
+async def test_a_valuation_keeps_the_sales_it_rests_on(store, steward):
+    _, npub = steward
+    office = (await domain.save_office(store, npub, name="Ashcombe", short="Ash", principal="P", place="Cotswolds"))["office"]["id"]
+    house = (await domain.save_property(store, npub, office_id=office, name="Mill House"))["property"]
+    base = {"office_id": office, "subject_ref": format_ref("property", office, house["id"]), "value_usd": 900000, "kind": "market_estimate"}
+    sale = {"label": "Mill Lane", "price_usd": 875000, "basis": "Sold", "on": "2026-10-09", "url": "https://example.com/1"}
+    saved = (await domain.record_valuation(store, npub, **base, comparables=[sale]))["valuation"]
+    # An update that leaves them out keeps them.
+    await domain.record_valuation(store, npub, **base, valuation_id=saved["id"])
+    row = descriptors.light_page("valuations", await domain.list_valuations(store, npub, office_id=office))["rows"][0]
+    assert row["comparables"] == [{**sale, "price_usd": 875000.0, "basis": "sold", "detail": "", "source": ""}]
+    for bad in ({"price_usd": 0}, {"price_usd": "nan"}, {"basis": "guess"}, {"label": ""}, {"url": "javascript:alert(1)"}, {"on": "last May"}):
+        with pytest.raises(FolioError):
+            await domain.record_valuation(store, npub, **base, comparables=[{**sale, **bad}])
+    with pytest.raises(FolioError):
+        await domain.record_valuation(store, npub, **base, comparables=[sale] * 13)
+
+
+async def test_the_property_playbook_names_only_real_tools():
+    named = set(re.findall(r"`(foliosteward_[a-z_]+)`", catalog.get_playbook("property-valuation")["body"]))
+    live = {tool.name for tool in await server.mcp.list_tools()}
+    assert {"foliosteward_record_valuation", "foliosteward_save_property"} <= named <= live
