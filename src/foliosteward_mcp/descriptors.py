@@ -23,7 +23,7 @@ _LIGHT: dict[str, tuple[str, ...]] = {
     "staff": ("id", "office_id", "name", "role", "status", "your_roles"),
     "tasks": (
         "id", "office_id", "title", "status", "priority", "subject_ref", "subject", "assignee_ref", "assignee",
-        "due", "completed_on", "sop_id", "your_roles",
+        "crew", "estimated_hours", "due", "completed_on", "sop_id", "your_roles",
     ),
     "vendors": ("id", "office_id", "name", "category", "your_roles"),
     "rolodex": ("id", "office_id", "name", "category", "role", "your_roles"),

@@ -133,6 +133,12 @@ export interface LiveTask {
   completed_on?: string;
   /** The SOP this Task follows. */
   sop_id?: string;
+  /** The crew whose work it is, such as Grounds Crew, whoever it is assigned to. */
+  crew?: string;
+  /** The labor expected, in hours. */
+  estimated_hours?: number | null;
+  /** What to do. Lists leave it out; `getByRef` carries it. */
+  description?: string;
 }
 
 export interface WeatherReading {
