@@ -1,15 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link, useNavigate } from "react-router-dom";
-import { ChevronLeft } from "lucide-react";
-import { CardActions } from "./CardActions.tsx";
 import { FolioNotice } from "./FolioNotice.tsx";
 import { SopBody } from "./SopBody.tsx";
-import { CompleteRunDialog, UndoRunDialog } from "./SopRunDialogs.tsx";
+import { SpreadPager } from "./SpreadPager.tsx";
+import { AssignTaskDialog } from "./AssignTaskDialog.tsx";
+import { MarkDoneDialog, UndoDoneDialog } from "./SopRunDialogs.tsx";
 import { SopEditor, type SubjectOption } from "./SopEditor.tsx";
 import { folioPageHref, longDate, readFolioAddress, sopHref } from "../lib/folioLinks.ts";
 import { folioSectionHref } from "../lib/folioSections.ts";
-import { folioRecordRef, getByRef, type LiveSop, type LiveSopRun } from "../lib/mcp.ts";
+import { everyPage, folioRecordRef, getByRef, listSops, type LiveSop, type LiveSopRun } from "../lib/mcp.ts";
 import { useFolioLoad } from "../lib/useFolioLoad.ts";
 import { canManageMembers, useOffice } from "../office.tsx";
 import { ActionButton } from "./ActionButton.tsx";
@@ -74,14 +74,14 @@ function SopFacts({ sop }: { sop: LiveSop }) {
   );
 }
 
-/** One SOP on its own page: read it, print it, change it, mark it done. */
+/** One SOP as an open folio: the page itself at the left, what is known about it at the right, and the other SOPs a swipe away. */
 export function SopReader({ officeId, sopId, editing, subjects }: { officeId: string; sopId: string; editing: boolean; subjects: SubjectOption[] }) {
   const navigate = useNavigate();
   const { officeRole, offices } = useOffice();
   const canWrite = canManageMembers(officeRole(officeId));
   const [printing, setPrinting] = useState(0);
   const [note, setNote] = useState("");
-  const [completing, setCompleting] = useState(false);
+  const [asking, setAsking] = useState<"" | "done" | "assign">("");
   const [undoing, setUndoing] = useState<LiveSopRun | null>(null);
   const load = useFolioLoad(true, `sop:${officeId}:${sopId}`, async () => {
     const { row } = await getByRef(folioRecordRef(officeId, "sop", sopId));
@@ -90,22 +90,26 @@ export function SopReader({ officeId, sopId, editing, subjects }: { officeId: st
     const subject = known ?? await getByRef(sop.subject_ref).then(({ row: about }) => String(about?.name ?? ""), () => "");
     return { sop, subject };
   }, "The SOP could not be opened.");
+  // In the list's own order. Without it this SOP still opens, with nothing either side.
+  const list = useFolioLoad(true, `sop-pages:${officeId}`, () => everyPage((offset) => listSops(officeId, { limit: 100, offset })));
 
-  useEffect(() => { setNote(""); setPrinting(0); setCompleting(false); setUndoing(null); }, [sopId]);
+  useEffect(() => { setNote(""); setPrinting(0); setAsking(""); setUndoing(null); }, [sopId]);
 
-  const back = <Link className="chip" to={folioSectionHref("sops")}><ChevronLeft size={15} aria-hidden="true" />All SOPs</Link>;
-  if (load.failed) return <section className="stack" aria-label="SOP"><div>{back}</div><FolioNotice fault={load.fault} message={load.message} onRetry={load.retry} /></section>;
-  if (!load.data || load.data.sop.id !== sopId) return <section className="stack" aria-label="SOP"><div>{back}</div><p className="muted">Opening the SOP…</p></section>;
-  const { sop, subject } = load.data;
+  const rows = list.data ?? [];
+  const at = rows.findIndex((row) => row.id === sopId);
+  const opened = load.data?.sop.id === sopId ? load.data : null;
+  // The list knows all but the writing, so a page just turned to has its details at once.
+  const sop: LiveSop | undefined = opened?.sop ?? rows[at];
+  const subject = opened?.subject ?? subjects.find((item) => item.ref === sop?.subject_ref)?.label ?? "";
 
-  if (editing && canWrite) {
+  if (editing && canWrite && opened) {
     return (
       <SopEditor
-        key={sop.id}
+        key={opened.sop.id}
         officeId={officeId}
-        sop={sop}
-        subjects={subjects.some((item) => item.ref === sop.subject_ref) || !subject ? subjects : [{ ref: sop.subject_ref, label: subject }, ...subjects]}
-        onSaved={() => { load.retry(); navigate(sopHref(officeId, sopId), { replace: true }); }}
+        sop={opened.sop}
+        subjects={subjects.some((item) => item.ref === opened.sop.subject_ref) || !subject ? subjects : [{ ref: opened.sop.subject_ref, label: subject }, ...subjects]}
+        onSaved={() => { load.retry(); list.retry(); navigate(sopHref(officeId, sopId), { replace: true }); }}
         onCancel={() => navigate(sopHref(officeId, sopId), { replace: true })}
       />
     );
@@ -114,57 +118,83 @@ export function SopReader({ officeId, sopId, editing, subjects }: { officeId: st
   function saved(said: string) {
     setNote(said);
     load.retry();
+    list.retry();
   }
 
   const edit = () => navigate(sopHref(officeId, sopId, true));
-  const about = readFolioAddress(sop.subject_ref);
+  const about = readFolioAddress(sop?.subject_ref);
   const aboutPage = about ? folioPageHref(about) : "";
   const office = offices.find((item) => item.id === officeId)?.name ?? "";
-  const written = Boolean(sop.body?.trim());
-  const runs = sop.recent_runs ?? [];
+  const written = Boolean(opened?.sop.body?.trim());
+  const runs = opened?.sop.recent_runs ?? [];
   return (
     <section className="stack" aria-label="SOP">
-      <div className="meta-row">
-        {back}
-        <CardActions>
-          {written ? <ActionButton action="download" disabled={printing > 0} onClick={() => setPrinting(Date.now())}>Export as PDF</ActionButton> : null}
-          {canWrite ? <ActionButton action="edit" label="Edit" onClick={edit} /> : null}
-          {canWrite && written ? <button type="button" className="chip chip-accent" onClick={() => setCompleting(true)}>Complete run</button> : null}
-        </CardActions>
-      </div>
-      {note ? <p role="status" className="muted">{note}</p> : null}
-      <article className="card sop-page">
-        <p className="kicker">{aboutPage && subject ? <Link to={aboutPage}>{subject}</Link> : subject || sop.category.replaceAll("_", " ")}</p>
-        <h2 className="display sop-title">{sop.title}</h2>
-        <SopFacts sop={sop} />
-        {written ? <SopBody text={sop.body ?? ""} /> : (
-          <div className="sop-unwritten">
-            <p className="muted">This SOP has a title and no steps yet.</p>
-            {canWrite ? <button type="button" className="chip chip-accent" onClick={edit}>Write it</button> : null}
+      <SpreadPager
+        one="SOP"
+        many="SOPs"
+        id={sopId}
+        name={sop?.title ?? ""}
+        position={at + 1}
+        total={at < 0 ? 0 : rows.length}
+        previous={rows[at - 1]?.title}
+        next={at < 0 ? undefined : rows[at + 1]?.title}
+        // The way back leads to the list, however many pages were turned.
+        onStep={(by) => { const to = rows[at + by]; if (to) navigate(sopHref(officeId, to.id), { replace: true }); }}
+        onClose={() => navigate(folioSectionHref("sops"))}
+      >
+        <article className="spread is-sop" aria-label={sop?.title ?? "SOP"}>
+          <div className="file-words">
+            {sop ? (
+              <>
+                <p className="kicker">{aboutPage && subject ? <Link to={aboutPage}>{subject}</Link> : subject || sop.category.replaceAll("_", " ")}</p>
+                <h2>{sop.title}</h2>
+                <hr />
+                <SopFacts sop={sop} />
+                {sop.notes ? <p className="muted">{sop.notes}</p> : null}
+                {opened ? (
+                  <div className="file-acts">
+                    {canWrite && written ? <ActionButton action="done" accent onClick={() => setAsking("done")}>Mark Done</ActionButton> : null}
+                    {canWrite && written ? <ActionButton action="assign" onClick={() => setAsking("assign")}>Assign Task</ActionButton> : null}
+                    {canWrite ? <ActionButton action="edit" onClick={edit}>{written ? "Edit" : "Write it"}</ActionButton> : null}
+                    {written ? <ActionButton action="download" disabled={printing > 0} onClick={() => setPrinting(Date.now())}>Export as PDF</ActionButton> : null}
+                  </div>
+                ) : null}
+                {note ? <p role="status" className="muted">{note}</p> : null}
+                {runs.length ? (
+                  <section className="sop-runs" aria-label="Past completions">
+                    <h3>Past completions</h3>
+                    <ul>
+                      {runs.map((run) => (
+                        <li key={run.id}>
+                          <div>
+                            {longDate(run.completed_at.slice(0, 10)) || run.completed_at}
+                            {run.completed_by && !run.completed_by.startsWith("npub1") ? <span className="muted"> · {run.completed_by}</span> : null}
+                            {run.notes ? <p className="muted">{run.notes}</p> : null}
+                          </div>
+                          {canWrite && run.can_undo ? <span className="file-acts"><ActionButton action="undo" onClick={() => setUndoing(run)}>Undo</ActionButton></span> : null}
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                ) : null}
+              </>
+            ) : null}
           </div>
-        )}
-        {sop.notes ? <p className="muted">{sop.notes}</p> : null}
-      </article>
-      {runs.length ? (
-        <section className="card sop-runs" aria-label="Past runs">
-          <h3 className="display">Past runs</h3>
-          <ul>
-            {runs.map((run) => (
-              <li key={run.id}>
-                <div>
-                  {longDate(run.completed_at.slice(0, 10)) || run.completed_at}
-                  {run.completed_by && !run.completed_by.startsWith("npub1") ? <span className="muted"> · {run.completed_by}</span> : null}
-                  {run.notes ? <p className="muted">{run.notes}</p> : null}
-                </div>
-                {canWrite && run.can_undo ? <ActionButton action="undo" onClick={() => setUndoing(run)}>Undo</ActionButton> : null}
-              </li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
-      {completing ? <CompleteRunDialog sop={sop} onSaved={saved} onClose={() => setCompleting(false)} /> : null}
-      {undoing ? <UndoRunDialog sop={sop} run={undoing} onSaved={saved} onClose={() => setUndoing(null)} /> : null}
-      {printing ? <PrintSheet key={printing} sop={sop} subject={subject} office={office} onDone={() => setPrinting(0)} /> : null}
+          <div className="sop-plate">
+            <div className="sop-paper">
+              {sop ? <p className="sop-paper-title" aria-hidden="true">{sop.title}</p> : null}
+              {load.failed ? <FolioNotice fault={load.fault} message={load.message} onRetry={load.retry} />
+                : !opened ? <p className="muted">Opening the SOP…</p>
+                : written ? <SopBody text={opened.sop.body ?? ""} />
+                : <p className="muted">This SOP has a title and no steps yet.</p>}
+            </div>
+          </div>
+        </article>
+      </SpreadPager>
+      {opened && asking === "assign" ? <AssignTaskDialog sop={opened.sop} subject={subject} onSaved={setNote} onClose={() => setAsking("")} /> : null}
+      {opened && asking === "done" ? <MarkDoneDialog sop={opened.sop} onSaved={saved} onClose={() => setAsking("")} /> : null}
+      {opened && undoing ? <UndoDoneDialog sop={opened.sop} run={undoing} onSaved={saved} onClose={() => setUndoing(null)} /> : null}
+      {opened && printing ? <PrintSheet key={printing} sop={opened.sop} subject={subject} office={office} onDone={() => setPrinting(0)} /> : null}
     </section>
   );
 }

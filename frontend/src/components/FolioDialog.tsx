@@ -34,6 +34,7 @@ export function FolioDialog({
   children,
   footer,
   wide = false,
+  fit = false,
   storageKey,
   height,
 }: {
@@ -42,6 +43,8 @@ export function FolioDialog({
   children: ReactNode;
   footer?: ReactNode;
   wide?: boolean;
+  /** As tall as its content, until someone resizes it. */
+  fit?: boolean;
   storageKey?: string;
   /** How tall a short form first opens, in pixels. Left out, it takes most of the window. */
   height?: number;
@@ -49,6 +52,7 @@ export function FolioDialog({
   const [phone, setPhone] = useState(phoneLayout);
   const [expanded, setExpanded] = useState(false);
   const [rect, setRect] = useState<DialogRect>(() => openDialogRect(storageKey, wide, height));
+  const [sized, setSized] = useState(!fit);
   const drag = useRef<DragState | null>(null);
   const restore = useRef<DialogRect>(rect);
 
@@ -91,7 +95,10 @@ export function FolioDialog({
     if (phone || expanded) return;
     event.preventDefault();
     event.stopPropagation();
-    drag.current = { kind: "resize", edge, startX: event.clientX, startY: event.clientY, rect };
+    const height = sized ? rect.height : event.currentTarget.parentElement?.offsetHeight || rect.height;
+    drag.current = { kind: "resize", edge, startX: event.clientX, startY: event.clientY, rect: { ...rect, height } };
+    setRect({ ...rect, height });
+    setSized(true);
     try {
       event.currentTarget.setPointerCapture(event.pointerId);
     } catch {
@@ -123,7 +130,7 @@ export function FolioDialog({
 
   const floating = !phone && !expanded;
   const style = floating
-    ? { left: rect.x, top: rect.y, width: rect.width, height: rect.height }
+    ? { left: rect.x, top: rect.y, width: rect.width, ...(sized ? { height: rect.height } : { maxHeight: rect.height }) }
     : undefined;
 
   return (

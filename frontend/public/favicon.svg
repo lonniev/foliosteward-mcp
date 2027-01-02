@@ -1,4 +1,11 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none">
-  <rect width="32" height="32" rx="6" fill="#4A6150"/>
-  <path d="M8 22V10h7.2c2.6 0 4.3 1.5 4.3 3.7 0 1.5-.8 2.6-2.1 3.2L22 22h-3.1l-3.8-4.6H11V22H8zm3-7.1h3.8c1.2 0 1.9-.6 1.9-1.6s-.7-1.6-1.9-1.6H11v3.2z" fill="#F7F2E8"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="2 2 116 116">
+  <circle cx="60" cy="60" r="57.5" fill="#20372c"/>
+  <circle cx="60" cy="60" r="57" fill="none" stroke="#d3ac68" stroke-width="1.5"/>
+  <circle cx="60" cy="60" r="52" fill="none" stroke="#d3ac68" stroke-width="4" stroke-dasharray="1.5 4.950"/>
+  <circle cx="60" cy="60" r="47" fill="#345645"/>
+  <path fill="#d3ac68" d="M60 24l25 15v9H35v-9z"/>
+  <path fill="#f6eedc" d="M39 48h42v14H39z"/>
+  <path fill="#345645" d="M44 51h6v8h-6zM57 51h6v11h-6zM70 51h6v8h-6z"/>
+  <path fill="#f6eedc" d="M60 71c-8-5-18-6-29-5v20c11-1 21 0 29 5 8-5 18-6 29-5V66c-11-1-21 0-29 5z"/>
+  <path fill="none" stroke="#345645" stroke-width="1.5" d="M60 71v20M37 73c6 0 12 1 17 3M37 79c6 0 12 1 17 3M83 73c-6 0-12 1-17 3M83 79c-6 0-12 1-17 3"/>
 </svg>

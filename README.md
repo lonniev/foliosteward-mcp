@@ -81,7 +81,7 @@ A property may link to a FieldData station (`https://fielddata.tollbooth-dpyc.co
 
 ## Connected services: GoodEarth and HomeData
 
-The principal or steward links each family office to its services on the Steward lens (`foliosteward_save_office_services`), by NIP-05 alias or npub. FolioSteward resolves an alias with the Tollbooth NIP-05 resolver. `foliosteward_check_office_services` resolves each link, makes one free call to it, and reports whether you have connected your npub there.
+The principal or steward can name a different service for a family office on the Integrations page (`foliosteward_save_office_services`), by NIP-05 alias or npub. FolioSteward resolves an alias with the Tollbooth NIP-05 resolver. `foliosteward_check_office_services` resolves each link, makes one free call to it, and reports whether you have connected your npub there.
 
 **GoodEarth.** The link names a GoodEarth operator; blank means the public GoodEarth. FolioSteward looks that operator up in the DPYC registry and calls the MCP endpoint the registry lists. Parcel lookup, saving from a parcel, plots, and geolocation all go to that endpoint, billed to the calling member's npub through their own GoodEarth connection (`foliosteward_goodearth_connect` / `_finish`, one Nostr approval per endpoint). `foliosteward_save_property` places a property on the map when it has an address, or a parcel id and town, and no location yet; a failed locate never fails the save. `foliosteward_locate_property` does the same on demand. The property keeps `location` (lat, lon, source GoodEarth, matched address) and, when exactly one parcel matches and none is held, its outline.
 

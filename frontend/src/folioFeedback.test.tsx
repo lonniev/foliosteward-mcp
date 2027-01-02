@@ -114,13 +114,11 @@ async function openAddProperty() {
   await userEvent.click(await screen.findByRole("button", { name: "#Property" }));
 }
 
-async function openServicesTab() {
+async function openIntegrations() {
   signInForTest();
-  window.history.pushState({}, "", "/people");
+  window.history.pushState({}, "", "/integrations");
   render(<App />);
-  expect(await screen.findByRole("heading", { level: 1, name: "People" })).toBeInTheDocument();
-  const loadOffices = screen.queryByRole("button", { name: "Load offices" });
-  if (loadOffices) await userEvent.click(loadOffices);
+  expect(await screen.findByRole("heading", { level: 1, name: "Integrations" })).toBeInTheDocument();
 }
 
 beforeEach(() => {
@@ -284,19 +282,38 @@ describe("connected services", () => {
       success: true,
       services: { office_id: "of1", goodearth_service: "goodearth@tollbooth-dpyc.org", homedata_agent: "home-data-agent@tollbooth-dpyc.org", updated_at: "" },
     });
-    await openServicesTab();
-    const inputs = await screen.findAllByRole("textbox", { name: /NIP-05 or npub/ });
-    expect(inputs[0]).toHaveValue("goodearth@tollbooth-dpyc.org");
+    await openIntegrations();
+    expect(await screen.findByText("goodearth@tollbooth-dpyc.org")).toBeInTheDocument();
     expect(getOfficeServices).toHaveBeenCalledWith("of1");
-    await userEvent.type(inputs[1], "home-data-agent@tollbooth-dpyc.org");
-    await userEvent.click(screen.getByRole("button", { name: "Save links" }));
-    expect(saveOfficeServices).toHaveBeenCalledWith("of1", {
-      goodearth_service: "goodearth@tollbooth-dpyc.org",
-      homedata_agent: "home-data-agent@tollbooth-dpyc.org",
-      homedata_property_id: "",
-    });
+    await userEvent.click(screen.getByRole("button", { name: "Add an office agent, HomeData" }));
+    await userEvent.type(screen.getByRole("textbox", { name: /NIP-05 alias or npub/ }), "home-data-agent@tollbooth-dpyc.org");
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(saveOfficeServices).toHaveBeenCalledWith("of1", { homedata_agent: "home-data-agent@tollbooth-dpyc.org" });
+    expect(await screen.findByText("home-data-agent@tollbooth-dpyc.org")).toBeInTheDocument();
     expect(checkOfficeServices).not.toHaveBeenCalled();
-    expect(await screen.findByRole("status")).toHaveTextContent("Office links saved.");
+    expect(await screen.findByRole("status")).toHaveTextContent("Saved.");
+  });
+
+  it("asks for nothing when the usual services are in use, and goes back to them", async () => {
+    const own = { office_id: "of1", goodearth_service: "goodearth@example.org", homedata_agent: "", updated_at: "" };
+    vi.mocked(getOfficeServices).mockResolvedValue({ success: true, services: own });
+    vi.mocked(saveOfficeServices).mockResolvedValue({ success: true, services: { ...own, goodearth_service: "" } });
+    await openIntegrations();
+    expect(await screen.findByText("The home linked on each property")).toBeInTheDocument();
+    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Change, GoodEarth" }));
+    await userEvent.click(screen.getByRole("button", { name: "Use the public GoodEarth" }));
+    expect(saveOfficeServices).toHaveBeenCalledWith("of1", { goodearth_service: "" });
+    expect(await screen.findByText("The public GoodEarth")).toBeInTheDocument();
+  });
+
+  it("leaves People to people", async () => {
+    signInForTest();
+    window.history.pushState({}, "", "/people?lens=steward");
+    render(<App />);
+    expect(await screen.findByRole("heading", { level: 1, name: "People" })).toBeInTheDocument();
+    expect(document.querySelector("main")).not.toHaveTextContent(/GoodEarth|HomeData|NIP-05 or npub/);
+    expect(getOfficeServices).not.toHaveBeenCalled();
   });
 
   it("does not save an identity that is neither alias nor npub", async () => {
@@ -304,11 +321,11 @@ describe("connected services", () => {
       success: true,
       services: { office_id: "of1", goodearth_service: "", homedata_agent: "", updated_at: "" },
     });
-    await openServicesTab();
-    const inputs = await screen.findAllByRole("textbox", { name: /NIP-05 or npub/ });
-    await userEvent.type(inputs[0], "good earth");
-    await userEvent.click(screen.getByRole("button", { name: "Save links" }));
-    expect(screen.getByRole("alert")).toHaveTextContent("GoodEarth: Use a NIP-05 alias");
+    await openIntegrations();
+    await userEvent.click(await screen.findByRole("button", { name: "Use a different one, GoodEarth" }));
+    await userEvent.type(screen.getByRole("textbox", { name: /NIP-05 alias or npub/ }), "good earth");
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("Use a NIP-05 alias");
     expect(saveOfficeServices).not.toHaveBeenCalled();
   });
 });
@@ -328,8 +345,8 @@ describe("connected service lights", () => {
     });
     vi.mocked(peerConnect).mockResolvedValue({ success: true, phrase: "folio-phrase", relay: "wss://relay.example" });
     vi.mocked(peerConnectFinish).mockResolvedValue({ success: true });
-    await openServicesTab();
-    await userEvent.click(await screen.findByRole("button", { name: "Check services" }));
+    await openIntegrations();
+    await userEvent.click(await screen.findByRole("button", { name: "Check connections" }));
     expect(await screen.findByText("Public GoodEarth · Answering · connect your npub")).toBeInTheDocument();
     expect(screen.getByText("Live · connected")).toBeInTheDocument();
     expect(screen.getByText(/goodearth-mcp\.fastmcp\.app/)).toBeInTheDocument();
@@ -349,8 +366,8 @@ describe("connected service lights", () => {
       goodearth: { linked: true, link: "nobody@example.org", npub: "", ok: false, error: "goodearth_service: no NIP-05 name 'nobody'" },
       homedata: unlinked(),
     });
-    await openServicesTab();
-    await userEvent.click(await screen.findByRole("button", { name: "Check services" }));
+    await openIntegrations();
+    await userEvent.click(await screen.findByRole("button", { name: "Check connections" }));
     expect(await screen.findByText("goodearth_service: no NIP-05 name 'nobody'")).toBeInTheDocument();
     expect(screen.getByText("Not linked")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Connect HomeData" })).toBeInTheDocument();

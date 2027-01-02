@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { generateSecretKey, getPublicKey, nip19 } from "nostr-tools";
 import { setSessionNsec, setStoredNpub } from "@tollbooth-dpyc/web";
@@ -211,6 +211,46 @@ describe("An SOP on its own page", () => {
     expect(screen.queryByRole("button", { name: "Export as PDF" })).not.toBeInTheDocument();
   });
 
+  it("turns to the SOP either side, and the way back leads to the list", async () => {
+    signInForTest();
+    const user = userEvent.setup();
+    const second = { ...SOP, id: "sop-2", title: "Tractor repair", next_due: "", body: undefined, written: false };
+    vi.mocked(listSops).mockResolvedValue({ ...empty, total: 2, rows: [{ ...SOP, body: undefined }, second] });
+    render(<App />);
+    await user.click(await screen.findByRole("link", { name: "Spring changeover" }));
+    expect(await screen.findByText("Do this after the last spring snow.")).toBeInTheDocument();
+    expect(await screen.findByText("1 of 2")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Previous SOP" })).toHaveAttribute("aria-disabled", "true");
+
+    await user.click(screen.getByRole("button", { name: "Next SOP, Tractor repair" }));
+    expect(await screen.findByText("2 of 2")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Tractor repair" })).toBeInTheDocument();
+    expect(screen.queryByText("Do this after the last spring snow.")).not.toBeInTheDocument();
+    expect(new URLSearchParams(window.location.search).get("sop")).toBe("off-1/sop-2");
+
+    const pages = screen.getByRole("article").closest(".asset-pager")!;
+    const at = (x: number) => ({ touches: [{ clientX: x, clientY: 300 }], changedTouches: [{ clientX: x, clientY: 300 }] });
+    fireEvent.touchStart(pages, at(200));
+    fireEvent.touchMove(pages, at(260));
+    fireEvent.touchMove(pages, at(380));
+    fireEvent.touchEnd(pages, at(380));
+    expect(await screen.findByText("1 of 2")).toBeInTheDocument();
+    expect(await screen.findByText("Do this after the last spring snow.")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /All SOPs/ }));
+    expect(await screen.findByRole("link", { name: "Tractor repair" })).toBeInTheDocument();
+  });
+
+  it("still turns the page when one SOP cannot be opened", async () => {
+    signInForTest();
+    vi.mocked(listSops).mockResolvedValue({ ...empty, total: 2, rows: [{ ...SOP, id: "sop-9", title: "Lost page" }, SOP] });
+    window.history.pushState({}, "", "/folio/sops?sop=off-1/sop-9&lens=steward");
+    render(<App />);
+    expect(await screen.findByRole("button", { name: "Retry" })).toBeInTheDocument();
+    await userEvent.click(await screen.findByRole("button", { name: "Next SOP, Spring changeover" }));
+    expect(await screen.findByText("Do this after the last spring snow.")).toBeInTheDocument();
+  });
+
   it("prints the SOP alone, under its own name", async () => {
     signInForTest();
     const user = userEvent.setup();
@@ -241,12 +281,32 @@ describe("An SOP on its own page", () => {
     vi.mocked(undoSopRun).mockRejectedValueOnce(new Error("no"));
     window.history.pushState({}, "", "/folio/sops?sop=off-1/sop-1&lens=steward");
     render(<App />);
-    const past = await screen.findByRole("region", { name: "Past runs" });
+    const past = await screen.findByRole("region", { name: "Past completions" });
     expect(within(past).getByText("New shear pin")).toBeInTheDocument();
     await user.click(within(past).getByRole("button", { name: "Undo" }));
-    await user.click(screen.getByRole("button", { name: "Undo run" }));
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Undo" }));
     expect(undoSopRun).toHaveBeenCalledWith("sop-1", "run-2");
     expect(within(await screen.findByRole("dialog")).getByRole("alert")).toBeInTheDocument();
+  });
+
+  it("assigns a Task filled in from the SOP, and marks nothing done", async () => {
+    signInForTest();
+    const user = userEvent.setup();
+    vi.mocked(listTasks).mockResolvedValue({ ...empty, total: 1, rows: [
+      { id: "tsk-1", office_id: "off-1", title: "Change over", status: "assigned", assignee: "Pat", due: "2027-04-19", sop_id: "sop-1" },
+    ] });
+    vi.mocked(saveTask).mockResolvedValue({ success: true, task: {} as LiveTask });
+    window.history.pushState({}, "", "/folio/sops?sop=off-1/sop-1&lens=steward");
+    render(<App />);
+    await user.click(await screen.findByRole("button", { name: "Assign Task" }));
+    const form = within(await screen.findByRole("dialog", { name: "Assign Task" }));
+    expect(await form.findByText(/Already assigned: Pat, due Monday, April 19, 2027/)).toBeInTheDocument();
+    await user.click(form.getByRole("button", { name: "Save" }));
+    expect(saveTask).toHaveBeenCalledWith({
+      office_id: "off-1", title: "Spring changeover", subject_ref: "folio://office/off-1/property/prp-1", due: "2027-04-19", sop_id: "sop-1",
+    });
+    expect(await screen.findByText("Task assigned.")).toBeInTheDocument();
+    expect(completeSop).not.toHaveBeenCalled();
   });
 
   it("edits the page and links a record where the writer was", async () => {

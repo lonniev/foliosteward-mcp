@@ -1,23 +1,27 @@
 import { useState } from "react";
+import { useT } from "@tollbooth-dpyc/web/react";
+import { FOLIO_NS } from "../i18n/register.ts";
 
-/** A line to paste somewhere else, with the button that copies it. */
+/** A line to paste somewhere else, with the button that copies it. `label` says what the button does. */
 export function CopyLine({ text, label }: { text: string; label: string }) {
-  const [said, setSaid] = useState({ text: "", word: "" });
+  const t = useT(FOLIO_NS);
+  const [tried, setTried] = useState({ text: "", copied: false });
   async function copy() {
     try {
       await navigator.clipboard.writeText(text);
-      setSaid({ text, word: "Copied" });
+      setTried({ text, copied: true });
     } catch {
-      setSaid({ text, word: "Select the text to copy it" });
+      setTried({ text, copied: false });
     }
   }
+  const now = tried.text === text;
   return (
     <div className="copy-line">
       <span>{text}</span>
-      <button type="button" className="chip" aria-label={`Copy ${label}`} onClick={() => void copy()}>
-        {said.text === text && said.word === "Copied" ? "Copied" : "Copy"}
+      <button type="button" className="chip" aria-label={label} onClick={() => void copy()}>
+        {t(now && tried.copied ? "action.copied" : "action.copy")}
       </button>
-      <span className="sr-only" role="status">{said.text === text ? said.word : ""}</span>
+      <span className="sr-only" role="status">{now ? t(tried.copied ? "action.copied" : "harness.copy.failed") : ""}</span>
     </div>
   );
 }

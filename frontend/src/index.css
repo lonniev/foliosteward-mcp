@@ -3528,7 +3528,17 @@ th.num .table-sort {
 
 .tag-picker-held {
   gap: 0.25rem;
+  max-width: 100%;
   cursor: pointer;
+}
+
+.tag-picker-held > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tag-picker-held > svg {
+  flex: none;
 }
 
 .tag-picker-list {
@@ -3630,8 +3640,43 @@ th.num .table-sort {
   letter-spacing: 0.04em;
 }
 
-.office-services .nav-row {
-  justify-content: flex-end;
+.office-services article {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.8rem;
+  padding: 1.1rem 1.2rem;
+}
+
+.office-services :is(h2, p) {
+  margin: 0;
+}
+
+.office-services h2 {
+  font-size: 1.25rem;
+}
+
+.office-services :is(.meta-row, .nav-row) {
+  flex-wrap: wrap;
+}
+
+.office-services .meta-row h2 {
+  white-space: nowrap;
+}
+
+.office-services form {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.service-in-use {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: 0.6rem 1rem;
+  margin-top: auto;
+  overflow-wrap: anywhere;
 }
 
 /* One row: the title, the dates, the filters, then the view. */
@@ -5182,19 +5227,89 @@ main:has(> :is(.folio-page, .people-page, .vault-page)[data-lens="principal"]) {
   text-decoration: underline;
 }
 
-.sop-page {
-  padding: clamp(1rem, 4vw, 2.25rem);
+/* An SOP, set as a page: the writing at the left, what is known about it at the right. */
+.spread.is-sop {
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  background-color: var(--card);
 }
 
-.sop-page > * {
+.sop-plate {
+  grid-area: 1 / 1;
+  min-width: 0;
+  min-height: 29rem;
+  padding: clamp(1rem, 2.5vw, 2rem);
+  background-color: var(--page-2);
+}
+
+.sop-paper {
+  display: grid;
+  align-content: start;
+  gap: 1rem;
+  min-height: 100%;
   max-width: 44rem;
   margin-inline: auto;
+  padding: clamp(1.25rem, 3vw, 2.5rem);
+  background-color: var(--card);
+  box-shadow: 0 1px 2px rgb(30 22 22 / 0.14), 0 10px 28px rgb(30 22 22 / 0.1);
 }
 
-.sop-title {
-  margin: 0.2rem auto 0;
-  font-size: clamp(1.5rem, 4vw, 2rem);
+.spread .sop-paper-title {
+  padding-bottom: 0.8rem;
+  border-bottom: 1px solid var(--line);
+  font-family: var(--font-display);
+  font-size: 1.5rem;
   line-height: 1.2;
+}
+
+/* The details stay in view beside a long page. */
+.is-sop > .file-words {
+  grid-area: 1 / 2;
+  position: sticky;
+  top: 5rem;
+  align-self: start;
+  justify-content: flex-start;
+  max-width: none;
+}
+
+.is-sop .sop-facts {
+  display: grid;
+  gap: 0.9rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.spread .sop-body h2 {
+  margin-top: 0.9rem;
+}
+
+.spread .sop-body h3 {
+  margin-top: 0.5rem;
+}
+
+@media (max-width: 47.99rem) {
+  .spread.is-sop {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .is-sop > .file-words,
+  .sop-plate {
+    grid-area: auto;
+    position: static;
+  }
+
+  .sop-plate {
+    min-height: 0;
+    padding: 0.75rem;
+  }
+
+  .sop-paper-title {
+    display: none;
+  }
+
+  .is-sop .sop-facts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 .sop-facts {
@@ -5275,12 +5390,6 @@ main:has(> :is(.folio-page, .people-page, .vault-page)[data-lens="principal"]) {
   font: inherit;
   text-align: inherit;
   cursor: pointer;
-}
-
-.sop-unwritten {
-  display: grid;
-  justify-items: start;
-  gap: 0.7rem;
 }
 
 .sop-editor-bar {
@@ -5442,9 +5551,8 @@ main:has(> :is(.folio-page, .people-page, .vault-page)[data-lens="principal"]) {
 .confirm-dialog p { margin: 0 0 0.5rem; }
 .confirm-dialog .card-actions { justify-content: flex-end; margin-top: 0.9rem; }
 .sop-said { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; }
-.sop-runs { padding: 0.9rem; }
-.sop-runs h3 { font-size: 1.05rem; margin: 0 0 0.5rem; }
-.sop-runs ul { list-style: none; margin: 0; padding: 0; }
+.spread .sop-runs h3 { font-family: inherit; margin-bottom: 0.3rem; color: var(--muted); font-size: 0.85rem; font-weight: 400; }
+.sop-runs ul { display: block; }
 .sop-runs li { display: flex; align-items: center; justify-content: space-between; gap: 0.8rem; padding: 0.4rem 0; }
 .sop-runs p { margin: 0.2rem 0 0; }
 
@@ -5460,10 +5568,8 @@ main:has(> :is(.folio-page, .people-page, .vault-page)[data-lens="principal"]) {
   line-height: 1.55;
 }
 
-.harness-lead .display {
-  margin-bottom: 0.35rem;
-  font-size: clamp(1.7rem, 4vw, 2.4rem);
-  line-height: 1.15;
+.harness-lead p + p {
+  margin-top: 0.8rem;
 }
 
 .journey {
@@ -5636,6 +5742,11 @@ main:has(> :is(.folio-page, .people-page, .vault-page)[data-lens="principal"]) {
   font-size: 1rem;
   font-style: italic;
   line-height: 1.35;
+}
+
+/* These scripts have no true italic, and a slanted one is hard to read. */
+:is(:lang(ja), :lang(zh), :lang(hi)) .journey-words q {
+  font-style: normal;
 }
 
 .journey-arrow {

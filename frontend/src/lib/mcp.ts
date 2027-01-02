@@ -1661,7 +1661,6 @@ export async function deleteSop(sopId: string, archive = true): Promise<{ succes
 export async function completeSop(args: {
   sop_id: string;
   notes?: string;
-  create_task?: boolean;
   /** The day it was done, in the patron's time zone. */
   completed_at?: string;
   next_due?: string;

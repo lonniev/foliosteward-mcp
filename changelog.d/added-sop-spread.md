@@ -1,0 +1,1 @@
+- An SOP opens as a spread: its page at the left and its details at the right. Swipe, or use the arrows, for the SOP before or after it.

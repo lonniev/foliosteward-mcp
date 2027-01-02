@@ -2,6 +2,8 @@ import type { ButtonHTMLAttributes, ReactNode } from "react";
 import {
   Archive,
   Ban,
+  Check,
+  ClipboardPlus,
   Copy,
   Download,
   Eye,
@@ -27,10 +29,12 @@ import {
 const ICONS = {
   add: Plus,
   archive: Archive,
+  assign: ClipboardPlus,
   close: X,
   copy: Copy,
   delete: Trash2,
   details: Info,
+  done: Check,
   download: Download,
   edit: Pencil,
   expand: Maximize2,
