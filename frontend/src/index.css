@@ -1134,22 +1134,7 @@ table.data th.date {
   }
 }
 
-.account {
-  display: grid;
-  gap: 1rem;
-}
-
-.account-group-title {
-  cursor: pointer;
-  padding-block: 0.25rem;
-  font-size: 1.15rem;
-}
-
-/* AccountPage owns the layout (its masonry columns); FolioSteward only pads its cards. */
-.account-card {
-  padding: 1.25rem;
-}
-
+/* The Profile page is dressed with the Principal lens, at the end of this file. */
 .tab-with-tip {
   display: inline-flex;
   align-items: center;
@@ -4011,6 +3996,7 @@ button.schedule-chip:hover {
 /* ── Principal lens ─────────────────────────────────────────────────────────
    Set like a shelter magazine. Everything here hangs off the Principal lens or
    the .spread, so the Steward lens keeps its own dress. */
+main:has(> .account-page),
 main:has(> :is(.folio-page, .people-page, .vault-page)[data-lens="principal"]) {
   --page: #f3f1ea;
   --page-2: #e9e5dc;
@@ -4026,6 +4012,7 @@ main:has(> :is(.folio-page, .people-page, .vault-page)[data-lens="principal"]) {
   font-family: var(--font-sans);
 }
 
+:root[data-theme="dark"] main:has(> .account-page),
 :root[data-theme="dark"] main:has(> :is(.folio-page, .people-page, .vault-page)[data-lens="principal"]) {
   --page: #1f1a1b;
   --page-2: #292324;
@@ -6315,5 +6302,324 @@ main:has(> :is(.folio-page, .people-page, .vault-page)[data-lens="principal"]) {
 @media (min-width: 40rem) {
   .welcome-page > .tb-lang {
     justify-content: flex-end;
+  }
+}
+
+/* ── Profile ────────────────────────────────────────────────────────────────
+   The Principal lens' paper, ink, and type, whichever lens is on. Hairlines set
+   the panels apart, not boxes. The SDK draws the panels, so its tokens are set here. */
+main:has(> .account-page) {
+  --tb-accent: var(--ink);
+  --tb-on-accent: var(--page);
+  --tb-surface: var(--card);
+  --tb-surface-2: var(--card-2);
+  --tb-ink: var(--ink);
+  --tb-muted: var(--muted);
+  --tb-line: var(--line);
+  --tb-wallet-card: transparent;
+  --tb-wallet-line: var(--line);
+  --tb-wallet-pad: 0;
+  --tb-wallet-radius: 0;
+}
+
+.account-page {
+  display: grid;
+  gap: 2.75rem;
+  line-height: 1.5;
+}
+
+:is(.account-masthead, .account-panel, .colophon) :is(h1, h2, h3, p, dl, dd) {
+  margin: 0;
+}
+
+.account-masthead {
+  display: grid;
+  grid-template-columns: 3fr 7fr;
+  background-color: #3a3132;
+  color: #f3f1ea;
+}
+
+.account-masthead .display {
+  align-self: end;
+  color: inherit;
+  padding: 1.5rem 1.75rem;
+  font-size: clamp(2.25rem, 5vw, 3.5rem);
+  font-weight: 400;
+  line-height: 1;
+  letter-spacing: -0.01em;
+}
+
+.account-masthead img {
+  width: 100%;
+  height: 13rem;
+  object-fit: cover;
+  object-position: 50% 62%;
+}
+
+.account {
+  display: grid;
+  gap: 2.75rem;
+}
+
+.account-group-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 2.75rem;
+  margin-bottom: 1.5rem;
+  padding-bottom: 0.5rem;
+  border-bottom: 1px solid var(--ink);
+  font-size: 1.9rem;
+  font-weight: 400;
+  line-height: 1.1;
+  cursor: pointer;
+  list-style: none;
+}
+
+.account-group-title::-webkit-details-marker {
+  display: none;
+}
+
+.account-group-title::after {
+  content: "";
+  width: 0.55rem;
+  height: 0.55rem;
+  margin-right: 0.35rem;
+  border: solid currentColor;
+  border-width: 0 1px 1px 0;
+  transform: rotate(45deg);
+}
+
+.account-group[open] > .account-group-title::after {
+  transform: translateY(0.25rem) rotate(225deg);
+}
+
+/* The SDK's own cards lose their box. */
+.account [data-masonry-item] .rounded-2xl[data-tour],
+.account-page .tb-wallet > .tb-wallet-section {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+
+.account [data-masonry="pack"] [data-masonry-item] {
+  padding-inline-end: 1.5rem;
+}
+
+.account [data-masonry="pack"] [data-masonry-item]:not([style*="left: 0"]) {
+  padding-inline: 1.5rem 0;
+}
+
+.account [data-masonry-item] {
+  padding-bottom: 1.5rem;
+}
+
+.account-page :is(.account-panel .display, .account-group .eyebrow, .tb-wallet-title) {
+  font-family: var(--font-display);
+  font-size: 1.3rem;
+  font-weight: 400;
+  line-height: 1.25;
+}
+
+.account-page .tb-wallet-subtitle {
+  font-family: var(--font-sans);
+  font-size: 0.95rem;
+}
+
+/* A button that cannot be pressed yet should not look like the one to press. */
+.account-page .tb-wallet-primary:disabled {
+  opacity: 0.4;
+}
+
+/* One look for every picked choice, and the six languages on one line where they fit. */
+.account-page .preference .chip-on {
+  background-color: var(--ink);
+  border-color: var(--ink);
+  color: var(--page);
+}
+
+.preference .tb-lang {
+  gap: 0.35rem;
+}
+
+.preference .tb-lang-chip {
+  min-height: 2.25rem;
+  padding: 0.3rem 0.7rem;
+  font-size: 0.8125rem;
+}
+
+/* Sessions and grants: a group of its own, its list set in columns across the page. */
+.account-page .tb-grants-head {
+  min-height: 2.75rem;
+  padding-bottom: 0.5rem;
+  border-bottom: 1px solid var(--ink);
+}
+
+.account-page .tb-grants-head .tb-wallet-title {
+  font-size: 1.9rem;
+  line-height: 1.1;
+}
+
+.account-page .tb-grants-head + .tb-peers-part {
+  margin-top: 1rem;
+  padding-top: 0;
+  border-top: 0;
+}
+
+.account-page .tb-grants .tb-wallet-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr));
+  gap: 0 2.5rem;
+}
+
+.account-page .tb-grants .tb-wallet-coupon {
+  padding-block: 0.8rem;
+  border-top: 1px solid var(--line);
+  font-size: 0.8125rem;
+}
+
+.account-page .tb-grants .tb-grants-name {
+  font-size: 0.95rem;
+}
+
+.preference {
+  display: grid;
+  grid-template-columns: 7.5rem minmax(0, 1fr);
+  gap: 0.5rem 1rem;
+  align-items: center;
+  padding-block: 0.8rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.preference:last-child {
+  border-bottom: 0;
+}
+
+.preference h3,
+.account-label,
+.colophon dt {
+  font-family: var(--font-sans);
+  font-size: 0.85rem;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.account-signout {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.account-figures {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1.25rem 1rem;
+  margin-block: 1rem 1.5rem;
+}
+
+.account-page .account-figures .display {
+  font-size: 2rem;
+  line-height: 1.1;
+  letter-spacing: 0.02em;
+  font-variant-numeric: lining-nums;
+}
+
+.account-tools {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 0 1.5rem;
+  margin: 0.35rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.account-tools li {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  padding-block: 0.6rem;
+  border-top: 1px solid var(--line);
+}
+
+.account-tools li span + span {
+  text-align: right;
+  color: var(--muted);
+  font-variant-numeric: lining-nums tabular-nums;
+}
+
+.colophon-columns {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 2rem 3rem;
+}
+
+.colophon h3 {
+  margin-bottom: 0.9rem;
+  font-size: 1.3rem;
+  font-weight: 400;
+}
+
+.colophon dl {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.colophon dd {
+  overflow-wrap: anywhere;
+}
+
+.account-page .colophon a {
+  color: inherit;
+  text-decoration: underline 1px var(--line);
+  text-underline-offset: 0.3em;
+}
+
+.account-page .colophon a:is(:hover, :focus-visible) {
+  text-decoration-color: currentColor;
+}
+
+.colophon-imprint {
+  display: grid;
+  gap: 0.5rem;
+  justify-items: center;
+  margin-top: 2.25rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--line);
+  text-align: center;
+  color: var(--muted);
+}
+
+.colophon-imprint .display {
+  font-size: 1.1rem;
+  font-style: italic;
+  font-weight: 400;
+  color: var(--ink);
+}
+
+.colophon-imprint p:last-child {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.25rem 2rem;
+  font-size: 0.85rem;
+}
+
+@media (max-width: 47.99rem) {
+  .account-masthead,
+  .colophon-columns {
+    grid-template-columns: 1fr;
+  }
+
+  .account-masthead img {
+    grid-row: 1;
+    height: 9rem;
+  }
+
+  .account-masthead .display {
+    padding: 1.1rem 1.25rem;
+  }
+
+  .preference {
+    grid-template-columns: 1fr;
   }
 }
