@@ -636,6 +636,8 @@ export interface LiveProperty {
   field_sources?: Record<string, { source_name: string; retrieved_at: string }>;
   goodearth_plot_id?: string;
   location?: PropertyLocation | null;
+  /** List rows only: whether the full record has a location. */
+  located?: boolean;
   homedata_home_id?: string;
   homedata_homes?: { home_id: string; label?: string }[];
   estimated_value_usd?: number | null;
@@ -836,6 +838,7 @@ export function savedPropertyFromLive(prop: LiveProperty): SavedParcelProperty {
     field_sources: prop.field_sources ?? {},
     goodearth_plot_id: prop.goodearth_plot_id || "",
     location: prop.location ?? null,
+    located: prop.location ? true : prop.located,
     homedata_home_id: prop.homedata_home_id || prop.homedata_homes?.[0]?.home_id || "",
     homedata_homes: prop.homedata_homes?.length
       ? prop.homedata_homes
