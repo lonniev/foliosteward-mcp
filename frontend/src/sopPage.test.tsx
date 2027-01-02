@@ -336,6 +336,14 @@ describe("Tasks", () => {
     vi.mocked(saveTask).mockResolvedValue({ success: true, task: TASK });
   });
 
+  it("offers one New Task button when there are no Tasks", async () => {
+    vi.mocked(listTasks).mockResolvedValue(empty);
+    signInForTest();
+    render(<App />);
+    expect(await screen.findByText("No Tasks on this folio yet.")).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "New Task" })).toHaveLength(1);
+  });
+
   it("saves a new Task with its place, who does it, and the SOP it follows", async () => {
     signInForTest();
     const user = userEvent.setup();
