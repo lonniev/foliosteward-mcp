@@ -4,7 +4,7 @@ import { clampPage, filterRows, type SortDir } from "@tollbooth-dpyc/web";
 import { InfoTip, PageControls, SortHeader, TableFilter, TableShell } from "@tollbooth-dpyc/web/react";
 import { CardActions } from "./CardActions.tsx";
 import { EmptyState } from "./FolioNotice.tsx";
-import { PRIORITY, STATUS, STATUSES, TaskDialog, blankTask, type TaskDraft } from "./TaskDialog.tsx";
+import { PRIORITY, STATUS, STATUSES, TaskDialog, blankTask, hoursText, type TaskDraft } from "./TaskDialog.tsx";
 import { folioPageHref, readFolioAddress, sopHref } from "../lib/folioLinks.ts";
 import { everyPage, folioFailureMessage, listSops, saveTask, type LiveTask, type TaskStatus } from "../lib/mcp.ts";
 import { PAGE_CONTROLS, SORT_HEADER, TABLE_FILTER, TABLE_SHELL, pageFromOffset, sortRows } from "../lib/tableUi.ts";
@@ -60,7 +60,7 @@ export function TasksPanel({ tasks, total, offset, onOffset, status, onStatus, o
 
   const rows = useMemo(() => {
     const shown = tasks.map((row) => ({ ...row, status: moved[row.id] ?? row.status })).filter((row) => !priority || row.priority === priority);
-    const found = filterRows(shown, { search: query }, { text: (row) => `${row.title} ${row.subject ?? ""} ${row.assignee ?? ""}` });
+    const found = filterRows(shown, { search: query }, { text: (row) => `${row.title} ${row.subject ?? ""} ${row.assignee ?? ""} ${row.crew ?? ""}` });
     return sortRows(found, sort, dir, (row, col) => {
       if (col === "priority") return Object.keys(PRIORITY).indexOf(row.priority ?? "medium");
       if (col === "status") return STATUSES.indexOf(row.status);
@@ -151,9 +151,15 @@ export function TasksPanel({ tasks, total, offset, onOffset, status, onStatus, o
                     {row.sop_id ? <div><Link to={sopHref(row.office_id, row.sop_id)}>{sopTitle(row.sop_id)}</Link></div> : null}
                   </td>
                   <td>{href ? <Link to={href}>{row.subject}</Link> : row.subject || "—"}</td>
-                  <td>{row.assignee || "—"}</td>
+                  <td>
+                    {row.assignee || row.crew || "—"}
+                    {row.assignee && row.crew ? <div className="muted">{row.crew}</div> : null}
+                  </td>
                   <td>{PRIORITY[row.priority ?? ""] ?? "—"}</td>
-                  <td className="num">{row.due || "—"}</td>
+                  <td className="num">
+                    {row.due || "—"}
+                    {row.estimated_hours ? <div className="muted">{hoursText(row.estimated_hours)}</div> : null}
+                  </td>
                   <td>
                     {mayWrite(row.office_id) ? (
                       <select className="field" aria-label={`Status ${row.title}`} value={row.status} onChange={(event) => void move(row, event.target.value as TaskStatus)}>
@@ -166,8 +172,8 @@ export function TasksPanel({ tasks, total, offset, onOffset, status, onStatus, o
                     <CardActions>
                       <ActionButton
                         action={mayWrite(row.office_id) ? "edit" : "view"}
-                        label={mayWrite(row.office_id) ? "Edit" : "Files"}
-                        aria-label={`${mayWrite(row.office_id) ? "Edit" : "Files for"} ${row.title}`}
+                        label={mayWrite(row.office_id) ? "Edit" : "Open"}
+                        aria-label={`${mayWrite(row.office_id) ? "Edit" : "Open"} ${row.title}`}
                         onClick={() => open(row)}
                       />
                     </CardActions>
@@ -194,6 +200,7 @@ export function TasksPanel({ tasks, total, offset, onOffset, status, onStatus, o
           key={draft.id}
           start={draft}
           held={held}
+          crews={[...new Set(tasks.map((row) => row.crew || "").filter(Boolean))].sort()}
           sopTitle={draft.sop_id ? sopTitle(draft.sop_id) : ""}
           onSaved={() => { setDraft(null); onSaved(); }}
           onClose={() => setDraft(null)}
