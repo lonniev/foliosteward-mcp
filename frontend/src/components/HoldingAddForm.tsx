@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { ParcelCandidate, SavedParcelProperty } from "../data/parcels.ts";
 import { saveAsset, saveProperty, savePropertyFromParcel, savedPropertyFromLive, type LiveAsset, type ManualProperty } from "../lib/mcp.ts";
 import { locateNote } from "../lib/places.ts";
-import { isPropertyTag, serializeTags } from "../lib/tags.ts";
+import { isPropertyTag, serializeTags, type TagCount } from "../lib/tags.ts";
 import { CardActions } from "./CardActions.tsx";
 import { PublicRecordsFlow } from "./PublicRecordsFlow.tsx";
 import { TagInput } from "./TagInput.tsx";
@@ -64,7 +64,7 @@ function parseNumber(value: string, label: string): number | undefined {
   return number;
 }
 
-/** One Add dialog: starter tags first, then property fields when #Property is chosen. */
+/** One Add dialog: tags first, then property fields when #Property is chosen. */
 export function HoldingAddForm({
   prefill,
   suggestions = [],
@@ -74,7 +74,7 @@ export function HoldingAddForm({
   onCancel,
 }: {
   prefill: ParcelCandidate | null;
-  suggestions?: string[];
+  suggestions?: TagCount[];
   onSavedProperty: (row: SavedParcelProperty) => void;
   onSavedAsset: (row: LiveAsset) => void;
   onPrefill?: (candidate: ParcelCandidate) => void;

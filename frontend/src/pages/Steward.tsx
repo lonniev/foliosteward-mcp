@@ -546,7 +546,7 @@ export default function Steward({ hideHeader = false, section = "properties" }: 
         <FolioModal title="Add asset" onClose={() => { setAdding(false); setPrefill(null); }}>
           <HoldingAddForm
             prefill={prefill}
-            suggestions={tagCatalog.map((item) => item.tag)}
+            suggestions={tagCatalog}
             onCancel={() => {
               setAdding(false);
               setPrefill(null);
@@ -583,6 +583,7 @@ export default function Steward({ hideHeader = false, section = "properties" }: 
       {editingProperty ? (
         <PropertyEditSheet
           row={editingProperty}
+          suggestions={tagCatalog}
           onClose={() => setEditingProperty(null)}
           onSaved={(row) => {
             rememberProperty(row);
@@ -614,7 +615,7 @@ export default function Steward({ hideHeader = false, section = "properties" }: 
         <FolioModal title="Edit asset" onClose={() => setEditingAsset(null)}>
           <AssetForm
             initial={editingAsset}
-            suggestions={tagCatalog.map((item) => item.tag)}
+            suggestions={tagCatalog}
             onCancel={() => setEditingAsset(null)}
             onSaved={(row) => {
               rememberAsset(row);
