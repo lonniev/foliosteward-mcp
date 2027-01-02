@@ -155,7 +155,7 @@ export const en = {
   "welcome.ai.says": "One playbook catalog any harness can follow. Your estate. Your AI. Your keys.",
   "signin.welcome": "Sign in with your npub to open the live folio and Tollbooth credits.",
   "link.profile": "Profile",
-  "harness.lead": "With FolioSteward™, you and your asset manager steward manage your affairs from your existing use of any of today's leading agentic conversational environments via economically efficient usage-based monetized MCP services.",
+  "harness.lead": "With FolioSteward™, you and your steward manage your affairs from your existing use of any of today's leading agentic conversational environments via economically efficient usage-based monetized MCP services.",
   "harness.intro": "A modern web service also gives you traditional screens and forms to review your portfolio and schedule maintenance and family use of valued assets.",
   "harness.journey": "How one request travels",
   "harness.journey.sub": "You talk to your AI. FolioSteward teaches it what a good steward knows.",
