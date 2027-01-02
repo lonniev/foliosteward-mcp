@@ -1,0 +1,1 @@
+- The Harness page reads in all six languages, the journey figure and the sentences to copy included. The playbooks themselves are still in English, and the page says so in the reader's language.

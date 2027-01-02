@@ -1,9 +1,10 @@
-import { render, screen, within } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { generateSecretKey, getPublicKey, nip19 } from "nostr-tools";
-import { setSessionNsec, setStoredNpub } from "@tollbooth-dpyc/web";
+import { setLanguage, setSessionNsec, setStoredNpub } from "@tollbooth-dpyc/web";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App.tsx";
+import { en } from "./i18n/en.ts";
 
 vi.mock("./lib/mcp.ts", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./lib/mcp.ts")>();
@@ -153,5 +154,33 @@ describe("harness playbooks", () => {
     expect(screen.queryByText("Body of p-1")).not.toBeInTheDocument();
     await user.selectOptions(screen.getByLabelText("Playbook"), "Playbook 2");
     expect(await screen.findByRole("button", { name: /try again|retry/i })).toBeInTheDocument();
+  });
+
+  it.each([
+    ["fr", "Avec FolioSteward™, vous et l’intendant qui gère vos biens conduisez vos affaires depuis l’environnement conversationnel agentique de premier plan que vous utilisez déjà, grâce à des services MCP économiques, facturés à l’usage.", "Aide-moi avec le playbook « Care For Boats » de FolioSteward."],
+    ["es", "FolioSteward™ te permite, junto con el administrador de tus bienes, gestionar tus asuntos desde cualquiera de los principales entornos conversacionales con agentes que ya usas, mediante servicios MCP económicos que se pagan por uso.", "Ayúdame con el playbook «Care For Boats» de FolioSteward."],
+    ["ja", "FolioSteward™ なら、あなたと資産を管理するスチュワードは、すでにお使いの主要な対話型 AI エージェント環境から、そのまま資産まわりの用事を管理できます。それを支えるのは、使った分だけ支払う経済的な MCP サービスです。", "FolioSteward の「Care For Boats」プレイブックを使って手伝って。"],
+    ["zh", "有了 FolioSteward™，您和您的资产管家可以直接在您已经使用的任何一款主流智能体对话环境中打理各项事务，背后是经济高效、按使用量计费的 MCP 服务。", "请用 FolioSteward 的“Care For Boats”手册来帮我。"],
+    ["hi", "FolioSteward™ के साथ, आप और आपकी संपत्तियों के प्रबंधक (स्टीवर्ड) अपने सारे काम उसी अग्रणी एजेंटिक बातचीत वाले AI माध्यम से सँभालते हैं जिसे आप पहले से इस्तेमाल करते हैं। यह किफ़ायती MCP सेवाओं से होता है, जिनका शुल्क इस्तेमाल के हिसाब से लगता है।", "FolioSteward की \"Care For Boats\" प्लेबुक से मेरी मदद करो।"],
+  ] as const)("reads in %s, and says the playbooks are in English", async (code, lead, request) => {
+    vi.mocked(listPlaybooks).mockResolvedValue({
+      success: true, total: 1, limit: 100, offset: 0, rows: [{ id: "care-for-boats", title: "Care For Boats", summary: "Start looking after a boat." }],
+    });
+    vi.mocked(getPlaybook).mockResolvedValue({ id: "care-for-boats", title: "Care For Boats", summary: "", body: "# Guide" });
+    render(<App />);
+    expect(await screen.findByText('Use FolioSteward\'s "Care For Boats" playbook to help me.')).toBeInTheDocument();
+    const ours = Object.entries(en).filter(([key]) => key.startsWith("harness.") && key !== "harness.playbook").map(([, words]) => words);
+    await act(() => setLanguage(code));
+    try {
+      expect(screen.getByText(lead)).toBeInTheDocument();
+      expect(screen.getByText(request)).toBeInTheDocument();
+      expect(screen.getByRole("figure").querySelectorAll("li")).toHaveLength(6);
+      const main = document.querySelector("main")!.textContent!;
+      expect(ours.filter((words) => words.length > 8 && main.includes(words))).toEqual([]);
+      expect(document.querySelector("article.playbook")).toHaveAttribute("lang", "en");
+    } finally {
+      await act(() => setLanguage("en"));
+    }
+    expect(screen.queryByText(/written in English/)).not.toBeInTheDocument();
   });
 });

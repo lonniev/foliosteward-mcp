@@ -83,6 +83,7 @@ const PAGES = [
   ["/vault", "Vault"],
   ["/sources", "Sources"],
   ["/harness", "Harness"],
+  ["/integrations", "Integrations"],
   ["/tollbooth", "Tollbooth"],
 ] as const;
 

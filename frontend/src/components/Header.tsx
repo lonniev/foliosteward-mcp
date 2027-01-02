@@ -155,6 +155,7 @@ export default function Header() {
           label: "Profile",
           links: [
             { href: "/profile", label: "Profile" },
+            { href: "/integrations", label: "Integrations" },
             { href: "/tollbooth", label: "Tollbooth" },
           ],
           settings: SETTINGS,

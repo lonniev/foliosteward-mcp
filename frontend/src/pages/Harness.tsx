@@ -1,11 +1,13 @@
 import { useState } from "react";
 import { tollboothConfig } from "@tollbooth-dpyc/web";
 import { MarkdownText } from "@tollbooth-dpyc/web/markdown";
+import { useLanguage, useT } from "@tollbooth-dpyc/web/react";
 import type { Playbook } from "../data/folio.ts";
 import { CopyLine } from "../components/CopyLine.tsx";
 import { EmptyState, FolioNotice } from "../components/FolioNotice.tsx";
 import { PageHeader } from "../components/PageHeader.tsx";
 import { PlaybookJourney } from "../components/PlaybookJourney.tsx";
+import { FOLIO_NS } from "../i18n/register.ts";
 import { everyPage, getPlaybook, listPlaybooks } from "../lib/mcp.ts";
 import { useFolioLoad } from "../lib/useFolioLoad.ts";
 
@@ -18,6 +20,8 @@ function PlaybookText({ playbook }: { playbook: Playbook }) {
 }
 
 export default function Harness() {
+  const t = useT(FOLIO_NS);
+  const { language } = useLanguage();
   const [playbookId, setPlaybookId] = useState("");
   const folio = useFolioLoad<Playbook[]>(true, "playbooks", () => everyPage(listPlaybooks));
   const playbooks = folio.data ?? [];
@@ -26,89 +30,85 @@ export default function Harness() {
   return (
     <div className="page stack">
       <div>
-        <PageHeader title="Harness" />
+        <PageHeader title={t("link.harness")} />
         <div className="harness-lead">
-          <p className="display">Bring the AI you already use.</p>
-          <p>
-            FolioSteward teaches your own AI service how to look after your estate. This page shows how the two work
-            together, and what you can ask for.
-          </p>
+          <p>{t("harness.lead")}</p>
+          <p>{t("harness.intro")}</p>
         </div>
       </div>
 
       <PlaybookJourney />
 
-      <section className="harness-choice" aria-label="Why it works this way">
+      <section className="harness-choice" aria-label={t("harness.why")}>
         <article>
-          <h2>Often elsewhere</h2>
+          <h2>{t("harness.elsewhere")}</h2>
           <p>
-            Other services often keep their know-how inside their own product. You pay their going rate each time their
-            AI works, and you can reach it only through their screens.
+            {t("harness.elsewhere.says")}
           </p>
         </article>
         <article className="is-ours">
-          <h2>Here</h2>
+          <h2>{t("harness.here")}</h2>
           <p>
-            The playbooks are open, and free to read. You use the AI plan you already have, and pay FolioSteward only
-            for its own tools. Change to another AI whenever you like: your records and your playbooks stay put.
+            {t("harness.here.says")}
           </p>
         </article>
       </section>
 
       <section className="card harness-start" aria-labelledby="harness-start">
-        <h2 id="harness-start" className="display">Start in three steps</h2>
+        <h2 id="harness-start" className="display">{t("harness.start")}</h2>
         <ol>
           <li>
-            <h3>Connect your AI</h3>
-            <p>In its settings, add a custom connector with this address.</p>
-            <CopyLine label="the address" text={`${tollboothConfig().operatorUrl}/mcp`} />
+            <h3>{t("harness.connect")}</h3>
+            <p>{t("harness.connect.says")}</p>
+            <CopyLine label={t("harness.copy.address")} text={`${tollboothConfig().operatorUrl}/mcp`} />
           </li>
           <li>
-            <h3>Say hello</h3>
-            <p>It asks a question or two, and confirms who you are through Nostr.</p>
-            <CopyLine label="the greeting" text="Help me get started with FolioSteward." />
+            <h3>{t("harness.hello")}</h3>
+            <p>{t("harness.hello.says")}</p>
+            <CopyLine label={t("harness.copy.greeting")} text={t("harness.greeting")} />
           </li>
           <li>
-            <h3>Ask for something</h3>
-            <p>Say what you need, or choose a playbook below for ideas.</p>
+            <h3>{t("harness.ask")}</h3>
+            <p>{t("harness.ask.says")}</p>
           </li>
         </ol>
       </section>
 
       <section className="card" style={{ padding: "0.9rem" }}>
         <h2 className="display" style={{ fontSize: "1.15rem", margin: "0 0 0.3rem" }}>
-          Choose a playbook
+          {t("harness.choose")}
         </h2>
         <p className="muted" style={{ margin: "0 0 0.8rem" }}>
-          Your AI follows these, so you don't have to. Read one to see what you can say, what it will ask, and what it will save.
+          {t("harness.choose.says")}
         </p>
+        {language === "en" ? null : <p className="muted" style={{ margin: "0 0 0.8rem" }}>{t("harness.english")}</p>}
         {folio.failed ? (
           <FolioNotice fault={folio.fault} onRetry={folio.retry} />
         ) : folio.loading ? (
           <p className="muted" style={{ margin: 0 }}>
-            Opening the playbooks…
+            {t("harness.opening")}
           </p>
         ) : playbooks.length === 0 ? (
-          <EmptyState scene="jet" title="No playbooks yet." />
+          <EmptyState scene="jet" title={t("harness.none")} />
         ) : (
           <>
             <select
               className="field"
-              aria-label="Playbook"
+              aria-label={t("harness.playbook")}
               style={{ marginBottom: "0.8rem" }}
               value={playbook?.id ?? ""}
               onChange={(event) => setPlaybookId(event.target.value)}
             >
-              {playbooks.map((p) => <option key={p.id} value={p.id}>{p.title}</option>)}
+              {playbooks.map((p) => <option lang="en" key={p.id} value={p.id}>{p.title}</option>)}
             </select>
             {playbook ? (
               <div className="harness-say">
-                <span className="kicker">Say this to your AI</span>
-                <CopyLine label="the request" text={`Use FolioSteward's "${playbook.title}" playbook to help me.`} />
+                <span className="kicker">{t("harness.say")}</span>
+                <CopyLine label={t("harness.copy.request")} text={t("harness.request", { title: playbook.title })} />
               </div>
             ) : null}
             {playbook ? (
-              <article className="playbook" style={{ padding: "0.85rem" }} aria-live="polite">
+              <article lang="en" className="playbook" style={{ padding: "0.85rem" }} aria-live="polite">
                 <PlaybookText key={playbook.id} playbook={playbook} />
               </article>
             ) : null}

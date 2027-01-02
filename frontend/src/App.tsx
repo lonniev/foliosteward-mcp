@@ -11,6 +11,7 @@ import Decisions from "./pages/Decisions.tsx";
 import Reporting from "./pages/Reporting.tsx";
 import Vault from "./pages/Vault.tsx";
 import Sources from "./pages/Sources.tsx";
+import Integrations from "./pages/Integrations.tsx";
 import Tollbooth from "./pages/Tollbooth.tsx";
 import Welcome from "./pages/Welcome.tsx";
 import SignIn from "./pages/SignIn.tsx";
@@ -104,6 +105,14 @@ function Site() {
               }
             />
             <Route path="harness" element={<Harness />} />
+            <Route
+              path="integrations"
+              element={
+                <Guard>
+                  <Integrations />
+                </Guard>
+              }
+            />
             <Route
               path="tollbooth"
               element={

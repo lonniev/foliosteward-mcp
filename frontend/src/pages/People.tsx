@@ -9,7 +9,6 @@ import {
   useAppShell,
   type GalleryItem,
 } from "@tollbooth-dpyc/web/react";
-import { ConnectedServices } from "../components/ConnectedServices.tsx";
 import { EmptyState, FolioNotice } from "../components/FolioNotice.tsx";
 import { LoadingQuotes } from "../components/LoadingQuotes.tsx";
 import { PageHeader } from "../components/PageHeader.tsx";
@@ -602,7 +601,6 @@ export default function People() {
       )}
 
       {team === "family" ? <MembersPanel /> : null}
-      {at >= 0 ? null : <ConnectedServices />}
     </div>
   );
 }
