@@ -41,7 +41,6 @@ import { useOpenHolding, type HoldingAddress } from "../lib/openHolding.ts";
 import { AssetForm } from "../components/AssetForm.tsx";
 import { CardActions } from "../components/CardActions.tsx";
 import { OfficeBadge, canManageMembers, useOffice } from "../office.tsx";
-import { RenewalsPanel } from "../components/RenewalsPanel.tsx";
 import { SopReader } from "../components/SopReader.tsx";
 import { SopsPanel } from "../components/SopsPanel.tsx";
 import { BudgetsPanel } from "../components/BudgetsPanel.tsx";
@@ -532,12 +531,6 @@ export default function Steward({ hideHeader = false, section = "properties" }: 
 
       {folio.failed || !folio.data || section !== "budgets" ? null : (
           <BudgetsPanel officeId={scope} canWrite={canWrite} hideHeading />
-      )}
-
-      {folio.failed || !folio.data || section !== "renewals" ? null : (
-          <section className="stack" aria-label="Renewals">
-            <RenewalsPanel officeId={scope} />
-          </section>
       )}
 
       {folio.failed || !folio.data || section !== "commissions" ? null : (

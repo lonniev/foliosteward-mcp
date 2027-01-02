@@ -147,6 +147,17 @@ describe("asset spread on the Principal lens", () => {
     expect(screen.getByRole("dialog", { name: "Value" })).toHaveTextContent(/August 29, 2018.*\$18,000.*Village Tractors/);
   });
 
+  it("warns that an asset's insurance ran out", async () => {
+    vi.mocked(listProperties).mockResolvedValue(page());
+    vi.mocked(listAssets).mockResolvedValue(page([{ id: "a1", office_id: "of1", name: "Field tractor", category: "", tags: ["tractor"] }]));
+    vi.mocked(listPolicies).mockResolvedValue(page([{
+      id: "p1", office_id: "of1", policy_number: "P-1", coverage: "physical_damage", carrier: "Sample Mutual", effective_on: "2020-01-27", expires_on: "2021-01-27",
+    }]));
+    await openAsset("Field tractor");
+    expect(await screen.findByRole("button", { name: /Insurance ran out.*January 27, 2021/ })).toBeInTheDocument();
+    expect(listPolicies).toHaveBeenCalledWith("of1", expect.objectContaining({ include_expired: true }));
+  });
+
   it("says so plainly when no upkeep is on record", async () => {
     await openManor();
     expect(await screen.findByText("No upkeep on record yet")).toBeInTheDocument();
