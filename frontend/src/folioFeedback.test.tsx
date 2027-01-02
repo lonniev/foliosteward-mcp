@@ -111,7 +111,7 @@ const openPropertyTab = () => openStewardLens();
 
 async function openAddProperty() {
   await userEvent.click(await screen.findByRole("button", { name: "Add asset" }));
-  await userEvent.click(await screen.findByRole("button", { name: "#Property" }));
+  await userEvent.type(await screen.findByRole("combobox", { name: "Tags" }), "prop{Enter}");
 }
 
 async function openIntegrations() {
@@ -471,7 +471,7 @@ describe("steward labels", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Add asset" }));
     expect(await screen.findByRole("dialog", { name: "Add asset" })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Public records" })).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "#Property" }));
+    await userEvent.type(screen.getByRole("combobox", { name: "Tags" }), "prop{Enter}");
     expect(screen.getByRole("heading", { name: "Public records" })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: /Office services/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: /Connected services/ })).not.toBeInTheDocument();

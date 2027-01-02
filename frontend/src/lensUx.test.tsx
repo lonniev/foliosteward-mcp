@@ -291,7 +291,7 @@ describe("steward holdings table", () => {
     await user.click(within(screen.getByRole("region", { name: "Assets" })).getByRole("button", { name: "← Prev" }));
     await user.click(await screen.findByRole("button", { name: "Add asset" }));
     expect(screen.getByRole("dialog", { name: "Add asset" })).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "#Property" }));
+    await user.type(screen.getByRole("combobox", { name: "Tags" }), "prop{Enter}");
     await user.type(screen.getByLabelText("Name"), "Cedar lodge");
     await user.click(screen.getByRole("button", { name: "Save property" }));
     expect(saveProperty).toHaveBeenCalled();

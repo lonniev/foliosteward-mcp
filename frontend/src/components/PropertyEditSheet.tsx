@@ -11,7 +11,7 @@ import {
   savedPropertyFromLive,
 } from "../lib/mcp.ts";
 import { folioRecordRef } from "../lib/mcp.ts";
-import { serializeTags, tagsFromRecord } from "../lib/tags.ts";
+import { serializeTags, tagsFromRecord, type TagCount } from "../lib/tags.ts";
 import { imageMime, isImageFile } from "../lib/imageFile.ts";
 import { usd } from "../lib/money.ts";
 import { folderForRecord, uploadVaultFile } from "../lib/vault.ts";
@@ -114,11 +114,13 @@ function Field({
 
 export function PropertyEditSheet({
   row,
+  suggestions = [],
   onClose,
   onSaved,
   onDelete,
 }: {
   row: SavedParcelProperty;
+  suggestions?: TagCount[];
   onClose: () => void;
   onSaved: (row: SavedParcelProperty) => void;
   onDelete?: () => void;
@@ -318,7 +320,7 @@ export function PropertyEditSheet({
             <Field label="Name" error={errors.name} span>
               <input className="field" data-field="name" value={draft.name} onChange={(e) => set("name", e.target.value)} />
             </Field>
-            <TagInput value={tags} onChange={setTags} />
+            <TagInput value={tags} onChange={setTags} suggestions={suggestions} />
             <Field label="Land use" error={errors.land_use}>
               <input className="field" data-field="land_use" value={draft.land_use} onChange={(e) => set("land_use", e.target.value)} />
             </Field>

@@ -104,16 +104,45 @@ beforeEach(() => {
 });
 
 describe("holding tags", () => {
-  it("adds and removes tags from the input, including starter suggestions", async () => {
-    const onChange = vi.fn();
+  it("shows only the chosen tags on a form, and offers others once something is typed", async () => {
     const user = userEvent.setup();
-    const { rerender } = render(<TagInput value={["Property"]} onChange={onChange} suggestions={["Vehicle"]} />);
-    expect(screen.getByRole("button", { name: "Remove #Property" })).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "#Vehicle" }));
-    expect(onChange).toHaveBeenCalledWith(["Property", "Vehicle"]);
-    rerender(<TagInput value={["Property", "Vehicle"]} onChange={onChange} suggestions={["Vehicle"]} />);
-    await user.click(screen.getByRole("button", { name: "Remove #Vehicle" }));
-    expect(onChange).toHaveBeenCalledWith(["Property"]);
+    const onEscape = vi.fn();
+    const inUse = [{ tag: "Kubota", count: 4 }, { tag: "Land Pride", count: 1 }, { tag: "farmgear", count: 6 }];
+    function Held() {
+      const [value, setValue] = useState(["Auto"]);
+      return <TagInput value={value} onChange={setValue} suggestions={inUse} />;
+    }
+    window.addEventListener("keydown", onEscape);
+    render(<Held />);
+    const field = screen.getByRole("combobox", { name: "Tags" });
+    const chosen = () => screen.getAllByRole("button").map((item) => item.textContent);
+
+    await user.click(field);
+    expect(chosen()).toEqual(["#Auto"]);
+    expect(screen.queryByRole("option")).not.toBeInTheDocument();
+
+    await user.type(field, "ku");
+    expect(screen.getAllByRole("option").map((item) => item.textContent)).toEqual(["#Kubota4", "New tag #ku"]);
+    await user.keyboard("{Enter}");
+    expect(chosen()).toEqual(["#Auto", "#Kubota"]);
+
+    await user.type(field, "veh");
+    await user.click(screen.getByRole("option", { name: "#Vehicle" }));
+    await user.type(field, "ku");
+    await user.click(screen.getByRole("option", { name: "New tag #ku" }));
+    expect(chosen()).toEqual(["#Auto", "#Kubota", "#Vehicle", "#ku"]);
+
+    await user.click(screen.getByRole("button", { name: "Remove #ku" }));
+    await user.type(field, "LAND PRIDE,");
+    await user.type(field, "auto");
+    expect(screen.getByText("Already added")).toBeInTheDocument();
+    onEscape.mockClear();
+    await user.keyboard("{Escape}");
+    expect(onEscape).not.toHaveBeenCalled();
+    await user.type(field, "winter");
+    await user.tab();
+    expect(chosen()).toEqual(["#Auto", "#Kubota", "#Vehicle", "#Land Pride", "#winter"]);
+    window.removeEventListener("keydown", onEscape);
   });
 
   it("filters the steward table by a typed tag and shows tags on each row", async () => {
@@ -207,7 +236,7 @@ describe("holding tags", () => {
     await user.click(screen.getByRole("button", { name: "Add asset" }));
     const dialog = screen.getByRole("dialog", { name: "Add asset" });
     await user.type(within(dialog).getByLabelText("Name"), "Field jeep");
-    await user.click(within(dialog).getByRole("button", { name: "#Vehicle" }));
+    await user.type(within(dialog).getByRole("combobox", { name: "Tags" }), "veh{Enter}");
     await user.click(within(dialog).getByRole("button", { name: "Save asset" }));
     expect(saveAsset).toHaveBeenCalledWith(expect.objectContaining({ name: "Field jeep", tags: "Vehicle" }));
   });
