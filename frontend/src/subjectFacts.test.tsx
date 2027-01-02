@@ -25,7 +25,6 @@ vi.mock("./lib/mcp.ts", async (importOriginal) => {
   };
 });
 
-vi.mock("./components/PropertySite.tsx", () => ({ PropertySite: () => null }));
 vi.mock("./components/PropertyWeather.tsx", () => ({ PropertyWeather: () => null }));
 vi.mock("./components/ResidenceCard.tsx", () => ({ ResidenceCard: () => null }));
 vi.mock("./components/CommissionsPanel.tsx", () => ({ CommissionsPanel: () => null }));

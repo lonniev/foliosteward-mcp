@@ -1,10 +1,9 @@
 import { useState, type ReactNode } from "react";
-import { Coins, ExternalLink, FolderOpen, Hammer, House, ListChecks, MapPin, Mountain, PiggyBank, ScrollText, Users, type LucideIcon } from "lucide-react";
+import { Coins, FolderOpen, Hammer, House, ListChecks, MapPin, Mountain, PiggyBank, ScrollText, Users, type LucideIcon } from "lucide-react";
 import { formatArea, formatTemperature } from "@tollbooth-dpyc/web";
-import { TableShell, useAppShell, useUnits } from "@tollbooth-dpyc/web/react";
+import { useAppShell, useUnits } from "@tollbooth-dpyc/web/react";
 import type { SavedParcelProperty } from "../data/parcels.ts";
-import { parseBoundary } from "../lib/boundary.ts";
-import { GOODEARTH_ACCOUNT_URL, goodEarthPlotUrl } from "../lib/goodearth.ts";
+import { goodEarthPlotUrl } from "../lib/goodearth.ts";
 import {
   FolioError,
   budgetSummary,
@@ -22,7 +21,6 @@ import { usd, usdExact } from "../lib/money.ts";
 import { personText } from "../lib/personName.ts";
 import { locatedLabel, placeText, polygonRings } from "../lib/places.ts";
 import { siteGap, siteSummary } from "../lib/siteFacts.ts";
-import { TABLE_SHELL_COMPACT } from "../lib/tableUi.ts";
 import { formatTag, tagsFromRecord } from "../lib/tags.ts";
 import { useFolioLoad } from "../lib/useFolioLoad.ts";
 import { markFolioChanged } from "../lib/folioQuery.ts";
@@ -34,12 +32,12 @@ import { AttachmentsPanel } from "./AttachmentsPanel.tsx";
 import { CommissionsPanel } from "./CommissionsPanel.tsx";
 import { FolioDialog } from "./FolioDialog.tsx";
 import { FolioNotice } from "./FolioNotice.tsx";
+import { LandBoard } from "./LandBoard.tsx";
 import { ParcelOutline } from "./ParcelOutline.tsx";
 import { PeerConnect } from "./PeerConnect.tsx";
 import { Chiclet, GlanceRing, GlanceTile } from "./PropertyGlance.tsx";
 import { PropertyHero } from "./PropertyHero.tsx";
 import { PropertyPeople } from "./PropertyPeople.tsx";
-import { PropertySite } from "./PropertySite.tsx";
 import { PropertyWeather } from "./PropertyWeather.tsx";
 import { ResidenceCard } from "./ResidenceCard.tsx";
 import { SopsPanel } from "./SopsPanel.tsx";
@@ -124,39 +122,6 @@ function PropertyRecords({ row }: { row: SavedParcelProperty }) {
   );
 }
 
-function PropertyBoundary({ text }: { text: string }) {
-  const boundary = parseBoundary(text);
-  return (
-    <section className="stack" aria-label="Boundary">
-      <div className="kicker">Boundary</div>
-      {boundary.courses.length ? (
-        <TableShell classNames={TABLE_SHELL_COMPACT}>
-          <thead>
-            <tr>
-              <th className="num">Course</th>
-              <th>Bearing</th>
-              <th className="num">Distance</th>
-            </tr>
-          </thead>
-          <tbody>
-            {boundary.courses.map((course) => (
-              <tr key={course.course}>
-                <td className="num">{course.course}</td>
-                <td>{course.bearing}</td>
-                <td className="num">{course.distance}</td>
-              </tr>
-            ))}
-          </tbody>
-        </TableShell>
-      ) : null}
-      <details>
-        <summary>Survey text</summary>
-        <p className="property-source">{boundary.source}</p>
-      </details>
-    </section>
-  );
-}
-
 export function PropertyDetail({
   row,
   canWrite,
@@ -212,7 +177,7 @@ export function PropertyDetail({
     today?.high_f != null ? `High ${formatTemperature(today.high_f, "F", units)}` : "",
     today?.low_f != null ? `low ${formatTemperature(today.low_f, "F", units)}` : "",
   ].filter(Boolean).join(", ");
-  const site = siteLoad.data ? siteSummary(siteLoad.data) : [];
+  const site = siteLoad.data ? siteSummary(siteLoad.data, units) : [];
   const ground = site.find((fact) => fact.label === "Drainage") ?? site[0];
   const home = homeLoad.data;
   const counts = home?.summary;
@@ -253,30 +218,7 @@ export function PropertyDetail({
           </div>
         );
       case "site":
-        return (
-          <div className="stack">
-            {outlined ? <ParcelOutline geometry={row.geometry} label={`${row.name} parcel outline`} /> : null}
-            {row.goodearth_plot_id ? (
-              <a className="chip property-plot" href={goodEarthPlotUrl(row.goodearth_plot_id)} target="_blank" rel="noopener noreferrer">
-                Open the plot in GoodEarth
-              </a>
-            ) : null}
-            {siteLoad.data?.site_code === "insufficient_balance" ? (
-              <div className="wx-gap" role="status">
-                <p className="muted">Terrain, soil and climate come from GoodEarth. Your GoodEarth account needs more credits to read them.</p>
-                <a className="chip" href={GOODEARTH_ACCOUNT_URL} target="_blank" rel="noopener noreferrer">
-                  Add GoodEarth credits <ExternalLink size={14} aria-hidden="true" />
-                </a>
-                <button type="button" className="chip" onClick={rereadSite}>Retry</button>
-              </div>
-            ) : null}
-            {siteLoad.failed
-              ? <FolioNotice fault={siteLoad.fault} message={missing(siteLoad, "GoodEarth")} onRetry={siteLoad.retry} />
-              : <PropertySite propertyId={row.id} officeId={row.officeId} plotId={row.goodearth_plot_id} preloaded={siteLoad.data} onRetry={rereadSite} />}
-            {row.boundary_description ? <PropertyBoundary text={row.boundary_description} /> : null}
-            {canWrite && /connect goodearth/i.test(siteLoad.message) ? <PeerConnect peer="goodearth" officeId={row.officeId} onConnected={siteLoad.retry} /> : null}
-          </div>
-        );
+        return <LandBoard row={row} load={{ ...siteLoad, retry: rereadSite }} canWrite={canWrite} />;
       case "tasks":
         return <AssetTasks officeId={row.officeId} kind="property" id={row.id} name={row.name} canWrite={canWrite} />;
       case "people":
@@ -389,9 +331,9 @@ export function PropertyDetail({
         <FolioDialog
           title={title}
           onClose={() => setOpen("")}
-          wide={open === "weather" || open === "home"}
-          fit={open === "valuation" || open === "tasks"}
-          storageKey={`foliosteward:dialog-rect:property-${open === "weather" || open === "home" || open === "valuation" || open === "tasks" ? open : "tile"}`}
+          wide={open === "weather" || open === "home" || open === "site"}
+          fit={open === "valuation" || open === "tasks" || open === "site"}
+          storageKey={`foliosteward:dialog-rect:property-${open in TITLES || open === "tasks" ? open : "tile"}`}
         >
           {detail(open)}
         </FolioDialog>
