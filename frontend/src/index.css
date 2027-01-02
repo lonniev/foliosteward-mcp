@@ -425,6 +425,22 @@ table,
   height: 5.5rem;
 }
 
+.empty-state.compact.has-portrait {
+  grid-template-columns: minmax(0, 18rem);
+  justify-content: center;
+}
+
+.empty-portrait {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 4 / 5;
+  object-fit: cover;
+  object-position: center top;
+  border-radius: 0.75rem;
+  background-color: var(--page-2);
+}
+
 .wallet-hide-raw-error .tb-wallet-balance .tb-wallet-error {
   display: none;
 }

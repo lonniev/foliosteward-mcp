@@ -18,6 +18,7 @@ import {
 } from "../lib/mcp.ts";
 import { useFolioLoad } from "../lib/useFolioLoad.ts";
 import { OfficeBadge, canManageMembers, roleLabel, useOffice } from "../office.tsx";
+import { TEAM_PORTRAITS } from "../lib/peoplePortraits.ts";
 import { FolioGhost } from "../components/FolioGhost.tsx";
 import { FolioModal } from "../components/FolioModal.tsx";
 import { useLens } from "../lens.tsx";
@@ -469,17 +470,14 @@ export default function People() {
         <>
           {!folio.data || folio.loading || folio.fetching ? <LoadingQuotes heading="Reading the people…" /> : null}
           {!folio.data ? null : visible.length === 0 ? (
-        <EmptyState
-          scene="falconer"
-          title={
-            query.trim() && !principal
-              ? "No people match this search."
-              : team
-                ? `No ${group.toLowerCase()} on this folio yet.`
-                : "No people on this folio yet."
-          }
-          action={manage ? { label: "Add a person", onClick: openAdd } : undefined}
-        />
+        query.trim() && !principal ? (
+          <EmptyState scene="falconer" title="No people match this search." />
+        ) : (
+          <EmptyState
+            portrait={TEAM_PORTRAITS[team as keyof typeof TEAM_PORTRAITS] ?? TEAM_PORTRAITS[""]}
+            title={team ? `No ${group.toLowerCase()} on this folio yet.` : "No people on this folio yet."}
+          />
+        )
       ) : principal ? (
         at >= 0 && selected ? (
           <SpreadPager
