@@ -1,0 +1,1 @@
+- A property's Land opens on its parcel drawn to scale over its aerial photograph, with each side numbered to match the boundary beside it. Terrain, soil and climate keep their places when GoodEarth has sent nothing, and one line says what would bring them. Slope, the range of elevation and the soil's water now show when GoodEarth sends them.

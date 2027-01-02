@@ -3320,15 +3320,6 @@ th.num .table-sort {
   margin: 0;
 }
 
-.property-detail .folio-dialog-body .parcel-outline {
-  max-width: none;
-  height: 11rem;
-}
-
-.property-plot {
-  justify-self: start;
-}
-
 @container property-view (min-width: 34rem) {
   .property-hero.has-photo {
     grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
@@ -6876,7 +6867,8 @@ main:has(> .account-page) {
   container: value-board / inline-size;
 }
 
-.value-plate {
+.value-plate,
+.land-plate {
   --leather: #20372c;
   --brass: #d3ac68;
   --cream: #f6eedc;
@@ -7062,3 +7054,155 @@ main:has(> .account-page) {
 }
 
 .spread-card .value-board { margin: 1rem 0; }
+
+/* Land. The parcel is drawn on its aerial photograph, beside its size on the Value card's leather. */
+.land-board {
+  display: grid;
+  gap: 1.3rem;
+  width: 100%;
+  max-width: 64rem;
+  margin-inline: auto;
+  container: land-board / inline-size;
+}
+
+.land-plate {
+  display: grid;
+  align-items: center;
+}
+
+.land-plate.has-plan { padding: 0; overflow: hidden; }
+.has-plan .land-words { padding: 1.2rem 1.5rem 1.4rem; }
+
+.plan {
+  display: block;
+  width: 100%;
+  overflow: hidden;
+  font-family: var(--font-sans);
+  font-size: 13px;
+  text-anchor: middle;
+}
+
+/* The halo keeps the words readable over snow, roof or field. */
+.plan text {
+  fill: var(--cream);
+  stroke: rgb(16 26 20 / 0.8);
+  stroke-width: 3;
+  stroke-linejoin: round;
+  paint-order: stroke;
+  dominant-baseline: central;
+}
+/* The neighbors' ground steps back, so the parcel itself is what you see. */
+.plan-around { fill: rgb(20 34 27 / 0.52); }
+.plan-side line { stroke: #f0cf8f; stroke-width: 2; stroke-linecap: round; }
+.plan-side .plan-reach { stroke: transparent; stroke-width: 22; }
+.plan-corner { fill: var(--leather); stroke: var(--brass); stroke-width: 1.4; }
+.plan .plan-number { fill: #f0cf8f; font-weight: 600; }
+.plan-side.is-lit line:first-child { stroke: var(--cream); stroke-width: 4; }
+.plan-side.is-lit text { fill: var(--cream); font-weight: 700; }
+.plan-north path { fill: #f0cf8f; }
+.plan-bar path { fill: none; stroke: var(--cream); stroke-width: 1.4; }
+.plan-bar text { text-anchor: start; }
+.plan .plan-credit { font-size: 9px; text-anchor: end; }
+
+.land-words dl {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.6rem 1.8rem;
+  margin: 0.9rem 0 0;
+}
+
+.land-words dt { color: var(--cream-quiet); font-size: 0.8rem; }
+.land-words dd { margin: 0.05rem 0 0; font-weight: 600; overflow-wrap: anywhere; }
+
+.land-words a {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin-top: 1.1rem;
+  color: var(--brass);
+  text-decoration: underline;
+  text-underline-offset: 0.25em;
+}
+
+.ground-cards {
+  display: grid;
+  gap: 0.7rem;
+}
+
+.ground-card {
+  display: grid;
+  grid-template-columns: 6.5rem minmax(0, 1fr);
+  align-items: center;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 0.8rem;
+  background: var(--card-2);
+}
+
+.ground-card > svg {
+  width: 100%;
+  height: 100%;
+  min-height: 5.5rem;
+  fill: none;
+  stroke: var(--bronze);
+  stroke-width: 1.3;
+  stroke-linecap: round;
+  background: color-mix(in srgb, var(--bronze) 9%, var(--card-2));
+}
+
+.ground-sun { fill: color-mix(in srgb, var(--bronze) 30%, var(--card-2)); }
+
+.ground-card > div { padding: 0.75rem 0.95rem 0.9rem; }
+.ground-card .value-head { margin: 0; }
+.ground-card p { margin: 0.15rem 0 0; font-size: 0.9rem; }
+.ground-card .ground-figure { font-family: var(--font-display); font-size: 1.5rem; line-height: 1.2; }
+
+.land-gap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem 1rem;
+  margin: 0.8rem 0 0;
+}
+
+.land-gap p { margin: 0; }
+.land-gap-acts { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+
+.courses {
+  margin: 0 0 0.7rem;
+  padding: 0;
+  list-style: none;
+  column-gap: 1.8rem;
+}
+
+.courses > li { break-inside: avoid; }
+
+.course {
+  display: grid;
+  grid-template-columns: 1.6rem minmax(0, 1fr) auto;
+  align-items: baseline;
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.6rem 0.3rem;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+button.course { cursor: pointer; }
+.course[aria-pressed="true"] { background: var(--card-2); }
+.course-number { color: var(--bronze); font-weight: 600; }
+
+@container land-board (min-width: 34rem) {
+  .land-plate.has-plan { grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); text-align: left; }
+  .has-plan .land-words dl { flex-direction: column; }
+  .ground-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .ground-card { grid-template-columns: minmax(0, 1fr); align-content: start; }
+  .ground-card > svg { height: auto; min-height: 0; aspect-ratio: 200 / 64; }
+  .courses { columns: 2; }
+}

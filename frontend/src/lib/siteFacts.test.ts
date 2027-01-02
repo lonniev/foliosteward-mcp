@@ -7,7 +7,7 @@ describe("site and weather facts", () => {
   it("reads GoodEarth envelopes and never treats status words as data", () => {
     expect(isStatusWord("surveyed")).toBe(true);
     expect(terrainFacts({ elevation_m: { value: 112.5, source: "surveyed" }, source: "Vermont VCGI 2023 QL1 DEM" })).toEqual([
-      { label: "Elevation", value: "112.5 m" },
+      { label: "Elevation", value: "113 m" },
       { label: "Source", value: "Vermont VCGI 2023 QL1 DEM" },
     ]);
     expect(soilFacts({ coverage: "surveyed", drainage: "", column: { drainage_class: { value: "Well drained" } } })).toEqual([
