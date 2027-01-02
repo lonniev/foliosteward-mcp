@@ -1,7 +1,7 @@
 import { CalendarClock, ChartColumn, Check, Copy, Download, FileText, House, Receipt, ShieldCheck, Store, Users } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { InfoTip, TableShell, useAppShell, useT } from "@tollbooth-dpyc/web/react";
+import { InfoTip, TableShell, tourTarget, useAppShell, useT } from "@tollbooth-dpyc/web/react";
 import { BudgetSummaryTable } from "../components/BudgetSummaryTable.tsx";
 import { FolioGhost } from "../components/FolioGhost.tsx";
 import { EmptyState, FolioNotice } from "../components/FolioNotice.tsx";
@@ -34,6 +34,7 @@ import {
 } from "../lib/reporting.ts";
 import { TABLE_SHELL_COMPACT } from "../lib/tableUi.ts";
 import { useFolioLoad } from "../lib/useFolioLoad.ts";
+import { useFolioTour } from "../lib/useFolioTour.ts";
 import { useMedia } from "../lib/useMedia.ts";
 import { useOffice } from "../office.tsx";
 
@@ -110,7 +111,7 @@ function PromptCard({ prompt, t }: { prompt: string; t: Translate }) {
   }
 
   return (
-    <section className="card report-next" aria-labelledby="report-prompt-title">
+    <section className="card report-next" aria-labelledby="report-prompt-title" {...tourTarget("reporting.prompt")}>
       <div className="report-next-head">
         <h3 id="report-prompt-title" className="display report-section-title">{t("prompt.title")}</h3>
         <button type="button" className="chip report-action" onClick={() => void copy()}>
@@ -153,6 +154,7 @@ export default function Reporting() {
   const budgets = useFolioLoad(open && report === "budgets", `report-budgets:${args}`, () =>
     budgetSummary(officeId, { fiscal_year: year, subject_ref: propertyId ? `folio://office/${officeId}/property/${propertyId}` : undefined }));
   const read = report === "budgets" ? budgets : packaged;
+  useFolioTour("reporting", open && officesReady && !officesFailed && Boolean(read.data));
 
   const result = report === "budgets" ? null : packaged.data;
   const sections = useMemo(() => {
@@ -223,7 +225,7 @@ export default function Reporting() {
       </div>
       <div className="report-layout">
         {narrow ? (
-          <label className="report-pick">
+          <label className="report-pick" {...tourTarget("reporting.reports")}>
             {t("field.report")}
             <select className="field" value={report} onChange={(event) => choose(event.target.value as PageReportId)}>
               {CATALOG.map((item) => <option key={item.id} value={item.id}>{t(item.labelKey)}</option>)}
@@ -231,7 +233,7 @@ export default function Reporting() {
             <span>{t(chosen.says)}</span>
           </label>
         ) : (
-          <nav className="report-list" aria-label={t("field.report")}>
+          <nav className="report-list" aria-label={t("field.report")} {...tourTarget("reporting.reports")}>
             {CATALOG.map(({ id, icon: Icon, labelKey, says }) => (
               <button key={id} type="button" className="report-choice" aria-label={t(labelKey)} aria-current={id === report ? "page" : undefined} onClick={() => choose(id)}>
                 <Icon aria-hidden size={20} strokeWidth={1.5} />
@@ -243,7 +245,7 @@ export default function Reporting() {
 
         <div className="report-main">
           <section className="card report-sheet" aria-labelledby="report-name">
-            <div className="report-bar">
+            <div className="report-bar" {...tourTarget("reporting.fields")}>
               <h2 id="report-name" className="display">{t(chosen.labelKey)}</h2>
               {chosen.needsMonth ? (
                 <select className="field" aria-label={t("field.month")} value={month} onChange={(event) => setMonth(Number(event.target.value))}>

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { CalendarCheck, CalendarX, FileClock, ListChecks, RefreshCw, Wrench, type LucideIcon } from "lucide-react";
-import { InfoTip, PageControls, TableShell } from "@tollbooth-dpyc/web/react";
+import { InfoTip, PageControls, TableShell, tourTarget } from "@tollbooth-dpyc/web/react";
 import { ActionButton } from "./ActionButton.tsx";
 import { BookAssetDialog, bookableFromAsset, type BookableAsset } from "./BookAssetDialog.tsx";
 import { CalendarStepper, FolioCalendar } from "./FolioCalendar.tsx";
@@ -43,6 +43,7 @@ import { PAGE_CONTROLS, TABLE_SHELL_COMPACT, pageFromOffset } from "../lib/table
 import { tagsFromRecord, tagsInUse, tagsMatch, type TagMatch } from "../lib/tags.ts";
 import { rememberSectionCount } from "../lib/folioCounts.ts";
 import { useFolioLoad } from "../lib/useFolioLoad.ts";
+import { useFolioTour } from "../lib/useFolioTour.ts";
 import { useLens } from "../lens.tsx";
 import { OfficeBadge, canManageMembers, useOffice } from "../office.tsx";
 
@@ -237,6 +238,8 @@ export function SchedulePanel() {
     }
   }
 
+  useFolioTour("schedule", ready && !failed);
+
   if (failed) {
     return (
       <>
@@ -257,7 +260,7 @@ export function SchedulePanel() {
       <div className="schedule-toolbar">
         <PageHeader title="Schedule" />
         <CalendarStepper view={view} day={day} today={today} onDay={setDay} />
-        <div className="schedule-filters" role="group" aria-label="Filters">
+        <div className="schedule-filters" role="group" aria-label="Filters" {...tourTarget("schedule.filters")}>
           {crossOffice && offices.length > 1 ? (
             <FilterSelect
               noun="family office"
@@ -295,7 +298,7 @@ export function SchedulePanel() {
           ) : null}
           {narrowed ? <button type="button" className="tag-select-clear" onClick={clearFilters}>Clear all</button> : null}
         </div>
-        <div className="schedule-views" role="group" aria-label="Calendar view">
+        <div className="schedule-views" role="group" aria-label="Calendar view" {...tourTarget("schedule.views")}>
           {(["month", "week"] as const).map((item) => (
             <button key={item} type="button" className={view === item ? "chip chip-on" : "chip"} aria-pressed={view === item} onClick={() => setView(item)}>
               {item === "month" ? "Month" : "Week"}
@@ -325,7 +328,7 @@ export function SchedulePanel() {
       )}
       {ready ? (
         <div className="schedule-below">
-          <section className="card panel stack" aria-label="Day">
+          <section className="card panel stack" aria-label="Day" {...tourTarget("schedule.day")}>
             <h2 className="kicker">{longDay(day)}</h2>
             {onDay.length ? (
               <ul className="fact-list">

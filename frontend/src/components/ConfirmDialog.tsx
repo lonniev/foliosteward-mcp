@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useHoldTour } from "../lib/useFolioTour.ts";
 import { ActionButton } from "./ActionButton.tsx";
 
 /**
@@ -13,6 +14,7 @@ export function ConfirmDialog({ title, confirmLabel, children, onConfirm, onClos
   onConfirm: () => Promise<void>;
   onClose: () => void;
 }) {
+  useHoldTour();
   const box = useRef<HTMLDialogElement>(null);
   const heading = useId();
   const words = useId();

@@ -5,6 +5,7 @@ import { PageHeader } from "../components/PageHeader.tsx";
 import { PendingInvoice } from "../components/PendingInvoice.tsx";
 import { classifyFolioFault, FOLIO_UNREACHABLE, humanError } from "../lib/mcp.ts";
 import { decorateTile } from "../lib/tiles.tsx";
+import { useFolioTour } from "../lib/useFolioTour.ts";
 
 function rewriteWalletErrors(root: ParentNode) {
   root.querySelectorAll(".tb-wallet-error").forEach((node) => {
@@ -18,6 +19,7 @@ function rewriteWalletErrors(root: ParentNode) {
 
 export default function Tollbooth() {
   const { error, refresh } = useBalance({ fresh: true });
+  useFolioTour("wallet", !error);
 
   useEffect(() => {
     const root = document.querySelector(".tb-wallet") ?? document.body;

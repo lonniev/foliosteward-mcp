@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
+import { tourTarget } from "@tollbooth-dpyc/web/react";
 import { longDay } from "../lib/assetCalendar.ts";
 import {
   addDays,
@@ -35,7 +36,7 @@ export function CalendarStepper({ view, day, today, onDay }: {
   }
 
   return (
-    <div className="schedule-stepper" role="group" aria-label="Dates shown">
+    <div className="schedule-stepper" role="group" aria-label="Dates shown" {...tourTarget("schedule.dates")}>
       <button type="button" className="chip chip-icon" aria-label={`Previous ${view}`} title={`Previous ${view}`} onClick={() => step(-1)}>
         <ChevronLeft size={16} aria-hidden="true" />
       </button>
@@ -64,7 +65,7 @@ export function FolioCalendar({ entries, view, day, today, busy, icon, opens, on
 }) {
   const month = day.slice(0, 7);
   return (
-    <div className={view === "week" ? "schedule-grid is-week" : "schedule-grid"} role="group" aria-label={view === "week" ? "Week" : "Month"} aria-busy={busy}>
+    <div className={view === "week" ? "schedule-grid is-week" : "schedule-grid"} role="group" aria-label={view === "week" ? "Week" : "Month"} aria-busy={busy} {...tourTarget("schedule.calendar")}>
       {WEEKDAYS.map((name) => <div key={name} className="schedule-dow" aria-hidden="true">{name}</div>)}
       {visibleRange(parseIsoDate(day), view).days.map((date) => {
         const key = isoDate(date);

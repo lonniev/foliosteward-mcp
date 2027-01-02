@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { clampPage, filterRows, type SortDir } from "@tollbooth-dpyc/web";
-import { InfoTip, PageControls, SortHeader, TableFilter, TableShell } from "@tollbooth-dpyc/web/react";
+import { InfoTip, PageControls, SortHeader, TableFilter, TableShell, tourTarget } from "@tollbooth-dpyc/web/react";
 import { CardActions } from "./CardActions.tsx";
 import { EmptyState } from "./FolioNotice.tsx";
 import { PRIORITY, STATUS, STATUSES, TaskDialog, blankTask, hoursText, type TaskDraft } from "./TaskDialog.tsx";
 import { folioPageHref, readFolioAddress, sopHref } from "../lib/folioLinks.ts";
 import { everyPage, folioFailureMessage, listSops, saveTask, type LiveTask, type TaskStatus } from "../lib/mcp.ts";
+import { useFolioTour } from "../lib/useFolioTour.ts";
 import { PAGE_CONTROLS, SORT_HEADER, TABLE_FILTER, TABLE_SHELL, pageFromOffset, sortRows } from "../lib/tableUi.ts";
 import { OfficeBadge, canManageMembers, useOffice } from "../office.tsx";
 import { ActionButton } from "./ActionButton.tsx";
@@ -39,6 +40,7 @@ export function TasksPanel({ tasks, total, offset, onOffset, status, onStatus, o
   const [fault, setFault] = useState("");
   const mayWrite = (office: string) => canManageMembers(officeRole(office));
   const canAdd = Boolean(officeId) && mayWrite(officeId);
+  useFolioTour("tasks");
 
   useEffect(() => { setMoved({}); }, [tasks.map((row) => `${row.id}:${row.status}`).join()]);
 
@@ -93,7 +95,7 @@ export function TasksPanel({ tasks, total, offset, onOffset, status, onStatus, o
         <InfoTip label="About Tasks" text="A Task is work for someone to do, on an asset or a place, by a date. It can follow an SOP." />
         {canAdd ? (
           <CardActions>
-            <ActionButton action="add" accent onClick={() => open(null)}>New Task</ActionButton>
+            <ActionButton action="add" accent {...tourTarget("tasks.add")} onClick={() => open(null)}>New Task</ActionButton>
           </CardActions>
         ) : null}
       </div>
@@ -103,7 +105,7 @@ export function TasksPanel({ tasks, total, offset, onOffset, status, onStatus, o
         classNames={TABLE_FILTER}
       />
       {/* Priority and status chips stay local: TableFilter has no exclusive chip row. */}
-      <div className="nav-row wrap-row" role="group" aria-label="Status">
+      <div className="nav-row wrap-row" role="group" aria-label="Status" {...tourTarget("tasks.status")}>
         {(["", ...STATUSES] as const).map((value) => (
           <button key={value} type="button" aria-pressed={status === value} className={status === value ? "chip chip-on" : "chip"} onClick={() => onStatus(value)}>
             {value ? STATUS[value] : "All"}
@@ -122,7 +124,7 @@ export function TasksPanel({ tasks, total, offset, onOffset, status, onStatus, o
         <EmptyState scene="oak" title={filtered ? "No Tasks match." : "No Tasks on this folio yet."} />
       ) : (
         <TableShell classNames={TABLE_SHELL}>
-          <thead>
+          <thead {...tourTarget("tasks.list")}>
             <tr>
               {crossOffice ? <th>Office</th> : null}
               {COLUMNS.map(([col, label]) => (

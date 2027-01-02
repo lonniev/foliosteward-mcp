@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { tollboothConfig } from "@tollbooth-dpyc/web";
 import { MarkdownText } from "@tollbooth-dpyc/web/markdown";
-import { useLanguage, useT } from "@tollbooth-dpyc/web/react";
+import { tourTarget, useLanguage, useT } from "@tollbooth-dpyc/web/react";
 import type { Playbook } from "../data/folio.ts";
 import { CopyLine } from "../components/CopyLine.tsx";
 import { EmptyState, FolioNotice } from "../components/FolioNotice.tsx";
@@ -10,6 +10,7 @@ import { PlaybookJourney } from "../components/PlaybookJourney.tsx";
 import { FOLIO_NS } from "../i18n/register.ts";
 import { everyPage, getPlaybook, listPlaybooks } from "../lib/mcp.ts";
 import { useFolioLoad } from "../lib/useFolioLoad.ts";
+import { useFolioTour } from "../lib/useFolioTour.ts";
 
 /** One playbook. The catalog lists only its title and summary, so this opens the rest. */
 function PlaybookText({ playbook }: { playbook: Playbook }) {
@@ -25,6 +26,7 @@ export default function Harness() {
   const [playbookId, setPlaybookId] = useState("");
   const folio = useFolioLoad<Playbook[]>(true, "playbooks", () => everyPage(listPlaybooks));
   const playbooks = folio.data ?? [];
+  useFolioTour("harness", Boolean(folio.data));
   const playbook = playbooks.find((p) => p.id === playbookId) ?? playbooks[0];
 
   return (
@@ -57,7 +59,7 @@ export default function Harness() {
       <section className="card harness-start" aria-labelledby="harness-start">
         <h2 id="harness-start" className="display">{t("harness.start")}</h2>
         <ol>
-          <li>
+          <li {...tourTarget("harness.connect")}>
             <h3>{t("harness.connect")}</h3>
             <p>{t("harness.connect.says")}</p>
             <CopyLine label={t("harness.copy.address")} text={`${tollboothConfig().operatorUrl}/mcp`} />
@@ -94,6 +96,7 @@ export default function Harness() {
           <>
             <select
               className="field"
+              {...tourTarget("harness.choose")}
               aria-label={t("harness.playbook")}
               style={{ marginBottom: "0.8rem" }}
               value={playbook?.id ?? ""}
@@ -102,7 +105,7 @@ export default function Harness() {
               {playbooks.map((p) => <option lang="en" key={p.id} value={p.id}>{p.title}</option>)}
             </select>
             {playbook ? (
-              <div className="harness-say">
+              <div className="harness-say" {...tourTarget("harness.say")}>
                 <span className="kicker">{t("harness.say")}</span>
                 <CopyLine label={t("harness.copy.request")} text={t("harness.request", { title: playbook.title })} />
               </div>

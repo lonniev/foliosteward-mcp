@@ -4,6 +4,7 @@ import { applyMarkdown, type MarkdownTool } from "@tollbooth-dpyc/web/markdown";
 import { RecordPicker, type RecordOption } from "./RecordPicker.tsx";
 import { SopBody } from "./SopBody.tsx";
 import { folioFailureMessage, saveSop, type LiveSop } from "../lib/mcp.ts";
+import { useHoldTour } from "../lib/useFolioTour.ts";
 import { ActionButton } from "./ActionButton.tsx";
 
 export const SOP_BODY_LIMIT = 20_000;
@@ -36,6 +37,7 @@ export function SopEditor({
   onSaved: (sop: LiveSop) => void;
   onCancel: () => void;
 }) {
+  useHoldTour();
   const [draft, setDraft] = useState({
     title: sop?.title ?? "",
     subject_ref: sop?.subject_ref ?? subjects[0]?.ref ?? "",

@@ -1,6 +1,7 @@
 import { Upload } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { tourTarget } from "@tollbooth-dpyc/web/react";
 import { ActionButton } from "./ActionButton.tsx";
 import { FolioDialog } from "./FolioDialog.tsx";
 import { VisibilityPicker, type AudiencePerson } from "./VaultAccess.tsx";
@@ -17,7 +18,7 @@ export function DropStrip({ over, vaultReady, onFile, onLink }: {
 }) {
   const input = useRef<HTMLInputElement>(null);
   return (
-    <div className={over ? "drop-strip is-over" : "drop-strip"} role="group" aria-label="Add a file">
+    <div className={over ? "drop-strip is-over" : "drop-strip"} role="group" aria-label="Add a file" {...tourTarget("vault.add")}>
       <Upload aria-hidden size={18} strokeWidth={1.5} />
       {over ? <span>Drop to add this file</span> : (
         <span>

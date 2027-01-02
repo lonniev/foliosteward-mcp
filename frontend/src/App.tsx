@@ -1,6 +1,6 @@
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
-import { AppShell, useAppShell, useT } from "@tollbooth-dpyc/web/react";
-import type { ReactNode } from "react";
+import { AppShell, TourProvider, useAppShell, useT } from "@tollbooth-dpyc/web/react";
+import { useMemo, type ReactNode } from "react";
 import { OfficeProvider } from "./office.tsx";
 import { LensProvider } from "./lens.tsx";
 import Header from "./components/Header.tsx";
@@ -17,6 +17,7 @@ import Welcome from "./pages/Welcome.tsx";
 import SignIn from "./pages/SignIn.tsx";
 import Profile from "./pages/Profile.tsx";
 import { FOLIO_NS } from "./i18n/register.ts";
+import { tours } from "./lib/tours.ts";
 
 function Guard({ children }: { children: ReactNode }) {
   const { session } = useAppShell();
@@ -144,15 +145,18 @@ function Site() {
 
 export default function App() {
   const t = useT(FOLIO_NS);
+  const shown = useMemo(() => tours(t), [t]);
   return (
-    <AppShell
-      theme="system"
-      signedOut={() => <Site />}
-      gateOptions={{
-        welcome: t("signin.welcome"),
-      }}
-    >
-      {() => <Site />}
-    </AppShell>
+    <TourProvider tours={shown}>
+      <AppShell
+        theme="system"
+        signedOut={() => <Site />}
+        gateOptions={{
+          welcome: t("signin.welcome"),
+        }}
+      >
+        {() => <Site />}
+      </AppShell>
+    </TourProvider>
   );
 }

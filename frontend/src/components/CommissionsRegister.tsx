@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { ExternalLink } from "lucide-react";
 import { Link } from "react-router-dom";
 import { clampPage } from "@tollbooth-dpyc/web";
-import { InfoTip, PageControls, TableShell, useAppShell } from "@tollbooth-dpyc/web/react";
+import { InfoTip, PageControls, TableShell, tourTarget, useAppShell } from "@tollbooth-dpyc/web/react";
 import { ActionButton } from "./ActionButton.tsx";
 import { CardActions } from "./CardActions.tsx";
 import { EmptyState, FolioNotice } from "./FolioNotice.tsx";
@@ -15,6 +15,7 @@ import { folioPageHref, readFolioAddress } from "../lib/folioLinks.ts";
 import { commissionStanding, listCommissions, type CommissionRow } from "../lib/mcp.ts";
 import { PAGE_CONTROLS, TABLE_SHELL, pageFromOffset } from "../lib/tableUi.ts";
 import { useFolioLoad } from "../lib/useFolioLoad.ts";
+import { useFolioTour } from "../lib/useFolioTour.ts";
 import { OfficeBadge, canManageMembers, useOffice } from "../office.tsx";
 
 const PAGE_SIZE = 20;
@@ -41,6 +42,8 @@ export function CommissionsRegister({ scope, officeId }: {
     if (load.data) rememberSectionCount("commissions", load.data.total);
   }, [load.data]);
 
+  useFolioTour("commissions", Boolean(load.data));
+
   if (load.failed) return <FolioGhost lens="steward" banner={<FolioNotice fault={load.fault} onRetry={load.retry} />} />;
   if (!load.data) return <FolioGhost lens="steward" />;
   const { rows, total } = load.data;
@@ -48,7 +51,7 @@ export function CommissionsRegister({ scope, officeId }: {
   return (
     <section className="stack" aria-label="Commissions">
       <div className="meta-row">
-        <p className="muted">
+        <p className="muted" {...tourTarget("commissions.about")}>
           Work you hire out. CommissionMarket runs it; the folio keeps track.
           <InfoTip
             label="How a commission gets here"
@@ -57,7 +60,7 @@ export function CommissionsRegister({ scope, officeId }: {
         </p>
         {mayWrite(officeId) ? (
           <CardActions>
-            <ActionButton action="relate" onClick={() => setOpen("new")}>Relate</ActionButton>
+            <ActionButton action="relate" {...tourTarget("commissions.add")} onClick={() => setOpen("new")}>Relate</ActionButton>
             <a className="chip chip-accent" href={newCommissionHref(officeId)} target="_blank" rel="noreferrer">
               New commission
               <ExternalLink size={14} aria-hidden="true" />

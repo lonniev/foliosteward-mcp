@@ -13,8 +13,10 @@ import {
   useT,
 } from "@tollbooth-dpyc/web/react";
 import { Colophon } from "../components/Colophon.tsx";
+import { TutorialSwitch } from "../components/TutorialSwitch.tsx";
 import { FOLIO_NS } from "../i18n/register.ts";
 import { ESTATE_SCENES } from "../lib/estateScenes.ts";
+import { useFolioTour } from "../lib/useFolioTour.ts";
 
 const CHIPS = { root: "nav-row", chip: "chip", active: "chip chip-on" };
 
@@ -67,6 +69,7 @@ function LanguageAndTime() {
 export default function Profile() {
   const { session } = useAppShell();
   const t = useT();
+  useFolioTour("account");
   return (
     <div className="page account-page">
       <header className="account-masthead">
@@ -111,6 +114,7 @@ export default function Profile() {
             <Appearance key="appearance" />,
             <LanguageAndTime key="language" />,
             <SessionKeyClaim key={`key-${session.npub}`} npub={session.npub} />,
+            <TutorialSwitch key="tutorial" />,
           ],
           money: <PeersPanel key={session.npub} npub={session.npub} sponsorsListedInGrants />,
         }}

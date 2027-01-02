@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { TableFilter, useAppShell } from "@tollbooth-dpyc/web/react";
+import { TableFilter, tourTarget, useAppShell } from "@tollbooth-dpyc/web/react";
 import { EmptyState, FolioNotice } from "../components/FolioNotice.tsx";
 import { FolioGhost } from "../components/FolioGhost.tsx";
 import { LoadingQuotes } from "../components/LoadingQuotes.tsx";
@@ -15,6 +15,7 @@ import { mergeTagCounts, serializeTags, tagsFromRecord, tagsInUse, type TagMatch
 import { assetTrophy, propertyTrophy, type TrophyItem } from "../lib/trophy.ts";
 import { rememberSectionCount } from "../lib/folioCounts.ts";
 import { useFolioLoad } from "../lib/useFolioLoad.ts";
+import { useFolioTour } from "../lib/useFolioTour.ts";
 import { useOpenHolding } from "../lib/openHolding.ts";
 import { useLens } from "../lens.tsx";
 import { useOffice } from "../office.tsx";
@@ -114,6 +115,7 @@ export default function Principal({ hideHeader = false }: { hideHeader?: boolean
     [visibleProperties, cards, query],
   );
   const loadFailed = folio.failed || officesFailed;
+  useFolioTour("assets", Boolean(folio.data) && !loadFailed && !selected && !openingRecord);
   const fetching = folio.loading || folio.fetching;
   const filteredEmpty = Boolean(folio.data) && trophies.length === 0 && (selectedTags.length > 0 || query.trim());
 
@@ -187,7 +189,7 @@ export default function Principal({ hideHeader = false }: { hideHeader?: boolean
           ) : null}
           {folio.data && !selected && (trophies.length > 0 || tagCatalog.length > 0 || selectedTags.length > 0 || query) ? (
             <div className="assets-board" aria-busy={fetching}>
-              <div className="holdings-toolbar">
+              <div className="holdings-toolbar" {...tourTarget("assets.find")}>
                 <TableFilter
                   search={{
                     value: query,

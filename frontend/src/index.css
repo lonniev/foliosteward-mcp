@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @import "@tollbooth-dpyc/web/theme.css";
+@import "@tollbooth-dpyc/web/tour.css";
 @import "@tollbooth-dpyc/web/wallet.css";
 @import "@tollbooth-dpyc/web/markdown.css";
 @source "../node_modules/@tollbooth-dpyc/web/dist";
@@ -1135,6 +1136,24 @@ table.data th.date {
 }
 
 /* The Profile page is dressed with the Principal lens, at the end of this file. */
+.tutorial-switch {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  cursor: pointer;
+}
+
+.tutorial-switch input {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  accent-color: var(--sage);
+}
+
+.tb-tour .driver-popover-title {
+  font-family: var(--font-display);
+}
+
 .tab-with-tip {
   display: inline-flex;
   align-items: center;
