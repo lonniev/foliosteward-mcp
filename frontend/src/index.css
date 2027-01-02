@@ -3604,8 +3604,9 @@ th.num .table-sort {
   color: var(--muted);
 }
 
-.tag-suggest {
-  margin-top: 0.15rem;
+.tag-input .tag-picker-box {
+  min-width: 0;
+  max-width: none;
 }
 
 .chip-count {

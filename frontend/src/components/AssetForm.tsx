@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { saveAsset, type AssetIdentifier, type LiveAsset } from "../lib/mcp.ts";
-import { serializeTags, tagsFromRecord } from "../lib/tags.ts";
+import { serializeTags, tagsFromRecord, type TagCount } from "../lib/tags.ts";
 import { CardActions } from "./CardActions.tsx";
 import { IdentifierInput } from "./IdentifierInput.tsx";
 import { TagInput } from "./TagInput.tsx";
@@ -14,7 +14,7 @@ export function AssetForm({
   onCancel,
 }: {
   initial?: LiveAsset | null;
-  suggestions?: string[];
+  suggestions?: TagCount[];
   onSaved: (row: LiveAsset) => void;
   onCancel?: () => void;
 }) {
