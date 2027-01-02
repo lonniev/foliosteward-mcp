@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { DATE_PRESET_IDS, clampPage, type SortDir } from "@tollbooth-dpyc/web";
-import { PageControls, SortHeader, TableFilter, TableShell, useAppShell } from "@tollbooth-dpyc/web/react";
+import { PageControls, SortHeader, TableFilter, TableShell, tourTarget, useAppShell } from "@tollbooth-dpyc/web/react";
 import { EmptyState, FolioNotice } from "../components/FolioNotice.tsx";
 import { PageHeader } from "../components/PageHeader.tsx";
 import { CardActions } from "../components/CardActions.tsx";
@@ -26,6 +26,7 @@ import { folderTree } from "../lib/folderTree.ts";
 import { forgetDisplayPhoto } from "../lib/propertyPhoto.ts";
 import { useFileDrop, usePageDrop } from "../lib/useFileDrop.ts";
 import { useFolioLoad } from "../lib/useFolioLoad.ts";
+import { useFolioTour } from "../lib/useFolioTour.ts";
 import { useMedia } from "../lib/useMedia.ts";
 import { canManageMembers, useOffice } from "../office.tsx";
 import { FolioGhost } from "../components/FolioGhost.tsx";
@@ -152,6 +153,8 @@ export default function Vault() {
     remember(saved.document);
   }
 
+  useFolioTour("vault", Boolean(officeId && load.data));
+
   if (!officeId) {
     return (
       <div className="page stack vault-page" data-lens={lens}>
@@ -162,7 +165,7 @@ export default function Vault() {
   }
 
   const toolbar = (
-    <div role="search" aria-label="Filter files" className="vault-toolbar">
+    <div role="search" aria-label="Filter files" className="vault-toolbar" {...tourTarget("vault.find")}>
       <FolderSelect folders={folders} value={folder} onChange={setFolder} />
       <TableFilter
         search={{
@@ -271,7 +274,7 @@ export default function Vault() {
             {visible.length ? (
               <>
                 <TableShell classNames={TABLE_SHELL_COMPACT}>
-                  <thead>
+                  <thead {...tourTarget("vault.list")}>
                     <tr>
                       {sortHeader("Title", "title")}
                       <th>Assets</th>

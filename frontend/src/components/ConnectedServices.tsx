@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { tourTarget } from "@tollbooth-dpyc/web/react";
 import {
   checkOfficeServices,
   folioFailureMessage,
@@ -9,6 +10,7 @@ import {
   type ServicesCheck,
 } from "../lib/mcp.ts";
 import { seenAt } from "../lib/places.ts";
+import { useFolioTour } from "../lib/useFolioTour.ts";
 import { canManageMembers, useOffice } from "../office.tsx";
 import { LoadingQuotes } from "./LoadingQuotes.tsx";
 import { PeerConnect } from "./PeerConnect.tsx";
@@ -139,6 +141,8 @@ export function ConnectedServices() {
     }
   }
 
+  useFolioTour("integrations", Boolean(officeId && manage && saved));
+
   if (!officeId) return <p className="muted">Choose one family office to see its integrations.</p>;
   if (!manage) return <p className="muted">The principal or steward looks after this office's integrations.</p>;
   if (!saved) {
@@ -151,7 +155,7 @@ export function ConnectedServices() {
   }
 
   return (
-    <section className="office-services stack" aria-label="Services for your assets">
+    <section className="office-services stack" aria-label="Services for your assets" {...tourTarget("integrations.services")}>
       <div className="two">
         {SERVICES.map((service) => {
           const status = check?.[service.peer];

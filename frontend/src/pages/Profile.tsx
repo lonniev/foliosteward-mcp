@@ -1,8 +1,11 @@
 import { AccountPage, LanguageChooser, useAppShell, useT } from "@tollbooth-dpyc/web/react";
+import { TutorialSwitch } from "../components/TutorialSwitch.tsx";
+import { useFolioTour } from "../lib/useFolioTour.ts";
 
 export default function Profile() {
   const { session, status } = useAppShell();
   const t = useT();
+  useFolioTour("account");
   return (
     <div className="page">
       <AccountPage
@@ -47,12 +50,13 @@ export default function Profile() {
           },
         }}
         panels={{
-          you: (
-            <section className="card account-card">
+          you: [
+            <section key="language" className="card account-card">
               <h2 className="display">{t("language.label")}</h2>
               <LanguageChooser />
-            </section>
-          ),
+            </section>,
+            <TutorialSwitch key="tutorial" />,
+          ],
         }}
         onSignOut={session.signOut}
         signOutLabel="Sign out"

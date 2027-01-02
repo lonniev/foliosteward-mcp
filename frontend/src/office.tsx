@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { currentBalance, onBalanceChange } from "@tollbooth-dpyc/web";
-import { useAppShell } from "@tollbooth-dpyc/web/react";
+import { tourTarget, useAppShell } from "@tollbooth-dpyc/web/react";
 import type { FamilyOffice, OfficeId } from "./data/folio.ts";
 import { retryUnfunded } from "./lib/useFolioLoad.ts";
 import { listOffices, type FolioFault } from "./lib/mcp.ts";
@@ -118,7 +118,7 @@ export function OfficeBadge({ officeId }: { officeId: OfficeId | string | undefi
 export function OfficeSelector() {
   const { scope, setScope, offices } = useOffice();
   return (
-    <label className="office-select">
+    <label className="office-select" {...tourTarget("shell.office")}>
       <span className="kicker">Family Office</span>
       <select
         className="field"

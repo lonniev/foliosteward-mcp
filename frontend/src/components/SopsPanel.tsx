@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { clampPage } from "@tollbooth-dpyc/web";
-import { PageControls } from "@tollbooth-dpyc/web/react";
+import { PageControls, tourTarget } from "@tollbooth-dpyc/web/react";
 import { EmptyState, FolioNotice } from "./FolioNotice.tsx";
 import { FolioGhost } from "./FolioGhost.tsx";
 import { CardActions } from "./CardActions.tsx";
@@ -10,6 +10,7 @@ import { dueTone } from "../lib/money.ts";
 import { PAGE_CONTROLS, pageFromOffset } from "../lib/tableUi.ts";
 import { rememberSectionCount } from "../lib/folioCounts.ts";
 import { useFolioLoad } from "../lib/useFolioLoad.ts";
+import { useFolioTour } from "../lib/useFolioTour.ts";
 import { AssignTaskDialog } from "./AssignTaskDialog.tsx";
 import { MarkDoneDialog, UndoDoneDialog } from "./SopRunDialogs.tsx";
 import { SopEditor, type SubjectOption } from "./SopEditor.tsx";
@@ -82,6 +83,9 @@ export function SopsPanel({
     }
   }
 
+  // A record's own SOPs are also listed in its details; the tour belongs to the page.
+  useFolioTour("sops", Boolean(load.data) && !subjectRef);
+
   if (!officeId || officeId === "all") {
     return (
       <section className="card" style={{ padding: "0.9rem" }} aria-label="SOPs">
@@ -92,12 +96,12 @@ export function SopsPanel({
   }
 
   return (
-    <section className="card" style={{ padding: "0.9rem" }} aria-label="SOPs">
+    <section className="card" style={{ padding: "0.9rem" }} aria-label="SOPs" {...tourTarget("sops.list")}>
       <div className="meta-row" style={{ marginBottom: "0.7rem" }}>
         {hideHeading ? <span /> : <h2 className="display" style={{ fontSize: "1.15rem", margin: 0 }}>SOPs</h2>}
         {canWrite ? (
           <CardActions>
-            <ActionButton action="add" accent onClick={() => { setAdding(true); setFault(""); }}>
+            <ActionButton action="add" accent {...tourTarget("sops.add")} onClick={() => { setAdding(true); setFault(""); }}>
               Add SOP
             </ActionButton>
           </CardActions>
@@ -152,7 +156,7 @@ export function SopsPanel({
                 </div>
                 {dueBadge(row.next_due || "")}
               </div>
-              <div className="card-actions" style={{ marginTop: "0.55rem" }}>
+              <div className="card-actions" style={{ marginTop: "0.55rem" }} {...(row.written === false || !canWrite ? {} : tourTarget("sops.act"))}>
                 {canWrite ? (
                   <>
                     {row.written === false ? null : (

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { TableShell, useAppShell, useT } from "@tollbooth-dpyc/web/react";
+import { TableShell, tourTarget, useAppShell, useT } from "@tollbooth-dpyc/web/react";
 import { TABLE_SHELL_COMPACT } from "../lib/tableUi.ts";
 import { EmptyState, FolioNotice } from "../components/FolioNotice.tsx";
 import { CardActions } from "../components/CardActions.tsx";
@@ -26,6 +26,7 @@ import {
   type ReportId,
 } from "../lib/reporting.ts";
 import { useFolioLoad } from "../lib/useFolioLoad.ts";
+import { useFolioTour } from "../lib/useFolioTour.ts";
 import { useOffice } from "../office.tsx";
 import { FolioGhost } from "../components/FolioGhost.tsx";
 import { useLens } from "../lens.tsx";
@@ -105,6 +106,7 @@ export default function Reporting() {
     return page.rows;
   });
   const propertyRows = properties.data ?? [];
+  useFolioTour("reporting", Boolean(officeId) && officesReady && !officesFailed && Boolean(properties.data));
 
   const chosen = REPORTS.find((item) => item.id === report) ?? REPORTS[0];
   const previewKey = `${officeId}:${report}:${year}:${month}:${propertyId}`;
@@ -216,7 +218,7 @@ export default function Reporting() {
       {!officesFailed && officesReady && officeId ? (
         <>
           <section className="card report-controls">
-            <div className="nav-row" role="group" aria-label="Report">
+            <div className="nav-row" role="group" aria-label="Report" {...tourTarget("reporting.reports")}>
               {REPORTS.map((item) => (
                 <button
                   key={item.id}
@@ -237,7 +239,7 @@ export default function Reporting() {
             </div>
             <PackageTable section={upcomingSection} t={t} id="deadlines" />
             {calendarNeeded && calendar.failed ? <FolioNotice fault={calendar.fault} onRetry={calendar.retry} /> : null}
-            <div className="report-fields">
+            <div className="report-fields" {...tourTarget("reporting.fields")}>
               {chosen.needsYear ? (
                 <label>
                   {t("field.year")}
@@ -298,7 +300,7 @@ export default function Reporting() {
             </>
           ) : (
           <>
-          <section className="card report-prompt">
+          <section className="card report-prompt" {...tourTarget("reporting.prompt")}>
             <div className="report-prompt-row">
               <span className="kicker">{t("prompt.label")}</span>
               <button type="button" className="chip" onClick={() => void copyPrompt()}>

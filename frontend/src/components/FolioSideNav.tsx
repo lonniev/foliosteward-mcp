@@ -1,6 +1,7 @@
 import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { useState } from "react";
 import { Link, useLocation } from "react-router-dom";
+import { tourTarget } from "@tollbooth-dpyc/web/react";
 import { FOLIO_SECTIONS, folioSectionFromPath, folioSectionHref, type FolioSectionId } from "../lib/folioSections.ts";
 
 export type FolioSectionCounts = Partial<Record<FolioSectionId, number>>;
@@ -41,7 +42,7 @@ export function FolioSideNav({
   const Icon = tucked ? PanelLeftOpen : PanelLeftClose;
 
   return (
-    <nav className="folio-side-nav" aria-label="Folio sections">
+    <nav className="folio-side-nav" aria-label="Folio sections" {...tourTarget("folio.sections")}>
       <ul id="folio-side-list" className="folio-side-list">
         {FOLIO_SECTIONS.map((section) => {
           const count = counts?.[section.id];

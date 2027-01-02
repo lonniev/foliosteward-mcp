@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useSearchParams } from "react-router-dom";
+import { tourTarget } from "@tollbooth-dpyc/web/react";
 
 export type FolioLens = "principal" | "steward";
 
@@ -70,7 +71,7 @@ export function useLens(): LensContextValue {
 export function LensToggle() {
   const { lens, setLens } = useLens();
   return (
-    <div className="lens-toggle" role="group" aria-label="Folio lens">
+    <div className="lens-toggle" role="group" aria-label="Folio lens" {...tourTarget("shell.lens")}>
       <button
         type="button"
         className={lens === "principal" ? "chip chip-on" : "chip"}

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { clampPage, filterRows, type SortDir } from "@tollbooth-dpyc/web";
-import { PageControls, SortHeader, TableFilter, TableShell, useAppShell } from "@tollbooth-dpyc/web/react";
+import { PageControls, SortHeader, TableFilter, TableShell, tourTarget, useAppShell } from "@tollbooth-dpyc/web/react";
 import {
   type OfficeId,
   type StaffMember,
@@ -36,6 +36,7 @@ import { CommissionsRegister } from "../components/CommissionsRegister.tsx";
 import { PurserCard } from "../components/CompositionCards.tsx";
 import { rememberSectionCount } from "../lib/folioCounts.ts";
 import { useFolioLoad } from "../lib/useFolioLoad.ts";
+import { useFolioTour } from "../lib/useFolioTour.ts";
 import { readSopAddress } from "../lib/folioLinks.ts";
 import { useOpenHolding, type HoldingAddress } from "../lib/openHolding.ts";
 import { AssetForm } from "../components/AssetForm.tsx";
@@ -359,6 +360,7 @@ export default function Steward({ hideHeader = false, section = "properties" }: 
   useOpenHolding(section === "properties" && Boolean(folio.data) && offices.length > 0, (address) => void openHolding(address));
 
   const fetching = folio.loading || folio.fetching;
+  useFolioTour("workbench", section === "properties" && Boolean(folio.data) && !openingRecord);
   const loadingHeading = openingRecord
     ? "Reading the record…"
     : section === "tasks"
@@ -396,7 +398,7 @@ export default function Steward({ hideHeader = false, section = "properties" }: 
             <AttentionStrip
               items={attentionItems(savedProperties, liveAssets, folio.data.tasks)}
             />
-            <div className="holdings-toolbar">
+            <div className="holdings-toolbar" {...tourTarget("workbench.find")}>
               <TableFilter
                 search={{
                   value: holdingQuery,
@@ -436,7 +438,7 @@ export default function Steward({ hideHeader = false, section = "properties" }: 
               ) : null}
               {canWrite ? (
                 <CardActions>
-                  <ActionButton action="add" accent onClick={() => { setAdding(true); setSavedNote(""); }}>
+                  <ActionButton action="add" accent {...tourTarget("workbench.add")} onClick={() => { setAdding(true); setSavedNote(""); }}>
                     Add asset
                   </ActionButton>
                 </CardActions>
@@ -450,7 +452,7 @@ export default function Steward({ hideHeader = false, section = "properties" }: 
               />
             ) : folio.data ? (
               <TableShell classNames={TABLE_SHELL}>
-                <thead>
+                <thead {...tourTarget("workbench.list")}>
                   <tr>
                     {crossOffice ? <th>Office</th> : null}
                     <SortHeader label="Name" col="name" activeCol={holdingSort} dir={holdingDir} onSort={(col, dir) => { setHoldingSort(col); setHoldingDir(dir); }} initialDir="asc" classNames={SORT_HEADER} />

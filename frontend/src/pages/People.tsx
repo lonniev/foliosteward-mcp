@@ -6,6 +6,7 @@ import {
   SortHeader,
   TableFilter,
   TableShell,
+  tourTarget,
   useAppShell,
   type GalleryItem,
 } from "@tollbooth-dpyc/web/react";
@@ -17,6 +18,7 @@ import {
   folioFailureMessage, folioRecordRef, listPeople, saveDocument, savePerson, setPersonTeam, type LivePerson,
 } from "../lib/mcp.ts";
 import { useFolioLoad } from "../lib/useFolioLoad.ts";
+import { useFolioTour } from "../lib/useFolioTour.ts";
 import { OfficeBadge, canManageMembers, roleLabel, useOffice } from "../office.tsx";
 import { TEAM_PORTRAITS } from "../lib/peoplePortraits.ts";
 import { FolioGhost } from "../components/FolioGhost.tsx";
@@ -302,6 +304,7 @@ export default function People() {
 
   // The open person's place in the row.
   const at = principal && selected ? visible.indexOf(selected) : -1;
+  useFolioTour("people", Boolean(folio.data) && !selected);
   const pictures = usePersonPictures(principal ? rows : NOBODY);
   const cards: GalleryItem[] = visible.map((person) => ({
     id: person.id,
@@ -424,14 +427,14 @@ export default function People() {
       <PageHeader
         title="People"
         action={manage ? (
-          <ActionButton action="add" accent onClick={openAdd}>
+          <ActionButton action="add" accent {...tourTarget("people.add")} onClick={openAdd}>
             Add
           </ActionButton>
         ) : null}
       />
 
       {at >= 0 ? null : (
-        <div className="nav-row wrap-row" role="group" aria-label="Team">
+        <div className="nav-row wrap-row" role="group" aria-label="Team" {...tourTarget("people.teams")}>
           {TEAMS.map((item) => (
             <button
               key={item.id || "all"}
@@ -541,7 +544,7 @@ export default function People() {
             classNames={TABLE_FILTER}
           />
           <TableShell classNames={TABLE_SHELL}>
-            <thead>
+            <thead {...tourTarget("people.list")}>
               <tr>
                 {crossOffice ? <th>Office</th> : null}
                 <SortHeader label="Name" col="name" activeCol={sortCol} dir={sortDir} onSort={onSort} initialDir="asc" classNames={SORT_HEADER} />

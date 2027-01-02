@@ -15,6 +15,7 @@ import {
   type DialogRect,
   type ResizeEdge,
 } from "../lib/dialogRect.ts";
+import { useHoldTour } from "../lib/useFolioTour.ts";
 import { ActionButton } from "./ActionButton.tsx";
 
 const EDGES: ResizeEdge[] = ["n", "s", "e", "w", "ne", "nw", "se", "sw"];
@@ -49,6 +50,7 @@ export function FolioDialog({
   /** How tall a short form first opens, in pixels. Left out, it takes most of the window. */
   height?: number;
 }) {
+  useHoldTour();
   const [phone, setPhone] = useState(phoneLayout);
   const [expanded, setExpanded] = useState(false);
   const [rect, setRect] = useState<DialogRect>(() => openDialogRect(storageKey, wide, height));

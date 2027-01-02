@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { clampPage } from "@tollbooth-dpyc/web";
-import { PageControls, TableShell, useAppShell, useT } from "@tollbooth-dpyc/web/react";
+import { PageControls, TableShell, tourTarget, useAppShell, useT } from "@tollbooth-dpyc/web/react";
 import { FolioNotice } from "../components/FolioNotice.tsx";
 import { FolioGhost } from "../components/FolioGhost.tsx";
 import { PageHeader } from "../components/PageHeader.tsx";
@@ -10,6 +10,7 @@ import { listObligations, type ObligationRow } from "../lib/mcp.ts";
 import { useOffice } from "../office.tsx";
 import { PAGE_CONTROLS, TABLE_SHELL_COMPACT, pageFromOffset } from "../lib/tableUi.ts";
 import { useFolioLoad } from "../lib/useFolioLoad.ts";
+import { useFolioTour } from "../lib/useFolioTour.ts";
 
 const YOUR_PLACES = "mine";
 
@@ -45,6 +46,7 @@ export default function Sources() {
   const rows = sources.data?.rows ?? [];
   const total = sources.data?.total ?? 0;
   const showTable = Boolean(sources.data) && !sources.failed;
+  useFolioTour("sources", showTable);
 
   return (
     <div className="page stack">
@@ -54,7 +56,7 @@ export default function Sources() {
 
       {sources.failed ? <FolioGhost lens="steward" banner={<FolioNotice fault={sources.fault} onRetry={sources.retry} />} /> : null}
 
-      <section className="card report-controls">
+      <section className="card report-controls" {...tourTarget("sources.where")}>
         <label>
           {t("field.jurisdiction")}
           <select
@@ -88,7 +90,7 @@ export default function Sources() {
 
       {showTable ? (
         <TableShell classNames={TABLE_SHELL_COMPACT}>
-          <thead>
+          <thead {...tourTarget("sources.list")}>
             <tr>
               <th>{t("sources.obligation")}</th>
               <th>{t("sources.place")}</th>

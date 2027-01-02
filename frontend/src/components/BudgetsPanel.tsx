@@ -18,9 +18,10 @@ import {
 import { usdExact } from "../lib/money.ts";
 import { rememberSectionCount } from "../lib/folioCounts.ts";
 import { useFolioLoad } from "../lib/useFolioLoad.ts";
+import { useFolioTour } from "../lib/useFolioTour.ts";
 import { AttachmentsPanel } from "./AttachmentsPanel.tsx";
 import { folioRecordRef } from "../lib/mcp.ts";
-import { TableShell } from "@tollbooth-dpyc/web/react";
+import { TableShell, tourTarget } from "@tollbooth-dpyc/web/react";
 import { TABLE_SHELL_COMPACT } from "../lib/tableUi.ts";
 import { ActionButton } from "./ActionButton.tsx";
 import { DeleteDialog } from "./DeleteDialog.tsx";
@@ -116,6 +117,8 @@ export function BudgetsPanel({
     }
   }
 
+  useFolioTour("budgets", Boolean(officeId) && officeId !== "all" && !addingBudget && !addingExpense);
+
   if (!officeId || officeId === "all") {
     return (
       <section className="card" style={{ padding: "0.9rem" }} aria-label="Budgets">
@@ -136,11 +139,11 @@ export function BudgetsPanel({
         {canWrite ? (
           <CardActions>
             <ActionButton action="add" onClick={() => { setAddingExpense(true); setFault(""); }}>Add expense</ActionButton>
-            <ActionButton action="add" accent onClick={() => { setAddingBudget(true); setFault(""); }}>Add budget</ActionButton>
+            <ActionButton action="add" accent {...tourTarget("budgets.add")} onClick={() => { setAddingBudget(true); setFault(""); }}>Add budget</ActionButton>
           </CardActions>
         ) : null}
       </div>
-      <label className="year-field">
+      <label className="year-field" {...tourTarget("budgets.year")}>
         Year
         <input className="num" type="number" min={2000} max={2100} value={year} onChange={(e) => setYear(Number(e.target.value))} />
       </label>
