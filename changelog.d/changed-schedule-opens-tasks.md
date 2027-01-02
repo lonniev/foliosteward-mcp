@@ -1,0 +1,1 @@
+- On the Steward's Schedule, pressing a Task in the calendar or in the picked day's list opens it, to read, change, or mark done without leaving the page. An SOP there opens on its page.
