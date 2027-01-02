@@ -203,10 +203,10 @@ export function BookAssetDialog({
                 {row.name}
               </label>
             ))}
-            <span className="muted">Leave all clear to hold the whole property.</span>
+            <span className="muted">Leave all clear to book the whole property.</span>
           </fieldset>
         ) : null}
-        {propertyId && rooms.failed ? <FolioNotice fault={rooms.fault} message="The rooms could not be read, so this holds the whole property." onRetry={rooms.retry} /> : null}
+        {propertyId && rooms.failed ? <FolioNotice fault={rooms.fault} message="The rooms could not be read, so this books the whole property." onRetry={rooms.retry} /> : null}
         <label className="form-span">
           Guests
           <input className="field" aria-label="Guests" placeholder="Names, with commas between" value={guests} onChange={(event) => setGuests(event.target.value)} />

@@ -891,7 +891,12 @@ export interface LiveBooking {
   rooms?: string[];
   /** The people who come along with the holder. */
   guests?: string[];
+  /** Those who share it with the holder, by entry and by name. */
+  co_holder_ids?: string[];
+  co_holders?: string[];
   kind: string;
+  /** What kind of stay it is, in a list. There `kind` only says that the row is a booking. */
+  booking_kind?: string;
   status: string;
   timezone?: string;
   purpose?: string;

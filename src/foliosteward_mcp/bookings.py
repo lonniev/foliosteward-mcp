@@ -3,10 +3,12 @@
 A booking names one property or asset, the person it is for, a local
 start and end, and a status of requested, confirmed, or canceled.
 A booking of a property may hold only some of its zones, such as two
-guest rooms. With no zones it holds the whole property. It may also
-name the guests who come along.
+guest rooms. With no zones it is for the property as a whole. It may
+have more than one holder, and name the guests who come along.
 
-Confirmed bookings of the same space cannot overlap. Requested
+A room and the whole property can be booked for the same days, so the
+owners may live there while family stays in two rooms. Confirmed
+bookings of the same room, or two of the whole, cannot overlap. Requested
 bookings may overlap until a principal or steward confirms one.
 """
 
@@ -37,6 +39,10 @@ from foliosteward_mcp.validate import (
 DEFAULT_TIMEZONE = "UTC"
 DEFAULT_KIND = "family_stay"
 MAX_GUESTS = 50
+RESIDENCE = "residence"
+"""Who lives there. Upkeep goes on around them, so Tasks and SOPs never conflict with it."""
+CLOSES_ROOMS = frozenset({"blackout", "maintenance_hold"})
+"""Kinds that take every room with them when they are for the whole property."""
 
 
 class BookingConflict(FolioError):
@@ -104,9 +110,16 @@ def zone_ids_of(row: dict[str, Any]) -> list[str]:
 
 
 def same_space(left: dict[str, Any], right: dict[str, Any]) -> bool:
-    """Whether two bookings of one subject hold a room in common. No zones means all of it."""
+    """Whether two bookings of one subject are for the same room, or both for the whole.
+
+    A room is free to book while someone has the whole, unless the whole is closed.
+    """
     ours, theirs = set(zone_ids_of(left)), set(zone_ids_of(right))
-    return not ours or not theirs or bool(ours & theirs)
+    if ours and theirs:
+        return bool(ours & theirs)
+    if not ours and not theirs:
+        return True
+    return (right if ours else left).get("kind") in CLOSES_ROOMS
 
 
 def conflict_summary(row: dict[str, Any]) -> dict[str, Any]:
@@ -144,19 +157,23 @@ def normalize_booking(row: dict[str, Any]) -> dict[str, Any]:
     out["status"] = str(out.get("status") or "confirmed")
     out["zone_ids"] = zone_ids_of(out)
     out["guests"] = [str(item) for item in out.get("guests") or []]
+    out["co_holder_ids"] = [str(item) for item in out.get("co_holder_ids") or []]
     return out
 
 
-async def with_rooms(store: FolioStore, steward: str, office_id: str, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Each booking with ``rooms``, the present names of the zones it holds."""
-    names: dict[str, str] = {}
-    if any(row["zone_ids"] for row in rows):
-        names = {str(zone["id"]): str(zone.get("name") or "") for zone in await _office_rows(store, "zones", steward, office_id)}
-    return [{**row, "rooms": [names[item] for item in row["zone_ids"] if names.get(item)]} for row in rows]
+async def with_names(store: FolioStore, steward: str, office_id: str, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Each booking with ``rooms`` and ``co_holders``, the present names behind its zone_ids and co_holder_ids."""
+    out = [dict(row) for row in rows]
+    for ids, shown, kind in (("zone_ids", "rooms", "zones"), ("co_holder_ids", "co_holders", "rolodex")):
+        held = await _office_rows(store, kind, steward, office_id) if any(row[ids] for row in rows) else []
+        names = {str(item["id"]): str(item.get("name") or "") for item in held}
+        for row in out:
+            row[shown] = [names[item] for item in row[ids] if names.get(item)]
+    return out
 
 
 async def _answer(store: FolioStore, steward: str, row: dict[str, Any]) -> dict[str, Any]:
-    return (await with_rooms(store, steward, str(row.get("office_id") or ""), [normalize_booking(row)]))[0]
+    return (await with_names(store, steward, str(row.get("office_id") or ""), [normalize_booking(row)]))[0]
 
 
 async def require_zones(
@@ -177,6 +194,21 @@ async def require_zones(
         if zone.get("office_id") != office_id or zone.get("property_id") != subject["id"]:
             raise FolioError(f"{zone_id} does not name a zone of that property. List them with list_zones.")
     return wanted
+
+
+async def require_people(
+    store: FolioStore, steward: str, office_id: str, person_ids: list[str] | None, holder_id: str,
+) -> list[str]:
+    """The people who share a booking with its holder, each one on file in this office."""
+    wanted = list(dict.fromkeys(require_id(item, field="co_holder_ids") for item in person_ids or []))
+    for person_id in wanted:
+        try:
+            person = await store.get_row("rolodex", steward, person_id)
+        except NotFound:
+            person = {}
+        if person.get("office_id") != office_id:
+            raise FolioError(f"{person_id} does not name a person in this office. List them with list_people.")
+    return [item for item in wanted if item != holder_id]
 
 
 def guest_names(raw: list[str] | None) -> list[str]:
@@ -251,7 +283,10 @@ async def find_maintenance_conflict(
     """A Task due day or SOP next_due on the same subject inside the booking.
 
     A daily or weekly SOP never conflicts: the horses are fed while guests stay.
+    Nothing conflicts with the people who live there.
     """
+    if candidate.get("kind") == RESIDENCE:
+        return None
     subject_ref = str(candidate.get("subject_ref") or "")
     parsed = parse_ref(subject_ref)
     held = {parsed["ref"], *(format_ref("zone", office_id, item) for item in zone_ids_of(candidate))}
@@ -412,7 +447,7 @@ async def list_bookings(
         "total": len(matched),
         "limit": size,
         "offset": skip,
-        "rows": await with_rooms(store, steward, office["id"], page),
+        "rows": await with_names(store, steward, office["id"], page),
     }
 
 
@@ -457,6 +492,7 @@ async def request_booking(
     kind: str = "",
     zone_ids: list[str] | None = None,
     guests: list[str] | None = None,
+    co_holder_ids: list[str] | None = None,
     confirm: bool = False,
     can_confirm: bool = False,
     override: bool = False,
@@ -480,6 +516,7 @@ async def request_booking(
         "subject_ref": parsed["ref"],
         "zone_ids": await require_zones(store, steward, office["id"], parsed["ref"], zone_ids),
         "guests": guest_names(guests),
+        "co_holder_ids": await require_people(store, steward, office["id"], co_holder_ids, person_id),
         "starts_on": start,
         "ends_on": end,
         "timezone": zone,
@@ -526,6 +563,7 @@ async def update_booking(
     kind: str = "",
     zone_ids: list[str] | None = None,
     guests: list[str] | None = None,
+    co_holder_ids: list[str] | None = None,
 ) -> dict[str, Any]:
     current = normalize_booking(await store.get_row("bookings", steward, require_id(booking_id, field="booking_id")))
     if str(current.get("status") or "") == "canceled":
@@ -550,6 +588,10 @@ async def update_booking(
             store, steward, str(current.get("office_id") or ""), str(current.get("subject_ref") or ""), zone_ids,
         ),
         "guests": current["guests"] if guests is None else guest_names(guests),
+        "co_holder_ids": await require_people(
+            store, steward, str(current.get("office_id") or ""),
+            current["co_holder_ids"] if co_holder_ids is None else co_holder_ids, person_id,
+        ),
         "starts_on": start,
         "ends_on": end,
         "timezone": zone,

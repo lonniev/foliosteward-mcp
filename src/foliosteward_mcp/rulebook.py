@@ -131,7 +131,7 @@ async def _bookings_to_review(folio: FolioStore, mine: Reach) -> list[dict[str, 
     found = []
     for raw in await rows_of(folio, "bookings", mine.owner, mine.office_id):
         row = bookings.normalize_booking(raw)
-        theirs = row["booked_for_npub"] == mine.npub or row["holder_person_id"] in contacts
+        theirs = row["booked_for_npub"] == mine.npub or contacts & {row["holder_person_id"], *row["co_holder_ids"]}
         if not theirs or row["status"] == "canceled" or bookings.booking_interval(row)[1] < datetime.now(UTC):
             continue
         if await mine.level("bookings", row) < Level.USE:

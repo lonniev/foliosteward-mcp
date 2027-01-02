@@ -460,11 +460,11 @@ async def owner_for_record(
 
 
 async def refuse_holder(
-    runtime: Any, folio: FolioStore, asker: Reach, subject_ref: str, npub: str, person_id: str = "",
+    runtime: Any, folio: FolioStore, asker: Reach, subject_ref: str, npub: str, *person_ids: str,
 ) -> None:
     """Refuse a booking for someone a rule keeps from using its subject. A guest with no rule here is fine."""
     people = {npub} if npub else set()
-    if person_id:
+    for person_id in filter(None, person_ids):
         try:
             people.add(str((await folio.get_row("rolodex", asker.owner, require_id(person_id))).get("npub") or ""))
         except NotFound:

@@ -53,7 +53,7 @@ POLICY_COVERAGES = (
 )
 STAKEHOLDER_ROLES = ("owner", "co_owner", "investor", "prospective_buyer", "lender", "manager")
 STAKEHOLDER_STATUSES = ("active", "in_talks", "offer_made", "former")
-BOOKING_KINDS = ("family_stay", "guest", "maintenance_hold", "charter", "blackout")
+BOOKING_KINDS = ("family_stay", "guest", "maintenance_hold", "charter", "blackout", "residence")
 BOOKING_STATUSES = ("requested", "confirmed", "canceled")
 ISO_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 ISO_WHEN = re.compile(

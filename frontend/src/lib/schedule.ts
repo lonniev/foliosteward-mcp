@@ -1,6 +1,7 @@
 /** Calendar helpers for family asset bookings. Dates stay in local ISO form. */
 
 import { displayTimeZone } from "@tollbooth-dpyc/web";
+import { personText } from "./personName.ts";
 
 export type ScheduleView = "month" | "week";
 
@@ -70,6 +71,16 @@ export function spanLabel(startsOn: string, endsOn: string): string {
   if (isoDate(start) === isoDate(end)) return text;
   const sameMonth = start.getMonth() === end.getMonth() && start.getFullYear() === end.getFullYear();
   return `${text} – ${end.toLocaleDateString("en-US", sameMonth ? { day: "numeric" } : { month: "short", day: "numeric" })}`;
+}
+
+/** The people who live there. It stands behind every other stay and takes no day away from one. */
+export function isResidence(row: { kind?: string; booking_kind?: string }): boolean {
+  return (row.booking_kind || row.kind) === "residence";
+}
+
+/** Everyone a booking is for, such as "Ada Ash and Bea Ash". */
+export function holderText(row: { holder_name: string; co_holders?: string[] }): string {
+  return [row.holder_name, ...(row.co_holders ?? [])].map(personText).filter(Boolean).join(" and ");
 }
 
 /** Who comes along and which rooms they hold, such as "with Bea · East Room, West Room". */

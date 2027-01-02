@@ -11,6 +11,7 @@ function sameName(left: string | undefined, right: string): boolean {
 
 /** A record that names the person by id or npub settles it. Only one that names neither is matched by name. */
 function isHolder(row: LiveBooking, person: LivePerson): boolean {
+  if (person.rolodex_id && row.co_holder_ids?.includes(person.rolodex_id)) return true;
   if (row.holder_person_id || row.booked_for_npub) {
     return Boolean(
       (row.holder_person_id && row.holder_person_id === person.rolodex_id)

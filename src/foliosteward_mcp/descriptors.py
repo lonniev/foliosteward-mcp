@@ -43,7 +43,8 @@ _LIGHT: dict[str, tuple[str, ...]] = {
     "stakeholders": ("id", "office_id", "subject_ref", "name", "role", "your_roles"),
     "bookings": (
         "id", "office_id", "subject_ref", "status", "starts_on", "ends_on",
-        "holder_name", "holder_person_id", "booked_for_npub", "timezone", "zone_ids", "rooms", "guests", "your_roles",
+        "holder_name", "holder_person_id", "booked_for_npub", "timezone", "zone_ids", "rooms", "guests",
+        "co_holder_ids", "co_holders", "booking_kind", "your_roles",
     ),
     "sops": (
         "id", "office_id", "title", "category", "cadence", "next_due", "last_completed_at", "assignee",
@@ -126,6 +127,8 @@ def light_row(kind: str, row: dict[str, Any]) -> dict[str, Any]:
         out["id"] = row["id"]
     if "name" not in out:
         out["name"] = row.get("name") or row.get("title") or row.get("filename") or row.get("policy_number") or ""
+    if kind == "bookings" and row.get("kind"):
+        out["booking_kind"] = row["kind"]  # kind itself names the record
     office_id = str(row.get("office_id") or (row.get("id") if kind == "offices" else "") or "")
     record_id = str(row.get("id") or "")
     stamped = {} if kind == "people" else stamp(kind, {**row, "office_id": office_id, "id": record_id})
