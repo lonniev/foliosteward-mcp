@@ -44,6 +44,7 @@ import {
   type LiveDocument,
 } from "../lib/mcp.ts";
 import { usd } from "../lib/money.ts";
+import { inForce, openTerms, policyFacts } from "../lib/policies.ts";
 import { goodEarthPlotUrl } from "../lib/goodearth.ts";
 import { loadDisplayPhoto } from "../lib/propertyPhoto.ts";
 import { placeText } from "../lib/places.ts";
@@ -224,8 +225,8 @@ export function AssetSpread({
 
   // Insurance is its own read, so a failure there does not hide the calendar. The policies come soonest to end first.
   const policyLoad = useFolioLoad(mayRead, `${subjectRef}:policies`, () =>
-    everyPage((offset) => listPolicies(item.officeId, { subject_ref: subjectRef, limit: 100, offset })), "The insurance could not be read.");
-  const policies = policyLoad.data ?? [];
+    everyPage((offset) => listPolicies(item.officeId, { subject_ref: subjectRef, include_expired: true, limit: 100, offset })), "The insurance could not be read.");
+  const policies = openTerms(policyLoad.data ?? [], today);
 
   const subject = { ref: subjectRef };
   const care = [
@@ -283,7 +284,7 @@ export function AssetSpread({
   }
 
   if (policyLoad.failed) rows.push({ id: "insurance", label: "Insurance", value: "Unknown" });
-  else if (policies.length) rows.push({ id: "insurance", label: "Insured until", value: dayAndYear(policies[0].expires_on, today) });
+  else if (policies.length) rows.push({ id: "insurance", label: inForce(policies[0], today) ? "Insured until" : "Insurance ran out", value: dayAndYear(policies[0].expires_on, today) });
 
   function eventRows(event: AssetEvent): [string, ReactNode][] {
     return [
@@ -414,11 +415,8 @@ export function AssetSpread({
             <h4>{row.carrier}</h4>
             <CardRows
               rows={[
-                ["Cover", sentence(row.coverage.replaceAll("_", " "))],
-                ["Policy", row.policy_number],
-                ["Ends", dayAndYear(row.expires_on, today)],
-                ...(row.premium_usd != null ? [["Premium", usd(row.premium_usd)] as [string, ReactNode]] : []),
-                ...(row.vendor_name ? [["Call", row.vendor_name] as [string, ReactNode]] : []),
+                [inForce(row, today) ? "Ends" : "Ran out", dayAndYear(row.expires_on, today)],
+                ...policyFacts(row),
               ]}
             />
           </section>

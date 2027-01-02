@@ -1208,6 +1208,8 @@ export interface ReportResult {
   gaps: string[];
   missing?: ReportMissing[];
   questions: string[];
+  /** What an expense register adds up to, by status. */
+  totals?: Record<string, number>;
   rendered?: string;
   flag?: string;
   error?: string;
@@ -1670,6 +1672,8 @@ export interface LivePolicy {
   premium_usd?: number | null;
   covers?: { subject_ref: string; label?: string; limit_usd?: number | null }[];
   vendor_name?: string;
+  /** The declarations page in the Vault. */
+  document_id?: string;
 }
 
 export async function listPolicies(

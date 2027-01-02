@@ -61,7 +61,7 @@ An asset can also carry `purchased_on`, `purchase_price_usd`, and `seller_vendor
 
 A valuation records what a property or asset is worth: the figure, its range, the date, and up to 12 `comparables`, each marked sold or asking. FolioSteward looks nothing up itself. The `property-valuation`, `vehicle-valuation`, and `equipment-valuation` playbooks tell the calling agent where to look, and which sites do not allow it.
 
-An insurance policy is one record for each term: the carrier, the number, the dates, the amounts, who to call, and each property or asset it covers. The Renewals page, the insurance schedule, and each covered asset read it. The `policy-from-declarations` playbook tells the calling agent how to read a declarations page, save the policy, and set its renewal task.
+An insurance policy is one record for each term: the carrier, the number, the dates, the amounts, who to call, and each property or asset it covers. Its page in the Vault, the insurance schedule, and each covered asset read it. An SOP such as "Renew tractor insurance" carries the date to act. The `policy-from-declarations` playbook tells the calling agent how to read a declarations page, save the policy, and set its renewal task.
 
 A service record holds work already done on an asset or property: the date, the vendor, the job lines, the odometer or hour reading, and the invoice in the Vault. The newest reading shows on the asset as `latest_usage`. The `service-from-invoice` playbook tells the calling agent how to read an invoice and save one.
 

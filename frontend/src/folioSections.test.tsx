@@ -135,6 +135,14 @@ describe("Folio section routes", () => {
     expect(window.location.pathname).toBe("/folio/tasks");
   });
 
+  it("opens SOPs from an old Renewals link, and lists no Renewals", async () => {
+    signInForTest();
+    window.history.pushState({}, "", "/folio/renewals?lens=steward");
+    render(<App />);
+    expect(await screen.findByRole("heading", { level: 1, name: "SOPs" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Renewals/ })).not.toBeInTheDocument();
+  });
+
   it.each(["work-orders", "assignments"])("opens Tasks from the old %s link", async (old) => {
     signInForTest();
     window.history.pushState({}, "", `/folio/${old}?lens=steward`);
