@@ -8,6 +8,8 @@ export type EntryKind = "task" | "sop" | "renewal" | "document" | "booking";
 
 export interface ScheduleEntry {
   id: string;
+  /** The id of the record behind it. */
+  recordId: string;
   kind: EntryKind;
   title: string;
   starts_on: string;
@@ -70,19 +72,19 @@ export function workEntries(
   const on = (day: string) => ({ starts_on: day, ends_on: day });
   return [
     ...held.tasks.filter((row) => dayOf(row.due) && row.status !== "done").map((row): ScheduleEntry => ({
-      id: `task-${row.id}`, kind: "task", title: row.title, officeId: row.office_id, who: named(row.assignee), color: COLOR.task,
+      id: `task-${row.id}`, recordId: row.id, kind: "task", title: row.title, officeId: row.office_id, who: named(row.assignee), color: COLOR.task,
       ...on(dayOf(row.due)), ...placeOf(row.subject_ref, places, row.subject),
     })),
     ...held.sops.filter((row) => dayOf(row.next_due) && !row.archived).map((row): ScheduleEntry => ({
-      id: `sop-${row.id}`, kind: "sop", title: row.title, officeId: row.office_id, who: named(row.assignee), color: COLOR.sop,
+      id: `sop-${row.id}`, recordId: row.id, kind: "sop", title: row.title, officeId: row.office_id, who: named(row.assignee), color: COLOR.sop,
       ...on(dayOf(row.next_due)), ...placeOf(row.subject_ref, places),
     })),
     ...held.assets.filter((row) => assetRenewalDay(row)).map((row): ScheduleEntry => ({
-      id: `renewal-${row.id}`, kind: "renewal", title: `${row.name} renewal`, officeId: row.office_id, who: "", color: COLOR.renewal,
+      id: `renewal-${row.id}`, recordId: row.id, kind: "renewal", title: `${row.name} renewal`, officeId: row.office_id, who: "", color: COLOR.renewal,
       ...on(assetRenewalDay(row)), placeId: row.id, place: row.name,
     })),
     ...held.documents.filter((row) => dayOf(row.expires_at)).map((row): ScheduleEntry => ({
-      id: `doc-${row.id}`, kind: "document", title: row.title || row.filename, officeId: row.office_id, who: "", color: COLOR.renewal,
+      id: `doc-${row.id}`, recordId: row.id, kind: "document", title: row.title || row.filename, officeId: row.office_id, who: "", color: COLOR.renewal,
       ...on(dayOf(row.expires_at)), ...placeOf(row.subject_ref, places),
     })),
   ];
@@ -94,7 +96,7 @@ export function bookingEntries(bookings: LiveBooking[], work: ScheduleEntry[], p
     const where = placeOf(row.subject_ref, places);
     const who = named(row.holder_name);
     return {
-      id: row.id, kind: "booking", title: where.place || who, officeId: row.office_id, who, status: row.status,
+      id: row.id, recordId: row.id, kind: "booking", title: where.place || who, officeId: row.office_id, who, status: row.status,
       starts_on: bookingDay(row.starts_on), ends_on: bookingDay(row.ends_on) || bookingDay(row.starts_on),
       color: byAsset ? assetColor(where.placeId) : COLOR.booking,
       conflict: work.some((item) => (item.kind === "task" || item.kind === "sop")

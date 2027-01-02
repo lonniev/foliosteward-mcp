@@ -652,7 +652,7 @@ def carry_out_sop_prompt() -> str:
     return catalog.get_playbook("carry-out-sop")["body"]
 
 
-@mcp.prompt(name="assign_crew_work", title="Assign Crew Work", description="Give a job to a member of the crew with a due date and the SOP to follow.")
+@mcp.prompt(name="assign_crew_work", title="Assign Crew Work", description="Record a chore or job as a Task, with its crew, person, place, due date, and labor estimate.")
 def assign_crew_work_prompt() -> str:
     return catalog.get_playbook("assign-crew-work")["body"]
 
@@ -856,7 +856,8 @@ async def list_properties(
 
     Filter by tags with match all (default) or any. ``tags`` is a comma-separated
     list or a JSON array. Each row carries id, ref, name, tags, a photo ref, town,
-    and one headline figure. Parcel, boundary, notes, and geometry stay on the get.
+    one headline figure, and ``located``: whether it has a point on the map.
+    Parcel, boundary, notes, location, and geometry stay on the get.
     Pass cursor from nextCursor, or limit and offset.
     """
     store = await _ready(npub, "list_properties", office_id)
@@ -1508,12 +1509,15 @@ async def delete_staff(staff_id: str, npub: PatronNpub = "") -> dict[str, Any]:
 @tool
 @runtime.paid_tool(LIST_TASKS_UUID)
 async def list_tasks(
-    office_id: str = "all", status: str = "", subject_ref: str = "", assignee_ref: str = "",
+    office_id: str = "all", status: str = "", subject_ref: str = "", assignee_ref: str = "", crew: str = "",
     limit: int = 20, offset: int = 0, cursor: str = "", npub: PatronNpub = "",
 ) -> dict[str, Any]:
-    """Light Task descriptors: who does what, to which asset or place, by when. Open one with get_by_ref."""
+    """Light Task descriptors: who does what, to which asset or place, by when.
+
+    ``crew`` is the crew's name as the Tasks spell it. Open one with get_by_ref for its description.
+    """
     store = await _ready(npub, "list_tasks", office_id)
-    filters = {"status": status, "subject_ref": subject_ref, "assignee_ref": assignee_ref}
+    filters = {"status": status, "subject_ref": subject_ref, "assignee_ref": assignee_ref, "crew": crew}
     return _listed("tasks", await access.list_collection(runtime, store, "tasks", npub, office_id=office_id, limit=limit, offset=offset, cursor=cursor, filters=filters))
 
 
@@ -1523,7 +1527,8 @@ async def save_task(
     office_id: str, title: str = "", subject_ref: str | None = None, subject: str | None = None,
     assignee_ref: str | None = None, assignee: str | None = None, priority: str | None = None,
     status: str | None = None, due: str | None = None, completed_on: str | None = None,
-    sop_id: str | None = None, task_id: str = "", npub: PatronNpub = "",
+    sop_id: str | None = None, description: str | None = None, crew: str | None = None,
+    estimated_hours: float | None = None, task_id: str = "", npub: PatronNpub = "",
 ) -> dict[str, Any]:
     """Create or update a Task: work for someone to do, on an asset or a place, by a date.
 
@@ -1533,12 +1538,16 @@ async def save_task(
     status is open, assigned, in_progress, waiting, or done. Leave it out on a new
     Task, or when you change who does it, and it is assigned with an assignee and open without. Done sets ``completed_on`` to
     today unless you give the day. priority is high, medium, or low. ``sop_id`` cites the SOP to
-    follow. With task_id, a field you omit keeps what is stored, and "" clears it.
+    follow. ``description`` says what to do and where on the place, for a job with no SOP or
+    with something particular to this time. ``crew`` names the crew whose work it is, such as
+    Grounds Crew, whether or not one person has it yet. ``estimated_hours`` is the labor
+    expected, in hours: 0.5 is half an hour, and 0 clears it.
+    With task_id, a field you omit keeps what is stored, and "" clears it.
     The person a Task is assigned to may move it along: pass only task_id with status or completed_on.
     """
     store = await _ready(npub, "save_task", office_id)
     moves_only = bool(task_id) and not title and all(
-        value is None for value in (subject_ref, subject, assignee_ref, assignee, priority, due, sop_id)
+        value is None for value in (subject_ref, subject, assignee_ref, assignee, priority, due, sop_id, description, crew, estimated_hours)
     )
     if moves_only:
         owner, held_in = await access.owner_for_record(runtime, store, "tasks", npub, task_id, write=True, level=Level.USE)
@@ -1549,7 +1558,8 @@ async def save_task(
     saved = await domain.save_task(
         store, owner, office_id=office_id, title=title, subject_ref=subject_ref, subject=subject,
         assignee_ref=assignee_ref, assignee=assignee, priority=priority, status=status, due=due,
-        completed_on=completed_on, sop_id=sop_id, task_id=task_id,
+        completed_on=completed_on, sop_id=sop_id, description=description, crew=crew,
+        estimated_hours=estimated_hours, task_id=task_id,
     )
     return await access.with_roles(runtime, npub, office_id, saved)
 
@@ -2558,7 +2568,7 @@ async def link_residence_home(
 @tool
 @runtime.paid_tool(RESIDENCE_STATUS_UUID)
 async def residence_status(property_id: str = "", asset_id: str = "", npub: PatronNpub = "") -> dict[str, Any]:
-    """Latest HomeData snapshot for a linked residence: rooms, devices, and taken_at."""
+    """Latest HomeData snapshot for a linked residence: rooms, devices, what each device reads, and taken_at."""
     store = await _ready(npub, "residence_status")
     try:
         kind = "properties" if property_id else "assets"

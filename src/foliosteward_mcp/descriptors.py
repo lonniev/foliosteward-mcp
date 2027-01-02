@@ -23,7 +23,7 @@ _LIGHT: dict[str, tuple[str, ...]] = {
     "staff": ("id", "office_id", "name", "role", "status", "your_roles"),
     "tasks": (
         "id", "office_id", "title", "status", "priority", "subject_ref", "subject", "assignee_ref", "assignee",
-        "due", "completed_on", "sop_id", "your_roles",
+        "crew", "estimated_hours", "due", "completed_on", "sop_id", "your_roles",
     ),
     "vendors": ("id", "office_id", "name", "category", "your_roles"),
     "rolodex": ("id", "office_id", "name", "category", "role", "your_roles"),
@@ -148,6 +148,9 @@ def light_row(kind: str, row: dict[str, Any]) -> dict[str, Any]:
             break
     if kind == "properties" and "tags" not in out:
         out["tags"] = row.get("tags") or ["Property"]
+    if kind == "properties":
+        # The point itself stays on the get, so a list says whether there is one.
+        out["located"] = bool(row.get("location"))
     if kind == "assets":
         renewal = asset_renewal_day(row)
         if renewal:

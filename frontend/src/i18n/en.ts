@@ -1,4 +1,6 @@
 export const en = {
+  "profile.languageAndTime": "Language and time",
+  "profile.notReported": "Not reported",
   "kicker.office": "Family office",
   "kicker.reporting": "Reporting",
   "heading.reporting": "Reporting",
@@ -180,7 +182,7 @@ export const en = {
   "col.pending": "Pending",
   "col.remaining": "Remaining",
   "section.past": "Already passed",
-  "harness.lead": "With FolioSteward™, you and your asset manager steward manage your affairs from your existing use of any of today's leading agentic conversational environments via economically efficient usage-based monetized MCP services.",
+  "harness.lead": "With FolioSteward™, you and your steward manage your affairs from your existing use of any of today's leading agentic conversational environments via economically efficient usage-based monetized MCP services.",
   "harness.intro": "A modern web service also gives you traditional screens and forms to review your portfolio and schedule maintenance and family use of valued assets.",
   "harness.journey": "How one request travels",
   "harness.journey.sub": "You talk to your AI. FolioSteward teaches it what a good steward knows.",

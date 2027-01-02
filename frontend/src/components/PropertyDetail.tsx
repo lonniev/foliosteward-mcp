@@ -284,8 +284,8 @@ export function PropertyDetail({
           <div className="stack">
             {homeLoad.failed
               ? <FolioNotice fault={homeLoad.fault} message={missing(homeLoad, "HomeData")} onRetry={homeLoad.retry} />
-              : <ResidenceCard propertyId={row.id} homeId={row.homedata_home_id} canLink={canWrite} preloaded={homeLoad.data} />}
-            {canWrite ? <PeerConnect peer="homedata" onConnected={homeLoad.retry} /> : null}
+              : <ResidenceCard propertyId={row.id} homeId={row.homedata_home_id} canLink={canWrite} preloaded={homeLoad.data} onRetry={homeLoad.retry} />}
+            {canWrite && /connect homedata/i.test(homeLoad.message) ? <PeerConnect peer="homedata" onConnected={homeLoad.retry} /> : null}
           </div>
         );
       case "site":
@@ -299,9 +299,9 @@ export function PropertyDetail({
             ) : null}
             {siteLoad.failed
               ? <FolioNotice fault={siteLoad.fault} message={missing(siteLoad, "GoodEarth")} onRetry={siteLoad.retry} />
-              : <PropertySite propertyId={row.id} officeId={row.officeId} plotId={row.goodearth_plot_id} preloaded={siteLoad.data} />}
+              : <PropertySite propertyId={row.id} officeId={row.officeId} plotId={row.goodearth_plot_id} preloaded={siteLoad.data} onRetry={siteLoad.retry} />}
             {row.boundary_description ? <PropertyBoundary text={row.boundary_description} /> : null}
-            {canWrite ? <PeerConnect peer="goodearth" officeId={row.officeId} onConnected={siteLoad.retry} /> : null}
+            {canWrite && /connect goodearth/i.test(siteLoad.message) ? <PeerConnect peer="goodearth" officeId={row.officeId} onConnected={siteLoad.retry} /> : null}
           </div>
         );
       case "people":
@@ -413,8 +413,8 @@ export function PropertyDetail({
         <FolioDialog
           title={title}
           onClose={() => setOpen("")}
-          wide={open === "weather"}
-          storageKey={`foliosteward:dialog-rect:property-${open === "weather" ? "weather" : "tile"}`}
+          wide={open === "weather" || open === "home"}
+          storageKey={`foliosteward:dialog-rect:property-${open === "weather" || open === "home" ? open : "tile"}`}
         >
           {detail(open)}
         </FolioDialog>

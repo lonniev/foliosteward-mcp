@@ -1,6 +1,8 @@
 import type { FolioKey } from "./en.ts";
 
 export const ja: Record<FolioKey, string> = {
+  "profile.languageAndTime": "言語と時刻",
+  "profile.notReported": "報告なし",
   "kicker.office": "ファミリーオフィス",
   "kicker.reporting": "レポート",
   "heading.reporting": "レポート",

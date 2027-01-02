@@ -5,6 +5,7 @@ from __future__ import annotations
 import pytest
 
 from foliosteward_mcp import domain
+from foliosteward_mcp.descriptors import light_page
 from foliosteward_mcp.errors import FolioError, GuardrailError
 from foliosteward_mcp.store import MemoryStore
 from tests.helpers import signed_decision_reply
@@ -116,6 +117,30 @@ async def test_a_task_keeps_the_day_it_was_finished(store, steward):
     assert later["status"] == "open"
     today = (await domain.save_task(store, npub, office_id=office, task_id=task["id"], status="done"))["task"]
     assert len(today["completed_on"]) == 10
+
+
+async def test_a_task_holds_its_instructions_its_crew_and_its_estimate(store, steward):
+    _, npub = steward
+    office = await _office(store, npub)
+    made = (await domain.save_task(
+        store, npub, office_id=office, title="Buck the fallen tree", crew="Grounds Crew", estimated_hours=1.5,
+        description="Cut it to length.\nStack it by the path.",
+    ))["task"]
+    assert (made["crew"], made["estimated_hours"], made["status"]) == ("Grounds Crew", 1.5, "open")
+    kept = (await domain.save_task(store, npub, office_id=office, task_id=made["id"], due="2027-01-03"))["task"]
+    assert all(kept[key] == made[key] for key in ("crew", "estimated_hours", "description"))
+
+    # One crew is one filter, however it is typed, and a list leaves the instructions to get_by_ref.
+    await domain.save_task(store, npub, office_id=office, title="Rake", crew="grounds crew")
+    page = await store.list_rows("tasks", npub, office_id=office, filters={"crew": "Grounds Crew"})
+    assert page["total"] == 2
+    row = next(row for row in light_page("tasks", page)["rows"] if row["id"] == made["id"])
+    assert row["estimated_hours"] == 1.5 and "description" not in row
+
+    bare = (await domain.save_task(store, npub, office_id=office, task_id=made["id"], crew="", estimated_hours=0, description=""))["task"]
+    assert (bare["crew"], bare["estimated_hours"], bare["description"]) == ("", None, "")
+    with pytest.raises(FolioError, match="estimated_hours"):
+        await domain.save_task(store, npub, office_id=office, title="Nope", estimated_hours=-1)
 
 
 async def test_pagination_rejects_unbounded_pages(store, steward):

@@ -1427,6 +1427,21 @@ async def _task_link(
     return found[0] if len(found) == 1 else ("", wanted)
 
 
+async def _crew_name(store: FolioStore, steward: str, office_id: str, wanted: str) -> str:
+    """A crew's name, spelled as this office's Tasks already spell it, so one crew is one filter."""
+    name = clip(wanted, field="crew", limit=80)
+    if not name:
+        return ""
+    used = (str(row.get("crew") or "") for row in await _all_kind_rows(store, "tasks", steward, office_id=office_id))
+    return next((crew for crew in used if crew.casefold() == name.casefold()), name)
+
+
+def _estimated_hours(given: Any, held: Any) -> float | None:
+    """None keeps the estimate on file, and 0 or blank clears it."""
+    hours = _record_number(held if given is None else given or 0, field="estimated_hours") if (given or held) else None
+    return hours or None
+
+
 async def save_task(store: FolioStore, steward: str, **fields: Any) -> dict[str, Any]:
     office = await _office(store, steward, str(fields.get("office_id") or ""))
     given = optional_id(fields.get("task_id"), field="task_id")
@@ -1443,6 +1458,9 @@ async def save_task(store: FolioStore, steward: str, **fields: Any) -> dict[str,
             _kept(fields, held, "completed_on") or ("" if held.get("status") == "done" else now_iso()[:10]),
             field="completed_on", required=False,
         )
+    crew = str(held.get("crew") or "") if fields.get("crew") is None else await _crew_name(
+        store, steward, office["id"], fields["crew"],
+    )
     saved = await store.upsert("tasks", steward, {
         "id": given or new_id("tsk"),
         "office_id": office["id"],
@@ -1456,6 +1474,9 @@ async def save_task(store: FolioStore, steward: str, **fields: Any) -> dict[str,
         "due": clip(_kept(fields, held, "due"), field="due", limit=40),
         "completed_on": completed_on,
         "sop_id": await _cited_sop(store, steward, held, office["id"], fields.get("sop_id")),
+        "description": clip(_kept(fields, held, "description"), field="description", limit=4000),
+        "crew": crew,
+        "estimated_hours": _estimated_hours(fields.get("estimated_hours"), held.get("estimated_hours")),
     })
     if status != "done" and "/staff/" in assignee_ref:
         staff = await store.get_row("staff", steward, parse_ref(assignee_ref)["id"])
@@ -1838,6 +1859,10 @@ def _residence_from_snapshot(snapshot: dict[str, Any], home_id: str) -> dict[str
             "unit": sensor.get("unit") or "",
             "sensors": sensor.get("count") or 0,
         }
+    states = {
+        str(sensor["kind"]): {"active": sensor["active"], "sensors": sensor["count"]}
+        for sensor in summary.get("sensors") or [] if "active" in sensor
+    }
     attention = []
     for device in view.get("devices") or []:
         flags = []
@@ -1863,6 +1888,7 @@ def _residence_from_snapshot(snapshot: dict[str, Any], home_id: str) -> dict[str
             "unreachable": int(summary.get("unreachable") or 0),
             "battery_low": int(summary.get("low_battery") or 0),
             "ranges": ranges,
+            "states": states,
             "attention": attention,
             "rooms": view.get("rooms") or [],
             "device_rows": view.get("devices") or [],
