@@ -1,6 +1,8 @@
 import type { FolioKey } from "./en.ts";
 
 export const zh: Record<FolioKey, string> = {
+  "profile.languageAndTime": "语言与时间",
+  "profile.notReported": "未提供",
   "kicker.office": "家族办公室",
   "kicker.reporting": "报告",
   "heading.reporting": "报告",
