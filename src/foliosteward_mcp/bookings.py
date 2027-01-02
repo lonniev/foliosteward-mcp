@@ -2,7 +2,11 @@
 
 A booking names one property or asset, the person it is for, a local
 start and end, and a status of requested, confirmed, or canceled.
-Confirmed bookings on the same subject cannot overlap. Requested
+A booking of a property may hold only some of its zones, such as two
+guest rooms. With no zones it holds the whole property. It may also
+name the guests who come along.
+
+Confirmed bookings of the same space cannot overlap. Requested
 bookings may overlap until a principal or steward confirms one.
 """
 
@@ -32,6 +36,7 @@ from foliosteward_mcp.validate import (
 
 DEFAULT_TIMEZONE = "UTC"
 DEFAULT_KIND = "family_stay"
+MAX_GUESTS = 50
 
 
 class BookingConflict(FolioError):
@@ -94,11 +99,22 @@ def ranges_overlap(left: dict[str, Any], right: dict[str, Any]) -> bool:
     return start_a < end_b and start_b < end_a
 
 
+def zone_ids_of(row: dict[str, Any]) -> list[str]:
+    return [str(item) for item in row.get("zone_ids") or []]
+
+
+def same_space(left: dict[str, Any], right: dict[str, Any]) -> bool:
+    """Whether two bookings of one subject hold a room in common. No zones means all of it."""
+    ours, theirs = set(zone_ids_of(left)), set(zone_ids_of(right))
+    return not ours or not theirs or bool(ours & theirs)
+
+
 def conflict_summary(row: dict[str, Any]) -> dict[str, Any]:
     return {
         "id": row.get("id"),
         "office_id": row.get("office_id"),
         "subject_ref": row.get("subject_ref"),
+        "zone_ids": zone_ids_of(row),
         "starts_on": row.get("starts_on"),
         "ends_on": row.get("ends_on"),
         "timezone": row.get("timezone") or DEFAULT_TIMEZONE,
@@ -126,7 +142,48 @@ def normalize_booking(row: dict[str, Any]) -> dict[str, Any]:
     out["holder_name"] = str(out.get("holder_name") or "")
     out["kind"] = str(out.get("kind") or DEFAULT_KIND)
     out["status"] = str(out.get("status") or "confirmed")
+    out["zone_ids"] = zone_ids_of(out)
+    out["guests"] = [str(item) for item in out.get("guests") or []]
     return out
+
+
+async def with_rooms(store: FolioStore, steward: str, office_id: str, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Each booking with ``rooms``, the present names of the zones it holds."""
+    names: dict[str, str] = {}
+    if any(row["zone_ids"] for row in rows):
+        names = {str(zone["id"]): str(zone.get("name") or "") for zone in await _office_rows(store, "zones", steward, office_id)}
+    return [{**row, "rooms": [names[item] for item in row["zone_ids"] if names.get(item)]} for row in rows]
+
+
+async def _answer(store: FolioStore, steward: str, row: dict[str, Any]) -> dict[str, Any]:
+    return (await with_rooms(store, steward, str(row.get("office_id") or ""), [normalize_booking(row)]))[0]
+
+
+async def require_zones(
+    store: FolioStore, steward: str, office_id: str, subject_ref: str, zone_ids: list[str] | None,
+) -> list[str]:
+    """The zones a booking holds, each one a zone of the property it is for."""
+    wanted = list(dict.fromkeys(require_id(item, field="zone_ids") for item in zone_ids or []))
+    if not wanted:
+        return []
+    subject = parse_ref(subject_ref)
+    if subject["kind"] != "property":
+        raise FolioError("zone_ids needs a subject_ref that names a property")
+    for zone_id in wanted:
+        try:
+            zone = await store.get_row("zones", steward, zone_id)
+        except NotFound:
+            zone = {}
+        if zone.get("office_id") != office_id or zone.get("property_id") != subject["id"]:
+            raise FolioError(f"{zone_id} does not name a zone of that property. List them with list_zones.")
+    return wanted
+
+
+def guest_names(raw: list[str] | None) -> list[str]:
+    names = [clip(item, field="guests", limit=200, required=True) for item in raw or []]
+    if len(names) > MAX_GUESTS:
+        raise FolioError(f"guests may hold at most {MAX_GUESTS} names")
+    return list(dict.fromkeys(names))
 
 
 async def _office(store: FolioStore, steward: str, office_id: str) -> dict[str, Any]:
@@ -197,6 +254,7 @@ async def find_maintenance_conflict(
     """
     subject_ref = str(candidate.get("subject_ref") or "")
     parsed = parse_ref(subject_ref)
+    held = {parsed["ref"], *(format_ref("zone", office_id, item) for item in zone_ids_of(candidate))}
     try:
         subject = await store.get_row(parsed["table"], steward, parsed["id"])
     except NotFound:
@@ -208,7 +266,7 @@ async def find_maintenance_conflict(
         due = _day(str(task.get("due") or ""))
         if not due or not _covers_day(str(candidate.get("starts_on") or ""), str(candidate.get("ends_on") or ""), due):
             continue
-        if str(task.get("subject_ref") or "") == parsed["ref"]:
+        if str(task.get("subject_ref") or "") in held:
             return {
                 "kind": "task",
                 "id": task.get("id"),
@@ -220,7 +278,7 @@ async def find_maintenance_conflict(
         if sop.get("archived") or sop.get("cadence") in CADENCE_DAYS:
             continue
         due = _day(str(sop.get("next_due") or ""))
-        if not due or str(sop.get("subject_ref") or "") != subject_ref:
+        if not due or str(sop.get("subject_ref") or "") not in held:
             continue
         if _covers_day(str(candidate.get("starts_on") or ""), str(candidate.get("ends_on") or ""), due):
             return {
@@ -271,7 +329,7 @@ async def find_confirmed_conflict(
             continue
         if str(row.get("status") or "") != "confirmed":
             continue
-        if ranges_overlap(candidate, row):
+        if same_space(candidate, row) and ranges_overlap(candidate, row):
             return row
     return None
 
@@ -354,12 +412,12 @@ async def list_bookings(
         "total": len(matched),
         "limit": size,
         "offset": skip,
-        "rows": page,
+        "rows": await with_rooms(store, steward, office["id"], page),
     }
 
 
 async def get_booking(store: FolioStore, steward: str, booking_id: str) -> dict[str, Any]:
-    row = normalize_booking(await store.get_row("bookings", steward, require_id(booking_id, field="booking_id")))
+    row = await _answer(store, steward, await store.get_row("bookings", steward, require_id(booking_id, field="booking_id")))
     return {"success": True, "booking": row, "row": row}
 
 
@@ -397,6 +455,8 @@ async def request_booking(
     purpose: str = "",
     notes: str = "",
     kind: str = "",
+    zone_ids: list[str] | None = None,
+    guests: list[str] | None = None,
     confirm: bool = False,
     can_confirm: bool = False,
     override: bool = False,
@@ -418,6 +478,8 @@ async def request_booking(
         "id": new_id("bkg"),
         "office_id": office["id"],
         "subject_ref": parsed["ref"],
+        "zone_ids": await require_zones(store, steward, office["id"], parsed["ref"], zone_ids),
+        "guests": guest_names(guests),
         "starts_on": start,
         "ends_on": end,
         "timezone": zone,
@@ -436,7 +498,7 @@ async def request_booking(
     await require_no_maintenance_conflict(
         store, steward, office["id"], row, override=bool(override and can_confirm),
     )
-    saved = normalize_booking(await store.upsert("bookings", steward, row))
+    saved = await _answer(store, steward, await store.upsert("bookings", steward, row))
     return {"success": True, "booking": saved}
 
 
@@ -462,6 +524,8 @@ async def update_booking(
     purpose: str | None = None,
     notes: str | None = None,
     kind: str = "",
+    zone_ids: list[str] | None = None,
+    guests: list[str] | None = None,
 ) -> dict[str, Any]:
     current = normalize_booking(await store.get_row("bookings", steward, require_id(booking_id, field="booking_id")))
     if str(current.get("status") or "") == "canceled":
@@ -482,6 +546,10 @@ async def update_booking(
     booked_for = optional_npub(booked_for_npub, field="booked_for_npub") if booked_for_npub else str(current.get("booked_for_npub") or "")
     row = {
         **current,
+        "zone_ids": current["zone_ids"] if zone_ids is None else await require_zones(
+            store, steward, str(current.get("office_id") or ""), str(current.get("subject_ref") or ""), zone_ids,
+        ),
+        "guests": current["guests"] if guests is None else guest_names(guests),
         "starts_on": start,
         "ends_on": end,
         "timezone": zone,
@@ -498,7 +566,7 @@ async def update_booking(
     await require_no_maintenance_conflict(
         store, steward, str(row.get("office_id") or ""), row, override=can_manage,
     )
-    saved = normalize_booking(await store.upsert("bookings", steward, row))
+    saved = await _answer(store, steward, await store.upsert("bookings", steward, row))
     return {"success": True, "booking": saved}
 
 
@@ -514,9 +582,9 @@ async def cancel_booking(
     if not can_manage and not is_own_booking(current, caller):
         raise FolioError("You can cancel only your own booking.")
     if str(current.get("status") or "") == "canceled":
-        return {"success": True, "booking": current}
+        return {"success": True, "booking": await _answer(store, steward, current)}
     current["status"] = "canceled"
-    saved = normalize_booking(await store.upsert("bookings", steward, current))
+    saved = await _answer(store, steward, await store.upsert("bookings", steward, current))
     return {"success": True, "booking": saved}
 
 
@@ -531,7 +599,7 @@ async def confirm_booking(
     if str(current.get("status") or "") == "canceled":
         raise FolioError("A canceled booking cannot be confirmed")
     if str(current.get("status") or "") == "confirmed":
-        return {"success": True, "booking": current}
+        return {"success": True, "booking": await _answer(store, steward, current)}
     await require_no_confirmed_conflict(
         store, steward, str(current.get("office_id") or ""), current, ignore_id=str(current.get("id") or ""),
     )
@@ -539,5 +607,5 @@ async def confirm_booking(
         store, steward, str(current.get("office_id") or ""), current, override=override,
     )
     current["status"] = "confirmed"
-    saved = normalize_booking(await store.upsert("bookings", steward, current))
+    saved = await _answer(store, steward, await store.upsert("bookings", steward, current))
     return {"success": True, "booking": saved}

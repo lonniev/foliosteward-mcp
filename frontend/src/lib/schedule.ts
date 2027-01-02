@@ -72,6 +72,11 @@ export function spanLabel(startsOn: string, endsOn: string): string {
   return `${text} – ${end.toLocaleDateString("en-US", sameMonth ? { day: "numeric" } : { month: "short", day: "numeric" })}`;
 }
 
+/** Who comes along and which rooms they hold, such as "with Bea · East Room, West Room". */
+export function partyText(row: { guests?: string[]; rooms?: string[] }): string {
+  return [row.guests?.length ? `with ${row.guests.join(", ")}` : "", (row.rooms ?? []).join(", ")].filter(Boolean).join(" · ");
+}
+
 export function bookingDay(value: string): string {
   return (value || "").slice(0, 10);
 }

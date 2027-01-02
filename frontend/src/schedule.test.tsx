@@ -91,6 +91,7 @@ beforeEach(() => {
   vi.mocked(listPendingOfficeInvites).mockResolvedValue(empty as never);
   vi.mocked(listTasks).mockResolvedValue(empty as never);
   vi.mocked(listSops).mockResolvedValue(empty as never);
+  vi.mocked(listZones).mockResolvedValue(empty as never);
   vi.mocked(listDocuments).mockResolvedValue({ ...empty, vault_ready: true, folders: [] } as never);
   vi.mocked(requestBooking).mockReset();
   vi.mocked(confirmBooking).mockReset();
@@ -150,6 +151,42 @@ describe("Schedule", () => {
     await user.type(screen.getByLabelText("End"), today);
     await user.click(screen.getByRole("button", { name: "Save" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Conflicts with Pat");
+  });
+
+  it("books chosen rooms of a property and names the guests", async () => {
+    signInForTest();
+    const user = userEvent.setup();
+    vi.mocked(listZones).mockResolvedValue({
+      ...empty,
+      total: 2,
+      rows: [
+        { id: "zon-1", office_id: "of1", property_id: "prp-1", name: "East Room" },
+        { id: "zon-2", office_id: "of1", property_id: "prp-1", name: "West Room" },
+      ],
+    } as never);
+    vi.mocked(listBookings).mockResolvedValue({
+      ...empty,
+      total: 1,
+      rows: [{
+        id: "bkg-1", office_id: "of1", subject_ref: "folio://office/of1/property/prp-1", starts_on: today, ends_on: today,
+        holder_name: "Ada", guests: ["Bea"], zone_ids: ["zon-1"], rooms: ["East Room"], kind: "family_stay", status: "confirmed",
+      }],
+    } as never);
+    vi.mocked(requestBooking).mockResolvedValue({ success: true, booking: { id: "bkg-2" } } as never);
+    render(<App />);
+    expect((await screen.findAllByText(/with Bea · East Room/)).length).toBeGreaterThan(0);
+    await user.click(screen.getAllByRole("button", { name: "Book" })[0]);
+    const form = within(screen.getByRole("dialog", { name: "Book asset" }));
+    await user.selectOptions(form.getByLabelText("Asset"), "prp-1");
+    await user.click(await form.findByLabelText("West Room"));
+    await user.selectOptions(form.getByLabelText("Person"), "p1");
+    await user.type(form.getByLabelText("Guests"), "Bea, Cam");
+    await user.type(form.getByLabelText("Start"), today);
+    await user.type(form.getByLabelText("End"), today);
+    await user.click(form.getByRole("button", { name: "Save" }));
+    await vi.waitFor(() => expect(requestBooking).toHaveBeenCalledWith(expect.objectContaining({
+      subject_ref: "folio://office/of1/property/prp-1", zone_ids: ["zon-2"], guests: ["Bea", "Cam"],
+    })));
   });
 
   it("shows the steward maintenance calendar and flags a booking that overlaps a Task", async () => {

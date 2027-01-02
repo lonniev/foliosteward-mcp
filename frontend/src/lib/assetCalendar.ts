@@ -2,7 +2,7 @@
 
 import type { LiveAsset, LiveBooking, LiveServiceRecord, LiveSop, LiveTask } from "./mcp.ts";
 import { personText } from "./personName.ts";
-import { bookingDay, isoDate, localTimeZone, parseIsoDate } from "./schedule.ts";
+import { bookingDay, isoDate, localTimeZone, parseIsoDate, partyText } from "./schedule.ts";
 
 export interface AssetEvent {
   id: string;
@@ -101,7 +101,7 @@ export function bookingEvents(rows: LiveBooking[]): AssetEvent[] {
         pending: row.status === "requested",
         title: (care ? row.purpose || holder : holder || row.purpose) || kind,
         kind,
-        note: [...new Set([row.purpose, row.notes])].filter(Boolean).join(" "),
+        note: [partyText(row), ...new Set([row.purpose, row.notes])].filter(Boolean).join(" "),
       };
     });
 }

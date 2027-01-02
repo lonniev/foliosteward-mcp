@@ -349,3 +349,67 @@ async def test_new_booking_tools_are_registered_with_stable_ids():
     properties = schema.get("properties", schema)
     for field in ("limit", "offset", "cursor", "asset_id", "starts_on", "ends_on"):
         assert field in properties
+
+
+async def _cottage(store, owner: str) -> tuple[str, str, list[str], list[str]]:
+    office = (await access.save_office(server.runtime, store, owner, name="Ashcombe"))["office"]["id"]
+    homes = [
+        (await store.upsert("properties", owner, {"id": f"prp-{name}", "office_id": office, "name": name}))["id"]
+        for name in ("cottage", "lodge")
+    ]
+    zones = [
+        (await domain.save_zone(store, owner, office_id=office, property_id=home, name=name))["zone"]["id"]
+        for home, name in ((homes[0], "East Room"), (homes[0], "West Room"), (homes[1], "Loft"))
+    ]
+    return office, format_ref("property", office, homes[0]), zones, homes
+
+
+async def test_a_booking_holds_rooms_and_names_guests(store, groups):
+    owner = _npub()
+    office, cottage, (east, west, loft), _homes = await _cottage(store, owner)
+    _o, asset_id, _ref = office, *(await _office_with_asset(store, owner))[1:]
+    stay = {"npub": owner, "office_id": office, "subject_ref": cottage, "starts_on": "2027-06-04",
+            "ends_on": "2027-06-06", "timezone": "America/New_York", "confirm": True}
+    ada = await _call("request_booking", **stay, holder_name="Ada", zone_ids=[east, east], guests=["Bea"])
+    assert ada["booking"]["zone_ids"] == [east]
+    assert ada["booking"]["rooms"] == ["East Room"]
+    assert ada["booking"]["guests"] == ["Bea"]
+
+    # The other room is free. The same room, and the whole house, are not.
+    cam = await _call("request_booking", **stay, holder_name="Cam", zone_ids=[west])
+    assert cam["booking"]["status"] == "confirmed"
+    for zone_ids in ([east], [], None):
+        with pytest.raises(bookings.BookingConflict):
+            await _call("request_booking", **stay, holder_name="Dee", zone_ids=zone_ids)
+    with pytest.raises(bookings.BookingConflict, match="Cam"):
+        await _call("update_booking", npub=owner, booking_id=ada["booking"]["id"], zone_ids=[east, west])
+
+    # A change that leaves the rooms and guests out keeps them. An empty list clears them.
+    kept = await _call("update_booking", npub=owner, booking_id=ada["booking"]["id"], purpose="Visit")
+    assert (kept["booking"]["rooms"], kept["booking"]["guests"]) == (["East Room"], ["Bea"])
+    alone = await _call("update_booking", npub=owner, booking_id=ada["booking"]["id"], guests=[])
+    assert alone["booking"]["guests"] == []
+    rows = (await _call("list_bookings", npub=owner, office_id=office))["rows"]
+    assert sorted(row["rooms"][0] for row in rows) == ["East Room", "West Room"]
+
+    with pytest.raises(FolioError, match="zone of that property"):
+        await _call("request_booking", **stay, holder_name="Eve", zone_ids=[loft])
+    with pytest.raises(FolioError, match="names a property"):
+        await bookings.request_booking(
+            store, owner, office_id=(await store.get_row("assets", owner, asset_id))["office_id"], created_by=owner,
+            asset_id=asset_id, starts_on="2027-06-04", ends_on="2027-06-06", holder_name="Eve", zone_ids=[east],
+        )
+
+
+async def test_work_in_a_booked_room_is_a_maintenance_conflict(store, groups):
+    owner = _npub()
+    office, cottage, (east, west, _loft), _homes = await _cottage(store, owner)
+    await store.upsert("tasks", owner, {
+        "id": "wrk-1", "office_id": office, "title": "Paint", "due": "2027-06-05", "status": "open",
+        "subject_ref": format_ref("zone", office, east),
+    })
+    stay = {"office_id": office, "created_by": owner, "subject_ref": cottage, "starts_on": "2027-06-04",
+            "ends_on": "2027-06-06", "holder_name": "Ada"}
+    with pytest.raises(bookings.BookingConflict, match="Paint"):
+        await bookings.request_booking(store, owner, **stay, zone_ids=[east])
+    assert (await bookings.request_booking(store, owner, **stay, zone_ids=[west]))["success"]

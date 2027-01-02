@@ -1,0 +1,2 @@
+- A booking can hold chosen rooms of a property, its zones, and leave the rest free. With no rooms it holds the whole property, as before. Two stays at one property clash only when they share a room or one of them holds all of it.
+- A booking can name the guests who come along. The Schedule, the property page and the person page show the rooms and the guests.

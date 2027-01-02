@@ -885,6 +885,12 @@ export interface LiveBooking {
   holder_name: string;
   holder_person_id?: string;
   booked_for_npub?: string;
+  /** The zones of the property it holds. None means all of it. */
+  zone_ids?: string[];
+  /** The names of those zones. */
+  rooms?: string[];
+  /** The people who come along with the holder. */
+  guests?: string[];
   kind: string;
   status: string;
   timezone?: string;
@@ -977,6 +983,8 @@ export async function requestBooking(args: {
   purpose?: string;
   notes?: string;
   kind?: string;
+  zone_ids?: string[];
+  guests?: string[];
   confirm?: boolean;
   override?: boolean;
 }): Promise<{ success: boolean; booking: LiveBooking }> {
@@ -1484,7 +1492,7 @@ export interface LiveZone {
 
 export async function listZones(
   officeId: string,
-  opts: { limit?: number; offset?: number } = {},
+  opts: { property_id?: string; limit?: number; offset?: number } = {},
 ): Promise<Page<LiveZone>> {
   return page<LiveZone>("list_zones", { office_id: officeId, ...opts });
 }

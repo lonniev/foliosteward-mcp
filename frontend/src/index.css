@@ -1610,6 +1610,30 @@ table.data th.date {
   color: var(--muted);
 }
 
+.book-rooms {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 1.1rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.book-rooms label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+.book-rooms legend {
+  margin-bottom: 0.3rem;
+  padding: 0;
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+.book-rooms .muted {
+  flex-basis: 100%;
+  font-size: 0.8rem;
+}
 .form-span {
   grid-column: 1 / -1;
 }

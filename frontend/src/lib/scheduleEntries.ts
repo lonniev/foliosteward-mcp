@@ -2,7 +2,7 @@
 
 import type { LiveAsset, LiveBooking, LiveDocument, LiveSop, LiveTask } from "./mcp.ts";
 import { personText } from "./personName.ts";
-import { assetColor, bookingDay, coversDay, subjectId } from "./schedule.ts";
+import { assetColor, bookingDay, coversDay, partyText, subjectId } from "./schedule.ts";
 
 export type EntryKind = "task" | "sop" | "renewal" | "document" | "booking";
 
@@ -22,6 +22,8 @@ export interface ScheduleEntry {
   who: string;
   color: string;
   status?: string;
+  /** A booking's guests and rooms. */
+  party?: string;
   conflict?: boolean;
 }
 
@@ -96,7 +98,7 @@ export function bookingEntries(bookings: LiveBooking[], work: ScheduleEntry[], p
     const where = placeOf(row.subject_ref, places);
     const who = named(row.holder_name);
     return {
-      id: row.id, recordId: row.id, kind: "booking", title: where.place || who, officeId: row.office_id, who, status: row.status,
+      id: row.id, recordId: row.id, kind: "booking", title: where.place || who, officeId: row.office_id, who, status: row.status, party: partyText(row),
       starts_on: bookingDay(row.starts_on), ends_on: bookingDay(row.ends_on) || bookingDay(row.starts_on),
       color: byAsset ? assetColor(where.placeId) : COLOR.booking,
       conflict: work.some((item) => (item.kind === "task" || item.kind === "sop")

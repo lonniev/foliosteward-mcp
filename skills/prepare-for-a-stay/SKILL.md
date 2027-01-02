@@ -10,9 +10,9 @@ Someone is coming. Book the days, then work back from the arrival so that the ho
 ## Book it
 
 1. Find the property with `foliosteward_list_properties`, and the person with `foliosteward_list_people`. Ask for the arrival and the departure if you do not have both.
-2. Call `foliosteward_list_bookings` with `office_id`, the property's `ref` as `subject_ref`, `starts_on`, and `ends_on`. Also check each vehicle or boat they want.
+2. Call `foliosteward_list_bookings` with `office_id`, the property's `ref` as `subject_ref`, `starts_on`, and `ends_on`. Also check each vehicle or boat they want. If they want only some rooms, call `foliosteward_list_zones` with `office_id` and `property_id`. Add a room that is missing with `foliosteward_save_zone`, by the name the family uses for it. Ask for that name if you do not have it.
 3. If the days are taken, say by whom and offer the nearest free ones. Pass `override` only when the steward has seen the clash and says so.
-4. Call `foliosteward_request_booking` with `office_id`, `subject_ref`, `starts_on`, `ends_on`, `holder_name` or `holder_person_id`, `purpose`, and `kind`: `family_stay` or `guest`. Book each vehicle or boat on its own.
+4. Call `foliosteward_request_booking` with `office_id`, `subject_ref`, `starts_on`, `ends_on`, `holder_name` or `holder_person_id`, `purpose`, and `kind`: `family_stay` or `guest`. Pass `zone_ids` to hold only those rooms and leave the rest of the house free. Leave it out to hold the whole house. Pass `guests` with the name of each person who comes along, so that nobody is buried in a note. Book each vehicle or boat on its own.
 5. A new booking is only requested. Call `foliosteward_confirm_booking` when the principal or steward says yes.
 
 ## Work back from the arrival

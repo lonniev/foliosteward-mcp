@@ -48,7 +48,7 @@ import { useLens } from "../lens.tsx";
 import { OfficeBadge, canManageMembers, useOffice } from "../office.tsx";
 
 const PAGE_SIZE = 20;
-const BOOKING_TIP = "A Booking reserves one property or asset for one person, over a span of days. It is requested first, then confirmed by a principal or steward.";
+const BOOKING_TIP = "A Booking reserves one asset, one property or some of its rooms, for one person and their guests, over a span of days. It is requested first, then confirmed by a principal or steward.";
 const KIND: Record<EntryKind, { icon: LucideIcon; word: string }> = {
   task: { icon: Wrench, word: "Task due" },
   sop: { icon: ListChecks, word: "SOP due" },
@@ -77,6 +77,7 @@ function EntryRow({ entry, dates = false, edits = false, onOpen }: {
     dates ? spanLabel(entry.starts_on, entry.ends_on) : "",
     entry.place === entry.title ? "" : entry.place,
     entry.who,
+    entry.party ?? "",
     entry.status ?? "",
     entry.conflict ? "Conflict" : "",
   ].filter(Boolean);
