@@ -914,6 +914,20 @@ export interface LiveValuation {
   kind: string;
   source?: string;
   as_of?: string;
+  low_usd?: number | null;
+  high_usd?: number | null;
+  comparables?: LiveComparable[] | null;
+}
+
+/** One sale or listing that a valuation rests on. */
+export interface LiveComparable {
+  label: string;
+  price_usd: number;
+  basis: "sold" | "asking";
+  on?: string;
+  detail?: string;
+  source?: string;
+  url?: string;
 }
 
 export async function listStakeholders(officeId: string, subjectRef: string): Promise<Page<LiveStakeholder>> {

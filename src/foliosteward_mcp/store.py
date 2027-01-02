@@ -201,6 +201,7 @@ _DDL = [
         subject_ref TEXT NOT NULL, value_usd DOUBLE PRECISION NOT NULL, kind TEXT NOT NULL,
         source TEXT, as_of TEXT, notes TEXT, condition TEXT,
         usage_reading DOUBLE PRECISION, usage_unit TEXT, low_usd DOUBLE PRECISION, high_usd DOUBLE PRECISION,
+        comparables JSONB,
         created_at TIMESTAMPTZ DEFAULT NOW(), updated_at TIMESTAMPTZ DEFAULT NOW(),
         PRIMARY KEY (steward_npub, id))""",
     """CREATE TABLE IF NOT EXISTS foliosteward_stakeholders (
@@ -401,6 +402,7 @@ _PROPERTY_COLUMNS = [
     "ALTER TABLE foliosteward_valuations ADD COLUMN IF NOT EXISTS usage_unit TEXT",
     "ALTER TABLE foliosteward_valuations ADD COLUMN IF NOT EXISTS low_usd DOUBLE PRECISION",
     "ALTER TABLE foliosteward_valuations ADD COLUMN IF NOT EXISTS high_usd DOUBLE PRECISION",
+    "ALTER TABLE foliosteward_valuations ADD COLUMN IF NOT EXISTS comparables JSONB",
     "ALTER TABLE foliosteward_documents ADD COLUMN IF NOT EXISTS visibility TEXT NOT NULL DEFAULT 'office'",
     "ALTER TABLE foliosteward_documents ADD COLUMN IF NOT EXISTS allowed_npubs JSONB NOT NULL DEFAULT '[]'::jsonb",
     "ALTER TABLE foliosteward_documents ADD COLUMN IF NOT EXISTS signatures JSONB NOT NULL DEFAULT '[]'::jsonb",
@@ -525,7 +527,7 @@ def public_row(row: dict[str, Any]) -> dict[str, Any]:
         "payload", "custom_fields", "options", "state", "geometry", "provenance",
         "field_sources", "steward_fields", "location", "refs", "steps",
         "allowed_npubs", "signatures", "tags", "homedata_homes", "identifiers", "items",
-        "covers", "other_limits", "people",
+        "covers", "other_limits", "people", "comparables",
     ):
         if key in out:
             out[key] = _json(out[key])

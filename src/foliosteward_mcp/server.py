@@ -677,6 +677,11 @@ def prepare_for_a_stay_prompt() -> str:
     return catalog.get_playbook("prepare-for-a-stay")["body"]
 
 
+@mcp.prompt(name="property_valuation", title="Property Valuation", description="Estimate what a house or land would sell for from recorded sales nearby, then record it with the sales it rests on.")
+def property_valuation_prompt() -> str:
+    return catalog.get_playbook("property-valuation")["body"]
+
+
 @mcp.prompt(name="vehicle_valuation", title="Vehicle Valuation", description="Look up what a vehicle is worth from its VIN, mileage, and condition, then record it.")
 def vehicle_valuation_prompt() -> str:
     return catalog.get_playbook("vehicle-valuation")["body"]
@@ -1108,7 +1113,7 @@ async def record_valuation(
     office_id: str, subject_ref: str, value_usd: float, kind: str, source: str = "",
     as_of: str = "", notes: str = "", valuation_id: str = "", condition: str = "",
     usage_reading: float | None = None, usage_unit: str = "", low_usd: float | None = None,
-    high_usd: float | None = None, npub: PatronNpub = "",
+    high_usd: float | None = None, comparables: list[dict[str, Any]] | str | None = None, npub: PatronNpub = "",
 ) -> dict[str, Any]:
     """Record a valuation in the history of a property or asset.
 
@@ -1116,9 +1121,13 @@ async def record_valuation(
     purchase, or insured. condition is excellent, very_good, good, fair, or
     poor. usage_reading with usage_unit (miles, km, or hours) is the odometer
     or hour meter the value assumes. low_usd and high_usd bound the value.
+    comparables are up to 12 sales or listings the value rests on, each with
+    label, price_usd, and basis (sold, or asking for a listing that has not
+    sold), and when known on (YYYY-MM-DD), detail, source, and an https url.
     The value shown on the asset itself is estimated_value_usd on save_asset.
-    To value a vehicle, follow the vehicle-valuation playbook; for a tractor or
-    other equipment, follow equipment-valuation.
+    To value a house or land, follow the property-valuation playbook; for a
+    vehicle, vehicle-valuation; for a tractor or other equipment,
+    equipment-valuation.
     """
     store = await _ready(npub, "record_valuation", office_id)
     owner = await access.owner_for_save(runtime, store, npub, office_id, "valuations", valuation_id, subject_ref=subject_ref)
@@ -1126,6 +1135,7 @@ async def record_valuation(
         store, owner, office_id=office_id, subject_ref=subject_ref, value_usd=value_usd,
         kind=kind, source=source, as_of=as_of, notes=notes, valuation_id=valuation_id,
         condition=condition, usage_reading=usage_reading, usage_unit=usage_unit, low_usd=low_usd, high_usd=high_usd,
+        comparables=comparables,
     )
     return await access.with_roles(runtime, npub, office_id, saved)
 

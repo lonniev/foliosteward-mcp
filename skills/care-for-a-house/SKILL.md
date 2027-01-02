@@ -28,6 +28,7 @@ One or two at a time. Stop when you have enough to save something.
 - The house is a property, not an asset. Use the name the family says out loud.
 - Each place people talk about, such as the kitchen, the cellar, or the east wing, is a zone: `foliosteward_save_zone`.
 - A roof, a range, or a chandelier that has its own service history is an asset at that property.
+- To value it from recorded sales nearby, use `property-valuation`.
 - Papers worth asking for: the deed, survey, insurance declarations, appraisal, paint and finish schedule, and appliance manuals.
 - People worth saving: housekeeper, caretaker, roofer, chimney sweep, plumber, and electrician.
 

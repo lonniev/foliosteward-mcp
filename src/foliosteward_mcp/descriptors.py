@@ -38,7 +38,7 @@ _LIGHT: dict[str, tuple[str, ...]] = {
     ),
     "valuations": (
         "id", "office_id", "subject_ref", "kind", "value_usd", "low_usd", "high_usd", "source", "as_of",
-        "condition", "usage_reading", "usage_unit", "your_roles",
+        "condition", "usage_reading", "usage_unit", "comparables", "your_roles",
     ),
     "stakeholders": ("id", "office_id", "subject_ref", "name", "role", "your_roles"),
     "bookings": (

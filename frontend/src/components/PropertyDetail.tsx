@@ -12,7 +12,6 @@ import {
   folioRecordRef,
   folioSubjectRef,
   humanError,
-  listValuations,
   locateProperty,
   propertySite,
   propertyWeather,
@@ -44,6 +43,7 @@ import { PropertySite } from "./PropertySite.tsx";
 import { PropertyWeather } from "./PropertyWeather.tsx";
 import { ResidenceCard } from "./ResidenceCard.tsx";
 import { SopsPanel } from "./SopsPanel.tsx";
+import { ValueBoard } from "./ValueBoard.tsx";
 
 function useDetailLens(): FolioLens {
   try {
@@ -76,46 +76,6 @@ function Facts({ rows }: { rows: { label: string; value: ReactNode; kind?: "num"
         <div key={row.label}><dt>{row.label}</dt><dd className={row.kind}>{row.value}</dd></div>
       ))}
     </dl>
-  );
-}
-
-function PropertyValue({ row }: { row: SavedParcelProperty }) {
-  const subjectRef = folioSubjectRef(row.officeId, "property", row.id);
-  const load = useFolioLoad(true, `values:${subjectRef}`, () => listValuations(row.officeId, subjectRef));
-  const income = row.monthly_income_usd;
-  const cost = row.monthly_carrying_cost_usd;
-  const money = (value: number | null | undefined) => (value != null ? usd(value) : null);
-  return (
-    <div className="stack">
-      <Facts
-        rows={[
-          { label: "Estimate", value: money(row.estimated_value_usd), kind: "num" },
-          { label: "Source", value: row.valuation_source },
-          { label: "As of", value: row.valuation_as_of, kind: "num" },
-          { label: "Assessed", value: money(row.assessed_total), kind: "num" },
-          { label: "Land", value: money(row.assessed_land), kind: "num" },
-          { label: "Improvements", value: money(row.assessed_improvements), kind: "num" },
-          { label: "Grand List", value: row.assessed_year, kind: "num" },
-          { label: "Income / mo", value: money(income), kind: "num" },
-          { label: "Carrying cost / mo", value: money(cost), kind: "num" },
-          { label: "Net / mo", value: income != null || cost != null ? usd((income ?? 0) - (cost ?? 0)) : null, kind: "num" },
-        ]}
-      />
-      {load.failed ? <FolioNotice fault={load.fault} onRetry={load.retry} /> : null}
-      {load.data?.rows.length ? (
-        <section aria-label="Past values">
-          <div className="kicker">Past values</div>
-          <ul className="fact-list">
-            {load.data.rows.map((value) => (
-              <li key={value.id} className="meta-row">
-                <span>{[value.as_of, value.source || value.kind.replaceAll("_", " ")].filter(Boolean).join(" · ")}</span>
-                <span className="num">{usd(value.value_usd)}</span>
-              </li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
-    </div>
   );
 }
 
@@ -270,7 +230,7 @@ export function PropertyDetail({
   function detail(id: GlanceId | ShelfId | "tasks"): ReactNode {
     switch (id) {
       case "valuation":
-        return <PropertyValue row={row} />;
+        return <ValueBoard row={row} canWrite={canWrite} />;
       case "weather":
         return (
           <PropertyWeather
@@ -430,8 +390,8 @@ export function PropertyDetail({
           title={title}
           onClose={() => setOpen("")}
           wide={open === "weather" || open === "home"}
-          fit={open === "tasks"}
-          storageKey={`foliosteward:dialog-rect:property-${open === "weather" || open === "home" || open === "tasks" ? open : "tile"}`}
+          fit={open === "valuation" || open === "tasks"}
+          storageKey={`foliosteward:dialog-rect:property-${open === "weather" || open === "home" || open === "valuation" || open === "tasks" ? open : "tile"}`}
         >
           {detail(open)}
         </FolioDialog>
