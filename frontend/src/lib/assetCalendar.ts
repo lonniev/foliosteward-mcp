@@ -1,8 +1,7 @@
 /** One asset's month: the days it is reserved, and the days it is being cared for. */
 
 import type { LiveAsset, LiveBooking, LiveServiceRecord, LiveSop, LiveTask } from "./mcp.ts";
-import { personText } from "./personName.ts";
-import { bookingDay, isoDate, localTimeZone, parseIsoDate } from "./schedule.ts";
+import { bookingDay, holderText, isResidence, isoDate, localTimeZone, parseIsoDate, partyText } from "./schedule.ts";
 
 export interface AssetEvent {
   id: string;
@@ -12,6 +11,8 @@ export interface AssetEvent {
   /** What a care day is called, when it is not maintenance. */
   word?: string;
   pending: boolean;
+  /** Someone lives there. It is told of a day, but marks none as taken. */
+  standing?: boolean;
   title: string;
   kind: string;
   note: string;
@@ -43,6 +44,7 @@ const KIND: Record<string, string> = {
   charter: "Charter",
   blackout: "Unavailable",
   maintenance_hold: "Maintenance",
+  residence: "In residence",
 };
 
 function day(value: string | undefined): string {
@@ -90,18 +92,19 @@ export function bookingEvents(rows: LiveBooking[]): AssetEvent[] {
   return rows
     .filter((row) => row.status !== "canceled" && day(row.starts_on) && day(row.ends_on))
     .map((row) => {
-      const care = row.kind === "maintenance_hold";
-      const kind = KIND[row.kind] || "Reserved";
-      const holder = personText(row.holder_name);
+      const care = (row.booking_kind || row.kind) === "maintenance_hold";
+      const kind = KIND[row.booking_kind || row.kind] || "Reserved";
+      const holder = holderText(row);
       return {
         id: `booking-${row.id}`,
         start: bookingDay(row.starts_on),
         end: bookingDay(row.ends_on),
         care,
         pending: row.status === "requested",
+        standing: isResidence(row),
         title: (care ? row.purpose || holder : holder || row.purpose) || kind,
         kind,
-        note: [...new Set([row.purpose, row.notes])].filter(Boolean).join(" "),
+        note: [partyText(row), ...new Set([row.purpose, row.notes])].filter(Boolean).join(" "),
       };
     });
 }
@@ -178,13 +181,15 @@ export function renewalEvents(asset: LiveAsset | undefined): AssetEvent[] {
 }
 
 export function eventsOn(events: AssetEvent[], iso: string): AssetEvent[] {
-  return events.filter((event) => event.start <= iso && iso <= event.end);
+  return events
+    .filter((event) => event.start <= iso && iso <= event.end)
+    .sort((a, b) => Number(a.standing ?? false) - Number(b.standing ?? false));
 }
 
 /** The event under way today, or the next to begin. */
 export function nextEvent(events: AssetEvent[], today: string): AssetEvent | null {
   return events
-    .filter((event) => event.end >= today)
+    .filter((event) => event.end >= today && !event.standing)
     .sort((a, b) => a.start.localeCompare(b.start) || a.id.localeCompare(b.id))[0] ?? null;
 }
 
@@ -216,6 +221,7 @@ export function calendarWeeks(month: string, events: AssetEvent[]): CalendarWeek
       days.push({ iso, number, column, events: eventsOn(events, iso) });
     }
     const bands = events
+      .filter((event) => !event.standing)
       .map((event) => {
         const hit = days.filter((item) => event.start <= item.iso && item.iso <= event.end);
         return hit.length

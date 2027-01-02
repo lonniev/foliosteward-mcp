@@ -7,7 +7,7 @@ import {
   listBookings,
   type LiveBooking,
 } from "../lib/mcp.ts";
-import { bookingDay } from "../lib/schedule.ts";
+import { bookingDay, holderText, isResidence, partyText } from "../lib/schedule.ts";
 import { useFolioLoad } from "../lib/useFolioLoad.ts";
 import { useLens, type FolioLens } from "../lens.tsx";
 import { canManageMembers, useOffice } from "../office.tsx";
@@ -84,7 +84,7 @@ export function UpcomingBookings({
           {(load.data ?? []).map((row) => (
             <li key={row.id} className="meta-row">
               <span>
-                {row.holder_name} · {row.status}
+                {[holderText(row), isResidence(row) ? "in residence" : "", partyText(row), row.status].filter(Boolean).join(" · ")}
               </span>
               <span className="num">
                 {bookingDay(row.starts_on)} – {bookingDay(row.ends_on)}

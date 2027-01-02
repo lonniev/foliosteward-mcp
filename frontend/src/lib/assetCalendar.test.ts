@@ -9,6 +9,18 @@ const booking = (over: Partial<LiveBooking>): LiveBooking => ({
 });
 
 describe("asset calendar", () => {
+  it("tells of the people who live there without taking a day from a stay", () => {
+    const events = bookingEvents([
+      booking({ id: "home", kind: "booking", booking_kind: "residence", holder_name: "Ada Ash", co_holders: ["Bea Ash"], starts_on: "2027-01-01", ends_on: "2027-12-31" }),
+      booking({ id: "stay", holder_name: "Cam", starts_on: "2027-06-04", ends_on: "2027-06-06" }),
+    ]);
+    expect(nextEvent(events, "2027-06-01")?.id).toBe("booking-stay");
+    const weeks = calendarWeeks("2027-06", events);
+    expect(weeks.flatMap((week) => week.bands).every((band) => band.id === "booking-stay")).toBe(true);
+    const fourth = weeks.flatMap((week) => week.days).find((item) => item.iso === "2027-06-04")!;
+    expect(fourth.events.map((event) => [event.title, event.kind])).toEqual([["Cam", "Guest stay"], ["Ada Ash and Bea Ash", "In residence"]]);
+  });
+
   it("leaves out canceled stays and treats a maintenance hold as care", () => {
     const events = bookingEvents([
       booking({ id: "1" }),

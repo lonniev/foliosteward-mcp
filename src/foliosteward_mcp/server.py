@@ -1233,21 +1233,29 @@ async def request_booking(
     office_id: str, starts_on: str, ends_on: str, holder_name: str = "",
     subject_ref: str = "", asset_id: str = "", holder_person_id: str = "",
     booked_for_npub: str = "", timezone: str = "", purpose: str = "", notes: str = "",
-    kind: str = "", confirm: bool = False, override: bool = False, npub: PatronNpub = "",
+    kind: str = "", zone_ids: list[str] | None = None, guests: list[str] | None = None,
+    co_holder_ids: list[str] | None = None, confirm: bool = False, override: bool = False, npub: PatronNpub = "",
 ) -> dict[str, Any]:
-    """Request use of an asset you may use, for yourself or someone else who may. A confirmed overlap or maintenance window is refused and named."""
+    """Request use of an asset you may use, for yourself or someone else who may. A confirmed overlap or maintenance window is refused and named.
+
+    zone_ids books only those zones of a property, such as its guest rooms; list them with list_zones. Without it
+    the booking is for the property as a whole. A room and the whole may be booked for the same days. The same room
+    twice, or the whole twice, may not. kind is family_stay, guest, charter, residence, maintenance_hold or blackout.
+    residence is for the people who live there, and upkeep never conflicts with it. The last two, on the whole
+    property, close every room. co_holder_ids are the rolodex ids of people who share the booking with its holder.
+    guests names the people who come along."""
     store = await _ready(npub, "request_booking", office_id)
     mine = await access.reach(runtime, store, npub, office_id)
     wanted = bookings.subject_of(office_id, asset_id, subject_ref)
     await mine.require(Level.USE, "bookings", {"subject_ref": wanted})
     can_confirm = await mine.level("bookings", {"subject_ref": wanted}) >= Level.MANAGE
     if not (override and can_confirm):
-        await access.refuse_holder(runtime, store, mine, wanted, booked_for_npub, holder_person_id)
+        await access.refuse_holder(runtime, store, mine, wanted, booked_for_npub, holder_person_id, *(co_holder_ids or []))
     saved = await bookings.request_booking(
         store, mine.owner, office_id=office_id, created_by=npub, subject_ref=subject_ref,
         asset_id=asset_id, starts_on=starts_on, ends_on=ends_on, holder_name=holder_name,
         holder_person_id=holder_person_id, booked_for_npub=booked_for_npub, timezone=timezone,
-        purpose=purpose, notes=notes, kind=kind, confirm=confirm, can_confirm=can_confirm,
+        purpose=purpose, notes=notes, kind=kind, zone_ids=zone_ids, guests=guests, co_holder_ids=co_holder_ids, confirm=confirm, can_confirm=can_confirm,
         override=override,
     )
     return await access.with_roles(runtime, npub, office_id, saved)
@@ -1258,22 +1266,26 @@ async def request_booking(
 async def update_booking(
     booking_id: str, starts_on: str = "", ends_on: str = "", holder_name: str = "",
     holder_person_id: str = "", booked_for_npub: str = "", timezone: str = "",
-    purpose: str = "", notes: str = "", kind: str = "", npub: PatronNpub = "",
+    purpose: str = "", notes: str = "", kind: str = "", zone_ids: list[str] | None = None,
+    guests: list[str] | None = None, co_holder_ids: list[str] | None = None, npub: PatronNpub = "",
 ) -> dict[str, Any]:
-    """Update a booking. Someone who may use the asset may change their own request. Someone who manages it may change any."""
+    """Update a booking. Someone who may use the asset may change their own request. Someone who manages it may change any.
+
+    zone_ids, guests and co_holder_ids replace what is held. Leave one out to keep it. An empty zone_ids books the
+    property as a whole."""
     store = await _ready(npub, "update_booking")
     row = await store.find_row("bookings", booking_id)
     office_id = str(row.get("office_id") or "")
     mine = await access.reach(runtime, store, npub, office_id)
     await mine.require(Level.USE, "bookings", row)
-    await access.refuse_holder(runtime, store, mine, str(row.get("subject_ref") or ""), booked_for_npub, holder_person_id)
+    await access.refuse_holder(runtime, store, mine, str(row.get("subject_ref") or ""), booked_for_npub, holder_person_id, *(co_holder_ids or []))
     saved = await bookings.update_booking(
         store, mine.owner, booking_id=booking_id, caller=npub,
         can_manage=await mine.level("bookings", row) >= Level.MANAGE,
         starts_on=starts_on, ends_on=ends_on, holder_name=holder_name,
         holder_person_id=holder_person_id, booked_for_npub=booked_for_npub,
         timezone=timezone, purpose=purpose if purpose else None, notes=notes if notes else None,
-        kind=kind,
+        kind=kind, zone_ids=zone_ids, guests=guests, co_holder_ids=co_holder_ids,
     )
     return await access.with_roles(runtime, npub, office_id, saved)
 
@@ -1308,6 +1320,7 @@ async def confirm_booking(booking_id: str, override: bool = False, npub: PatronN
         await access.refuse_holder(
             runtime, store, mine, str(row.get("subject_ref") or ""),
             str(row.get("booked_for_npub") or ""), str(row.get("holder_person_id") or ""),
+            *(row.get("co_holder_ids") or []),
         )
     saved = await bookings.confirm_booking(store, mine.owner, booking_id=booking_id, override=override)
     return await access.with_roles(runtime, npub, office_id, saved)

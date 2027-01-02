@@ -320,7 +320,7 @@ export function AssetSpread({
           {event.note ? <p className="spread-card-note">{event.note}</p> : null}
           <CardRows rows={eventRows(event)} />
         </section>
-      )) : null,
+      )) : first.standing && iso >= today ? reserve : null,
     };
   }
 

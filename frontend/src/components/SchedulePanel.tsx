@@ -48,7 +48,7 @@ import { useLens } from "../lens.tsx";
 import { OfficeBadge, canManageMembers, useOffice } from "../office.tsx";
 
 const PAGE_SIZE = 20;
-const BOOKING_TIP = "A Booking reserves one property or asset for one person, over a span of days. It is requested first, then confirmed by a principal or steward.";
+const BOOKING_TIP = "A Booking reserves an asset, a property or some of its rooms, for the people who will use it and their guests, over a span of days. It is requested first, then confirmed by a principal or steward.";
 const KIND: Record<EntryKind, { icon: LucideIcon; word: string }> = {
   task: { icon: Wrench, word: "Task due" },
   sop: { icon: ListChecks, word: "SOP due" },
@@ -77,6 +77,7 @@ function EntryRow({ entry, dates = false, edits = false, onOpen }: {
     dates ? spanLabel(entry.starts_on, entry.ends_on) : "",
     entry.place === entry.title ? "" : entry.place,
     entry.who,
+    entry.party ?? "",
     entry.status ?? "",
     entry.conflict ? "Conflict" : "",
   ].filter(Boolean);
@@ -320,7 +321,7 @@ export function SchedulePanel() {
         </p>
       ) : null}
       {ready ? (
-        <FolioCalendar entries={shown} view={view} day={day} today={today} busy={busy} icon={(entry) => <EntryIcon entry={entry} />} opens={opens} onOpen={open} onDay={setDay} />
+        <FolioCalendar entries={shown.filter((row) => !row.standing)} view={view} day={day} today={today} busy={busy} icon={(entry) => <EntryIcon entry={entry} />} opens={opens} onOpen={open} onDay={setDay} />
       ) : (
         <div className="schedule-ghost schedule-ghost-grid" aria-hidden="true">
           {Array.from({ length: 14 }, (_, index) => <span key={index} />)}

@@ -2108,6 +2108,8 @@ def _booking_summary(row: dict[str, Any]) -> dict[str, Any]:
         "starts_on": row.get("starts_on") or "",
         "ends_on": row.get("ends_on") or "",
         "holder_name": row.get("holder_name") or "",
+        "zone_ids": list(row.get("zone_ids") or []),
+        "guests": list(row.get("guests") or []),
         "kind": row.get("kind") or "",
         "status": row.get("status") or "",
     }

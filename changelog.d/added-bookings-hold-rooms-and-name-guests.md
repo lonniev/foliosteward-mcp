@@ -1,0 +1,4 @@
+- A booking can be for chosen rooms of a property, its zones. With no rooms it is for the property as a whole. Rooms can be booked while someone has the whole property. The same room twice, or the whole twice, clashes. A whole-property blackout or maintenance hold closes every room.
+- A booking can have more than one holder and can name the guests who come along. The Schedule, the property page and the person page show the people and the rooms.
+- A new kind of booking, `residence`, is for the people who live there. Upkeep never clashes with it, and it marks no calendar day as taken.
+- The calendars show what kind a booking is. A maintenance hold no longer reads as a reserved day.

@@ -2,7 +2,7 @@
 
 import type { LiveAsset, LiveBooking, LiveDocument, LiveSop, LiveTask } from "./mcp.ts";
 import { personText } from "./personName.ts";
-import { assetColor, bookingDay, coversDay, subjectId } from "./schedule.ts";
+import { assetColor, bookingDay, coversDay, holderText, isResidence, partyText, subjectId } from "./schedule.ts";
 
 export type EntryKind = "task" | "sop" | "renewal" | "document" | "booking";
 
@@ -22,6 +22,10 @@ export interface ScheduleEntry {
   who: string;
   color: string;
   status?: string;
+  /** A booking's guests and rooms. */
+  party?: string;
+  /** Someone lives there, so it is listed but not drawn on every day. */
+  standing?: boolean;
   conflict?: boolean;
 }
 
@@ -94,12 +98,12 @@ export function workEntries(
 export function bookingEntries(bookings: LiveBooking[], work: ScheduleEntry[], places: Places, byAsset: boolean): ScheduleEntry[] {
   return bookings.filter((row) => row.status !== "canceled").map((row) => {
     const where = placeOf(row.subject_ref, places);
-    const who = named(row.holder_name);
+    const who = holderText(row);
     return {
-      id: row.id, recordId: row.id, kind: "booking", title: where.place || who, officeId: row.office_id, who, status: row.status,
+      id: row.id, recordId: row.id, kind: "booking", title: where.place || who, officeId: row.office_id, who, status: row.status, party: [isResidence(row) ? "In residence" : "", partyText(row)].filter(Boolean).join(" · "), standing: isResidence(row),
       starts_on: bookingDay(row.starts_on), ends_on: bookingDay(row.ends_on) || bookingDay(row.starts_on),
       color: byAsset ? assetColor(where.placeId) : COLOR.booking,
-      conflict: work.some((item) => (item.kind === "task" || item.kind === "sop")
+      conflict: !isResidence(row) && work.some((item) => (item.kind === "task" || item.kind === "sop")
         && item.placeId === where.placeId && coversDay(row.starts_on, row.ends_on, item.starts_on)),
       ...where,
     };

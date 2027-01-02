@@ -5,7 +5,7 @@ const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 function dayLabel(iso: string, events: AssetEvent[], known: boolean, today: string): string {
   const what = events.length
-    ? events.map((event) => `${event.title}, ${event.care ? event.word ?? "maintenance" : event.pending ? "requested" : "reserved"}`).join("; ")
+    ? events.map((event) => `${event.title}, ${event.care ? event.word ?? "maintenance" : event.standing ? "in residence" : event.pending ? "requested" : "reserved"}`).join("; ")
     : known ? "free" : "not read yet";
   return `${longDay(iso)}${iso === today ? ", today" : ""}, ${what}`;
 }
@@ -56,7 +56,7 @@ export function AssetCalendar({
             />
           ))}
           {week.days.map((day) => {
-            const reserved = day.events.some((event) => !event.care && !event.pending);
+            const reserved = day.events.some((event) => !event.care && !event.pending && !event.standing);
             const both = reserved && day.events.some((event) => event.care);
             return (
               <button
