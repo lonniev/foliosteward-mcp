@@ -1,0 +1,1 @@
+- The empty Decisions and Tasks pages have one New button each, in the header, instead of two.

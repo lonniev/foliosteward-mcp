@@ -1859,6 +1859,10 @@ def _residence_from_snapshot(snapshot: dict[str, Any], home_id: str) -> dict[str
             "unit": sensor.get("unit") or "",
             "sensors": sensor.get("count") or 0,
         }
+    states = {
+        str(sensor["kind"]): {"active": sensor["active"], "sensors": sensor["count"]}
+        for sensor in summary.get("sensors") or [] if "active" in sensor
+    }
     attention = []
     for device in view.get("devices") or []:
         flags = []
@@ -1884,6 +1888,7 @@ def _residence_from_snapshot(snapshot: dict[str, Any], home_id: str) -> dict[str
             "unreachable": int(summary.get("unreachable") or 0),
             "battery_low": int(summary.get("low_battery") or 0),
             "ranges": ranges,
+            "states": states,
             "attention": attention,
             "rooms": view.get("rooms") or [],
             "device_rows": view.get("devices") or [],

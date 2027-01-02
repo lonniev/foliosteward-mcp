@@ -856,7 +856,8 @@ async def list_properties(
 
     Filter by tags with match all (default) or any. ``tags`` is a comma-separated
     list or a JSON array. Each row carries id, ref, name, tags, a photo ref, town,
-    and one headline figure. Parcel, boundary, notes, and geometry stay on the get.
+    one headline figure, and ``located``: whether it has a point on the map.
+    Parcel, boundary, notes, location, and geometry stay on the get.
     Pass cursor from nextCursor, or limit and offset.
     """
     store = await _ready(npub, "list_properties", office_id)
@@ -2567,7 +2568,7 @@ async def link_residence_home(
 @tool
 @runtime.paid_tool(RESIDENCE_STATUS_UUID)
 async def residence_status(property_id: str = "", asset_id: str = "", npub: PatronNpub = "") -> dict[str, Any]:
-    """Latest HomeData snapshot for a linked residence: rooms, devices, and taken_at."""
+    """Latest HomeData snapshot for a linked residence: rooms, devices, what each device reads, and taken_at."""
     store = await _ready(npub, "residence_status")
     try:
         kind = "properties" if property_id else "assets"

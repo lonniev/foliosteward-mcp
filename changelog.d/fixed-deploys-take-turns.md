@@ -1,0 +1,1 @@
+- Site deploys run one at a time. Two merges seconds apart used to deploy side by side, and the older build could finish last and replace the newer one.

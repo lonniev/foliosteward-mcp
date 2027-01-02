@@ -83,6 +83,18 @@ async def test_list_properties_returns_light_descriptors_and_get_returns_the_rec
     assert full["row"]["address"] == "205 Ridgeline Road"
 
 
+async def test_list_properties_says_whether_a_property_is_on_the_map(store, steward, groups):
+    """The list leaves the point out, so without this every property read as not located."""
+    _, npub = steward
+    office = (await access.save_office(server.runtime, store, npub, name="VanZandt Family Estate"))["office"]["id"]
+    placed = (await domain.save_property(store, npub, office_id=office, name="Cottage"))["property"]
+    await store.upsert("properties", npub, {**placed, "location": {"lat": 44.0, "lon": -73.1, "source": "GoodEarth"}})
+    await domain.save_property(store, npub, office_id=office, name="Woodlot")
+    rows = (await _body("list_properties", office_id=office, npub=npub))["rows"]
+    assert {row["name"]: row["located"] for row in rows} == {"Cottage": True, "Woodlot": False}
+    assert all("location" not in row for row in rows)
+
+
 async def test_list_properties_cursor_and_limit_offset_both_page(store, steward, groups):
     _, npub = steward
     office = (await access.save_office(server.runtime, store, npub, name="VanZandt Family Estate"))["office"]["id"]

@@ -1,4 +1,6 @@
 export const en = {
+  "profile.languageAndTime": "Language and time",
+  "profile.notReported": "Not reported",
   "kicker.office": "Family office",
   "kicker.reporting": "Reporting",
   "heading.reporting": "Reporting",
